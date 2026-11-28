@@ -91,7 +91,7 @@ Three routes, in the order the owner chose to rely on them:
    pack list) takes a pasted list (one item per line, in the game's format) and saves it as a
    custom pack on that phone. Its button says what comes next: "Review words" (cards, prompts,
    clues) where a review follows (`Triage`; Big Board: the editor), "Save these" where the
-   list is saved at once (Snark Tank, Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants).
+   list is saved at once (Snark Tank, Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants, Most Likely To).
 3. **Ask the wizard in the app**, first way in, the host's own testing route (no screen mentions
    invite links; players are told only about the magic words, route 4): players see live generation as
    "Fizzwick the Wizard" 🧙; no screen names Claude, Anthropic or an API key. The host (the owner,
@@ -267,7 +267,7 @@ icon (`emoji`, any one character) for Heads Down., blurb, items) without `custom
 can share it; import also takes `.json`). "Export" sits in every pack editor (built-ins
 included); Add pack → "Import" (packs from a file) and "Export" (every pack made or edited on this
 phone; hidden when there are none) sit in the row under every game's pack list (the
-setup's; Snark Tank's, Doodle Brawl's, Sketchy's, Bad Hand's, Would You Rather's and Smarty Pants's in their room settings). Export uses the
+setup's; Snark Tank's, Doodle Brawl's, Sketchy's, Bad Hand's, Would You Rather's, Smarty Pants's and Most Likely To's in their room settings). Export uses the
 share sheet when the browser can share the file, else a download. Import reads a file of at most
 1 MB and up to 100 packs of up to 1,000 items; checks each item with that game's own rules (the
 pack editor's or the paste route's; Big Board: 1–8 categories × 1–10 clues, cut and padded like a
@@ -307,7 +307,7 @@ are said; a phone on the host's own key is told sharing needs the magic words. A
 would not take is a disabled button with the reason under it: no name, a Big Board with empty
 tiles ("Fill the 3 empty tiles first."), Snark Tank finals an import would leave out (every one
 named, with why: `readFinals` in `snark/finals.ts`, the rule an import reads them by), nothing in it, more than 400 items in one list
-(Bad Hand and Sketchy have two) or over 64 KB (the server's own limits, `libraryShape.ts`). For Doodle Brawl, Bad Hand, Sketchy, Would You Rather and Smarty Pants the
+(Bad Hand and Sketchy have two) or over 64 KB (the server's own limits, `libraryShape.ts`). For Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants and Most Likely To the
 editor refuses to add a 401st item to a list, and a long paste, Fizzwick's items or a pack file that
 would make a list longer is saved as two or more packs ("Mine", "Mine (2)"), its lists shared out
 evenly and every mark kept. A pack saved longer than that earlier shows "Split" in its editor,
@@ -351,13 +351,13 @@ chip beside the count (nothing for a pack without one; no "made by" wording), th
 "Owned" or "Skipped" chip when it is; the preview shows the
 username chip under its count. Tapping a pack shows everything in it (Snark
 Tank: with its stock answers and finals; Bad Hand: prompts, then answers; Sketchy: words, then
-ideas; Brain Freeze and Would You Rather: each item after a dim "Name 3" or "Would you rather"; Smarty Pants: each question after its
+ideas; Brain Freeze, Would You Rather and Most Likely To: each item after a dim "Name 3", "Would you rather" or "Who’s most likely to" (Most Likely To adds its "?"); Smarty Pants: each question after its
 category, dim, never the answers). Everything fetched is rebuilt from each game's own
 fields first (`src/lib/libraryShape.ts`, the same rules the server stores by).
 "Import" saves it through the pack-file import above (same checks, fresh id and name, ticked on
 its own) and leaves out items a built-in pack already has in games whose items must be new
 across packs (Spectrum, Inn Co Hear Ant, Brain Freeze, Don't Say It, Snark Tank, Doodle Brawl,
-Sketchy, Bad Hand, Would You Rather, Smarty Pants).
+Sketchy, Bad Hand, Would You Rather, Smarty Pants, Most Likely To).
 Two filters under the order choose among the packs, each on its own (`cown`, `cskip` in the
 address): Owned (All, the default; Owned; Not owned) and Skipped (All; Skipped; Not skipped, the
 default). "Skip" in a preview leaves the pack out on this phone and returns to the list; "Unskip"
@@ -480,7 +480,7 @@ preview, past its list too) and ticks the new pack, as before.
   focused field) stops clear of the pinned header and actions (`src/lib/scrollPadding.ts`). The
   page's glow is one layer fixed to the screen, and each pinned bar paints the same glow placed
   where it sits, so the bars match the page on iPhones too.
-- **Pack pages** (every setup with packs, and the room settings of Snark Tank, Doodle Brawl, Sketchy, Bad Hand, Would You Rather and Smarty Pants; `Screen` with `fill`,
+- **Pack pages** (every setup with packs, and the room settings of Snark Tank, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Smarty Pants and Most Likely To; `Screen` with `fill`,
   `PackList`): the page fits the screen and only the packs scroll. Above them, pinned under the
   header, stay any notice (a compact "Game in progress" card with the leading scores, Big Board's
   draft warning, the room games' "A game is running", Sketchy's mode), the players or teams, and the packs row
@@ -537,7 +537,7 @@ preview, past its list too) and ticks the new pack, as before.
   - Inn Co Hear Ant, Brain Freeze, Snark Tank: details hold the status line with its small
     Restore or Delete button, Export, Share, name (Snark Tank: Stock answers too);
     Snark Tank's finals follow its prompts in the list.
-  - Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants (`ListPackEditor`, one shared editor): details hold the
+  - Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants, Most Likely To (`ListPackEditor`, one shared editor): details hold the
     status line with its small Restore or Delete button, Export, Share and name; the list shows
     each of the pack's lists in turn under its own count (Bad Hand: prompts, then answers;
     Sketchy: words, then ideas), one search and sort over all of them. Tapping an item edits it
@@ -563,9 +563,9 @@ preview, past its list too) and ticks the new pack, as before.
   has in the same spot.
 - **Pack list** (`PackList`, `src/lib/packList.ts`): the one way every pack game (Heads Down.,
   Spectrum, Inn Co Hear Ant, Big Board, Don't Say It, Brain Freeze, and the room settings of Snark
-  Tank, Doodle Brawl, Sketchy, Bad Hand, Would You Rather and Smarty Pants) picks, edits, makes and shares packs. Header: "Packs"
+  Tank, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Smarty Pants and Most Likely To) picks, edits, makes and shares packs. Header: "Packs"
   (Snark Tank: "Prompt packs"; Doodle Brawl: "Title packs"; Bad Hand: "Card packs"; Would You Rather
-  and Smarty Pants: "Question packs") with what is
+  and Smarty Pants: "Question packs"; Most Likely To: "Prompt packs") with what is
   picked under it ("2 picked · 320 words"; Big Board: "25 clues"; "pick one or more" when none),
   then search, sort and a tiles/list switch (one choice for every game, kept on the phone; default
   tiles). Tiles: a grid of at least 150 px columns (two on a phone); each shows the mark top right,
@@ -587,7 +587,7 @@ preview, past its list too) and ticks the new pack, as before.
   (the button says whether it is open; the arrow keys, Home and End move between the items; Tab
   closes it and moves on). Reduced motion: it appears without growing. An import plays the
   imported packs on their own (Big Board: picks the first; Snark Tank, Doodle Brawl, Sketchy,
-  Bad Hand, Would You Rather and Smarty Pants: adds them to the picked ones, as a made pack is). Brain Freeze's and Odd One Out's lists ignore taps in their first 400 ms (the tail of a double
+  Bad Hand, Would You Rather, Smarty Pants and Most Likely To: adds them to the picked ones, as a made pack is). Brain Freeze's and Odd One Out's lists ignore taps in their first 400 ms (the tail of a double
   tap on the screen before). Odd One Out's list shows Heads Down.'s packs with its own picks and
   its own search and sort: no pencil, no "Make a pack" and no New; a line under the packs says
   "These are Heads Down. packs. Make and edit them there." Its Community and Import add to Heads
@@ -1084,7 +1084,7 @@ games saved before it load as) or "Three-line duels". Rules from Quiplash 3; amo
 
 ## Shared room link (`src/lib/room/`)
 
-Every own-phones game (Snark Tank, Word Salad, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Go Fish, Smarty Pants, Big 2) uses one link layer: room codes,
+Every own-phones game (Snark Tank, Word Salad, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Go Fish, Smarty Pants, Big 2, Most Likely To) uses one link layer: room codes,
 broker choice (`?peer=`, stored under the existing `snark:broker` key so the setting carries
 over), PeerJS peers, ping/timeout/redial, hello/welcome/reject/ended, the phone's outbox and the
 host's one-view-per-phone sending. Each game supplies its own message reader, view builder and
@@ -1104,7 +1104,7 @@ them) but may rejoin with the same code and keeps their score; a removed player 
 after Play again. A
 refusal or the end of the room is shown on the join screen even on a phone that came by QR code.
 The join screen's name box starts with the phone's username, cut to that game's name limit (Snark
-Tank 14, Word Salad 18, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Go Fish, Smarty Pants and Big 2 20 characters); after a refused join (a name already taken,
+Tank 14, Word Salad 18, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Go Fish, Smarty Pants, Big 2 and Most Likely To 20 characters); after a refused join (a name already taken,
 say) it keeps what was typed, so it can be fixed. A name typed there is for that room only (kept
 for rejoining it) and never changes the username.
 The browser's or Android's back gesture walks the same path as Back and never lands on a closed host screen. Any message whose JSON is 15,000 UTF-8
@@ -2033,3 +2033,82 @@ banner as in Bad Hand). Choices marked *house* are ours where the published rule
   host a table of four 20-character names, on the phone a hand of 13 cards).
 - **Bots** (see Shared room link): on their turn, after 1–4 s, lead their lowest card, or play the
   weakest play that beats the table, or pass when they have none (*house*).
+
+## Game 17 — Most Likely To (`likely`)
+
+The folk party vote, our prompts and look. Each prompt finishes "Who’s most likely to …?" ("forget
+their own birthday"); everyone picks a player, then the room tells the story. Two ways to play from
+the start screen (`#/likely`, the shared `StartRoom` with its Return / Rejoin banner): the main way
+in is one phone read aloud (Play, the large button: "One phone reads the prompts aloud and on
+three, everyone points at someone."); the second choice is a room (Host and Join under it: "Or
+everyone votes on their own phone, with a screen everyone can see (3 to 12 players)."). Its card
+on the main menu reads "3–12 players · one phone" (tags One phone, Own phones, Funny), emoji 👉.
+Amounts marked *house* are ours: the folk game keeps no score.
+
+- **Own phones** (the second choice): 3–12 players join a host screen through the shared room link;
+  name limit 20 characters.
+- **Prompts**: as Would You Rather's questions: only the picked packs' prompts (Classic alone when
+  none of the picks exists, `pickedPacks`), shuffled, one per prompt (`roomPrompts`); 10, 15 or 20
+  a game (default 10) or as many as the picks hold; the room remembers asked prompts by key and
+  asks new ones first, then forgets and carries on (*house*; `lib/freshDeal.ts`, shared with Would
+  You Rather).
+- **Vote** (default 20 s; 15/20/30/no limit, *house*): the host shows "Who’s most likely to…", the
+  prompt large in the game's colour with its "?", "Prompt 3 of 10", the timer, and every player's
+  name, dimmed until they have voted (never for whom). Each phone shows the prompt and every player
+  in the game as a button, two to a row, with their first name (the whole name where two players
+  share a first name; a bot keeps its 🤖), the player's own marked "you", so twelve fit a 360×640
+  phone without scrolling. Voting for yourself is allowed (*house*). The chosen button is marked at
+  once (a mark that belongs to that room and seat, as in Would You Rather) and another can be tapped
+  to change: the last tap before the reveal counts (*house*). A vote names its phase and prompt
+  number; the host ignores one for another prompt, from or for a player not in the game, or after
+  the reveal.
+- **Anonymous** (*house*, so people vote honestly): no message to any phone or the host screen says
+  who voted for whom, ever. A phone is sent only its own pick and its own points; the host screen
+  and the others learn who has voted while voting and, at the reveal, only each player's count.
+  Nobody else's score is sent before the end (a point is a vote for the top, so per-prompt scores
+  would give votes away), and a tap for a player who leaves still shows as "Voted" (so no "Voted"
+  ever goes back). The reveal never lists who scored, only how many (the top's votes).
+- **Reveal** when every player in the game whose phone is connected has voted, or at the timer;
+  with no limit, also when the host taps Reveal. It stays 10 s (or Next; Results when the next
+  step ends the game). The host shows the top-voted large ("Maya: 4 votes"; a tie shares the top:
+  "Maya & Sam: 2 votes each"; nobody: "Nobody voted."), the prompt, and every player in the game
+  with their votes as a bar, most first (two columns past six players). Each player who voted for a
+  top-voted player scores 1 point (*house*, as Would You Rather's point for the bigger side; a tie
+  at the top counts for each). Votes from or for players removed or gone by the reveal do not count.
+  Phones show whether they scored ("You voted with the room: +1 point!"), the headline and the bars
+  with short names, their own pick marked.
+- **End**: after the last prompt, standings with confetti (ties share a place) and how many prompts
+  were asked, Lobby (same players, scores at zero) or Close. History gets one entry on the host, one
+  line per prompt with its top-voted and their count ("forget their own birthday: Maya (4)").
+- **Players**: as Would You Rather's (`lib/room/seating.ts`): late joiners are seated at once and
+  may vote, and be voted for, on the prompt in play; a player who drops keeps their seat and score
+  and nobody waits for them; one who leaves or is removed is out (their vote, and the votes for
+  them, stop counting; a phone whose pick left can pick again) and cannot be voted for; one who left
+  may rejoin with their score. If fewer than two players are left when a prompt would start, the
+  game ends.
+- Lobby, host controls, reconnects, name rules, Settings (`#/likely/settings`: "Prompt packs",
+  prompts per game, seconds to vote) and the open-room Return as in Would You Rather. Pausing works
+  while voting and in the reveal; the host's Reveal or Next runs the next phase (as Would You
+  Rather's). The host is saved under `likely:host`, a phone's seat under `likely:me`.
+- **One phone** (`#/likely/aloud`): "Who’s most likely to…" and the prompt large with its "?",
+  Previous and Next, a count ("7 of 60"), "Read it out. On three, everyone points." and a Packs link
+  to the settings; the same prompts a room would ask from, the place kept as in Would You Rather.
+  No players, no scores, no History; the screen stays awake.
+- **Making packs**: paste prompts, one per line, or ask the wizard (10–60, default 30); own packs
+  have "🧙 Add more" (5–40, default 15). Every route keeps a prompt only when it meets the content
+  rules below (`src/games/likely/rules.ts`; pasted and wizard lines are tidied first: a leading
+  "Who’s most likely to", "Who is most likely to" or "Most likely to" and closing punctuation
+  dropped, and a first word of one capital then lowercase letters or apostrophes lowercased; a first
+  word like "DJ" is left and the line refused), and the wizard's are also new to every Most Likely
+  To pack on the phone. Community: wizard packs and Add more are shared; prompts a built-in has are
+  left out on import.
+- **Content** (`src/content/likely/*.json`): `{"id", "name", "blurb", "added"?, "prompts": [...]}`.
+  A prompt is 2–12 words and at most 80 characters, starts lowercase (names keep their capitals),
+  never with "who" or "most likely", and has no closing . ! ? or …; prompts are new across packs
+  (the same text ignoring case, spacing and punctuation is the same prompt). Classic has 60 prompts
+  and After Dark 40.
+- Demos at `#/likely/host?demo=` with `lobby|lobby-empty|vote|vote-long|reveal|reveal-full|tie|over|paused`
+  and `#/likely/join?demo=` with `join|wait|vote|voted|vote-long|reveal|reveal-full|over` (`vote-long`
+  and `reveal-full`: an 80-character prompt and twelve players with 20-character names).
+- **Bots** (see Shared room link): tap a player in the game at random (themselves included) after
+  1–4 s, once a prompt.

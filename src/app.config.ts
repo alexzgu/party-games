@@ -4,7 +4,7 @@ export const APP = {
   shortName: 'Party Box',
 } as const;
 
-export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2';
+export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2' | 'likely';
 
 /** Games whose packs players can make, import and export on a phone (Odd One Out plays Heads Down.'s; Go Fish and Big 2 need none). */
 export type PackGameId = Exclude<GameId, 'salad' | 'odd' | 'fish' | 'big2'>;
@@ -41,6 +41,7 @@ export const GAMES: GameInfo[] = [
   { id: 'fish', name: 'Go Fish', players: '2–6 players · own phones', tags: ['Own phones', 'Cards'], accent: 'var(--c-fish)', emoji: '🎣' },
   { id: 'trivia', name: 'Smarty Pants', players: '2–12 players · own phones', tags: ['Own phones', 'Trivia'], accent: 'var(--c-trivia)', emoji: '🤓' },
   { id: 'big2', name: 'Big 2', players: '2–4 players · own phones', tags: ['Own phones', 'Cards'], accent: 'var(--c-big2)', emoji: '♠️' },
+  { id: 'likely', name: 'Most Likely To', players: '3–12 players · one phone', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-likely)', emoji: '👉' },
 ];
 
 /** Games taken out of the app, by id: an old pack file of one is turned away by name. */

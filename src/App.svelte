@@ -32,6 +32,7 @@
     rather: () => import('./games/rather/Game.svelte'),
     fish: () => import('./games/fish/Game.svelte'),
     trivia: () => import('./games/trivia/Game.svelte'),
+    likely: () => import('./games/likely/Game.svelte'),
     big2: () => import('./games/big2/Game.svelte'),
   };
 

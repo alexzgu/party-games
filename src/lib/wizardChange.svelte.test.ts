@@ -23,6 +23,7 @@ import { MAKE_RANGE as HAND_RANGE, WIZARD as HAND } from '../games/hand/generate
 import { MAKE_RANGE as SKETCH_RANGE, WIZARD as SKETCH } from '../games/sketch/generate';
 import { MAKE_RANGE as RATHER_RANGE, WIZARD as RATHER } from '../games/rather/generate';
 import { MAKE_RANGE as TRIVIA_RANGE, WIZARD as TRIVIA } from '../games/trivia/generate';
+import { MAKE_RANGE as LIKELY_RANGE, WIZARD as LIKELY } from '../games/likely/generate';
 
 /** `read(line(item))` gives every item back. */
 function roundTrip<T, A>(g: ChangeGame<T, A>, items: T[], request = '') {
@@ -43,13 +44,14 @@ describe('each game writes its list back in the format it reads', () => {
     ] as SnarkItem[]);
   });
 
-  it('Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants', () => {
+  it('Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants, Most Likely To', () => {
     const t = (field: string, text: string): ListItem => ({ field, text });
     roundTrip(list(BRAWL, BRAWL_RANGE), [t('titles', "World's okayest roommate")]);
     roundTrip(list(HAND, HAND_RANGE), [t('prompts', 'My RA wrote me up for ___'), t('prompts', 'What got me through finals?'), t('answers', 'A suspiciously large rice cooker')]);
     roundTrip(list(SKETCH, SKETCH_RANGE), [t('words', 'Lava lamp'), t('ideas', 'A cat filing its taxes')]);
     roundTrip(list(RATHER, RATHER_RANGE), [t('prompts', 'be able to fly or be invisible')]);
     roundTrip(list(TRIVIA, TRIVIA_RANGE), [t('questions', 'Science | What gas do plants take in from the air? | Carbon dioxide | Oxygen | Nitrogen | Helium')]);
+    roundTrip(list(LIKELY, LIKELY_RANGE), [t('prompts', 'forget their own birthday')]);
   });
 });
 

@@ -19,6 +19,7 @@ const SAMPLES: Record<PackGameId, AnyPack> = {
   sketch: { id: 'camp', name: 'Camp', blurb: 'Outdoors', words: ['Tent', "S'more", 'Canoe'], ideas: ['A bear roasting marshmallows'] },
   rather: { id: 'powers', name: 'Powers', blurb: 'Pick one', prompts: ['be able to fly or be invisible', 'read minds or see the future'] },
   trivia: { id: 'space', name: 'Space', blurb: 'Up there', questions: ['Science | Which planet is known as the Red Planet? | Mars | Venus | Jupiter | Mercury'] },
+  likely: { id: 'trips', name: 'Trips', blurb: 'On the road', prompts: ['forget their own birthday', 'miss the flight home'] },
 };
 
 const file = (game: string, packs: unknown[]) => JSON.stringify({ jerkBox: 1, game, packs });

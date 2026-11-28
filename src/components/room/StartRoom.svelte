@@ -10,10 +10,13 @@
   import { unlockAudio } from '../../lib/sound';
   import type { Me } from '../../lib/room/phone-link.svelte';
 
-  // A table game's first screen (Go Fish, Big 2): Host or Join, and Return to a room this device
-  // still hosts (stepped away, or reloaded) or Rejoin one this phone is seated in.
-  let { game, open, me, about, rules: Rules }: {
+  // A room game's first screen (Go Fish, Big 2, Most Likely To): Host or Join, and Return to a room
+  // this device still hosts (stepped away, or reloaded) or Rejoin one this phone is seated in. With
+  // `play`, one phone read aloud (`#/<game>/aloud`) comes first, as the large button, and Host and
+  // Join follow as the second choice.
+  let { game, open, me, about, rules: Rules, play }: {
     game: GameId; open: { code: string; phase: string } | null; me: Me | null; about: string; rules: Component;
+    play?: { tip: string; about: string };
   } = $props();
   const rejoin = $derived(me?.code && me.joined ? me : null);
   function hostHere() {
@@ -30,7 +33,11 @@
     {:else if rejoin}
       <RoomBanner title="You're in room {rejoin.code}" detail="as {rejoin.name}" action="Rejoin" label="Rejoin room {rejoin.code} as {rejoin.name}" onclick={() => go(`/${game}/join?code=${rejoin.code}`)} tip="Takes you back into that room under your name" />
     {/if}
-    <Button size="lg" onclick={hostHere} tip={open ? 'Goes back to the room open on this device' : 'Opens a room here and shows its code for phones to join'}>{open ? `Room ${open.code}` : 'Host'}</Button>
+    {#if play}
+      <Button size="lg" onclick={() => go(`/${game}/aloud`)} tip={play.tip}>Play</Button>
+      <p class="muted">{play.about}</p>
+    {/if}
+    <Button size="lg" variant={play ? 'secondary' : 'primary'} onclick={hostHere} tip={open ? 'Goes back to the room open on this device' : 'Opens a room here and shows its code for phones to join'}>{open ? `Room ${open.code}` : 'Host'}</Button>
     <Button size="lg" variant="secondary" onclick={() => go(`/${game}/join`)} tip="Type in a room code to play on this device">Join</Button>
     <p class="muted">{about}</p>
     <ConnectionLink />

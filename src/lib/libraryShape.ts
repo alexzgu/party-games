@@ -9,6 +9,7 @@ import { BRAWL_LISTS } from '../games/brawl/rules';
 import { HAND_LISTS } from '../games/hand/rules';
 import { SKETCH_LISTS } from '../games/sketch/rules';
 import { RATHER_LISTS } from '../games/rather/rules';
+import { LIKELY_LISTS } from '../games/likely/rules';
 import { LINE_MAX as TRIVIA_LINE_MAX, TRIVIA_LISTS } from '../games/trivia/rules';
 
 export const SHAPE = {
@@ -31,7 +32,7 @@ export const SHAPE = {
   answer: 200,
 };
 
-export type ShapeGame = 'forehead' | 'dial' | 'gibberish' | 'quick' | 'quiz' | 'taboo' | 'snark' | 'brawl' | 'hand' | 'sketch' | 'rather' | 'trivia';
+export type ShapeGame = 'forehead' | 'dial' | 'gibberish' | 'quick' | 'quiz' | 'taboo' | 'snark' | 'brawl' | 'hand' | 'sketch' | 'rather' | 'trivia' | 'likely';
 
 /** Two-list games: the second list, beside the items (Bad Hand: prompts are the items, answers beside). */
 const SECOND: Partial<Record<ShapeGame, { field: string; max: number }>> = {
@@ -40,7 +41,7 @@ const SECOND: Partial<Record<ShapeGame, { field: string; max: number }>> = {
 };
 
 /** Games whose items keep their own rules in the library too (each list's, the main one first). */
-const SPECS: Partial<Record<ShapeGame, readonly ListSpec[]>> = { brawl: BRAWL_LISTS, hand: HAND_LISTS, sketch: SKETCH_LISTS, rather: RATHER_LISTS, trivia: TRIVIA_LISTS };
+const SPECS: Partial<Record<ShapeGame, readonly ListSpec[]>> = { brawl: BRAWL_LISTS, hand: HAND_LISTS, sketch: SKETCH_LISTS, rather: RATHER_LISTS, trivia: TRIVIA_LISTS, likely: LIKELY_LISTS };
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 
@@ -56,7 +57,7 @@ type Item = string | Record<string, unknown>;
 /** One item rebuilt with only its game's fields, or null when it does not fit. */
 function item(game: ShapeGame, x: unknown): Item | null {
   if (game === 'forehead' || game === 'sketch') return text(x, SHAPE.word);
-  if (game === 'quick' || game === 'snark' || game === 'brawl' || game === 'hand' || game === 'rather') return text(x, SHAPE.phrase);
+  if (game === 'quick' || game === 'snark' || game === 'brawl' || game === 'hand' || game === 'rather' || game === 'likely') return text(x, SHAPE.phrase);
   // A Smarty Pants line holds six parts, longer than a phrase: its own rules cap each part (rules.ts).
   if (game === 'trivia') return text(x, TRIVIA_LINE_MAX);
   if (!isObj(x)) return null;

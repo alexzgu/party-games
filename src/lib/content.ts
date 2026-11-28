@@ -239,6 +239,13 @@ const builtinRather = ordered(Object.values(ratherFiles), ['classic', 'after-dar
 export const customRather = customStore<RatherPack>('custom:rather', builtinRather, 'rather');
 export const ratherPacks = (): RatherPack[] => merged(customRather.saved(), builtinRather);
 
+/** Most Likely To packs: what follows "Who's most likely to", without the "?" ("forget their own birthday"). */
+export interface LikelyPack extends PackMeta { id: string; name: string; blurb: string; prompts: string[] }
+const likelyFiles = import.meta.glob<LikelyPack>('../content/likely/*.json', { eager: true, import: 'default' });
+const builtinLikely = ordered(Object.values(likelyFiles), ['classic', 'after-dark']);
+export const customLikely = customStore<LikelyPack>('custom:likely', builtinLikely, 'likely');
+export const likelyPacks = (): LikelyPack[] => merged(customLikely.saved(), builtinLikely);
+
 /**
  * Smarty Pants packs: multiple-choice questions, each one line of six parts split by " | ":
  * category | question | the right answer | three wrong answers (games/trivia/rules.ts).

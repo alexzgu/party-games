@@ -191,6 +191,26 @@ Both choices tempting or both awful, so the room splits about in half; specific 
 beats vague; original wording, never copied from a commercial game. "After Dark": cheeky,
 never explicit. Run `npm run test:content`.
 
+### Most Likely To packs (`likely/`)
+
+Prompts for a vote on the player who fits best; everyone points or taps a player. Default size 60
+prompts. List what exists first (`npm run list -- likely`): a prompt must be new across *all* Most
+Likely To packs (the same text, ignoring case, spacing and punctuation, counts as the same prompt).
+The app shows "Who's most likely to" in front of each prompt and "?" after it, so store only the rest:
+
+```json
+{"id": "college-life", "name": "College Life", "blurb": "Dorms, finals and dining halls", "added": "2026-11-28T13:00", "prompts": ["sleep through a fire alarm", "start a group chat that gets out of hand"]}
+```
+
+Quality bar (`src/games/likely/rules.ts`): 2–12 words, 80 characters at most; starts lowercase
+(names keep their capitals inside); never starts with "who" or "most likely"; no closing . ! or ?.
+Every prompt fits anyone in the room (nothing that needs a particular gender, job or relationship);
+funny, never cruel (nothing about looks, weight, money, intelligence or anything that singles
+someone out to be humiliated: "die first in a zombie apocalypse", "text the wrong person" are the
+tone); specific enough to start a story; original wording, never copied from a commercial game.
+Write ~1.5× the count and keep the best. "After Dark": cheeky, never explicit. Run
+`npm run test:content`.
+
 ### Smarty Pants packs (`trivia/`)
 
 Multiple-choice trivia: everyone answers on their own phone, faster scores more. Default size 60

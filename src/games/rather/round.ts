@@ -1,27 +1,17 @@
 // A Would You Rather game: a question, everyone in the game taps a side on their phone (the last
 // tap counts), the reveal shows who picked what, and each player on the bigger side scores a point
 // (*house*: the folk game keeps no score; a tie scores nobody). Then the next question, or the end.
+import { freshDeal } from '../../lib/freshDeal';
 import { ratherKey } from './rules';
 import {
   REVEAL_MS, active, enter, isActive, newGame, reconnecting,
   type Game, type Settings, type Side, type Tally,
 } from './state';
 
-/**
- * A game's questions from `pool` (the picked packs' questions as they are now, shuffled): ones
- * this room has not asked yet; when fewer are left than the game needs, the room forgets what it
- * asked and carries on with the rest of the picks (*house*). None twice in one game, by key; as
- * many as the picks hold, up to `count`. Returns the asked keys still in the picks (none, after
- * forgetting), so the list never outgrows the picks.
- */
+/** A game's questions from `pool`, new ones first (lib/freshDeal.ts), one key per question (`ratherKey`). */
 export function deal(pool: readonly string[], asked: readonly string[], count: number): { questions: string[]; asked: string[] } {
-  const byKey = new Map<string, string>();
-  for (const q of pool) if (!byKey.has(ratherKey(q))) byKey.set(ratherKey(q), q);
-  const before = asked.filter((k) => byKey.has(k));
-  const fresh = [...byKey.keys()].filter((k) => !before.includes(k)).slice(0, count);
-  const forget = fresh.length < count;
-  const rest = forget ? [...byKey.keys()].filter((k) => !fresh.includes(k)).slice(0, count - fresh.length) : [];
-  return { questions: [...fresh, ...rest].map((k) => byKey.get(k)!), asked: forget ? [] : before };
+  const { items, asked: kept } = freshDeal(pool, asked, count, ratherKey);
+  return { questions: items, asked: kept };
 }
 
 /** Starts a game from `pool`, the picked packs' questions as they are now, shuffled (pack.ts). */
