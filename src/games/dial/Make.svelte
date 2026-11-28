@@ -18,7 +18,7 @@
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
   import { wizardBlurb } from '../../lib/wizardAsk';
-  import { remakeAsk, remakeBlurb, remakeChange, remakeFrom, sourceBlock } from '../../lib/remake';
+  import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { customSpectra, slugify, type Spectrum, type SpectrumPack } from '../../lib/content';
   import { BATCH, CHANGE, generatePairs, parsePastedPairs, THEME_CHIPS } from './generate';
@@ -35,7 +35,10 @@
   let theme = $state('');
   /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
   // svelte-ignore state_referenced_locally
-  let source = $state(initial.length ? null : remakeFrom(route.params, 'dial'));
+  const opened = remakeOpen(route.params, 'dial', !initial.length);
+  let source = $state(opened.source);
+  /** The address named a pack that cannot be found: one quiet line says so, until dismissed. */
+  let gone = $state(opened.gone);
   const block = $derived(source ? sourceBlock(source, 'dial') : '');
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
   const ask = $derived(remakeAsk(theme, source, 'dial'));
@@ -106,7 +109,7 @@
     const seen = new Set([...avoid, ...items].map(cardId));
     // A new pack gets a name; cards added to the pack just saved need none.
     if (!savedPack) packName.begin('wizard', ask, 'My pack');
-    if (!savedPack && source) packName.seed(source.pack.name);
+    if (!savedPack && source) packName.seed(remakeName(source, 'dial'));
     const onName = !savedPack && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     try {
       await generatePairs({
@@ -211,6 +214,7 @@
   {#if step === 'theme'}
     {#if !source}<Segmented label="How to make it" options={MODES} bind:value={mode} />{/if}
     {#if savedPack}<p class="muted">Adding to <b>{savedPack.name}</b></p>{/if}
+    <RemakeSource {source} bind:gone ondetach={() => (source = null)} />
   {/if}
   {#if step === 'theme' && mode === 'paste' && !source}
     <PasteList submit="Review cards" label="One per line: Left | Right" placeholder={'Cold | Hot\nUnderrated | Overrated\nCheap | Expensive'}
@@ -219,7 +223,6 @@
     <MagicWords intro={WANTS} />
   {:else if step === 'theme'}
     <form class="stack" onsubmit={(e) => { e.preventDefault(); startFresh(theme); }}>
-      {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
       <WizardRequest id="dial-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. food and cooking scales that would start arguments at a dinner party'} />
       <WizardEffort />
       <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">Make 20</Button>

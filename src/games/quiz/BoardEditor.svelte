@@ -145,6 +145,7 @@
   if (asked && board) {
     boardName.begin('wizard', asked.request, 'My pack');
     if (asked.typed) boardName.type(board.name);
+    else if (asked.source) boardName.seed(board.name); // a remade board's source name stays on changes too
     else boardName.value = board.name;
   }
   function typedName(value: string) {

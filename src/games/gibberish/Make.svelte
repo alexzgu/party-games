@@ -17,7 +17,7 @@
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
   import { wizardBlurb } from '../../lib/wizardAsk';
-  import { remakeAsk, remakeBlurb, remakeChange, remakeFrom, sourceBlock } from '../../lib/remake';
+  import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
   import { CHANGE, generateCards, THEME_CHIPS } from './generate';
@@ -45,7 +45,10 @@
   let theme = $state(demoItems ? 'Movies' : '');
   /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
   // svelte-ignore state_referenced_locally
-  let source = $state(demoItems || demoNoKey ? null : remakeFrom(route.params, 'gibberish'));
+  const opened = remakeOpen(route.params, 'gibberish', !(demoItems || demoNoKey));
+  let source = $state(opened.source);
+  /** The address named a pack that cannot be found: one quiet line says so, until dismissed. */
+  let gone = $state(opened.gone);
   const block = $derived(source ? sourceBlock(source, 'gibberish') : '');
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
   const ask = $derived(remakeAsk(theme, source, 'gibberish'));
@@ -93,7 +96,7 @@
     if (!ask.trim()) return;
     // A new pack gets a name; cards added to one of mine need none.
     if (!destPack) packName.begin('wizard', ask, 'My pack');
-    if (!destPack && source) packName.seed(source.pack.name);
+    if (!destPack && source) packName.seed(remakeName(source, 'gibberish'));
     const onName = !destPack && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     reviewing = true;
     error = '';
@@ -175,6 +178,7 @@
   {#if !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
   {/if}
+  {#if !reviewing}<RemakeSource {source} bind:gone ondetach={() => (source = null)} />{/if}
   {#if !reviewing && mode === 'paste' && !source}
     <PasteList submit="Review cards" label="Phrase | Answer | Category (optional)"
       placeholder={'Eye Scream | Ice Cream | Food\nSand A Claws | Santa Claus | Holiday\nHair Eye Pot Her | Harry Potter'}
@@ -185,7 +189,6 @@
     <MagicWords intro={WANTS} demo={demoNoKey} />
   {:else if !reviewing}
     <form class="theme" onsubmit={(e) => { e.preventDefault(); void run(); }}>
-      {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
       <WizardRequest id="gibberish-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. famous 90s movies and the stars in them, nothing too obscure'} />
       {#if !source}<div class="chips" role="group" aria-label="Ideas">
         {#each THEME_CHIPS as c (c)}

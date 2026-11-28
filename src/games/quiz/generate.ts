@@ -103,7 +103,10 @@ export async function generateBoard(opts: {
   signal?: AbortSignal;
   /** A pack to remake, as its source block (lib/remake.ts). */
   source?: string;
-  /** The stand-in name and description, in place of the request's (a remade board's: its source's). */
+  /**
+   * The name and description to start with, in place of the request's: a remade board's, from its
+   * source. That name stays: Fizzwick is not asked for one.
+   */
   start?: Pick<QuizBoard, 'name' | 'blurb'>;
 }): Promise<QuizBoard> {
   const cats = Math.min(MAX_CATEGORIES, Math.max(1, opts.cats));
@@ -111,11 +114,11 @@ export async function generateBoard(opts: {
   let board = { ...emptyBoardFor(opts.topic, cats, levels), ...opts.start };
   await streamLines({
     system: SYSTEM,
-    prompt: buildPrompt(opts.topic, cats, levels, opts.source),
+    prompt: opts.start ? boardAsk(opts.topic, cats, levels, opts.source) : buildPrompt(opts.topic, cats, levels, opts.source),
     signal: opts.signal,
     maxTokens: tokensFor(cats, levels),
     // Nobody can type in the board's name while it streams: Fizzwick's good name replaces the stand-in.
-    onName: (raw) => {
+    onName: opts.start ? undefined : (raw) => {
       const name = cleanName(raw);
       if (!name) return;
       board = { ...board, name };

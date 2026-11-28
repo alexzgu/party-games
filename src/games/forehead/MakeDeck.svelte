@@ -19,7 +19,7 @@
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
-  import { droppedNote, instantBlurb, instantWords, isInstant, remakeAsk, remakeBlurb, remakeChange, remakeFrom, sourceBlock } from '../../lib/remake';
+  import { droppedNote, instantBlurb, instantWords, isInstant, remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { back, go, route } from '../../lib/router.svelte';
   import { freshName } from '../../lib/packfile';
   import { sfx } from '../../lib/sound';
@@ -51,7 +51,10 @@
   let error = $state('');
   let controller: AbortController | null = null;
   /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
-  let source = $state(start.into || start.isDemo ? null : remakeFrom(route.params, 'forehead'));
+  const opened = remakeOpen(route.params, 'forehead', !start.into && !start.isDemo);
+  let source = $state(opened.source);
+  /** The address named a pack that cannot be found: one quiet line says so, until dismissed. */
+  let gone = $state(opened.gone);
   const block = $derived(source ? sourceBlock(source, 'forehead') : '');
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
   const ask = $derived(remakeAsk(theme, source, 'forehead'));
@@ -104,7 +107,7 @@
     const before = items.length;
     // A new pack gets a name; words added to one of mine need none.
     if (!targetDeck) packName.begin('wizard', ask, 'Wizard pack');
-    if (!targetDeck && source) packName.seed(source.pack.name);
+    if (!targetDeck && source) packName.seed(remakeName(source, 'forehead'));
     const onName = !targetDeck && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     try {
       await generateWords({
@@ -173,14 +176,14 @@
   onDestroy(() => controller?.abort());
 
   // A Don't Say It or Sketchy pack's words need no wizard: straight to the review, under its name.
-  const opened = untrack(() => source);
-  if (opened && isInstant(opened.game, 'forehead')) {
-    const got = instantWords(opened);
+  const from = opened.source;
+  if (from && isInstant(from.game, 'forehead')) {
+    const got = instantWords(from);
     mode = 'paste';
-    deckName = opened.pack.name.slice(0, 40);
+    deckName = remakeName(from, 'forehead');
     instant = true;
     pasted(got.words, droppedNote(got.dropped, 'forehead'));
-  } else if (opened) mode = 'claude';
+  } else if (from) mode = 'claude';
 </script>
 
 {#snippet saveTo()}
@@ -192,6 +195,7 @@
 <Screen title="Make a pack" accent="var(--c-forehead)">
   {#if phase === 'form'}
     {#if !source}<Segmented label="How to make it" options={MODES} bind:value={mode} />{/if}
+    <RemakeSource {source} bind:gone ondetach={() => (source = null)} />
     {#if mode === 'paste'}
       <PasteList submit="Review words" label="One word or phrase per line" placeholder={'Moon Landing\nTaylor Swift\nPizza Rat, Karaoke Night'}
         parse={(t) => parsePastedWords(t, targetDeck?.words ?? [])} onadd={pasted} bind:text={pasteText}>
@@ -206,7 +210,6 @@
       <MagicWords intro={WANTS} />
     {:else}
       <form class="stack" onsubmit={(e) => { e.preventDefault(); if (ask.trim()) void run(); }}>
-        {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
         <WizardRequest id="forehead-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : "e.g. French pastries you'd find in a Paris bakery, nothing too obscure"} autofocus={!source} />
         {#if !source}<div class="chips" aria-label="Ideas">
           {#each THEME_CHIPS as t (t)}

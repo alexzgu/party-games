@@ -15,7 +15,7 @@
   import RemakeSource from './RemakeSource.svelte';
   import { WizardChanges as Changes } from '../lib/wizardChanges.svelte';
   import { PackName } from '../lib/packName.svelte';
-  import { remakeAsk, remakeBlurb, remakeChange, remakeFrom, sourceBlock } from '../lib/remake';
+  import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../lib/remake';
   import { route as here } from '../lib/router.svelte';
   import { slugify, type PackMeta } from '../lib/content';
   import { hasKey, WANTS } from '../lib/claude';
@@ -88,7 +88,10 @@
   onDestroy(() => ctrl?.abort());
   /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
   // svelte-ignore state_referenced_locally
-  let source = $state(remakeFrom(here.params, game));
+  const opened = remakeOpen(here.params, game);
+  let source = $state(opened.source);
+  /** The address named a pack that cannot be found: one quiet line says so, until dismissed. */
+  let gone = $state(opened.gone);
   const block = $derived(source ? sourceBlock(source, game) : '');
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
   const ask = $derived(remakeAsk(theme, source, game));
@@ -138,7 +141,7 @@
     byPass = libraryOn(game) && passedSoFar(byPass, items.length);
     if (!ask.trim()) return;
     packName.begin('wizard', ask, defaultName);
-    if (source) packName.seed(source.pack.name);
+    if (source) packName.seed(remakeName(source, game));
     reviewing = true;
     error = '';
     streaming = true;
@@ -181,6 +184,7 @@
   {#if !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
   {/if}
+  {#if !reviewing}<RemakeSource {source} bind:gone ondetach={() => (source = null)} />{/if}
   {#if !reviewing && mode === 'paste' && !source}
     <label class="field">
       <span>Pack name</span>
@@ -197,7 +201,6 @@
     <MagicWords intro={WANTS} />
   {:else if !reviewing}
     <form class="stack" onsubmit={(e) => { e.preventDefault(); void run(); }}>
-      {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
       <WizardRequest id="{game}-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : requestHint} />
       {#if !source}<div class="chips" role="group" aria-label="Ideas">
         {#each chips as t (t)}

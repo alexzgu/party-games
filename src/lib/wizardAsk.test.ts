@@ -105,6 +105,29 @@ describe('the name on the review screen', () => {
     expect(n.saved('board games', 'My pack')).toBe('Board Games');
   });
 
+  it("holds a seeded name like a typed one, on changes too, until the field is emptied", () => {
+    const n = new PackName();
+    n.begin('wizard', 'a Spectrum version of the source pack below', 'My pack');
+    n.seed('Classic (2)');
+    expect(n.value).toBe('Classic (2)');
+    expect(n.wanted).toBe(false); // the first run asks no name
+    n.suggest('Something Else');
+    n.askAgain(); // "Ask for changes"
+    expect(n.wanted).toBe(false);
+    n.suggest('Something Else');
+    expect(n.value).toBe('Classic (2)');
+    n.type('Classic (2) Remix');
+    n.type('');
+    expect(n.wanted).toBe(true); // emptied: Fizzwick may name it
+    n.suggest('Something Else');
+    expect(n.value).toBe('Something Else');
+    const m = new PackName();
+    m.seed('Classic');
+    m.reset(); // back to the request: the next run seeds it again
+    expect(m.value).toBe('');
+    expect(m.wanted).toBe(true);
+  });
+
   it('keeps a typed name only for the pack it was typed for', () => {
     const n = new PackName();
     n.begin('paste', '', '');

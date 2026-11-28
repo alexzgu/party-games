@@ -15,7 +15,7 @@
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
-  import { remakeAsk, remakeBlurb, remakeChange, remakeFrom, sourceBlock } from '../../lib/remake';
+  import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { customSnark, slugify, snarkPacks } from '../../lib/content';
   import { hasKey, WANTS } from '../../lib/claude';
@@ -34,7 +34,10 @@
   const MODES = [{ value: 'paste' as const, label: 'Paste', tip: 'Type or paste your own, one per line' }, { value: 'claude' as const, label: '🧙 Wizard', tip: 'Fizzwick writes prompts from what you ask for' }];
   /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
   // svelte-ignore state_referenced_locally
-  let source = $state(remakeFrom(route.params, 'snark'));
+  const opened = remakeOpen(route.params, 'snark');
+  let source = $state(opened.source);
+  /** The address named a pack that cannot be found: one quiet line says so, until dismissed. */
+  let gone = $state(opened.gone);
   const block = $derived(source ? sourceBlock(source, 'snark') : '');
   // svelte-ignore state_referenced_locally
   let mode = $state<'paste' | 'claude'>(hasKey() || source ? 'claude' : 'paste');
@@ -87,7 +90,7 @@
     byPass = passedSoFar(byPass, items.length);
     if (!ask.trim()) return;
     packName.begin('wizard', ask, 'My prompts');
-    if (source) packName.seed(source.pack.name);
+    if (source) packName.seed(remakeName(source, 'snark'));
     const onName = packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     reviewing = true;
     error = '';
@@ -129,6 +132,7 @@
   {#if !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
   {/if}
+  {#if !reviewing}<RemakeSource {source} bind:gone ondetach={() => (source = null)} />{/if}
   {#if !reviewing && mode === 'paste' && !source}
     <label class="field">
       <span>Pack name</span>
@@ -139,7 +143,6 @@
     <MagicWords intro={WANTS} />
   {:else if !reviewing}
     <form class="stack" onsubmit={(e) => { e.preventDefault(); void run(); }}>
-      {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
       <WizardRequest id="snark-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. living with roommates: chore wars, passive-aggressive notes, a bit cheeky'} />
       {#if !source}<div class="chips" role="group" aria-label="Ideas">
         {#each THEME_CHIPS as t (t)}

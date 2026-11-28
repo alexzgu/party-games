@@ -14,8 +14,7 @@
   import WizardRequest from '../../components/WizardRequest.svelte';
   import WizardNote from '../../components/WizardNote.svelte';
   import RemakeSource from '../../components/RemakeSource.svelte';
-  import { remakeAsk, remakeBlurb, remakeFrom, sourceBlock } from '../../lib/remake';
-  import { NAME_MAX } from '../../lib/wizardAsk';
+  import { remakeAsk, remakeBlurb, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
   import { blankBoard, DEFAULT_CATEGORIES, DEFAULT_LEVELS, emptyTiles, MAX_CATEGORIES, MAX_LEVELS } from './board';
@@ -45,7 +44,10 @@
     { value: 'claude' as const, label: '🧙 Wizard', tip: 'Fizzwick writes the clues from what you ask for' },
   ];
   /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
-  let source = $state(remakeFrom(route.params, 'quiz'));
+  const opened = remakeOpen(route.params, 'quiz');
+  let source = $state(opened.source);
+  /** The address named a pack that cannot be found: one quiet line says so, until dismissed. */
+  let gone = $state(opened.gone);
   // svelte-ignore state_referenced_locally
   let mode = $state<'blank' | 'paste' | 'claude'>(keyed || source ? 'claude' : 'blank');
   let name = $state('');
@@ -83,8 +85,8 @@
     error = '';
     streaming = true;
     byPass = viaPass();
-    // A remade board starts under its source's name and says where it came from (Fizzwick's name still replaces the stand-in).
-    const start = source ? { name: source.pack.name.slice(0, NAME_MAX), blurb: remakeBlurb(topic, source) } : undefined;
+    // A remade board keeps its source's name (Fizzwick is not asked for one) and says where it came from.
+    const start = source ? { name: remakeName(source, 'quiz'), blurb: remakeBlurb(topic, source) } : undefined;
     live = { ...emptyBoardFor(request, cats, len), ...start };
     ctrl = new AbortController();
     const signal = ctrl.signal;
@@ -152,6 +154,7 @@
     </section>
   {:else}
     {#if !source}<Segmented label="How to make it" options={MODES} bind:value={mode} />{/if}
+    <RemakeSource {source} bind:gone ondetach={() => (source = null)} />
 
     {#if mode === 'blank' && !source}
       <div class="form">
@@ -177,7 +180,6 @@
       </div>
     {:else}
       <div class="form">
-        {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
         <WizardRequest id="quiz-request" bind:value={topic} placeholder={source ? 'Anything else? e.g. only the hardest ones' : "e.g. Taylor Swift's eras for casual fans, from her country days to now"} />
         {#if !source}<div class="chips" role="group" aria-label="Ideas">
           {#each TOPICS as t (t)}

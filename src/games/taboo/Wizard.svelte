@@ -9,10 +9,9 @@
   import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
-  import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
-  import { remakeAsk, remakeChange, sourceBlock, type RemakeSource as Source } from '../../lib/remake';
+  import { remakeAsk, remakeChange, remakeName, sourceBlock, type RemakeSource as Source } from '../../lib/remake';
   import { hasKey, WANTS } from '../../lib/claude';
   import type { TabooCard } from '../../lib/content';
   import { sfx } from '../../lib/sound';
@@ -23,10 +22,10 @@
   // "🧙 Ask the wizard" on a new pack: what the player wants and a size, then Fizzwick's cards
   // stream into Triage under the pack's name; the kept ones become the pack. `taken` is every word
   // already on the phone.
-  let { taken, reviewing = $bindable(false), source = $bindable(null), onsave }: {
+  let { taken, reviewing = $bindable(false), source = null, onsave }: {
     taken: () => string[];
     reviewing?: boolean;
-    /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
+    /** The pack this one remakes ("Remake" on another game's pack); its line and ✕ are the editor's. */
     source?: Source | null;
     /** `byPass`: every card came through a magic-words pass, so the pack may be shared. */
     /** `request`: what the player asked for, whole. */
@@ -65,7 +64,7 @@
     byPass = passedSoFar(byPass, items.length);
     if (!ask.trim()) return;
     name.begin('wizard', ask, 'My pack');
-    if (source) name.seed(source.pack.name);
+    if (source) name.seed(remakeName(source, 'taboo'));
     const onName = name.wanted ? (s: string) => name.suggest(s) : undefined;
     reviewing = true;
     error = '';
@@ -97,7 +96,6 @@
   <MagicWords intro={WANTS} />
 {:else if !reviewing}
   <form class="stack" onsubmit={(e) => { e.preventDefault(); void run(); }}>
-    {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
     <WizardRequest id="taboo-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. summer camp memories: activities, camp food, counselors, nothing too niche'} />
     {#if !source}<div class="chips" role="group" aria-label="Ideas">
       {#each THEME_CHIPS as t (t)}

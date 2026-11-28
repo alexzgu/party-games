@@ -15,6 +15,7 @@
   import Wizard from './Wizard.svelte';
   import AddMore from '../../components/AddMore.svelte';
   import Segmented from '../../components/Segmented.svelte';
+  import RemakeSource from '../../components/RemakeSource.svelte';
   import { hasKey } from '../../lib/claude';
   import { mergeOnTop } from '../../lib/addMore';
   import { sfx } from '../../lib/sound';
@@ -25,7 +26,7 @@
   import { selectPack } from './persist';
   import { MORE_RANGE, moreCards } from './generate';
   import { afterRun, shareWizardPack } from '../../lib/library';
-  import { remakeBlurb, remakeFrom } from '../../lib/remake';
+  import { remakeBlurb, remakeOpen } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
 
   let { id, onback }: { id: string | null; onback: () => void } = $props();
@@ -142,7 +143,10 @@
   const MODES = [{ value: 'write' as const, label: 'Write', tip: 'Type or paste your own cards' }, { value: 'claude' as const, label: '🧙 Wizard', tip: 'Fizzwick writes cards from what you ask for' }];
   /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
   // svelte-ignore state_referenced_locally
-  let source = $state(id === null ? remakeFrom(route.params, 'taboo') : null);
+  const opened = remakeOpen(route.params, 'taboo', id === null);
+  let source = $state(opened.source);
+  /** The address named a pack that cannot be found: one quiet line says so, until dismissed. */
+  let gone = $state(opened.gone);
   // svelte-ignore state_referenced_locally
   let mode = $state<'write' | 'claude'>(hasKey() || source ? 'claude' : 'write');
   /** The wizard's cards are on screen for review: the mode switch is hidden. */
@@ -185,10 +189,11 @@
   {#if pack && !pack.id && !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
   {/if}
+  {#if pack && !pack.id && !reviewing}<RemakeSource {source} bind:gone ondetach={() => (source = null)} />{/if}
   {#if !pack}
     <p class="muted">This pack is no longer on this phone.</p>
   {:else if !pack.id && mode === 'claude'}
-    <Wizard taken={otherWords} bind:reviewing bind:source onsave={conjured} />
+    <Wizard taken={otherWords} bind:reviewing {source} onsave={conjured} />
   {:else}
     <PinnedPanel kind="editor" label="taboo-cards-h" foldId="taboo-details" foldName="details" foldSpoken="pack details" needed={pack.cards.length === 0} keep="items">
       {#snippet top()}

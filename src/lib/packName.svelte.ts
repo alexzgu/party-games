@@ -4,10 +4,12 @@
 // belongs to the pack it was typed for: a run started in another way (paste, by hand, wizard) or
 // with other words is a new pack, and starts afresh. A typed name is never replaced: while Fizzwick
 // rewrites the pack the field is read-only, and putting an earlier name back (a failed or stopped
-// change, Undo) happens only when the player has not typed since that name was on screen.
+// change, Undo) happens only when the player has not typed since that name was on screen. A name
+// seeded from elsewhere (a remade pack's source) counts as typed, on the first run and on changes,
+// until the player empties the field; going back to the request lets it go, to be seeded again.
 import { cleanName, cleanRequest, NAME_MAX, nameFrom } from './wizardAsk';
 
-export interface NameSnapshot { value: string; typed: boolean; suggested: boolean; for: string | null; typings: number }
+export interface NameSnapshot { value: string; typed: boolean; suggested: boolean; seeded: boolean; for: string | null; typings: number }
 
 export class PackName {
   value = $state('');
@@ -17,12 +19,14 @@ export class PackName {
   /** How many times the player has typed in the field. */
   #typings = 0;
   #suggested = false;
+  /** The name on screen was seeded (`seed`), and the field has not been emptied since. */
+  #seeded = false;
   /** The way and the request of the pack on screen ("wizard\u0000pastries"). */
   #for: string | null = null;
 
-  /** Whether the next run should ask Fizzwick for a name: the player has not typed one and he has not given a good one. */
+  /** Whether the next run should ask Fizzwick for a name: the player has not typed one, none was seeded, and he has not given a good one. */
   get wanted(): boolean {
-    return !this.#typed && !this.#suggested;
+    return !this.#typed && !this.#seeded && !this.#suggested;
   }
 
   /**
@@ -36,35 +40,38 @@ export class PackName {
       this.#for = pack;
       this.#typed = false;
       this.#suggested = false;
+      this.#seeded = false;
     }
     if (this.wanted) this.value = nameFrom(request, empty);
   }
 
-  /** Fizzwick's suggestion: taken only when it is a good name and the player has not typed one. */
+  /** Fizzwick's suggestion: taken only when it is a good name and the player has not typed one (nor was one seeded). */
   suggest(raw: string): void {
     const n = cleanName(raw);
-    if (this.#typed || !n) return;
+    if (this.#typed || this.#seeded || !n) return;
     this.value = n;
     this.#suggested = true;
   }
 
   /**
-   * A name to start from that is not Fizzwick's (a remade pack's source name): shown, and counted
-   * as suggested so he is not asked for one, while nobody has set a name yet.
+   * A name to start from that is not Fizzwick's (a remade pack's source name), while nobody has set
+   * one yet: shown, and held like a typed name (he is not asked for one, on this run or on changes).
    */
   seed(name: string): void {
     const n = name.trim().slice(0, NAME_MAX);
     if (!this.wanted || !n) return;
     this.value = n;
-    this.#suggested = true;
+    this.#seeded = true;
   }
 
-  /** The player typed in the field. */
+  /** The player typed in the field. Emptying a seeded name lets it go: the field is nobody's again. */
   type(value: string): void {
     if (this.locked) return;
     this.value = value;
-    this.#typed = true;
     this.#typings++;
+    const letGo = this.#seeded && !value.trim();
+    this.#seeded = this.#seeded && !letGo;
+    this.#typed = !letGo;
   }
 
   /** Makes the field read-only (`on`) or editable again. */
@@ -76,17 +83,18 @@ export class PackName {
   reset(): void {
     if (this.#typed) return;
     this.#suggested = false;
+    this.#seeded = false;
     this.value = '';
   }
 
-  /** A change is asked for: a name the player has not typed is asked of Fizzwick again (the old one may no longer fit). */
+  /** A change is asked for: Fizzwick's own name is asked of him again (the old one may no longer fit); a typed or seeded one stays. */
   askAgain(): void {
     if (!this.#typed) this.#suggested = false;
   }
 
   /** Everything about the name, to put back on Undo or when a change fails. */
   snapshot(): NameSnapshot {
-    return { value: this.value, typed: this.#typed, suggested: this.#suggested, for: this.#for, typings: this.#typings };
+    return { value: this.value, typed: this.#typed, suggested: this.#suggested, seeded: this.#seeded, for: this.#for, typings: this.#typings };
   }
 
   /** Puts `s` back, unless the player has typed since it was taken: the field then stays theirs. */
@@ -95,6 +103,7 @@ export class PackName {
     this.value = s.value;
     this.#typed = s.typed;
     this.#suggested = s.suggested;
+    this.#seeded = s.seeded;
     this.#for = s.for;
   }
 

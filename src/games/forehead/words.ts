@@ -9,10 +9,14 @@ export const MAX_ITEM_CHARS = 40;
 
 const SMALL = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'vs']);
 
+/**
+ * "road trip" or "Road trip" → "Road Trip": each word's first letter upper, small words after the
+ * first as they are, and so is a word with a capital past its first letter ("iPhone", "DJ").
+ */
 export function titleCase(s: string): string {
   return s
     .split(' ')
-    .map((w, i) => (i > 0 && SMALL.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .map((w, i) => ((i > 0 && SMALL.has(w)) || /\p{Lu}/u.test(w.slice(1)) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
     .join(' ');
 }
 

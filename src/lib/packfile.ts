@@ -329,6 +329,12 @@ export const isBuiltinPack = (game: PackGameId, id: string): boolean => STORES[g
 /** A game's built-in packs as shipped. */
 export const builtinPacks = (game: PackGameId): readonly AnyPack[] => STORES[game].builtins();
 
+/** `name`, or `name (2)`, … : the first that no built-in or saved pack of `game` is called (any case). */
+export function freshPackName(game: PackGameId, name: string): string {
+  const names = new Set(STORES[game].names().map((n) => n.toLowerCase()));
+  return freshName(name, (x) => names.has(x));
+}
+
 /**
  * Names for new packs of the player's own that nothing uses: no built-in or saved pack, and no
  * other name given out here (nor `own`, saved yet or not). A split-off part (`part`) gets a random id: no pack
