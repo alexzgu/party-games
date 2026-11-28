@@ -53,6 +53,7 @@ describe('within and aboutOf', () => {
     expect(aboutOf('Conjured by Fizzwick: Disney villains')).toBe('Disney villains');
     expect(aboutOf('Made on this phone')).toBe('');
     expect(aboutOf('12 prompts')).toBe('');
+    expect(aboutOf('A Heads Down. pack')).toBe(''); // the neutral description a pack is shared with
     expect(aboutOf('Dorms and finals')).toBe('Dorms and finals');
   });
 });

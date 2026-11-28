@@ -20,7 +20,8 @@
   import { slugify, type PackMeta } from '../lib/content';
   import { hasKey, WANTS } from '../lib/claude';
   import { sfx } from '../lib/sound';
-  import { afterRun, libraryOn, passedSoFar, shareWizardPack } from '../lib/library';
+  import { shareWizardPack } from '../lib/library';
+  import { ShareChoice } from '../lib/shareChoice.svelte';
   import { NO_ROOM, putSplit, type AnyPack } from '../lib/packfile';
   import { addItems, itemKey, packItems, parseLists, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
   import { askLine, changeGame, generateItems, listCapRule, type ListWizard } from '../lib/listWizard';
@@ -114,7 +115,7 @@
   const changes = new Changes({
     game: remakeChange(changeGame(wizard, range.max), () => block), request: () => ask, asked: () => changeFloor(count, items.filter((i) => i.field === specs[0].field).length), amount: () => amount, avoid: () => packs().flatMap((p) => packItems(specs, p)),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => packName, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = libraryOn(game) && passedSoFar(byPass, n); error = ''; },
+    name: () => packName, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; },
   });
 
   /** "Fix" on Fizzwick's items: every other pack's items are in use (a list game's items are new across all packs). */
@@ -143,15 +144,16 @@
   }
 
   /**
-   * Whether everything the wizard put on screen came through a magic-words pass (shared only then),
-   * in a game the Community library takes: a pack of any other game is never marked for sharing.
+   * What saving shares to Community, and whether everything the wizard put on screen came through a
+   * magic-words pass (shared only then, and only in a game the Community library takes).
    */
-  let byPass = false;
+  // svelte-ignore state_referenced_locally
+  const share = new ShareChoice(game);
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
-    byPass = libraryOn(game) && passedSoFar(byPass, items.length);
+    share.runStarts(items.length);
     if (!ask.trim()) return;
     packName.begin('wizard', ask, defaultName);
     if (source) packName.seed(remakeName(source, game));
@@ -185,10 +187,10 @@
   function save(kept: ListItem[]) {
     const n = packName.saved(ask, defaultName);
     const id = newId(n);
-    const pack = afterRun(addItems(empty(id, n, remakeBlurb(theme, source)), specs, $state.snapshot(kept) as ListItem[]), byPass, true);
+    const pack = share.stamp(addItems(empty(id, n, remakeBlurb(theme, source)), specs, $state.snapshot(kept) as ListItem[]), true);
     const saved = putSplit(game, pack);
     if (!saved.length) { unsaved = NO_ROOM; return; }
-    for (const p of saved) void shareWizardPack(game, p as unknown as AnyPack, byPass);
+    for (const p of saved) void shareWizardPack(game, p as unknown as AnyPack, share.value);
     sfx.correct();
     onsaved(saved.map((p) => p.id));
   }
@@ -238,7 +240,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your {one}…</p>
     {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
-    <Triage {items} {keyOf} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={listCapRule(wizard, count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+    <Triage {items} {keyOf} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={listCapRule(wizard, count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
       {#snippet below()}<WizardChanges {changes} />{/snippet}
       {#snippet item(i: ListItem)}
         <span class="it">

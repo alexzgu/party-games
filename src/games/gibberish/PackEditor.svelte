@@ -11,7 +11,8 @@
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
-  import { afterRun, shareWizardPack } from '../../lib/library';
+  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, MORE_RANGE, moreCards } from './generate';
   import { answerKey } from './parse';
   import { tick } from 'svelte';
@@ -87,9 +88,9 @@
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
   const otherCards = () => gibberishPacks().filter((p) => p.id !== id).flatMap((p) => p.cards);
-  function addMore(kept: GibberishCard[], byPass: boolean) {
-    if (pack) persist(afterRun({ ...pack, cards: mergeOnTop(pack.cards, kept, answerKey) }, byPass, false));
-    if (pack) void shareWizardPack('gibberish', $state.snapshot(pack), byPass);
+  function addMore(kept: GibberishCard[], share: ShareChoice) {
+    if (pack) persist(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, kept, answerKey) }, false));
+    if (pack) void shareWizardPack('gibberish', $state.snapshot(pack), share.value);
     query = '';
     adding = false;
     sfx.correct();
@@ -122,7 +123,7 @@
 
 {#if adding && pack}
   {@const p = $state.snapshot(pack)}
-  <AddMore name={p.name} noun="cards" range={MORE_RANGE} steerHint="e.g. more movies, harder"
+  <AddMore game="gibberish" pack={p} name={p.name} noun="cards" range={MORE_RANGE} steerHint="e.g. more movies, harder"
     ask={(o) => moreCards(p, otherCards(), o)} keyOf={answerKey} onadd={addMore} onclose={() => (adding = false)}>
     {#snippet item(c: GibberishCard)}
       <span class="it">
@@ -162,7 +163,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions game="gibberish" {pack} onshared={() => { if (pack) pack.shared = true; }} />
+          <PackActions game="gibberish" {pack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} />
 
           <label class="name">
             <span>Pack name</span>

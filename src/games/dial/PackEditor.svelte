@@ -13,7 +13,8 @@
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
-  import { afterRun, shareWizardPack } from '../../lib/library';
+  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, MORE_RANGE, moreCards } from './generate';
   import { customSpectra, spectrumPacks, type Spectrum, type SpectrumPack } from '../../lib/content';
   import { matches, sorted, type SortKey } from '../../lib/listing';
@@ -109,9 +110,9 @@
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
   const otherCards = () => spectrumPacks().filter((p) => p.id !== id).flatMap((p) => p.cards);
-  function addMore(kept: Spectrum[], byPass: boolean) {
-    if (pack) save(afterRun({ ...pack, cards: mergeOnTop(pack.cards, kept, cardId) }, byPass, false));
-    if (pack) void shareWizardPack('dial', pack, byPass);
+  function addMore(kept: Spectrum[], share: ShareChoice) {
+    if (pack) save(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, kept, cardId) }, false));
+    if (pack) void shareWizardPack('dial', pack, share.value);
     query = '';
     adding = false;
   }
@@ -143,7 +144,7 @@
 
 {#if adding && pack}
   {@const p = pack}
-  <AddMore name={p.name} noun="cards" range={MORE_RANGE} accent="var(--c-dial)" steerHint="e.g. more about food, spicier"
+  <AddMore game="dial" pack={p} name={p.name} noun="cards" range={MORE_RANGE} accent="var(--c-dial)" steerHint="e.g. more about food, spicier"
     ask={(o) => moreCards(p, otherCards(), o)} keyOf={cardId} onadd={addMore} onclose={() => (adding = false)}>
     {#snippet item(c: Spectrum)}<span class="scale">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
   </AddMore>
@@ -171,7 +172,7 @@
             {#if !builtin}<span class="tag">yours</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}
             {#if !builtin && pack.cards.length}<LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}
           </p>
-          <PackActions game="dial" {pack} onshared={() => (pack = pack && { ...pack, shared: true })} />
+          <PackActions game="dial" {pack} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} />
         {/if}
 
         <form class="add" onsubmit={add}>

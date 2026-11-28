@@ -10,7 +10,8 @@
   import SaveTo from '../../components/SaveTo.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
   import { customDecks, dedupe, slugify, wordDecks, type WordDeck } from '../../lib/content';
-  import { afterRun, passedSoFar, shareWizardPack } from '../../lib/library';
+  import { shareWizardPack } from '../../lib/library';
+  import { ShareChoice } from '../../lib/shareChoice.svelte';
   import { hasKey, WANTS } from '../../lib/claude';
   import MagicWords from '../../components/MagicWords.svelte';
   import WizardRequest from '../../components/WizardRequest.svelte';
@@ -83,7 +84,7 @@
   const changes = new Changes({
     game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => targetDeck?.words ?? [],
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => (targetDeck ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+    name: () => (targetDeck ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; },
   });
 
   /** "Fix" on Fizzwick's words: words only need to be new within the pack (the one added to, when adding). */
@@ -100,13 +101,16 @@
     phase = 'triage';
   }
 
-  /** Whether everything the wizard put on screen came through a magic-words pass (shared only then). */
-  let byPass = false;
+  /**
+   * What saving shares to Community, and whether everything the wizard put on screen came through a
+   * magic-words pass (shared only then: pasted words never were).
+   */
+  const share = new ShareChoice('forehead', { target: () => targetDeck ?? null, wizard: () => mode === 'claude' && !instant });
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
-    byPass = passedSoFar(byPass, items.length);
+    share.runStarts(items.length);
     error = '';
     streaming = true;
     phase = 'triage';
@@ -135,10 +139,9 @@
   function save(kept: string[]) {
     let id = target;
     let saved: WordDeck;
-    const run = mode === 'claude' && byPass; // pasted words were not made through a pass
     if (targetDeck) {
       // On top, like words typed in the deck editor: the list reads newest first.
-      saved = afterRun({ ...targetDeck, words: dedupe([...kept, ...targetDeck.words]) }, run, false);
+      saved = share.stamp({ ...targetDeck, words: dedupe([...kept, ...targetDeck.words]) }, false);
       customDecks.put(saved);
     } else {
       const fromPaste = mode === 'paste';
@@ -146,11 +149,11 @@
       const name = freshName(typed, (n) => wordDecks().some((d) => d.name.toLowerCase() === n)); // never two tiles alike
       id = 'my-' + slugify(name) + '-' + Date.now().toString(36);
       const blurb = instant && source ? instantBlurb(source) : fromPaste ? 'Pasted list' : remakeBlurb(theme, source);
-      saved = afterRun<WordDeck>({ id, name, emoji: fromPaste ? '📝' : '✨', blurb, words: dedupe(kept) }, run, true);
+      saved = share.stamp<WordDeck>({ id, name, emoji: fromPaste ? '📝' : '✨', blurb, words: dedupe(kept) }, true);
       customDecks.put(saved);
     }
     // What the wizard made, or the pack it added to, goes to the Community library whole.
-    if (kept.length) void shareWizardPack('forehead', saved, run);
+    if (kept.length) void shareWizardPack('forehead', saved, share.value);
     // A new pack is played on its own; words added to a pack keep the packs already picked.
     if (kept.length && !targetDeck) prefs.deckIds = [id];
     else if (kept.length && !prefs.deckIds.includes(id)) prefs.deckIds = [id, ...prefs.deckIds];
@@ -258,7 +261,7 @@
         <Button size="sm" variant="secondary" onclick={() => run()} disabled={changes.writing}>Try again</Button>
       </div>
     {/if}
-    <Triage {items} keyOf={itemKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && ask && keyReady ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' && ask ? run : undefined}>
+    <Triage {items} keyOf={itemKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && ask && keyReady ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} {share} onsave={save} oncancel={cancel} onmore={mode === 'claude' && ask ? run : undefined}>
       {#snippet item(s: string)}<span class="word">{s}</span>{/snippet}
       {#snippet below()}{#if mode === 'claude' && ask}<WizardChanges {changes} />{/if}{/snippet}
     </Triage>

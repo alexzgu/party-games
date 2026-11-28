@@ -4,6 +4,7 @@
 // to new items and merges the kept ones into the pack.
 import { streamLines, type Turn } from './claude';
 import { amountLine, type Amount, type Cap } from './cap';
+import { GAMES } from '../app.config';
 
 /** What the player asked for: the cap, the amount sent for it (cap.ts `amountFor`), and an optional steer ("more 90s ones", "harder"). */
 export interface MoreAsk {
@@ -70,10 +71,13 @@ export function inUse(lines: readonly string[], head = 'These are already in use
   return used.length ? `${head}:\n${used.join('\n')}` : '';
 }
 
+/** The neutral descriptions packs are shared with ("A Heads Down. pack", library.ts `neutralDescription`). */
+const NEUTRAL = new Set(GAMES.map((g) => `a ${g.name} pack`.toLowerCase()));
+
 /** The theme a pack's description gives: the app's own placeholder blurbs say nothing about it. */
 export function aboutOf(blurb: string): string {
   const b = blurb.trim().replace(/^Conjured by Fizzwick:?\s*/i, '');
-  return /^(pasted list|(made|pasted) on this phone|conjured by fizzwick|\d+ prompts)$/i.test(b) ? '' : b;
+  return /^(pasted list|(made|pasted) on this phone|conjured by fizzwick|\d+ prompts)$/i.test(b) || NEUTRAL.has(b.toLowerCase()) ? '' : b;
 }
 
 /** The request for more `noun` on top of a pack, as many as `ask.amount` says (`tell`: a count with the other lists' share, "23 prompts and 92 answers"). */

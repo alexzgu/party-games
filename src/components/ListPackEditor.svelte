@@ -15,7 +15,8 @@
   import type { SortKey } from '../lib/listing';
   import type { PackMeta } from '../lib/content';
   import { sfx } from '../lib/sound';
-  import { afterRun, shareWizardPack } from '../lib/library';
+  import { shareWizardPack, withMarksOf } from '../lib/library';
+  import type { ShareChoice } from '../lib/shareChoice.svelte';
   import { NO_ROOM, putSplit, tooLong, type AnyPack } from '../lib/packfile';
   import { addItems, editProblem, findItems, itemKey, LIST_MAX, listOf, packItems, removeItem, setItem, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
   import { listCapRule, moreItems, type ListWizard } from '../lib/listWizard';
@@ -169,14 +170,14 @@
   }
 
   const others = (): ListItem[] => packs().filter((p) => p.id !== id).flatMap((p) => packItems(specs, p));
-  function added(kept: ListItem[], byPass: boolean): string | void {
+  function added(kept: ListItem[], share: ShareChoice): string | void {
     // On top of the pack as saved now: Fizzwick takes a while, and another tab may have changed it.
     const now = packs().find((p) => p.id === id);
     if (!now) return 'This pack could not be found on this device, so nothing was added. It may have been deleted in another tab.';
-    const marked = afterRun(addItems($state.snapshot(now) as Pack, specs, kept), byPass, false);
+    const marked = share.stamp(addItems($state.snapshot(now) as Pack, specs, kept), false);
     const saved = saveParts(marked);
     if (!saved.length) return NO_ROOM;
-    for (const p of saved) void shareWizardPack(game, p as unknown as AnyPack, byPass);
+    for (const p of saved) void shareWizardPack(game, p as unknown as AnyPack, share.value);
     query = '';
     adding = false;
     sfx.correct();
@@ -215,7 +216,7 @@
 
 {#if adding && pack}
   {@const p = $state.snapshot(pack) as Pack}
-  <AddMore name={p.name} noun={specs[0].many} range={moreRange} {steerHint} capOf={(c) => listCapRule(wizard, c)}
+  <AddMore game={game} pack={p} name={p.name} noun={specs[0].many} range={moreRange} {steerHint} capOf={(c) => listCapRule(wizard, c)}
     ask={(o) => moreItems(wizard, p, others(), o)} {keyOf} onadd={added} onclose={() => (adding = false)}>
     {#snippet item(i: ListItem)}{@render tagged(i)}{/snippet}
   </AddMore>
@@ -242,7 +243,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions {game} pack={pack as unknown as AnyPack} onshared={() => { if (pack) pack.shared = true; }} />
+          <PackActions {game} pack={pack as unknown as AnyPack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} />
           <label class="name">
             <span>Pack name</span>
             <input type="text" bind:value={name} onchange={rename} maxlength="40" autocomplete="off" enterkeyhint="done" />

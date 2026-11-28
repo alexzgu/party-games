@@ -18,7 +18,9 @@
   import { sfx } from '../../lib/sound';
   import * as edit from './board';
   import { loadNewAsk, loadNewBoard, newBoardId, pickBoard, saveNewAsk, saveNewBoard } from './store';
-  import { afterRun, shareWizardPack } from '../../lib/library';
+  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import { ShareChoice } from '../../lib/shareChoice.svelte';
+  import ShareLine from '../../components/ShareLine.svelte';
   import WizardNote from '../../components/WizardNote.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
   import BoardPreview from './BoardPreview.svelte';
@@ -126,11 +128,11 @@
     if (!shapes.includes(shape)) shape = shapes[0];
     adding = true;
   }
-  function addMore(kept: StreamClue[], byPass: boolean) {
+  function addMore(kept: StreamClue[], share: ShareChoice) {
     if (!board) return;
     const at = board.categories.length;
-    update(afterRun(addClues(board, shape, kept), byPass, false));
-    void shareWizardPack('quiz', board, byPass);
+    update(share.stamp(addClues(board, shape, kept), false));
+    void shareWizardPack('quiz', board, share.value);
     if (shape === 'category') ci = Math.min(at, board.categories.length - 1);
     adding = false;
     sfx.correct();
@@ -206,12 +208,19 @@
     onback();
   }
 
+  /**
+   * What saving the board just made shares to Community. Whether Fizzwick wrote all of it through
+   * a pass is the draft's own mark (MakeBoard and "Ask for changes" keep it by the pass rule), so a
+   * board made on the player's own key is never shared, whatever pass the phone also has.
+   */
+  const share = new ShareChoice('quiz', { passed: () => fresh && board?.shared === true });
+
   function saveNew() {
     if (!board) return;
     const clean = edit.tidyBoard(board);
-    const saved = { ...clean, id: newBoardId(clean.name) };
+    const saved = share.stamp({ ...clean, id: newBoardId(clean.name) }, true);
     customQuiz.put(saved); // with the draft's share mark, for a later Add more
-    void shareWizardPack('quiz', saved, true); // the draft is marked only when its run was through a pass
+    void shareWizardPack('quiz', saved, share.value);
     saveNewBoard(null);
     pickBoard(saved.id);
     sfx.correct();
@@ -237,7 +246,7 @@
 
 {#if adding && board}
   {@const b = board}
-  <AddMore name={b.name} noun="clues" steerHint="e.g. more about the 90s, harder"
+  <AddMore game="quiz" pack={b} name={b.name} noun="clues" steerHint="e.g. more about the 90s, harder"
     cta={shape === 'category' ? '✨ Conjure a new category' : '✨ Conjure a harder level'}
     ask={(o) => moreClues(b, shape, o)} keyOf={(k: StreamClue) => `${k.level}|${k.category}`} onadd={addMore} onclose={() => (adding = false)}>
     {#snippet size()}
@@ -279,16 +288,17 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          {#if !fresh}<PackActions game="quiz" pack={board} onshared={() => (board = board && { ...board, shared: true })} />{/if}
+          {#if !fresh}<PackActions game="quiz" pack={board} onmarks={(s) => (board = board && withMarksOf(board, s))} />{/if}
 
           <label class="field">
             <span>Pack name</span>
             <input type="text" value={board.name} oninput={typeName} onchange={() => settleName('name')} maxlength="40" autocomplete="off" enterkeyhint="done" />
           </label>
-          <label class="field">
+          <!-- A board about to be shared takes its description from the line above Save instead. -->
+          {#if !(fresh && share.shows && !share.isPrivate)}<label class="field">
             <span>Short description</span>
             <input type="text" value={board.blurb} oninput={field('blurb')} maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="What it's about" />
-          </label>
+          </label>{/if}
 
           <section class="size" aria-label="Board size">
             <Stepper bind:value={() => len, setLevels} min={1} max={edit.MAX_LEVELS} label="Levels" />
@@ -359,6 +369,7 @@
     {#if changes?.busy}
       <Button size="lg" variant="secondary" onclick={() => changes.stop()} tip="Stops Fizzwick and brings back the board as it was">Stop</Button>
     {:else if board && fresh}
+      {#if share.shows}<ShareLine choice={share} />{/if}
       <Button size="lg" onclick={saveNew} tip={gaps.length ? 'Keeps it with its gaps; playable once every tile is filled' : 'Saves it and picks it for your next game'}>{gaps.length ? 'Save draft' : 'Save pack'}</Button>
     {:else}
       {#if shapes.length}<Button size="lg" variant="secondary" onclick={openMore} tip="Fizzwick writes a new category or harder clues; you choose">🧙 Add more</Button>{/if}
@@ -388,6 +399,7 @@
   <Popup title="Save this pack?" onclose={() => (confirm = '')}>
     <div class="confirm">
       <p>“{board.name}” is not saved yet.</p>
+      {#if share.shows}<ShareLine choice={share} />{/if}
       <Button onclick={saveNew} tip={gaps.length ? 'Keeps it with its gaps; playable once every tile is filled' : 'Saves it and picks it for your next game'}>{gaps.length ? 'Save draft' : 'Save pack'}</Button>
       <Button variant="danger" onclick={discard} tip="Deletes this unsaved pack for good">Discard</Button>
       <Button variant="ghost" onclick={() => (confirm = '')}>Keep editing</Button>

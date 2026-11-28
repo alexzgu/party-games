@@ -11,7 +11,8 @@
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
-  import { afterRun, shareWizardPack } from '../../lib/library';
+  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, MORE_RANGE, morePrompts } from './generate';
   import { promptKey } from './logic';
   import { tick } from 'svelte';
@@ -87,9 +88,9 @@
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
   const otherPrompts = () => quickPacks().filter((p) => p.id !== id).flatMap((p) => p.prompts);
-  function addMore(kept: string[], byPass: boolean) {
-    if (pack) persist(afterRun({ ...pack, prompts: mergeOnTop(pack.prompts, kept, promptKey) }, byPass, false));
-    if (pack) void shareWizardPack('quick', $state.snapshot(pack), byPass);
+  function addMore(kept: string[], share: ShareChoice) {
+    if (pack) persist(share.stamp({ ...pack, prompts: mergeOnTop(pack.prompts, kept, promptKey) }, false));
+    if (pack) void shareWizardPack('quick', $state.snapshot(pack), share.value);
     query = '';
     adding = false;
     sfx.correct();
@@ -122,7 +123,7 @@
 
 {#if adding && pack}
   {@const p = $state.snapshot(pack)}
-  <AddMore name={p.name} noun="prompts" range={MORE_RANGE} steerHint="e.g. more about food, easier"
+  <AddMore game="quick" pack={p} name={p.name} noun="prompts" range={MORE_RANGE} steerHint="e.g. more about food, easier"
     ask={(o) => morePrompts(p, otherPrompts(), o)} keyOf={promptKey} onadd={addMore} onclose={() => (adding = false)}>
     {#snippet item(q: string)}<span class="q">{q}</span>{/snippet}
   </AddMore>
@@ -150,7 +151,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions game="quick" {pack} onshared={() => { if (pack) pack.shared = true; }} />
+          <PackActions game="quick" {pack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} />
 
           <label class="name">
             <span>Pack name</span>

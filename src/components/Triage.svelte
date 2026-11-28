@@ -5,6 +5,8 @@
   import WizardNote from './WizardNote.svelte';
   import FixList from './FixList.svelte';
   import FixBox from './FixBox.svelte';
+  import ShareLine from './ShareLine.svelte';
+  import type { ShareChoice } from '../lib/shareChoice.svelte';
   import type { CardFix } from '../lib/cardFix.svelte';
   import { CapArrivals, gotLine, overLine, roomLeft, topLabel, type CapRule } from '../lib/overCap';
 
@@ -26,6 +28,7 @@
     cap = null,
     cut = false,
     fix = null,
+    share = null,
   }: {
     items: T[];
     keyOf: (t: T) => string;
@@ -51,6 +54,8 @@
     cut?: boolean;
     /** "Fix": mark cards and have Fizzwick rewrite just those (a wizard review only). */
     fix?: CardFix<T, A> | null;
+    /** What saving shares to Community: its line shows above Save whenever saving would publish. */
+    share?: ShareChoice | null;
   } = $props();
   /** Fizzwick is writing here: the screen's run, a change, or a fix. */
   const writing = $derived(streaming || !!fix?.busy);
@@ -156,6 +161,7 @@
         {#if onmore}<LinkButton onclick={() => onmore(room)} tip="Asks Fizzwick for the missing ones">Top up</LinkButton>{/if}
       </p>
     {/if}
+    {#if share?.shows}<ShareLine choice={share} />{/if}
     <Button onclick={() => onsave(kept)} disabled={kept.length === 0 || writing} size="lg" tip="Keeps these and leaves out the dropped ones">{saveLabel} {kept.length}</Button>
     <div class="row">
       {#if onmore}<Button variant="secondary" onclick={() => onmore()} disabled={writing} tip="Asks Fizzwick for another batch to add to these">More</Button>{/if}

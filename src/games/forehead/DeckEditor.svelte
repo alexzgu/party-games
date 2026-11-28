@@ -10,7 +10,8 @@
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
-  import { afterRun, shareWizardPack } from '../../lib/library';
+  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import type { SortKey } from '../../lib/listing';
   import { customDecks, dedupe, slugify, wordDecks, type WordDeck } from '../../lib/content';
   import { back, go } from '../../lib/router.svelte';
@@ -123,13 +124,13 @@
 
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
-  function addMore(kept: string[], byPass: boolean) {
-    deck = afterRun({ ...$state.snapshot(deck), words: mergeOnTop(deck.words, kept, itemKey) }, byPass, false);
+  function addMore(kept: string[], share: ShareChoice) {
+    deck = share.stamp({ ...$state.snapshot(deck), words: mergeOnTop(deck.words, kept, itemKey) }, false);
     query = '';
     adding = false;
     sfx.correct();
     persist();
-    void shareWizardPack('forehead', $state.snapshot(deck), byPass);
+    void shareWizardPack('forehead', $state.snapshot(deck), share.value);
   }
 
   /** "🧙 Fix" is open in place of the editor. */
@@ -150,7 +151,7 @@
 </script>
 
 {#if adding}
-  <AddMore name={deck.name} noun="words" range={MORE_RANGE} accent="var(--c-forehead)" steerHint="e.g. more 90s ones, harder"
+  <AddMore game="forehead" pack={deck} name={deck.name} noun="words" range={MORE_RANGE} accent="var(--c-forehead)" steerHint="e.g. more 90s ones, harder"
     ask={(o) => moreWords($state.snapshot(deck), o)} keyOf={(s: string) => s} onadd={addMore} onclose={() => (adding = false)}>
     {#snippet item(s: string)}<span class="word">{s}</span>{/snippet}
   </AddMore>
@@ -194,7 +195,7 @@
         </label>
       </section>
 
-      {#if deck.id}<PackActions game="forehead" pack={deck} onshared={() => (deck.shared = true)} />{/if}
+      {#if deck.id}<PackActions game="forehead" pack={deck} onmarks={(s) => (deck = withMarksOf(deck, s))} />{/if}
       {#if deck.id && !builtin}
         <Button variant={confirmDelete ? 'danger' : 'ghost'} onclick={remove}>{confirmDelete ? 'Really delete?' : 'Delete pack'}</Button>
       {/if}

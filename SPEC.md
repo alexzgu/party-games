@@ -42,14 +42,14 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
   gyroscope + gravity), `tilt` (gesture detector), `calibration` (practice tilts → thresholds),
   `bag` (deal without repeats across rounds and restarts), `content` (built-in + custom packs),
   `claude` (live generation, streamed line by line), `wizard` (effort → model), `wizardAsk` and `packName` (the wizard's request, the name he suggests and its fallback, the description), `wizardChange` and `wizardChanges` (asking for changes on a review), `wizardServer` (the magic words), `invite` and `join` (invite links), `history` (finished rounds and games),
-  `paste` (reading pasted lists), `packfile` (pack files: export, import), `menu` (a menu's keys and which way it opens), `gamePicker` (the drop-down's search, and when it focuses its field), `panel` (whether a pack page's players or teams, a pack editor's details or a Community list's search and filters start shown, each kind with its own remembered choice; which edges of a part scrolling on its own have more behind them; bringing an item into view in its list), `keepScroll` (the scroll of a page's parts scrolling on their own, kept for Back), `library` (the Community library), `communityView` (where the Community packs stand, kept in the address: search, order, filters, the open pack, the page's game; the note after an import), `communityCache` (the Community lists already loaded, kept until Community is opened anew), `communityMarks` (the Community packs this phone skips), `communityPages` (loading pages until enough fit the filters), `shareLog` (what the Community library took of each pack, and which are being sent), `username` and `usernameShape` (this phone's username; the rules for one, shared with the wizard server), `packList` (search, picks and counts for the shared pack list), `share` (share sheet or download), `gamesView` (the Games page's rules: default categories, the orders, the categories box's label, own category names, reading the stored choices defensively) and `gamesPage.svelte` (those choices on this phone), `update` (new versions switch in on the main menu or the Games page, held back while the category editor is open), `random`, `ink` (drawings: strokes, limits, inks, painting; Doodle Brawl and Sketchy), `cards/` (a 52-card deck and a hand's layout; see Playing cards).
+  `paste` (reading pasted lists), `packfile` (pack files: export, import), `menu` (a menu's keys and which way it opens), `gamePicker` (the drop-down's search, and when it focuses its field), `panel` (whether a pack page's players or teams, a pack editor's details or a Community list's search and filters start shown, each kind with its own remembered choice; which edges of a part scrolling on its own have more behind them; bringing an item into view in its list), `keepScroll` (the scroll of a page's parts scrolling on their own, kept for Back), `library` (the Community library), `communityView` (where the Community packs stand, kept in the address: search, order, filters, the open pack, the page's game; the note after an import), `communityCache` (the Community lists already loaded, kept until Community is opened anew), `communityMarks` (the Community packs this phone skips), `communityPages` (loading pages until enough fit the filters), `shareLog` (what the Community library took of each pack, and which are being sent), `shareChoice.svelte` (what a save shares: the description on screen and Private), `username` and `usernameShape` (this phone's username; the rules for one, shared with the wizard server), `packList` (search, picks and counts for the shared pack list), `share` (share sheet or download), `gamesView` (the Games page's rules: default categories, the orders, the categories box's label, own category names, reading the stored choices defensively) and `gamesPage.svelte` (those choices on this phone), `update` (new versions switch in on the main menu or the Games page, held back while the category editor is open), `random`, `ink` (drawings: strokes, limits, inks, painting; Doodle Brawl and Sketchy), `cards/` (a 52-card deck and a hand's layout; see Playing cards).
 - `src/components/` — `Screen` (page frame: back button and title pinned at the top, actions pinned at the bottom), `PinnedPanel` (a page body where one part scrolls: a pinned top that folds away, a pinned row with the fold's button, the scroller with its edge hairlines, an optional pinned foot; used by `PackList`, every pack editor and the Community list), `PackList` (every pack game's pack page: pinned players or teams and packs row, the scrolling packs, the Add pack row), `ScrollWindow` (rows that grow, in a window scrolling on its own with fading edges), `GameCard` (one large row opening a page: a game, or the main menu's Games and Community packs), `CategoryEditor` (making or changing one of the Games page's own categories), `Dropdown` (the searchable drop-down box), `GamePicker` (its pick-one face choosing a game: the Community page, History), `CategoryMenu` (its pick-several face for the Games page's categories), `Popup`, `MenuButton` (a button opening a small menu),
   `HowTo` (the "?" header button that opens a game's rules), `RulesCard` (a setup's settings
   behind one row), `Button`,
   `FitText` (text as large as its box allows), `Stepper`, `CapCount` (the wizard's "Up to" cap), `SaveTo` (the makers' searchable "Save to"), `CommunityMake` (the Community list's "+"), `Toggle`, `Triage` (review generated
   items while they stream in), `WizardEffort` (how hard Fizzwick tries, on every make page), `WizardRequest` (the box where the player tells Fizzwick what they want), `PackNameField` (a wizard pack's name on its review screen), `WizardChanges` (asking Fizzwick for changes on a review), `WizardNote` (the line that Fizzwick can be wrong, over his results), `PackFile` (the row under every pack list: Add pack — New, Community, Import — and Export),
   `ExportPack` (Export), `Community` and `CommunityItems` (browse, preview, import and star
-  Community packs, over a pack list or on the Community page), `ShareNote` (the note a failed Community share leaves), `UsernameField` (Settings' username box), `draw/Canvas` (the drawing pad: colours, pens, optional eraser, undo, clear) and `draw/InkCard` (a drawing shown), `cards/PlayingCard` and `cards/CardFan` (see Playing cards), `room/StartRoom`, `room/JoinRoom` and `room/LobbySeats` (the card games' first, join and lobby screens).
+  Community packs, over a pack list or on the Community page), `ShareNote` (the note a failed Community share leaves), `ShareLine` (the line above Save on a screen that would publish: username, description, Private), `UsernameField` (Settings' username box), `draw/Canvas` (the drawing pad: colours, pens, optional eraser, undo, clear) and `draw/InkCard` (a drawing shown), `cards/PlayingCard` and `cards/CardFan` (see Playing cards), `room/StartRoom`, `room/JoinRoom` and `room/LobbySeats` (the card games' first, join and lobby screens).
 - `src/pages/` — the pages that are not a game: `Home`, `Games`, `Settings`, `History`, `CommunityPage`
   (the Community packs, a game at a time), `Joined` (an invite link) and `Crashed`.
 - `src/styles/tokens.css` — every colour, radius, spacing and duration. Each game sets `--accent`
@@ -130,9 +130,11 @@ Three routes, in the order the owner chose to rely on them:
    run started another way (paste, by hand, wizard) or with other words is a new pack and forgets
    it; "More" asks for a name only while none has been typed or suggested; going back to the
    request forgets an untyped name. Adding to an existing pack asks for no name. In Big Board the
-   name arriving alone updates the board in the making silently (only a clue ticks). The description
-   is "Conjured by Fizzwick: " and the request, cut at a whole word with "…" to 80 characters in
-   all (the board editor's limit, inside the library's 60 for names and 140 for descriptions).
+   name arriving alone updates the board in the making silently (only a clue ticks). The pack's own
+   description on this phone is "Conjured by Fizzwick: " and the request, cut at a whole word with
+   "…" to 80 characters in all (the board editor's limit, inside the library's 60 for names and 140
+   for descriptions); it never goes to Community: a pack shared there has the description on
+   its share line instead (see Community library).
    **How many: a cap, never a target** (every make screen with a count and every "Add more", present
    and future; `src/lib/cap.ts`, `CapCount`, `src/lib/overCap.ts`, `Triage`): the count is a most,
    one row "Up to [−] 60 words [+]" (the number with its noun under it, spoken "Up to 60 words").
@@ -424,24 +426,46 @@ Party Box."); anything else says it isn't a pack file.
 automatically, whole, the moment they are saved, and again after "🧙 Add more" (Snark Tank: also
 "Stock answers"), so friends need not remember to. Only what the wizard wrote through a
 pass is shared by itself (decided as each run starts): anything made with the host's own key or an
-invite link never is, even once the phone has a pass, nor is a built-in pack or its edit. Each own
+invite link never is, even once the phone has a pass, nor is a built-in pack or its edit. One rule
+decides it for every game (`sharesOnSave`), Big Board's saved draft included. Each own
 pack keeps that decision with it: it is marked for sharing when a wizard run through a pass made it
 (a Big Board draft keeps the mark when saved) or when it is shared by hand (below), and loses the
 mark once a run not through a pass adds to it; one that started pasted, typed by hand or imported
 has no mark until it is shared by hand. A pack is shared by itself only while it has the mark and
-the run that just added to it went through a pass; hand edits keep the mark. Pack files never
-carry it. The same pass and pack update one entry. Sharing never holds up saving; when it fails
+the run that just added to it went through a pass; hand edits, Fix and "Ask for changes" on a saved
+pack keep the mark and send nothing. Pack files never carry it. The same pass and pack update one
+entry. Sharing never holds up saving; when it fails
 the page shows a small note, "Couldn't share to the library", with what to fix when the phone
 itself refuses the pack. Each wizard form says once, in
-small text, "Packs Fizzwick makes are shared in the Community library." Shared packs stay for
-good (the owner can hide one).
+small text, "Packs Fizzwick makes are shared in the Community library unless you switch on Private
+before saving." Shared packs stay for good (the owner can hide one; the server has no way to
+withdraw one).
+**What a share sends** (`ShareChoice` in `shareChoice.svelte.ts`, `ShareLine`): every screen whose
+Save would publish shows one compact line above Save, "Shared to Community as <username>: [description]
+◯ Private" ("Public as <username>" on a phone's width), rendered by `Triage` for every maker's review
+and Add more, and by Spectrum's save step and Big Board's new-board editor (whose "Short description"
+field gives way to it). A review that would not publish (own key, no pass, pasted) shows nothing. The
+description field starts neutral, "A <game name> pack", never the player's request (adding to a pack
+already shared, it starts from that pack's own description); an emptied field shares the neutral
+text; it is cleaned like any description (spaces squeezed, invisible characters dropped, 80
+characters at most). The username is the phone's (Settings; a random one is given the first time).
+What is sent is exactly that field: `publishPack`, the one function every share goes through, takes
+it as a required argument, and a shared pack's own description becomes it. Private (off by
+default) keeps the pack on this phone: it is saved with `private: true` and no shared mark, the line
+reads "Only on this phone", and its own description stays as it was. `publishPack` refuses a private
+pack, or a share set to private, before anything is sent, so the automatic share, Add more, a retry
+("Share now") and sharing by hand all stop there; a private pack's status is off. A pack switched to
+Private after it was shared says "Already shared: this stops updates": the copy in Community stays as
+it was, never updated again from this phone.
 **Sharing by hand** (`SharePack`, `canShare`, `shareStatus`, `shareProblem`): every pack editor of
 a game with the library shows "Share" beside "Export" for the phone's own saved
 packs (pasted, typed by hand, imported from a file or made by Fizzwick), never for a built-in pack
 or its edit, nor for a pack imported from the Community library (marked `fromLibrary` when
-imported; packs imported before the mark existed cannot be told apart). The first share of a pack
-asks once, in place: "Anyone can see and import it. Your username, <name>, shows on it." with
-"Share it" and "Cancel". Without a pass, the magic words box opens right there ("Sharing needs the
+imported; packs imported before the mark existed cannot be told apart). A pack that is shared, or
+private, shows the share line (above) in its editor, so its description can change and Private
+can be switched either way; switched off, the pack is an ordinary own pack again and the first-share
+step opens. The first share of a pack asks once, in place: the share line, "Anyone can see and import
+it." and "Share it" and "Cancel". Without a pass, the magic words box opens right there ("Sharing needs the
 magic words. Say the ones the host told you:", with "Not now") and the share goes ahead once they
 are said; a phone on the host's own key is told sharing needs the magic words. A pack the library
 would not take is a disabled button with the reason under it: no name, a Big Board with empty
@@ -465,12 +489,14 @@ Snark Tank's puts each change on the pack as saved by then (`snark/edits.ts`): a
 changed or deleted elsewhere, a deleted pack or a full phone saves nothing, and the form stays open
 with what was typed and says why.
 A refused share says why in plain words (`failureWords`:
-offline, pass ran out (the box comes back), today's sharing limit, too big, server trouble). What
+offline, pass ran out (the box comes back), today's sharing limit, too big, server trouble, private). What
 goes, and what the button compares, is always the pack as saved on the phone (each editor saves on
-every change), never the editor's own copy. Once the library takes it, the saved pack is marked
-shared in place, nothing else in it changed (a pack deleted meanwhile stays deleted), so it then
+every change), never the editor's own copy, with the description on the line. Once the library
+takes it, the saved pack is marked shared in place with that description, nothing else in it changed
+(a pack deleted meanwhile stays deleted, one made private meanwhile stays private), so it then
 behaves like a shared wizard pack; the button is a quiet "✓ Shared in Community", and after any
-change it reads "Share changes", under "Shared in Community · changed since". The phone keeps, for
+change, the description on the line included, it reads "Share changes", under "Shared in Community ·
+changed since". The phone keeps, for
 each pack the library took, a fingerprint of the version it took and the id the library knows it
 by (`shareLog.svelte.ts`, noted on every share that lands, Fizzwick's included; a pack moved off a
 new built-in's id keeps both, so its next share updates the same entry; a deleted pack's record goes). A pack marked for

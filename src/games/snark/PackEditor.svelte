@@ -16,7 +16,8 @@
   import type { SortKey } from '../../lib/listing';
   import { sfx } from '../../lib/sound';
   import { findPrompts } from './find';
-  import { afterRun, shareWizardPack } from '../../lib/library';
+  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, fillStock, MORE_RANGE, moreItems, snarkCapRule, toFill } from './generate';
   import { addItems, addStock, itemKey, missingStock, packTexts, type SnarkItem, type Stock } from './pack';
 
@@ -102,10 +103,10 @@
   const missing = $derived(pack ? missingStock(pack).length : 0);
   const otherTexts = () => snarkPacks().filter((p) => p.id !== id).flatMap(packTexts);
   /** What the wizard added (prompts, or stock answers) is saved, then the whole pack is shared (when made through a pass). */
-  function added(add: (now: SnarkPack) => SnarkPack, byPass: boolean): string {
-    const why = apply((now) => afterRun(add(now), byPass, false));
+  function added(add: (now: SnarkPack) => SnarkPack, share: ShareChoice): string {
+    const why = apply((now) => share.stamp(add(now), false));
     if (why) return why;
-    void shareWizardPack('snark', $state.snapshot(pack) as SnarkPack, byPass);
+    void shareWizardPack('snark', $state.snapshot(pack) as SnarkPack, share.value);
     query = '';
     adding = '';
     sfx.correct();
@@ -154,15 +155,15 @@
 {#if adding && pack}
   {@const p = $state.snapshot(pack) as SnarkPack}
   {#if adding === 'more'}
-    <AddMore name={p.name} noun="prompts" range={MORE_RANGE} capOf={snarkCapRule} steerHint="e.g. more about work, sillier"
-      ask={(o) => moreItems(p, otherTexts(), o)} keyOf={itemKey} onadd={(kept: SnarkItem[], byPass: boolean) => added((now) => addItems(now, kept), byPass)} onclose={() => (adding = '')}>
+    <AddMore game="snark" pack={p} name={p.name} noun="prompts" range={MORE_RANGE} capOf={snarkCapRule} steerHint="e.g. more about work, sillier"
+      ask={(o) => moreItems(p, otherTexts(), o)} keyOf={itemKey} onadd={(kept: SnarkItem[], share: ShareChoice) => added((now) => addItems(now, kept), share)} onclose={() => (adding = '')}>
       {#snippet item(i: SnarkItem)}<WizardItem {i} />{/snippet}
     </AddMore>
   {:else}
     {@const n = toFill(p).length}
-    <AddMore title="🧙 Stock answers" name={p.name} noun="stock answers" range={null} steerHint="e.g. sillier, shorter"
+    <AddMore game="snark" pack={p} title="🧙 Stock answers" name={p.name} noun="stock answers" range={null} steerHint="e.g. sillier, shorter"
       cta="✨ Write answers" ask={(o) => fillStock(p, o)} keyOf={itemKey}
-      onadd={(kept: Stock[], byPass: boolean) => added((now) => addStock(now, kept), byPass)} onclose={() => (adding = '')}>
+      onadd={(kept: Stock[], share: ShareChoice) => added((now) => addStock(now, kept), share)} onclose={() => (adding = '')}>
       {#snippet size()}<p class="muted">{missing} {missing === 1 ? 'prompt has' : 'prompts have'} no stock answer for “Suggest”.{missing > n ? ` Fizzwick does ${n} at a time.` : ''}</p>{/snippet}
       {#snippet item(i: Stock)}<WizardItem {i} />{/snippet}
     </AddMore>
@@ -189,7 +190,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions game="snark" {pack} onshared={() => { if (pack) pack.shared = true; }} />
+          <PackActions game="snark" {pack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} />
           {#if !builtin && missing}
             <div class="fill">
               <p class="muted">{missing} {missing === 1 ? 'prompt has' : 'prompts have'} no stock answer, so “Suggest” can't help there.</p>

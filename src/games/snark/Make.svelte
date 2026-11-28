@@ -24,7 +24,8 @@
   import { CHANGE, FIX, generateItems, MAKE_RANGE, snarkCapRule, THEME_CHIPS } from './generate';
   import { CardFix } from '../../lib/cardFix.svelte';
   import { addItems, itemKey, packTexts, type SnarkItem } from './pack';
-  import { afterRun, passedSoFar, shareWizardPack } from '../../lib/library';
+  import { shareWizardPack } from '../../lib/library';
+  import { ShareChoice } from '../../lib/shareChoice.svelte';
   import WizardItem from './WizardItem.svelte';
 
   // "Make a pack": paste a list, one prompt per line (numbers, bullets and quotes dropped), or tell
@@ -66,7 +67,7 @@
   const changes = new Changes({
     game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.filter((i) => i.kind === 'prompt').length), amount: () => amount, avoid: () => snarkPacks().flatMap(packTexts),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => packName, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+    name: () => packName, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; },
   });
 
   /** "Fix" on Fizzwick's prompts: a prompt is never in two packs. */
@@ -90,12 +91,12 @@
   }
 
   /** Whether everything the wizard put on screen came through a magic-words pass (shared only then). */
-  let byPass = false;
+  const share = new ShareChoice('snark');
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
-    byPass = passedSoFar(byPass, items.length);
+    share.runStarts(items.length);
     if (!ask.trim()) return;
     packName.begin('wizard', ask, 'My prompts');
     if (source) packName.seed(remakeName(source, 'snark'));
@@ -128,9 +129,9 @@
   function save(kept: SnarkItem[]) {
     const n = packName.saved(ask, 'My prompts');
     const id = newId(n);
-    const pack = afterRun(addItems({ id, name: n, blurb: remakeBlurb(theme, source), prompts: [] }, $state.snapshot(kept) as SnarkItem[]), byPass, true);
+    const pack = share.stamp(addItems({ id, name: n, blurb: remakeBlurb(theme, source), prompts: [] }, $state.snapshot(kept) as SnarkItem[]), true);
     customSnark.put(pack);
-    void shareWizardPack('snark', pack, byPass);
+    void shareWizardPack('snark', pack, share.value);
     sfx.correct();
     onsaved(id);
   }
@@ -173,7 +174,7 @@
     {#if items.length === 0 && streaming}
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your prompts…</p>
     {/if}
-    <Triage {items} keyOf={itemKey} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={snarkCapRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+    <Triage {items} keyOf={itemKey} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={snarkCapRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
       {#snippet below()}<WizardChanges {changes} />{/snippet}
       {#snippet item(i: SnarkItem)}<WizardItem {i} />{/snippet}
     </Triage>

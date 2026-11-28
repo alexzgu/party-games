@@ -10,12 +10,15 @@
   import MagicWords from './MagicWords.svelte';
   import { hasKey, WANTS } from '../lib/claude';
   import { EMPTY_HANDED, type MoreRun } from '../lib/addMore';
-  import { passedSoFar } from '../lib/library';
+  import { ShareChoice, type ShareTarget } from '../lib/shareChoice.svelte';
+  import type { PackGameId } from '../app.config';
 
   // "🧙 Add more", opened from a pack editor in place of it: how many and an optional steer, then
   // the wizard's new items stream into Triage for review; the kept ones go on top of the pack.
   // The game's `ask` builds the request from the pack and what this screen already holds.
   let {
+    game,
+    pack,
     name,
     noun,
     range = null,
@@ -31,6 +34,9 @@
     accent,
     capOf = capRule,
   }: {
+    game: PackGameId;
+    /** The pack added to, as saved: what decides whether saving shares it, and its description. */
+    pack: ShareTarget;
     /** The pack's name, shown on the screen. */
     name: string;
     /** What the items are called, plural ("words", "cards"). */
@@ -43,10 +49,10 @@
     keyOf: (t: T) => string;
     item: Snippet<[T]>;
     /**
-     * `byPass`: everything on this screen came through a magic-words pass, so the pack may be
-     * shared. Why they could not be saved, when they could not: the review stays as it is.
+     * `share`: what saving shares (stamp the pack with it, then hand its value to the share). Why
+     * they could not be saved, when they could not: the review stays as it is.
      */
-    onadd: (kept: T[], byPass: boolean) => string | void;
+    onadd: (kept: T[], share: ShareChoice) => string | void;
     onclose: () => void;
     /** Shown in place of the count stepper. */
     size?: Snippet;
@@ -75,12 +81,13 @@
   const keyed = $derived(hasKey());
   onDestroy(() => ctrl?.abort());
 
-  /** Whether every run behind the items on screen went through a pass. */
-  let byPass = false;
+  /** What saving shares, and whether every run behind the items on screen went through a pass. */
+  // svelte-ignore state_referenced_locally
+  const share = new ShareChoice(game, { target: () => pack });
 
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(top?: number) {
-    byPass = passedSoFar(byPass, items.length);
+    share.runStarts(items.length);
     error = '';
     cut = false;
     streaming = true;
@@ -140,7 +147,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring more {noun}…</p>
     {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
-    <Triage {items} {keyOf} {streaming} {cut} cap={range ? capOf(count) : null} wizard onsave={(kept: T[]) => { unsaved = onadd(kept, byPass) || ''; }} oncancel={cancel} onmore={range && keyed ? run : undefined} {item} />
+    <Triage {items} {keyOf} {streaming} {cut} cap={range ? capOf(count) : null} wizard {share} onsave={(kept: T[]) => { unsaved = onadd(kept, share) || ''; }} oncancel={cancel} onmore={range && keyed ? run : undefined} {item} />
   {/if}
 </Screen>
 

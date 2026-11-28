@@ -26,7 +26,8 @@
   import { CardFix } from '../../lib/cardFix.svelte';
   import { parsePasted } from './parse';
   import { promptKey } from './logic';
-  import { afterRun, passedSoFar, shareWizardPack } from '../../lib/library';
+  import { shareWizardPack } from '../../lib/library';
+  import { ShareChoice } from '../../lib/shareChoice.svelte';
 
   // "Make a pack": paste a list, or tell Fizzwick what you want and watch his prompts stream in;
   // name the pack, drop the duds, save as a pack.
@@ -81,7 +82,7 @@
   const changes = new Changes({
     game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => allPrompts(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => (destPack ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+    name: () => (destPack ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; },
   });
 
   /** Every prompt on the phone, the pack added to included: a prompt is never in two packs. */
@@ -102,13 +103,13 @@
     reviewing = true;
   }
 
-  /** Whether everything the wizard put on screen came through a magic-words pass (shared only then). */
-  let byPass = false;
+  /** What saving shares to Community, and whether everything the wizard put on screen came through a pass (shared only then: pasted items never were). */
+  const share = new ShareChoice('quick', { target: () => destPack ?? null, wizard: () => mode === 'claude' });
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
-    byPass = passedSoFar(byPass, items.length);
+    share.runStarts(items.length);
     if (!ask.trim()) return;
     // A new pack gets a name; cards added to one of mine need none.
     if (!destPack) packName.begin('wizard', ask, 'My pack');
@@ -160,23 +161,22 @@
   }
 
   /** What the wizard made, or the pack it added to, goes to the Community library whole. */
-  const passMade = () => mode === 'claude' && byPass; // pasted items were not made through a pass
-  const share = (pack: QuickPack) => void shareWizardPack('quick', pack, passMade());
+  const publish = (pack: QuickPack) => void shareWizardPack('quick', pack, share.value);
 
   function save(kept: string[]) {
     if (destPack) {
       const have = new Set(destPack.prompts.map(promptKey));
-      const pack = afterRun({ ...destPack, prompts: [...destPack.prompts, ...kept.filter((p) => !have.has(promptKey(p)))] }, passMade(), false);
+      const pack = share.stamp({ ...destPack, prompts: [...destPack.prompts, ...kept.filter((p) => !have.has(promptKey(p)))] }, false);
       customQuick.put(pack);
-      share(pack);
+      publish(pack);
       onsaved(destPack.id);
     } else {
       const name = mode === 'paste' ? packName.value.trim() || 'My pack' : packName.saved(ask, 'My pack');
       const id = uniqueId(name);
       const blurb = mode === 'paste' ? 'Pasted list' : source ? remakeBlurb(theme, source) : wizardBlurb(theme.trim() || name);
-      const pack = afterRun<QuickPack>({ id, name, blurb, prompts: [...kept] }, passMade(), true);
+      const pack = share.stamp<QuickPack>({ id, name, blurb, prompts: [...kept] }, true);
       customQuick.put(pack);
-      share(pack);
+      publish(pack);
       onsaved(id);
     }
     sfx.correct();
@@ -237,7 +237,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your prompts…</p>
     {/if}
 
-    <Triage {items} keyOf={promptKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && keyed ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
+    <Triage {items} keyOf={promptKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && keyed ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} {share} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
       {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       {#snippet item(p)}<span class="it"><span class="lead">Name 3</span> {p}</span>{/snippet}
     </Triage>

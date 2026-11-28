@@ -304,7 +304,7 @@ function readData(data: unknown, game: PackGameId): ReadResult | { error: string
 
 // ---- Saving on this phone
 
-interface PackStore { saved(): AnyPack[]; putAll(p: readonly AnyPack[]): boolean; markShared(id: string): boolean; isBuiltin(id: string): boolean; names(): string[]; builtins(): readonly AnyPack[] }
+interface PackStore { saved(): AnyPack[]; putAll(p: readonly AnyPack[]): boolean; markShared(id: string, blurb?: string): boolean; setPrivate(id: string, on: boolean): boolean; isBuiltin(id: string): boolean; names(): string[]; builtins(): readonly AnyPack[] }
 const STORES: Record<PackGameId, PackStore> = {
   forehead: customDecks, dial: customSpectra, gibberish: customGibberish, quiz: customQuiz,
   quick: customQuick, snark: customSnark, taboo: customTaboo, brawl: customBrawl, hand: customHand, sketch: customSketch, rather: customRather, trivia: customTrivia, likely: customLikely,
@@ -320,8 +320,11 @@ export const ownPack = (game: PackGameId, id: string): AnyPack | undefined =>
 /** The player's own packs on this phone (never a built-in's edit). */
 export const ownPacks = (game: PackGameId): AnyPack[] => STORES[game].saved().filter((p) => !STORES[game].isBuiltin(p.id));
 
-/** Marks the player's own saved pack as shared, changing nothing else; false when it is gone. */
-export const markPackShared = (game: PackGameId, id: string): boolean => STORES[game].markShared(id);
+/** Marks the player's own saved pack as shared with the description it went with, changing nothing else; false when it is gone or private. */
+export const markPackShared = (game: PackGameId, id: string, blurb?: string): boolean => STORES[game].markShared(id, blurb);
+
+/** Makes the player's own saved pack private (no longer marked shared) or not; false when it is gone. */
+export const setPackPrivate = (game: PackGameId, id: string, on: boolean): boolean => STORES[game].setPrivate(id, on);
 
 /** True for a built-in pack's id (an edit of one is saved under it). */
 export const isBuiltinPack = (game: PackGameId, id: string): boolean => STORES[game].isBuiltin(id);

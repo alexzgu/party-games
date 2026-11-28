@@ -13,6 +13,8 @@ export interface PackMeta {
   added?: string;
   /** Shared to the Community library: by the wizard (src/lib/library.ts `afterRun`) or with Share. */
   shared?: boolean;
+  /** Kept on this phone only: never shared, by the wizard or by hand, and never marked `shared`. */
+  private?: boolean;
   /** Imported from the Community library, so it is someone else's shared pack and never shared again from here. */
   fromLibrary?: boolean;
   /** The Community pack it was imported from (packs imported before this was kept have none). */
@@ -97,21 +99,37 @@ function customStore<T extends { id: string } & PackMeta>(key: string, builtin: 
       const saved = packs.map((item) => {
         const own = !builtinIds.has(item.id);
         const added = item.added ?? (own ? new Date().toISOString() : undefined);
-        // Only the player's own pack can be marked shared, never an edit of a built-in.
-        const { shared, ...rest } = item;
-        return { ...rest, custom: own, ...(added ? { added } : {}), ...(own && shared === true ? { shared } : {}) } as unknown as T;
+        // Only the player's own pack can be marked shared or private, never an edit of a built-in;
+        // a private pack is never marked shared.
+        const { shared, private: only, ...rest } = item;
+        const marks = own && only === true ? { private: true } : own && shared === true ? { shared } : {};
+        return { ...rest, custom: own, ...(added ? { added } : {}), ...marks } as unknown as T;
       });
       return trySave(key, [...saved, ...items]);
     },
     /**
-     * Marks the player's own saved pack as shared to the Community library, in place and with
-     * nothing else changed; false when there is no such pack (deleted meanwhile, or a built-in).
+     * Marks the player's own saved pack as shared to the Community library, in place, with the
+     * description it was shared with (`blurb`) and nothing else changed; false when there is no such
+     * pack (deleted meanwhile, or a built-in) or it was made private meanwhile.
      */
-    markShared(id: string): boolean {
+    markShared(id: string, blurb?: string): boolean {
+      const items = settle();
+      if (builtinIds.has(id) || !items.some((x) => x.id === id && x.private !== true)) return false;
+      save(key, items.map((x) => (x.id === id ? { ...x, shared: true, ...(blurb === undefined ? {} : { blurb }) } : x)));
+      return true;
+    },
+    /**
+     * Makes the player's own saved pack private (its shared mark goes with it) or not, in place and
+     * with nothing else changed; false when there is no such pack or no room to write.
+     */
+    setPrivate(id: string, on: boolean): boolean {
       const items = settle();
       if (builtinIds.has(id) || !items.some((x) => x.id === id)) return false;
-      save(key, items.map((x) => (x.id === id ? { ...x, shared: true } : x)));
-      return true;
+      return trySave(key, items.map((x) => {
+        if (x.id !== id) return x;
+        const { shared: _s, private: _p, ...rest } = x;
+        return (on ? { ...rest, private: true } : rest) as T;
+      }));
     },
     remove(id: string) {
       // A pack that could not be deleted (no room to write) keeps its share record.

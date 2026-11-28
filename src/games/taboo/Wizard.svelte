@@ -16,7 +16,7 @@
   import type { TabooCard } from '../../lib/content';
   import { sfx } from '../../lib/sound';
   import { cardId } from './cards';
-  import { passedSoFar } from '../../lib/library';
+  import { ShareChoice } from '../../lib/shareChoice.svelte';
   import { CHANGE, FIX, generateCards, MAKE_RANGE, THEME_CHIPS } from './generate';
   import { CardFix } from '../../lib/cardFix.svelte';
 
@@ -28,9 +28,8 @@
     reviewing?: boolean;
     /** The pack this one remakes ("Remake" on another game's pack); its line and ✕ are the editor's. */
     source?: Source | null;
-    /** `byPass`: every card came through a magic-words pass, so the pack may be shared. */
-    /** `request`: what the player asked for, whole. */
-    onsave: (name: string, request: string, cards: TabooCard[], byPass: boolean) => void;
+    /** `request`: what the player asked for, whole; `share`: what saving shares (stamp the pack with it). */
+    onsave: (name: string, request: string, cards: TabooCard[], share: ShareChoice) => void;
   } = $props();
 
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
@@ -54,7 +53,7 @@
   const changes = new Changes({
     game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => taken(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => name, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+    name: () => name, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; },
   });
 
   /** "Fix" on Fizzwick's cards: a word is never in two packs. */
@@ -63,13 +62,13 @@
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
-  /** Whether everything the wizard put on screen came through a magic-words pass (shared only then). */
-  let byPass = false;
+  /** What saving shares to Community, and whether everything on screen came through a pass (shared only then). */
+  const share = new ShareChoice('taboo');
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
-    byPass = passedSoFar(byPass, items.length);
+    share.runStarts(items.length);
     if (!ask.trim()) return;
     name.begin('wizard', ask, 'My pack');
     if (source) name.seed(remakeName(source, 'taboo'));
@@ -126,7 +125,7 @@
   {#if items.length === 0 && streaming}
     <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
   {/if}
-  <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={(kept) => onsave(name.saved(ask, 'My pack'), theme, kept, byPass)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+  <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} onsave={(kept) => onsave(name.saved(ask, 'My pack'), theme, kept, share)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
     {#snippet below()}<WizardChanges {changes} />{/snippet}
   </Triage>

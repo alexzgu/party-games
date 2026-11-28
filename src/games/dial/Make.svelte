@@ -27,7 +27,9 @@
   import { CardFix } from '../../lib/cardFix.svelte';
   import { cardId } from './state';
   import { selectPack } from './persist';
-  import { afterRun, passedSoFar, shareWizardPack } from '../../lib/library';
+  import { shareWizardPack } from '../../lib/library';
+  import { ShareChoice } from '../../lib/shareChoice.svelte';
+  import ShareLine from '../../components/ShareLine.svelte';
 
   let { onback, onuse, initial = [] }: { onback: () => void; onuse: (packId: string) => void; initial?: Spectrum[] } = $props();
 
@@ -75,7 +77,7 @@
   const changes = new Changes({
     game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => allCards(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => (savedPack ? null : packName), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+    name: () => (savedPack ? null : packName), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; },
   });
 
   /** Every card on the phone: a scale is never in two packs. */
@@ -112,13 +114,17 @@
 
   const mine = $derived(step === 'save' ? customSpectra.all() : []);
 
-  /** Whether everything the wizard put on screen came through a magic-words pass (shared only then). */
-  let byPass = false;
+  /**
+   * What saving shares to Community, and whether everything the wizard put on screen came through a
+   * pass (shared only then: pasted cards never were). Its line shows above Save: on the review when
+   * adding to the pack just saved, else on the save step, for whichever pack the cards go to.
+   */
+  const share = new ShareChoice('dial', { target: () => savedPack, wizard: () => mode === 'claude' });
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(avoid: Spectrum[], top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
-    byPass = passedSoFar(byPass, items.length);
+    share.runStarts(items.length);
     error = '';
     streaming = true;
     controller = new AbortController();
@@ -196,23 +202,20 @@
   function saveNew() {
     const name = packName.saved(ask, 'My pack');
     const blurb = mode === 'paste' ? 'Pasted list' : source ? remakeBlurb(theme, source) : wizardBlurb(theme || name);
-    const pack = afterRun<SpectrumPack>({ id: `my-${slugify(name)}-${Date.now().toString(36)}`, name, blurb, cards: kept, custom: true }, passMade(), true);
+    const pack = share.stamp<SpectrumPack>({ id: `my-${slugify(name)}-${Date.now().toString(36)}`, name, blurb, cards: kept, custom: true }, true);
     customSpectra.put(pack);
     finish(pack);
   }
 
   function addTo(p: SpectrumPack) {
-    const pack = afterRun({ ...p, cards: merge(p.cards, kept) }, passMade(), false);
+    const pack = share.stamp({ ...p, cards: merge(p.cards, kept) }, false);
     customSpectra.put(pack);
     finish(pack);
   }
 
-  /** Whether these cards came through a pass (pasted ones never did). */
-  const passMade = () => mode === 'claude' && byPass;
-
   function finish(pack: SpectrumPack) {
     // What the wizard made, or the pack it added to, goes to the Community library whole.
-    void shareWizardPack('dial', pack, passMade());
+    void shareWizardPack('dial', pack, share.value);
     selectPack(pack.id);
     savedPack = pack;
     items = [];
@@ -273,7 +276,7 @@
       </div>
     {:else}
     {#key batch}
-      <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={mode === 'claude' && hasKey() ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
+      <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={mode === 'claude' && hasKey() ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} share={savedPack ? share : null} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
         {#snippet item(c: Spectrum)}<span class="pair">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
         {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       </Triage>
@@ -283,6 +286,7 @@
     <div class="stack">
       <h3>Save {kept.length} cards</h3>
       <PackNameField name={packName} />
+      {#if share.shows}<ShareLine choice={share} />{/if}
       <Button size="lg" onclick={saveNew}>New pack</Button>
       {#if mine.length}
         <p class="faint or">or add them to one of yours</p>

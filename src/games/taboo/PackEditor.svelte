@@ -27,7 +27,8 @@
   import { cardId, clean, parseCards } from './cards';
   import { selectPack } from './persist';
   import { FIX, MORE_RANGE, moreCards } from './generate';
-  import { afterRun, shareWizardPack } from '../../lib/library';
+  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { remakeBlurb, remakeOpen } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
 
@@ -156,18 +157,18 @@
   /** Every word on the phone except this pack's: a word is never in two packs. */
   const otherWords = () => tabooPacks().filter((p) => p.id !== pack?.id).flatMap((p) => p.cards.map((c) => c.word));
 
-  function conjured(n: string, request: string, cards: TabooCard[], byPass: boolean) {
+  function conjured(n: string, request: string, cards: TabooCard[], share: ShareChoice) {
     if (!pack) return;
-    save(afterRun({ ...pack, name: clean(n) || 'My pack', blurb: remakeBlurb(request, source), cards: $state.snapshot(cards) }, byPass, true));
-    if (pack) void shareWizardPack('taboo', $state.snapshot(pack), byPass);
+    save(share.stamp({ ...pack, name: clean(n) || 'My pack', blurb: remakeBlurb(request, source), cards: $state.snapshot(cards) }, true));
+    if (pack) void shareWizardPack('taboo', $state.snapshot(pack), share.value);
     sfx.correct();
   }
 
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
-  function addMore(kept: TabooCard[], byPass: boolean) {
-    if (pack) save(afterRun({ ...pack, cards: mergeOnTop(pack.cards, $state.snapshot(kept), cardId) }, byPass, false));
-    if (pack) void shareWizardPack('taboo', $state.snapshot(pack), byPass);
+  function addMore(kept: TabooCard[], share: ShareChoice) {
+    if (pack) save(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, $state.snapshot(kept), cardId) }, false));
+    if (pack) void shareWizardPack('taboo', $state.snapshot(pack), share.value);
     query = '';
     adding = false;
     sfx.correct();
@@ -192,7 +193,7 @@
 
 {#if adding && pack}
   {@const p = $state.snapshot(pack)}
-  <AddMore name={p.name} noun="cards" range={MORE_RANGE} steerHint="e.g. more about food, easier" accent="var(--c-taboo)"
+  <AddMore game="taboo" pack={p} name={p.name} noun="cards" range={MORE_RANGE} steerHint="e.g. more about food, easier" accent="var(--c-taboo)"
     ask={(o) => moreCards(p, otherWords(), o)} keyOf={cardId} onadd={addMore} onclose={() => (adding = false)}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
   </AddMore>
@@ -226,7 +227,7 @@
             {#if !builtin}<span class="tag">{pack.id ? 'yours' : 'new'}</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}
             {#if pack.id && !builtin && pack.cards.length}<LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}
           </p>
-          {#if pack.id}<PackActions game="taboo" {pack} onshared={() => (pack = pack && { ...pack, shared: true })} />{/if}
+          {#if pack.id}<PackActions game="taboo" {pack} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} />{/if}
 
           <div class="add">
             <div class="add-head">
