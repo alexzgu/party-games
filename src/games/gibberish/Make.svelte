@@ -2,6 +2,8 @@
   import { onDestroy } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
+  import CapCount from '../../components/CapCount.svelte';
+  import { amountFor, capRule, changeFloor, type Cap } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
@@ -20,7 +22,7 @@
   import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
-  import { CHANGE, FIX, generateCards, THEME_CHIPS } from './generate';
+  import { CHANGE, FIX, generateCards, MAKE_RANGE, THEME_CHIPS } from './generate';
   import { CardFix } from '../../lib/cardFix.svelte';
   import { answerKey, parsePastedCards } from './parse';
   import { afterRun, passedSoFar, shareWizardPack } from '../../lib/library';
@@ -58,6 +60,9 @@
   // svelte-ignore state_referenced_locally
   if (demoItems) packName.begin('wizard', theme, 'My pack');
   let dest = $state('new');
+  let count = $state<Cap>(MAKE_RANGE.start);
+  /** What Fizzwick is told for the cap. */
+  const amount = $derived(amountFor(count, MAKE_RANGE));
   let streaming = $state(false);
   let error = $state('');
   let ctrl: AbortController | null = null;
@@ -72,9 +77,9 @@
 
   /** Keys of the items dropped on review. */
   let dropped = $state(new Set<string>());
-  /** "Ask for changes" on Fizzwick's list: a run asks for one batch, and so does a change. */
+  /** "Ask for changes" on Fizzwick's list. */
   const changes = new Changes({
-    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => CHANGE.max, avoid: () => allCards(),
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => allCards(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => (destPack ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
   });
@@ -99,7 +104,8 @@
 
   /** Whether everything the wizard put on screen came through a magic-words pass (shared only then). */
   let byPass = false;
-  async function run() {
+  /** `top`: "Top up", exactly that many under the same cap. */
+  async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
     byPass = passedSoFar(byPass, items.length);
@@ -117,6 +123,7 @@
     try {
       await generateCards({
         theme: ask,
+        amount: top ? amountFor(top, MAKE_RANGE) : amount,
         source: block,
         existing: [...$state.snapshot(items), ...allCards()],
         onName,
@@ -206,9 +213,10 @@
           <button type="button" class="chip" class:on={theme === c} onclick={() => (theme = c)}>{c}</button>
         {/each}
       </div>{/if}
+      <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
       {@render saveTo()}
       <WizardEffort />
-      <p class="faint small">Fizzwick writes about 24 cards. You keep the good ones.</p>
+      <p class="faint small">Fizzwick writes as many good ones as he can{count === null ? '' : `, up to ${count} cards`}. You keep the best.</p>
       <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make cards</Button>
     </form>
   {:else}
@@ -222,7 +230,7 @@
     {#if error}
       <div class="error" role="alert">
         <p>{error}</p>
-        {#if !changes.writing}<Button variant="secondary" size="sm" onclick={run}>Try again</Button>{/if}
+        {#if !changes.writing}<Button variant="secondary" size="sm" onclick={() => run()}>Try again</Button>{/if}
       </div>
     {/if}
 
@@ -230,7 +238,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
     {/if}
 
-    <Triage {items} keyOf={answerKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && keyed ? fix : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
+    <Triage {items} keyOf={answerKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && keyed ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
       {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       {#snippet item(c)}
         <span class="it">

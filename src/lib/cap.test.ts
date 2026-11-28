@@ -53,6 +53,11 @@ describe('what Fizzwick is told', () => {
     expect(amountFor(null, R)).toEqual({ cap: null, low: 20, high: 60, limit: 400 });
   });
 
+  it('with no cap, a screen may give its own usual range, still under what a reply carries', () => {
+    expect(amountFor(null, { ...R, usual: { low: 15, high: 30 } })).toEqual({ cap: null, low: 15, high: 30, limit: 400 });
+    expect(amountFor(null, { ...R, most: 20, usual: { low: 15, high: 30 } })).toEqual({ cap: null, low: 15, high: 20, limit: 20 });
+  });
+
   it('the most a reply carries: three quarters of the tokens, in tens, at most the library limit', () => {
     expect(mostFor(8000, 45)).toBe(130);
     expect(mostFor(8000, 20)).toBe(300);

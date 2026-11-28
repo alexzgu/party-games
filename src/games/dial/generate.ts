@@ -8,11 +8,10 @@ import { dropNumberCells, pastedLines } from '../../lib/paste';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
 import type { ChangeGame } from '../../lib/wizardChange';
 import type { PackLines } from '../../lib/packLines';
-import { mostFor, type CapRange } from '../../lib/cap';
+import { amountLine, mostFor, type Amount, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 import { fixFrom } from '../../lib/fixCards';
 
-export const BATCH = 20;
 const MAX_END = 40;
 
 export const THEME_CHIPS = [
@@ -27,9 +26,9 @@ Avoid: scales with only two possible answers, ends that are not true opposites, 
 Output only the cards, one per line, formatted exactly as: Left end | Right end
 No numbering, headings, blank lines or commentary.`;
 
-/** The prompt for `count` cards from the player's `request`, never one in `avoid` (every pack's: a scale is never in two packs); `named`: ask for a pack name too. */
-export function buildPrompt(request: string, avoid: readonly Spectrum[], count = BATCH, named = false, source = ''): string {
-  let p = withNameAsk([askedFor(request, 'Mixed bag', source), `Write ${count} cards for this request.`], named).join('\n');
+/** The prompt for as many cards as `amount` says from the player's `request`, never one in `avoid` (every pack's: a scale is never in two packs); `named`: ask for a pack name too. */
+export function buildPrompt(request: string, avoid: readonly Spectrum[], amount: Amount, named = false, source = ''): string {
+  let p = withNameAsk([askedFor(request, 'Mixed bag', source), amountLine(amount, 'cards')], named).join('\n');
   const used = inUse(avoid.map(pairLine), 'These cards already exist, so never repeat them or closely rephrase them');
   if (used) p += `\n${used}`;
   return p;
@@ -88,6 +87,8 @@ export function parsePair(raw: string): Spectrum | null {
 
 export interface GenerateOptions {
   theme: string;
+  /** How many (cap.ts `amountFor`); its `limit` is the most handed over. */
+  amount: Amount;
   avoid: Spectrum[];
   onPair: (card: Spectrum) => void;
   /** When given, Fizzwick also suggests the pack's name, handed here. */
@@ -100,31 +101,36 @@ export interface GenerateOptions {
 }
 
 export async function generatePairs(opts: GenerateOptions): Promise<void> {
+  let n = 0;
   await streamLines({
     system: SYSTEM,
-    prompt: buildPrompt(opts.theme, opts.avoid, BATCH, !!opts.onName, opts.source),
+    prompt: buildPrompt(opts.theme, opts.avoid, opts.amount, !!opts.onName, opts.source),
     signal: opts.signal,
     onName: opts.onName,
     onCut: opts.onCut,
     maxTokens: SERVER_MAX_TOKENS,
     onLine: (line) => {
-      const card = parsePair(line);
-      if (card) opts.onPair(card);
+      const card = n < opts.amount.limit ? parsePair(line) : null;
+      if (card) { n++; opts.onPair(card); }
     },
   });
 }
 
-/** "Ask for changes" on the review of Fizzwick's cards: a run asks for `BATCH`, so a change does too. */
+/** A card's line, "Left | Right": about 10 tokens. */
+const CARD_TOKENS = 10;
+/** "Make a pack": the cap on one run. */
+export const MAKE_RANGE: CapRange = { start: 20, min: 5, max: 60, step: 5, most: mostFor(SERVER_MAX_TOKENS, CARD_TOKENS) };
+
+/** "Ask for changes" on the review of Fizzwick's cards. */
 export const CHANGE: ChangeGame<Spectrum> = {
-  system: SYSTEM, max: BATCH,
-  first: (request, amount) => buildPrompt(request, [], amount.limit),
+  system: SYSTEM, max: MAKE_RANGE.max,
+  first: (request, amount) => buildPrompt(request, [], amount),
   line: pairLine, read: (line) => parsePair(line), keyOf: cardId,
   describe: (c) => `${c.all} cards`, avoidLine: pairLine, avoidKey: cardId,
 };
 
 /** "🧙 Add more" on a pack: how many cards to ask for. */
-/** A card's line, "Left | Right": about 10 tokens. */
-export const MORE_RANGE: CapRange = { start: 10, min: 5, max: 40, step: 5, most: mostFor(SERVER_MAX_TOKENS, 10) };
+export const MORE_RANGE: CapRange = { start: 10, min: 5, max: 40, step: 5, most: mostFor(SERVER_MAX_TOKENS, CARD_TOKENS) };
 
 
 /**

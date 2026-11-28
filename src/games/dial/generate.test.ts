@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildPrompt, parsePair } from './generate';
+import { amountFor } from '../../lib/cap';
+import { buildPrompt, MAKE_RANGE, parsePair } from './generate';
 
 describe('parsePair', () => {
   it('reads the requested format', () => {
@@ -37,8 +38,9 @@ describe('parsePair', () => {
 
 describe('buildPrompt', () => {
   it('lists existing cards to avoid', () => {
-    const p = buildPrompt('Food', [{ left: 'Bland', right: 'Spicy' }]);
+    const p = buildPrompt('Food', [{ left: 'Bland', right: 'Spicy' }], amountFor(20, MAKE_RANGE));
     expect(p).toContain('The player asks for: Food');
     expect(p).toContain('Bland | Spicy');
+    expect(p).toContain('Write up to 23 cards.');
   });
 });

@@ -5,6 +5,8 @@
   import { onDestroy } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
+  import CapCount from '../../components/CapCount.svelte';
+  import { amountFor, capRule, changeFloor, type Cap } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
@@ -21,7 +23,7 @@
   import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { customSpectra, slugify, spectrumPacks, type Spectrum, type SpectrumPack } from '../../lib/content';
-  import { BATCH, CHANGE, FIX, generatePairs, parsePastedPairs, THEME_CHIPS } from './generate';
+  import { CHANGE, FIX, generatePairs, MAKE_RANGE, parsePastedPairs, THEME_CHIPS } from './generate';
   import { CardFix } from '../../lib/cardFix.svelte';
   import { cardId } from './state';
   import { selectPack } from './persist';
@@ -45,6 +47,9 @@
   const ask = $derived(remakeAsk(theme, source, 'dial'));
   // svelte-ignore state_referenced_locally
   let items = $state<Spectrum[]>(initial.slice());
+  let count = $state<Cap>(MAKE_RANGE.start);
+  /** What Fizzwick is told for the cap. */
+  const amount = $derived(amountFor(count, MAKE_RANGE));
   let batch = $state(0); // remounts Triage so each new batch starts all-kept
   let streaming = $state(false);
   let error = $state('');
@@ -66,9 +71,9 @@
 
   /** Keys of the cards dropped on review. */
   let dropped = $state(new Set<string>());
-  /** "Ask for changes" on Fizzwick's cards: a run asks for one batch, and so does a change. */
+  /** "Ask for changes" on Fizzwick's cards. */
   const changes = new Changes({
-    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => BATCH, avoid: () => allCards(),
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => allCards(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => (savedPack ? null : packName), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
   });
@@ -109,7 +114,8 @@
 
   /** Whether everything the wizard put on screen came through a magic-words pass (shared only then). */
   let byPass = false;
-  async function run(avoid: Spectrum[]) {
+  /** `top`: "Top up", exactly that many under the same cap. */
+  async function run(avoid: Spectrum[], top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
     byPass = passedSoFar(byPass, items.length);
@@ -125,6 +131,7 @@
     try {
       await generatePairs({
         theme: ask,
+        amount: top ? amountFor(top, MAKE_RANGE) : amount,
         source: block,
         avoid,
         onName,
@@ -152,8 +159,8 @@
     void run(savedPack?.cards ?? []);
   }
 
-  function more() {
-    void run([...(savedPack?.cards ?? []), ...items]);
+  function more(top?: number) {
+    void run([...(savedPack?.cards ?? []), ...items], top);
   }
 
   function moreLikeSaved() {
@@ -236,8 +243,10 @@
   {:else if step === 'theme'}
     <form class="stack" onsubmit={(e) => { e.preventDefault(); startFresh(theme); }}>
       <WizardRequest id="dial-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. food and cooking scales that would start arguments at a dinner party'} />
+      <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
       <WizardEffort />
-      <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">Make 20</Button>
+      <p class="faint small">Fizzwick writes as many good ones as he can{count === null ? '' : `, up to ${count} cards`}. You keep the best.</p>
+      <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">Make {count === null ? 'cards' : `up to ${count}`}</Button>
     </form>
     {#if !source}<div class="chips" aria-label="Ideas">
       {#each THEME_CHIPS as c (c)}
@@ -264,7 +273,7 @@
       </div>
     {:else}
     {#key batch}
-      <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={mode === 'claude' && hasKey() ? fix : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
+      <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={mode === 'claude' && hasKey() ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
         {#snippet item(c: Spectrum)}<span class="pair">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
         {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       </Triage>

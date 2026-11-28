@@ -9,7 +9,11 @@
 export type Cap = number | null;
 
 /** A screen's cap control: where it starts (the game's default), the least, the most −/+ reach, the step, and the most one run can carry. */
-export interface CapRange { start: number; min: number; max: number; step: number; most: number }
+export interface CapRange {
+  start: number; min: number; max: number; step: number; most: number;
+  /** The range told with no cap, when half to one and a half times `start` is too wide for the game. */
+  usual?: { low: number; high: number };
+}
 
 /** The most anyone may type: the Community library's limit for one list of a pack (libraryShape.ts `itemsMax`). */
 export const CAP_MAX = 400;
@@ -54,9 +58,16 @@ export type Amount =
   | { cap: number; upTo: number; limit: number }
   | { cap: null; low: number; high: number; limit: number };
 
+/** The usual range of a screen: its own `usual` (each end under what a reply carries) or `usualFor`. */
+function usualOf(r: CapRange): { low: number; high: number } {
+  if (!r.usual) return usualFor(r.start, r.most);
+  const high = Math.min(r.usual.high, r.most);
+  return { low: Math.min(r.usual.low, high), high };
+}
+
 /** The amount for a cap on a screen with range `r`: with no cap the stream takes up to what a reply carries. */
 export const amountFor = (cap: Cap, r: CapRange): Amount =>
-  cap === null ? { cap: null, ...usualFor(r.start, r.most), limit: r.most } : { cap, upTo: upToFor(cap, r.most), limit: upToFor(cap, r.most) };
+  cap === null ? { cap: null, ...usualOf(r), limit: r.most } : { cap, upTo: upToFor(cap, r.most), limit: upToFor(cap, r.most) };
 
 /** A fixed amount with no spare: exactly `n` handed over at most (a run with no cap control, or a change's own counts). */
 export const exactly = (n: number): Amount => ({ cap: n, upTo: n, limit: n });

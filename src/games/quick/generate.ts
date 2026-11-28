@@ -7,13 +7,11 @@ import { promptKey } from './logic';
 import { cleanPrompt, promptError, promptLine } from './parse';
 import type { ChangeGame } from '../../lib/wizardChange';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
-import { mostFor, type CapRange } from '../../lib/cap';
+import { amountLine, mostFor, type Amount, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 import { fixFrom } from '../../lib/fixCards';
 
 export const THEME_CHIPS = ['Food & drink', 'Movies & TV', 'Music', 'Sports', 'Around the house', 'Animals', 'Travel', 'School & work', '2000s throwback', 'After dark'];
-
-const BATCH = 30;
 
 export const SYSTEM = `You write prompts for a fast party game. A player has 5 seconds to name 3 things that fit the prompt, out loud. The app shows each prompt after the words "Name 3", so you write only the part after them.
 
@@ -32,9 +30,9 @@ Every prompt must meet all of these:
 4. For cheeky or adult themes: cheeky, never explicit.
 Mix easy and harder prompts. Never repeat a prompt or use the examples.`;
 
-/** The prompt for a batch from the player's `request`, never one in `avoid` (every pack's: a prompt is never in two packs); `named`: ask for a pack name too. */
-export function buildPrompt(request: string, avoid: readonly string[], named = false, source = ''): string {
-  let p = withNameAsk([askedFor(request, 'a mix of everything', source), `Write ${BATCH} prompts that fit the request.`], named).join('\n');
+/** The prompt for as many prompts as `amount` says from the player's `request`, never one in `avoid` (every pack's: a prompt is never in two packs); `named`: ask for a pack name too. */
+export function buildPrompt(request: string, avoid: readonly string[], amount: Amount, named = false, source = ''): string {
+  let p = withNameAsk([askedFor(request, 'a mix of everything', source), amountLine(amount, 'prompts')], named).join('\n');
   const used = inUse(avoid);
   if (used) p += `\n${used}`;
   return p;
@@ -45,37 +43,43 @@ export function buildPrompt(request: string, avoid: readonly string[], named = f
  * and every pack's on the phone) and of each other. With `onName`, Fizzwick also suggests the
  * pack's name, handed there.
  */
-export async function generatePrompts(opts: { theme: string; existing: string[]; onPrompt: (p: string) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void }): Promise<void> {
+export async function generatePrompts(opts: { theme: string; /** How many (cap.ts `amountFor`); its `limit` is the most handed over. */ amount: Amount; existing: string[]; onPrompt: (p: string) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void }): Promise<void> {
   const seen = new Set(opts.existing.map(promptKey));
+  let n = 0;
   await streamLines({
     system: SYSTEM,
-    prompt: buildPrompt(opts.theme, opts.existing, !!opts.onName, opts.source),
+    prompt: buildPrompt(opts.theme, opts.existing, opts.amount, !!opts.onName, opts.source),
     signal: opts.signal,
     onName: opts.onName,
     onCut: opts.onCut,
     maxTokens: SERVER_MAX_TOKENS,
     onLine: (line) => {
       const p = cleanPrompt(line);
-      if (!p || promptError(p, []) || seen.has(promptKey(p))) return;
+      if (!p || n >= opts.amount.limit || promptError(p, []) || seen.has(promptKey(p))) return;
       seen.add(promptKey(p));
+      n++;
       opts.onPrompt(p);
     },
   });
 }
 
-/** "🧙 Add more" on a pack: how many prompts to ask for. */
 /** A prompt's line, 2 to 8 words: about 12 tokens. */
-export const MORE_RANGE: CapRange = { start: 15, min: 5, max: 40, step: 5, most: mostFor(SERVER_MAX_TOKENS, 12) };
+const PROMPT_TOKENS = 12;
+/** "Make a pack": the cap on one run. */
+export const MAKE_RANGE: CapRange = { start: 30, min: 5, max: 60, step: 5, most: mostFor(SERVER_MAX_TOKENS, PROMPT_TOKENS) };
+
+/** "🧙 Add more" on a pack: how many prompts to ask for. */
+export const MORE_RANGE: CapRange = { start: 15, min: 5, max: 40, step: 5, most: mostFor(SERVER_MAX_TOKENS, PROMPT_TOKENS) };
 
 const readPrompt = (line: string) => {
   const p = cleanPrompt(line);
   return p && !promptError(p, []) ? p : null;
 };
 
-/** "Ask for changes" on the review of Fizzwick's prompts: a run asks for `BATCH`, so a change does too. */
+/** "Ask for changes" on the review of Fizzwick's prompts. */
 export const CHANGE: ChangeGame<string> = {
-  system: SYSTEM, max: BATCH,
-  first: (request) => buildPrompt(request, []),
+  system: SYSTEM, max: MAKE_RANGE.max,
+  first: (request, amount) => buildPrompt(request, [], amount),
   line: promptLine, read: (line) => readPrompt(line), keyOf: promptKey,
   describe: (c) => `${c.all} prompts`, avoidLine: promptLine, avoidKey: promptKey,
 };

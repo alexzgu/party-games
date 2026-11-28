@@ -222,15 +222,15 @@ describe('a wizard run end to end', () => {
     const onName = (n: string) => names.push(n);
     const sent = answer('Name: Hot Takes\nCold | Hot\n');
     const pairs: string[] = [];
-    await generatePairs({ theme: 'temperature', avoid: [], onPair: (c) => pairs.push(`${c.left}|${c.right}`), onName });
+    await generatePairs({ theme: 'temperature', amount: exactly(5), avoid: [], onPair: (c) => pairs.push(`${c.left}|${c.right}`), onName });
     expect(pairs).toEqual(['Cold|Hot']);
     answer('Name: Art Class\nMoan A Lease Ah | Mona Lisa | Painting\n');
     const cards: string[] = [];
-    await gibberishCards({ theme: 'art', existing: [], onCard: (c) => cards.push(c.answer), onName });
+    await gibberishCards({ theme: 'art', amount: exactly(5), existing: [], onCard: (c) => cards.push(c.answer), onName });
     expect(cards).toEqual(['Mona Lisa']);
     answer('Name: Fridge Raid\nthings you put on a hot dog\n');
     const prompts: string[] = [];
-    await generatePrompts({ theme: 'food', existing: [], onPrompt: (p) => prompts.push(p), onName });
+    await generatePrompts({ theme: 'food', amount: exactly(5), existing: [], onPrompt: (p) => prompts.push(p), onName });
     expect(prompts).toEqual(['things you put on a hot dog']);
     answer('Name: Boat Names\nA terrible name for a yacht | The Unsinkable III\n');
     const quips: string[] = [];

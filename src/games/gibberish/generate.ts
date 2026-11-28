@@ -6,13 +6,11 @@ import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import { answerKey, cardLine, parseLine } from './parse';
 import type { ChangeGame } from '../../lib/wizardChange';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
-import { mostFor, type CapRange } from '../../lib/cap';
+import { amountLine, mostFor, type Amount, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 import { fixFrom } from '../../lib/fixCards';
 
 export const THEME_CHIPS = ['Movies', 'Famous people', 'Food & drink', 'Songs', 'TV shows', 'Brands', 'Places', 'Sayings', 'Animals', '2000s throwback'];
-
-const BATCH = 24;
 
 const EXAMPLES = [
   'Eye Scream | Ice Cream | Food',
@@ -38,9 +36,9 @@ Every card must meet all of these:
 6. The category is 1 to 3 words naming what kind of thing the answer is (Movie, Food, Singer, Saying). It never hints at the answer itself.
 Mix easy and harder cards. Never repeat an answer or use the example answers.`;
 
-/** The prompt for a batch from the player's `request`, never an answer in `avoid` (every pack's: an answer is never in two packs); `named`: ask for a pack name too. */
-export function buildPrompt(request: string, avoid: readonly string[], named = false, source = ''): string {
-  let p = withNameAsk([askedFor(request, 'a mix of everything', source), `Write ${BATCH} cards whose answers fit the request.`], named).join('\n');
+/** The prompt for as many cards as `amount` says from the player's `request`, never an answer in `avoid` (every pack's: an answer is never in two packs); `named`: ask for a pack name too. */
+export function buildPrompt(request: string, avoid: readonly string[], amount: Amount, named = false, source = ''): string {
+  let p = withNameAsk([askedFor(request, 'a mix of everything', source), `${amountLine(amount, 'cards')} Every answer fits the request.`], named).join('\n');
   const used = inUse(avoid, 'These answers are already in use, so never use them again');
   if (used) p += `\n${used}`;
   return p;
@@ -59,6 +57,8 @@ export function fallbackCategory(request: string): string {
  */
 export async function generateCards(opts: {
   theme: string;
+  /** How many (cap.ts `amountFor`); its `limit` is the most handed over. */
+  amount: Amount;
   existing: GibberishCard[];
   onCard: (c: GibberishCard) => void;
   onName?: (name: string) => void;
@@ -70,34 +70,40 @@ export async function generateCards(opts: {
 }): Promise<void> {
   const seen = new Set([...opts.existing.map(answerKey), ...EXAMPLES.map((e) => answerKey(parseLine(e)!))]);
   const category = fallbackCategory(opts.theme);
+  let n = 0;
   await streamLines({
     system: SYSTEM,
-    prompt: buildPrompt(opts.theme, opts.existing.map((c) => c.answer), !!opts.onName, opts.source),
+    prompt: buildPrompt(opts.theme, opts.existing.map((c) => c.answer), opts.amount, !!opts.onName, opts.source),
     signal: opts.signal,
     onName: opts.onName,
     onCut: opts.onCut,
     maxTokens: SERVER_MAX_TOKENS,
     onLine: (line) => {
       const card = parseLine(line, category);
-      if (!card || seen.has(answerKey(card))) return;
+      if (!card || n >= opts.amount.limit || seen.has(answerKey(card))) return;
       seen.add(answerKey(card));
+      n++;
       opts.onCard(card);
     },
   });
 }
 
-/** "Ask for changes" on the review of Fizzwick's cards: a run asks for `BATCH`, so a change does too. */
+/** A card's line, "Phrase | Answer | Category": about 25 tokens. */
+const CARD_TOKENS = 25;
+/** "Make a pack": the cap on one run. Phrases are hard to write well, so with no cap the usual range stays modest. */
+export const MAKE_RANGE: CapRange = { start: 24, min: 4, max: 48, step: 4, most: mostFor(SERVER_MAX_TOKENS, CARD_TOKENS), usual: { low: 15, high: 30 } };
+
+/** "Ask for changes" on the review of Fizzwick's cards. */
 export const CHANGE: ChangeGame<GibberishCard> = {
-  system: SYSTEM, max: BATCH,
-  first: (request) => buildPrompt(request, []),
+  system: SYSTEM, max: MAKE_RANGE.max,
+  first: (request, amount) => buildPrompt(request, [], amount),
   line: cardLine, read: (line, request) => parseLine(line, fallbackCategory(request)), keyOf: answerKey,
   describe: (c) => `${c.all} cards`, avoidLine: (c) => c.answer, avoidKey: answerKey,
   taken: EXAMPLES.map((e) => answerKey(parseLine(e)!)),
 };
 
 /** "🧙 Add more" on a pack: how many cards to ask for. */
-/** A card's line, "Phrase | Answer | Category": about 25 tokens. */
-export const MORE_RANGE: CapRange = { start: 10, min: 5, max: 30, step: 5, most: mostFor(SERVER_MAX_TOKENS, 25) };
+export const MORE_RANGE: CapRange = { start: 10, min: 5, max: 30, step: 5, most: mostFor(SERVER_MAX_TOKENS, CARD_TOKENS) };
 
 /** The category most of the pack's cards share, for a card that comes without one. */
 function usualHint(cards: readonly GibberishCard[]): string {
