@@ -50,7 +50,11 @@ export class Changes<T, A, S> {
   thread = $state<{ ask: string; result: string }[]>([]);
   busy = $state(false);
   error = $state('');
-  /** The last change's reply was cut off by the token limit. */
+  /**
+   * The latest run on this review was cut off by the token limit: a change, or the screen's own
+   * run (which starts with `newRun` and reports through `runCut`). One flag for both, so the note
+   * always speaks of the latest run: a new run, a change or Undo clears it.
+   */
   cut = $state(false);
   /** What the player is typing in the box, kept here so it outlives the box (hidden while Fizzwick writes). */
   draft = $state('');
@@ -155,7 +159,12 @@ export class Changes<T, A, S> {
     this.cut = false;
   }
 
-  /** The screen's own run starts ("More", "Try again"): the reviews before are no longer what Undo should bring back, and the last error goes. */
+  /** The screen's own run was cut off by the token limit (its `onCut`). */
+  runCut = (): void => {
+    this.cut = true;
+  };
+
+  /** The screen's own run starts ("More", "Try again"): the reviews before are no longer what Undo should bring back, and the last error and cut note go. */
   newRun(): void {
     this.#before = [];
     this.#after = null;

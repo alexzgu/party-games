@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countsOf, gotLine, overLine, pastCap, roomLeft, topLabel, type CapRule } from './overCap';
+import { CapArrivals, countsOf, gotLine, overLine, pastCap, roomLeft, topLabel, type CapRule } from './overCap';
 
 const words = Array.from({ length: 69 }, (_, i) => `W${i}`);
 const id = (w: string) => w;
@@ -50,5 +50,22 @@ describe('under the cap', () => {
     const rule: CapRule<I> = { caps: { p: 5, a: 20 }, kindOf: (i) => i.k, describe: (c) => (c.p ? `${c.p} prompts` : `${c.a} answers`) };
     expect(roomLeft(items, new Set(), (i) => i.k, rule)).toBe(3);
     expect(gotLine(items, new Set(), () => 'x', rule)).toBe('Got 2 of 5 prompts');
+  });
+});
+
+describe('arrivals against the cap', () => {
+  it('crosses out only what a first run, More or Top up brings; a fix or a change brings replacements', () => {
+    const a = new CapArrivals();
+    const first = words.slice(0, 62);
+    expect(a.arrive(first, new Set(), id, cap60, true)).toEqual(['W60', 'W61']);
+    // A fix replaces W61, crossed out past the cap: the new card comes back kept, never crossed out again.
+    const fixed = first.map((w) => (w === 'W61' ? 'Fixed61' : w));
+    expect(a.arrive(fixed, new Set(['W60']), id, cap60, false)).toEqual([]);
+    // Kept past the cap by hand (62 kept), then a change: what it writes is never crossed out.
+    const changed = Array.from({ length: 62 }, (_, i) => `C${i}`);
+    expect(a.arrive(changed, new Set(), id, cap60, false)).toEqual([]);
+    // Each key is judged once: what arrived as a replacement is not crossed out by a later run.
+    expect(a.arrive([...changed, 'More1'], new Set(), id, cap60, true)).toEqual(['More1']);
+    expect(a.arrive([...changed, 'More1', 'More2'], new Set(), id, null, true)).toEqual([]);
   });
 });

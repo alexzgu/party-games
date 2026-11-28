@@ -116,7 +116,7 @@ export async function generatePairs(opts: GenerateOptions): Promise<void> {
 
 /** "Ask for changes" on the review of Fizzwick's cards: a run asks for `BATCH`, so a change does too. */
 export const CHANGE: ChangeGame<Spectrum> = {
-  system: SYSTEM, maxTokens: SERVER_MAX_TOKENS, max: BATCH,
+  system: SYSTEM, max: BATCH,
   first: (request, amount) => buildPrompt(request, [], amount.limit),
   line: pairLine, read: (line) => parsePair(line), keyOf: cardId,
   describe: (c) => `${c.all} cards`, avoidLine: pairLine, avoidKey: cardId,

@@ -6,7 +6,7 @@
   import FixList from './FixList.svelte';
   import FixBox from './FixBox.svelte';
   import type { CardFix } from '../lib/cardFix.svelte';
-  import { gotLine, overLine, pastCap, roomLeft, topLabel, type CapRule } from '../lib/overCap';
+  import { CapArrivals, gotLine, overLine, roomLeft, topLabel, type CapRule } from '../lib/overCap';
 
   // Review loop for generated items: everything starts kept; tap to drop the duds.
   // Items stream in while the model is still writing.
@@ -43,7 +43,7 @@
     dropped?: Set<string>;
     /** Shown under the list ("Ask for changes", which hides its box while Fizzwick writes). */
     below?: Snippet;
-    /** Stop brings back the list from before (a change), instead of keeping what is written so far. */
+    /** A change is writing: Stop brings back the list from before, instead of keeping what is written so far, and what arrives replaces the list (never crossed out for the cap). */
     stopPutsBack?: boolean;
     /** The player's cap on Fizzwick's run (none: no cap, or a pasted list): items past it come crossed out. */
     cap?: CapRule<T> | null;
@@ -73,15 +73,14 @@
   let overflow = $state(new Set<string>());
   /** "Keep all" was tapped: nothing more is crossed out for the cap. */
   let keepAll = $state(false);
-  /** Keys already judged against the cap (not reactive: only arrivals are judged). */
-  const judged = new Set<string>();
+  /** Items new on screen, judged against the cap once (not reactive: only arrivals are judged). */
+  const arrivals = new CapArrivals();
+  /** A first run, More or Top up is writing: the only arrivals the cap crosses out (a change or a fix brings replacements). */
+  const byRun = $derived(streaming && !stopPutsBack && !fix?.busy);
   $effect(() => {
     const list = items.slice();
     untrack(() => {
-      const fresh = new Set(list.map(keyOf).filter((k) => !judged.has(k)));
-      for (const k of fresh) judged.add(k);
-      if (!fresh.size || !cap || keepAll) return;
-      const past = pastCap(list, dropped, keyOf, cap, fresh);
+      const past = arrivals.arrive(list, dropped, keyOf, keepAll ? null : cap, byRun);
       if (!past.length) return;
       dropped = new Set([...dropped, ...past]);
       overflow = new Set([...overflow, ...past]);

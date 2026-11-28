@@ -10,6 +10,7 @@ import type { Turn } from './claude';
 import { MAX_LISTED_CHARS, MAX_REQUEST_BYTES, streamMore } from './addMore';
 import { NAME_ASK } from './wizardAsk';
 import { exactly, type Amount } from './cap';
+import { SERVER_MAX_TOKENS } from './wizard';
 
 /** The most characters a change may have. */
 export const CHANGE_MAX = 200;
@@ -21,7 +22,12 @@ export const REMOVED_CHARS = 4000;
 /** What one game tells the change mechanism; `A` is what its avoid list holds (items, or their words). */
 export interface ChangeGame<T, A = T> {
   system: string;
-  maxTokens: number;
+  /**
+   * Output tokens for each request, as the game's first run asks for: only a game whose first run
+   * asks for its own (Big Board, by board size) says so; every other change asks for
+   * SERVER_MAX_TOKENS, as every first run, More and Add more does.
+   */
+  maxTokens?: number;
   /** The first run's prompt for `request` and its `amount` (cap.ts), with no avoid list and no name ask. */
   first: (request: string, amount: Amount) => string;
   /** One item as the line the game's reader reads (`read(line(t))` gives `t` back). */
@@ -55,31 +61,40 @@ export interface Part<T> { kept: T[]; counts: Record<string, number> }
 
 /**
  * The requests a change takes. Each list asks for as many as are kept, never fewer than the first
- * run asked for; a list longer than one run's largest count is cut into parts of at most that
- * many, the n-th part of every list going into the n-th request. Each request asks for exactly as
- * many as its part holds; what the first-asked count adds goes on the last request.
+ * run asked for, and no request asks for more of a list than one run's largest count. A list is cut
+ * into parts of at most that many kept items, the n-th part of every list going into the n-th
+ * request, and each request asks for as many as its part holds. What the first-asked count adds
+ * fills the last part up to that largest count, then takes as many more parts as it needs, all new.
  */
 export function parts<T, A>(g: ChangeGame<T, A>, kept: readonly T[], asked: number): Part<T>[] {
   const floor = split(g, asked);
   const cap = split(g, g.max);
   const kinds = Object.keys(floor);
   const chunks: Record<string, T[][]> = {};
+  const counts: Record<string, number[]> = {};
   for (const k of kinds) {
     const mine = kept.filter((t) => kindOf(g, t) === k);
     const size = Math.max(1, cap[k] ?? floor[k]);
     chunks[k] = [];
     for (let i = 0; i < mine.length; i += size) chunks[k].push(mine.slice(i, i + size));
+    counts[k] = fill(chunks[k].map((c) => c.length), Math.max(0, floor[k] - mine.length), size);
   }
-  const n = Math.max(1, ...kinds.map((k) => chunks[k].length));
-  const out = Array.from({ length: n }, (_, i): Part<T> => {
-    const counts: Record<string, number> = {};
-    for (const k of kinds) counts[k] = chunks[k][i]?.length ?? 0;
-    return { kept: kinds.flatMap((k) => chunks[k][i] ?? []), counts };
-  });
-  for (const k of kinds) {
-    const have = kept.filter((t) => kindOf(g, t) === k).length;
-    out[n - 1].counts[k] += Math.max(0, floor[k] - have);
+  const n = Math.max(1, ...kinds.map((k) => counts[k].length));
+  return Array.from({ length: n }, (_, i): Part<T> => ({
+    kept: kinds.flatMap((k) => chunks[k][i] ?? []),
+    counts: Object.fromEntries(kinds.map((k) => [k, counts[k][i] ?? 0])),
+  }));
+}
+
+/** Each part's count with `short` more spread on: the last part filled up to `size`, then new parts of at most `size`. */
+function fill(counts: number[], short: number, size: number): number[] {
+  const out = counts.slice();
+  if (short && out.length) {
+    const add = Math.min(short, size - out[out.length - 1]);
+    out[out.length - 1] += add;
+    short -= add;
   }
+  for (; short > 0; short -= size) out.push(Math.min(size, short));
   return out;
 }
 
@@ -133,14 +148,18 @@ export function changeTurns<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A>, part:
   const head = [`The player asks for a change: ${oneLine(o.ask)}`];
   const earlier = o.earlier.slice(-EARLIER_MAX).map(oneLine);
   if (earlier.length) head.push(`Changes already made, oldest first:\n${earlier.map((e) => `- ${e}`).join('\n')}`);
+  // A part past the kept items (the least to write back needs more requests) is all new.
+  const fresh = !part.kept.length && o.kept.length > 0;
   const whole = of > 1
-    ? `The list is long, so it is changed in ${of} parts; your list above is part ${at + 1}. Write that part again: exactly ${g.describe(counts)}, in the same format. Keep the ones that still fit the change and replace the rest.`
+    ? fresh
+      ? `The list is long, so it is changed in ${of} parts; part ${at + 1} has nothing in it yet. Write it: exactly ${g.describe(counts)}, in the same format, all new and fitting the change.`
+      : `The list is long, so it is changed in ${of} parts; your list above is part ${at + 1}. Write that part again: exactly ${g.describe(counts)}, in the same format. Keep the ones that still fit the change and replace the rest.`
     : `Write the whole list again: exactly ${g.describe(counts)}, in the same format. Keep the ones that still fit the change and replace the rest.`;
   const tail = [whole];
   if (o.named && at === 0) tail.push(NAME_ASK);
   const first = g.first(o.request, o.amount ?? exactly(o.asked));
   // An assistant message cannot be empty: a list with nothing kept says so.
-  const list = part.kept.map(g.line).join('\n') || '(The player removed every item.)';
+  const list = part.kept.map(g.line).join('\n') || (fresh ? '(Nothing in this part yet.)' : '(The player removed every item.)');
   let room = MAX_REQUEST_BYTES - OVERHEAD - bytes(g.system) - bytes(first) - bytes(list) - bytes([...head, ...tail].join('\n\n')) - 300;
   const take = (lines: string[], chars?: number) => {
     const kept = fit(lines, Math.max(0, room), chars);
@@ -185,7 +204,7 @@ export async function streamChange<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A>
     const left = { ...all[at].counts };
     const count = Object.values(left).reduce((n, x) => n + x, 0);
     const got = await streamMore<T>({
-      system: g.system, prompt: turns[2].content, messages: turns, count, maxTokens: g.maxTokens,
+      system: g.system, prompt: turns[2].content, messages: turns, count, maxTokens: g.maxTokens ?? SERVER_MAX_TOKENS,
       read: (line) => { const t = g.read(line, o.request); return t && (left[kindOf(g, t)] ?? 0) > 0 ? t : null; },
       keyOf: g.keyOf,
       taken: [...taken, ...written.map(g.keyOf)],

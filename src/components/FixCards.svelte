@@ -8,7 +8,7 @@
   import FixBox from './FixBox.svelte';
   import { CardFix } from '../lib/cardFix.svelte';
   import { hasKey, WANTS } from '../lib/claude';
-  import type { FixContext, FixGame } from '../lib/fixCards';
+  import { sameCards, type FixContext, type FixGame } from '../lib/fixCards';
 
   // "🧙 Fix", opened from a saved pack's editor in place of it (as Add more is): the pack's cards,
   // tap the ones to fix, say what is wrong, and Fizzwick rewrites just those; each shows new and
@@ -37,9 +37,10 @@
   // svelte-ignore state_referenced_locally
   const fix = new CardFix<T, A>({ game, context, others, items: () => list, setItems: (v) => (list = v) });
   fix.on = true;
+  /** Save is offered once the list differs from the pack as saved, in what the cards say (a replacement may keep its card's key). */
   // svelte-ignore state_referenced_locally
-  const start = cards.map(keyOf).join('\u0001');
-  const changed = $derived(list.map(keyOf).join('\u0001') !== start || fix.fixed.some((f) => f.keepNew));
+  const start = cards.slice();
+  const changed = $derived(!sameCards(game, list, start));
 
   function leave() {
     fix.stop();

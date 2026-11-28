@@ -63,7 +63,7 @@ export function generateCards(o: { theme: string; amount: Amount; avoid: readonl
 
 /** "Ask for changes" on the review of Fizzwick's cards; the avoid list is every other word on the phone. */
 export const CHANGE: ChangeGame<TabooCard, string> = {
-  system: SYSTEM, maxTokens: 4000, max: MAKE_RANGE.max,
+  system: SYSTEM, max: MAKE_RANGE.max,
   first: (request, amount) => buildPrompt(request, amount, []),
   line: cardLine, read: (line) => readCard(line), keyOf: cardId,
   describe: (c) => `${c.all} cards`, avoidLine: (w) => w, avoidKey: key,

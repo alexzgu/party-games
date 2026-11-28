@@ -43,7 +43,7 @@ export const MAKE_RANGE: CapRange = { start: 40, min: 20, max: 80, step: 10, mos
 
 /** "Ask for changes" on the review of Fizzwick's words. */
 export const CHANGE: ChangeGame<string> = {
-  system: SYSTEM, maxTokens: 4000, max: MAKE_RANGE.max,
+  system: SYSTEM, max: MAKE_RANGE.max,
   first: (request, amount) => buildPrompt(request, amount, []),
   line: wordLine, read: (line) => cleanLine(line), keyOf: itemKey,
   describe: (c) => `${c.all} items`, avoidLine: wordLine, avoidKey: itemKey,

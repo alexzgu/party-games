@@ -60,8 +60,6 @@
   let dest = $state('new');
   let streaming = $state(false);
   let error = $state('');
-  /** The last run's reply was cut off by the token limit. */
-  let cut = $state(false);
   let ctrl: AbortController | null = null;
 
   const destPack = $derived(myPacks.find((p) => p.id === dest));
@@ -112,7 +110,6 @@
     const onName = !destPack && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     reviewing = true;
     error = '';
-    cut = false;
     streaming = true;
     ctrl = new AbortController();
     const signal = ctrl.signal;
@@ -123,7 +120,7 @@
         source: block,
         existing: [...$state.snapshot(items), ...allCards()],
         onName,
-        onCut: () => (cut = true),
+        onCut: changes.runCut,
         onCard: (c) => { items.push(c); sfx.tick(); },
         signal,
       });
@@ -141,7 +138,6 @@
     if (streaming) { ctrl?.abort(); return; }
     items = [];
     error = '';
-    cut = false;
     note = '';
     reviewing = false;
     packName.reset();
@@ -234,7 +230,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
     {/if}
 
-    <Triage {items} keyOf={answerKey} bind:dropped cut={cut || changes.cut} fix={mode === 'claude' && keyed ? fix : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
+    <Triage {items} keyOf={answerKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && keyed ? fix : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
       {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       {#snippet item(c)}
         <span class="it">

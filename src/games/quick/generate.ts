@@ -74,7 +74,7 @@ const readPrompt = (line: string) => {
 
 /** "Ask for changes" on the review of Fizzwick's prompts: a run asks for `BATCH`, so a change does too. */
 export const CHANGE: ChangeGame<string> = {
-  system: SYSTEM, maxTokens: 8000, max: BATCH,
+  system: SYSTEM, max: BATCH,
   first: (request) => buildPrompt(request, []),
   line: promptLine, read: (line) => readPrompt(line), keyOf: promptKey,
   describe: (c) => `${c.all} prompts`, avoidLine: promptLine, avoidKey: promptKey,

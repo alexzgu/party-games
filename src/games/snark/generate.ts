@@ -93,7 +93,7 @@ export function itemLine(i: SnarkItem): string {
 
 /** "Ask for changes" on the review of Fizzwick's prompts and finals; the avoid list is every other Snark prompt. */
 export const CHANGE: ChangeGame<SnarkItem, string> = {
-  system: SYSTEM, maxTokens: 6000, max: MAKE_RANGE.max,
+  system: SYSTEM, max: MAKE_RANGE.max,
   first: (request, amount) => buildPrompt(request, amount, []),
   line: itemLine, read: (line) => readItem(line), keyOf: itemKey,
   kindOf: (i) => i.kind, split: (count) => ({ prompt: count, final: finalsFor(count) }),

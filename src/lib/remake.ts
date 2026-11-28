@@ -25,7 +25,7 @@ import { remakeLines as rather } from '../games/rather/rules';
 import { remakeLines as trivia } from '../games/trivia/rules';
 import { remakeLines as likely } from '../games/likely/rules';
 import { makePath } from './makePath';
-import { packText } from './packText';
+import { itemLine, packText } from './packText';
 
 export { packText };
 
@@ -122,12 +122,13 @@ export function cutLines(lines: readonly string[], budget = SOURCE_CHARS): { kep
 /**
  * The block the prompt carries next to the player's request: the source pack, clearly marked off
  * and said to be material only, and what to do with it for `to`. Every line from the pack goes
- * through `packText`, so nothing in it can end the block. The target game's own instructions (its
+ * through `packText`, so nothing in it can end the block, and each item sits under its own "- ",
+ * so none can pass for the block's own lines (its name, "(3 more left out)"). The target game's own instructions (its
  * system prompt, counts, avoid list) are untouched and still apply in full.
  */
 export function sourceBlock(s: RemakeSource, to: PackGameId): string {
   const lines = LINES[s.game] as PackLines<AnyPack>;
-  const { kept, left } = cutLines(lines.lines(s.pack).map(packText).filter(Boolean));
+  const { kept, left } = cutLines(lines.lines(s.pack).map((l) => packText(l)).filter(Boolean).map(itemLine));
   const about = packText(aboutOf(s.pack.blurb));
   const target = gameName(to);
   const head = [`Game: ${gameName(s.game)}`, `Pack: ${packText(s.pack.name) || 'My pack'}`, ...(about ? [`About: ${about}`] : [])];

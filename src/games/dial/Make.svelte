@@ -48,8 +48,6 @@
   let batch = $state(0); // remounts Triage so each new batch starts all-kept
   let streaming = $state(false);
   let error = $state('');
-  /** The last run's reply was cut off by the token limit. */
-  let cut = $state(false);
   let kept = $state<Spectrum[]>([]);
   /** A new pack's name: on the review screen for Fizzwick's cards, and on the save step. */
   const packName = new PackName();
@@ -116,7 +114,6 @@
     changes.newRun();
     byPass = passedSoFar(byPass, items.length);
     error = '';
-    cut = false;
     streaming = true;
     controller = new AbortController();
     avoid = [...new Map([...avoid, ...allCards()].map((c) => [cardId(c), c])).values()];
@@ -131,7 +128,7 @@
         source: block,
         avoid,
         onName,
-        onCut: () => (cut = true),
+        onCut: changes.runCut,
         signal: controller.signal,
         onPair: (c) => {
           if (seen.has(cardId(c))) return;
@@ -267,7 +264,7 @@
       </div>
     {:else}
     {#key batch}
-      <Triage {items} keyOf={cardId} bind:dropped cut={cut || changes.cut} fix={mode === 'claude' && hasKey() ? fix : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
+      <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={mode === 'claude' && hasKey() ? fix : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
         {#snippet item(c: Spectrum)}<span class="pair">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
         {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       </Triage>

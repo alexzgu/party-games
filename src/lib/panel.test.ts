@@ -58,4 +58,8 @@ describe('panelOpen', () => {
     expect(panelOpen(false, 'community')).toBe(false);
     expect(panelOpen(false, 'editor')).toBe(true);
   });
+  it('starts Community folded on a phone that saved a choice for the old fold, which also held the search', () => {
+    store.set('hr:community:panel', 'true');
+    expect(panelOpen(false, 'community')).toBe(false);
+  });
 });

@@ -93,7 +93,7 @@ export function generateItems(w: ListWizard, o: { theme: string; amount: Amount;
 export function changeGame(w: ListWizard, max: number): ChangeGame<ListItem> {
   const key = itemKey(w.specs);
   return {
-    system: w.system, maxTokens: 8000, max,
+    system: w.system, max,
     first: (request, amount) => buildPrompt(w, request, amount, []),
     line: (i) => itemLine(w, i), read: (line) => readLine(w, line), keyOf: key,
     kindOf: (i) => i.field, split: w.split, describe: (c) => askLine(w, c),

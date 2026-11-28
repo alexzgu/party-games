@@ -35,11 +35,17 @@ export class CardFix<T, A = T> {
   problem = $state('');
   busy = $state(false);
   error = $state('');
-  /** The last fix's replacements, by the new card's key while it shows, else the old one's. */
+  /** The replacements of the fix Undo puts back, by the new card's key while it shows, else the old one's. */
   fixed = $state<Fixed<T>[]>([]);
   /** How many marked cards of the last fix got no usable replacement. */
   failed = $state(0);
+  /** The last fix's reply was cut off by the token limit. */
   cut = $state(false);
+  /**
+   * The last fix changed nothing, and `fixed` (with Undo) is still the fix before it: a fix that
+   * brings nothing usable never takes the place of the one Undo puts back.
+   */
+  earlier = $state(false);
   #t: FixTarget<T, A>;
   #ctrl: AbortController | null = null;
   #before: Snapshot<T> | null = null;
@@ -56,7 +62,8 @@ export class CardFix<T, A = T> {
 
   #keyOf = (t: T): string => this.#t.game.keyOf(t);
   #dropped(): Set<string> { return this.#t.dropped?.() ?? new Set(); }
-  #state(): string { return JSON.stringify([this.#t.items().map(this.#keyOf), [...this.#dropped()].sort()]); }
+  /** The list as written and its dropped marks, to tell whether anything was changed since a fix. */
+  #state(): string { return JSON.stringify([this.#t.items().map((t) => this.#t.game.line(t)), [...this.#dropped()].sort()]); }
 
   /** The most cards one fix may carry. */
   get max(): number { return fixMax(this.#t.game); }
@@ -130,7 +137,8 @@ export class CardFix<T, A = T> {
     });
     this.failed = got.filter((g) => !g).length;
     this.picked = [];
-    if (!fixed.length) { this.fixed = []; return; }
+    this.earlier = !fixed.length && this.fixed.length > 0;
+    if (!fixed.length) return;
     this.#before = before;
     this.fixed = fixed;
     t.setItems(items);
@@ -169,6 +177,7 @@ export class CardFix<T, A = T> {
     this.fixed = [];
     this.failed = 0;
     this.cut = false;
+    this.earlier = false;
   }
 
   stop(): void { this.#ctrl?.abort(); }

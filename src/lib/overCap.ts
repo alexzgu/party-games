@@ -40,6 +40,23 @@ export function pastCap<T>(items: readonly T[], dropped: ReadonlySet<string>, ke
   return out;
 }
 
+/**
+ * The review's arrivals against the cap: each key is judged once, the first time it is on screen.
+ * Only a first run, More or Top up brings arrivals (`byRun`); what a change or a fix puts on screen
+ * replaces cards the player already had, so it is never crossed out for the cap (a fixed card
+ * comes back kept, and a list kept past the cap is never shrunk by a change).
+ */
+export class CapArrivals {
+  #judged = new Set<string>();
+
+  /** The keys new on screen that land past the cap and are crossed out now (none without a rule or a run). */
+  arrive<T>(items: readonly T[], dropped: ReadonlySet<string>, keyOf: (t: T) => string, rule: CapRule<T> | null, byRun: boolean): string[] {
+    const fresh = new Set(items.map(keyOf).filter((k) => !this.#judged.has(k)));
+    for (const k of fresh) this.#judged.add(k);
+    return fresh.size && rule && byRun ? pastCap(items, dropped, keyOf, rule, fresh) : [];
+  }
+}
+
 /** How many more of the main list the cap has room for, the kept ones counted. */
 export function roomLeft<T>(items: readonly T[], dropped: ReadonlySet<string>, keyOf: (t: T) => string, r: CapRule<T>): number {
   const m = main(r);

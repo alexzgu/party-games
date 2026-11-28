@@ -137,14 +137,35 @@ export async function generateBoard(opts: {
   return board;
 }
 
-/** The board's filled tiles, row by row, easiest first, as the player wrote them. */
-export function boardClues(b: QuizBoard): StreamClue[] {
+/** A stream cell compared loosely. */
+const cellKey = (s: string) => key(streamCell(s));
+
+/** A filled tile with where it sits: its category's index and its row. */
+export interface BoardTile { clue: StreamClue; at: [category: number, row: number] }
+
+/**
+ * The board's filled tiles, row by row, easiest first, as the player wrote them, each with where it
+ * sits; rows run to the longest category, so an uneven board loses none. Each category goes by its
+ * name ("Category 3" when blank), and a name an earlier category already has by its place too
+ * ("Music (3)"), so no two tiles share a category and level.
+ */
+export function boardTiles(b: QuizBoard): BoardTile[] {
   const levels = Math.max(0, ...b.categories.map((c) => c.clues.length));
-  return Array.from({ length: levels }, (_, r) => b.categories.flatMap((c, i) => {
+  const seen = new Set<string>();
+  const names = b.categories.map((c, i) => {
+    const name = c.name.trim() || `Category ${i + 1}`;
+    const unique = seen.has(cellKey(name)) ? `${name} (${i + 1})` : name;
+    seen.add(cellKey(unique));
+    return unique;
+  });
+  return Array.from({ length: levels }, (_, r) => b.categories.flatMap((c, i): BoardTile[] => {
     const k = c.clues[r];
-    return k && k.clue.trim() && k.answer.trim() ? [{ category: c.name.trim() || `Category ${i + 1}`, level: r + 1, clue: k.clue, answer: k.answer }] : [];
+    return k && k.clue.trim() && k.answer.trim() ? [{ clue: { category: names[i], level: r + 1, clue: k.clue, answer: k.answer }, at: [i, r] }] : [];
   })).flat();
 }
+
+/** The board's filled tiles, row by row, easiest first, as the player wrote them. */
+export const boardClues = (b: QuizBoard): StreamClue[] => boardTiles(b).map((t) => t.clue);
 
 /** A tile compared as it travels in a stream line (case and spacing aside). */
 const tileKey = (clue: string, answer: string) => `${key(streamCell(clue))}\u0000${key(streamCell(answer))}`;
@@ -188,8 +209,6 @@ export function boardChange(before: QuizBoard, current: () => QuizBoard): { game
   };
 }
 
-const cellKey = (s: string) => key(streamCell(s));
-
 /**
  * "Fix" on a board: each new clue stays in its category and row (so each column still runs from
  * easiest to hardest) and may keep its answer; no clue or answer may repeat one on the board, and
@@ -202,7 +221,9 @@ export const FIX: FixGame<StreamClue> = {
     const s = parseStreamLine(line);
     return s && !givesAway(s.clue, s.answer) ? s : null;
   },
-  keyOf: (s) => cellKey(s.clue),
+  // A tile goes by its place (category and level, unique on the board: boardTiles), never by its
+  // text, so two tiles with the same clue are marked and replaced on their own.
+  keyOf: (s) => `${cellKey(s.category)}|${s.level}`,
   keysOf: (s) => [cellKey(s.clue), `answer:${cellKey(s.answer)}`],
   slotOf: (s) => `${cellKey(s.category)}|${s.level}`,
   role: 'each clue stays in its category and at its level (the line keeps the same category and level), as easy or as hard as that level should be, so each column still runs from easiest to hardest; it may keep its answer',

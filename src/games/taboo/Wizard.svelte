@@ -45,8 +45,6 @@
   let items = $state<TabooCard[]>([]);
   let streaming = $state(false);
   let error = $state('');
-  /** The last run's reply was cut off by the token limit. */
-  let cut = $state(false);
   let ctrl: AbortController | null = null;
   onDestroy(() => ctrl?.abort());
 
@@ -78,12 +76,11 @@
     const onName = name.wanted ? (s: string) => name.suggest(s) : undefined;
     reviewing = true;
     error = '';
-    cut = false;
     streaming = true;
     const c = (ctrl = new AbortController());
     try {
       const avoid = [...items.map((x) => x.word), ...taken()];
-      const n = await generateCards({ theme: ask, source: block, amount: top ? amountFor(top, MAKE_RANGE) : amount, avoid, onCard: (x) => { items.push(x); sfx.tick(); }, onName, signal: c.signal, onCut: () => (cut = true) });
+      const n = await generateCards({ theme: ask, source: block, amount: top ? amountFor(top, MAKE_RANGE) : amount, avoid, onCard: (x) => { items.push(x); sfx.tick(); }, onName, signal: c.signal, onCut: changes.runCut });
       if (!c.signal.aborted && n === 0) error = 'No usable cards came back. Try again or ask for something else.';
     } catch (e) {
       error = (e as Error).message;
@@ -97,7 +94,6 @@
     if (streaming) { ctrl?.abort(); return; }
     items = [];
     error = '';
-    cut = false;
     reviewing = false;
     name.reset();
     changes.clear();
@@ -130,7 +126,7 @@
   {#if items.length === 0 && streaming}
     <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
   {/if}
-  <Triage {items} keyOf={cardId} bind:dropped cut={cut || changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={(kept) => onsave(name.saved(ask, 'My pack'), theme, kept, byPass)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+  <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={(kept) => onsave(name.saved(ask, 'My pack'), theme, kept, byPass)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
     {#snippet below()}<WizardChanges {changes} />{/snippet}
   </Triage>

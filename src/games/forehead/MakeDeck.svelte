@@ -50,8 +50,6 @@
   let items = $state<string[]>(start.demo ? ['Moon Landing', 'Taylor Swift', 'Pizza Rat', 'Spider-Man', 'Eiffel Tower', 'Karaoke Night', 'Hot Dog Eating Contest', 'Netflix and Chill', 'Zebra Crossing'] : []);
   let streaming = $state(start.demo);
   let error = $state('');
-  /** The last run's reply was cut off by the token limit. */
-  let cut = $state(false);
   let controller: AbortController | null = null;
   /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
   const opened = remakeOpen(route.params, 'forehead', !start.into && !start.isDemo);
@@ -110,7 +108,6 @@
     changes.newRun();
     byPass = passedSoFar(byPass, items.length);
     error = '';
-    cut = false;
     streaming = true;
     phase = 'triage';
     controller?.abort();
@@ -122,7 +119,7 @@
     const onName = !targetDeck && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     try {
       await generateWords({
-        theme: ask, amount: top ? amountFor(top, MAKE_RANGE) : amount, signal: ctl.signal, source: block, onCut: () => (cut = true),
+        theme: ask, amount: top ? amountFor(top, MAKE_RANGE) : amount, signal: ctl.signal, source: block, onCut: changes.runCut,
         avoid: [...(targetDeck?.words ?? []), ...items],
         onItem: (w) => items.push(w),
         onName,
@@ -171,7 +168,6 @@
     }
     items = [];
     error = '';
-    cut = false;
     note = '';
     phase = 'form';
     // An instant pack set aside: the source stays attached, for Fizzwick to make one instead.
@@ -262,7 +258,7 @@
         <Button size="sm" variant="secondary" onclick={() => run()} disabled={changes.writing}>Try again</Button>
       </div>
     {/if}
-    <Triage {items} keyOf={itemKey} bind:dropped cut={cut || changes.cut} fix={mode === 'claude' && ask && keyReady ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' && ask ? run : undefined}>
+    <Triage {items} keyOf={itemKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && ask && keyReady ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' && ask ? run : undefined}>
       {#snippet item(s: string)}<span class="word">{s}</span>{/snippet}
       {#snippet below()}{#if mode === 'claude' && ask}<WizardChanges {changes} />{/if}{/snippet}
     </Triage>

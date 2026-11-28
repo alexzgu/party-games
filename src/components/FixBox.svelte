@@ -8,7 +8,8 @@
   // a fix how it went, with Undo for the whole fix.
   let { fix }: { fix: CardFix<T, A> } = $props();
   const n = $derived(fix.picked.length);
-  const done = $derived(fix.fixed.length);
+  /** What the last fix did; after one that changed nothing, Undo still puts back the fix before it, and says so. */
+  const done = $derived(fix.earlier ? 0 : fix.fixed.length);
   const note = $derived([done ? `Fixed ${done}` : '', failedLine(fix.failed), fix.cut ? 'Fizzwick ran out of room' : ''].filter(Boolean).join(' · '));
 </script>
 
@@ -23,7 +24,7 @@
   </div>
   {#if fix.error}<p class="error" role="alert">{fix.error}</p>{/if}
   {#if note && !fix.busy}
-    <p class="quiet" role="status">{note}{#if fix.canUndo} · <LinkButton onclick={() => fix.undo()} tip="Puts back every card this fix replaced">Undo</LinkButton>{/if}</p>
+    <p class="quiet" role="status">{note}{#if fix.canUndo} · <LinkButton onclick={() => fix.undo()} tip="Puts back every card {fix.earlier ? 'the fix before' : 'this fix'} replaced">{fix.earlier ? 'Undo earlier fix' : 'Undo'}</LinkButton>{/if}</p>
   {/if}
 </section>
 

@@ -50,18 +50,21 @@
     <div class="outside" role="presentation" onclick={() => (open = false)}></div>
     <div class="panel" bind:this={panel}>
       <ListTools {key} bind:query bind:sort placeholder="Search your packs" shown={rows.length} total={packs.length} />
-      <button type="button" class="row pinned" role="option" aria-selected={value === NEW_PACK} onclick={() => pick(NEW_PACK)}>
-        <span class="name">A new pack</span>{#if value === NEW_PACK}<span aria-hidden="true">✓</span>{/if}
-      </button>
-      <div class="list" role="listbox" aria-label="Your packs">
-        {#each rows as p (p.id)}
-          <button type="button" class="row" role="option" aria-selected={value === p.id} onclick={() => pick(p.id)}>
-            {#if p.emoji}<span class="emoji" aria-hidden="true">{p.emoji}</span>{/if}
-            <span class="name">{p.name}</span>{#if value === p.id}<span aria-hidden="true">✓</span>{/if}
-          </button>
-        {:else}
-          <p class="none">No packs match.</p>
-        {/each}
+      <!-- One list of choices: "A new pack" pinned on top, then the player's packs, which scroll. -->
+      <div class="opts" role="listbox" aria-label="Save to">
+        <button type="button" class="row pinned" role="option" aria-selected={value === NEW_PACK} onclick={() => pick(NEW_PACK)}>
+          <span class="name">A new pack</span>{#if value === NEW_PACK}<span aria-hidden="true">✓</span>{/if}
+        </button>
+        <div class="list" role="group" aria-label="Your packs">
+          {#each rows as p (p.id)}
+            <button type="button" class="row" role="option" aria-selected={value === p.id} onclick={() => pick(p.id)}>
+              {#if p.emoji}<span class="emoji" aria-hidden="true">{p.emoji}</span>{/if}
+              <span class="name">{p.name}</span>{#if value === p.id}<span aria-hidden="true">✓</span>{/if}
+            </button>
+          {:else}
+            <p class="none">No packs match.</p>
+          {/each}
+        </div>
       </div>
     </div>
   {/if}
@@ -86,6 +89,7 @@
   }
   /* The header's own bottom margin is the gap to the rows. */
   .panel :global(.tools) { margin-bottom: 0; }
+  .opts { display: flex; flex-direction: column; gap: var(--s-1); }
   .list { max-height: min(40vh, 280px); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; }
   .row {
     width: 100%; min-height: var(--tap-sm); display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-3);

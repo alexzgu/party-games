@@ -10,7 +10,7 @@
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import { hasKey } from '../../lib/claude';
-  import { boardClues, FIX } from './generate';
+  import { boardTiles, FIX } from './generate';
   import PinnedPanel from '../../components/PinnedPanel.svelte';
   import { addClues, moreClues, moreShapes, type MoreShape } from './more';
   import type { StreamClue } from './parse';
@@ -141,12 +141,11 @@
    * each sits, so each replacement goes back to its own tile. Offered on the board Fizzwick just
    * wrote and on the player's own boards.
    */
-  let fixing = $state<{ cards: StreamClue[]; at: [number, number][] } | null>(null);
+  let fixing = $state.raw<{ cards: StreamClue[]; at: [number, number][] } | null>(null);
   function openFix() {
     if (!board) return;
-    const at: [number, number][] = [];
-    for (let r = 0; r < len; r++) board.categories.forEach((c, i) => { const k = c.clues[r]; if (k && k.clue.trim() && k.answer.trim()) at.push([i, r]); });
-    fixing = { cards: boardClues(board), at };
+    const tiles = boardTiles(board);
+    fixing = { cards: tiles.map((t) => t.clue), at: tiles.map((t) => t.at) };
   }
   /** Fix saved: each replaced tile set in place, saved as any edit of this board is. */
   function fixed(list: StreamClue[]): string | void {

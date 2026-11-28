@@ -87,8 +87,6 @@
   let reviewing = $state(false);
   let streaming = $state(false);
   let error = $state('');
-  /** The last run's reply was cut off by the token limit. */
-  let cut = $state(false);
   /** Why the pack could not be saved; everything on screen stays, to try again. */
   let unsaved = $state('');
   let ctrl: AbortController | null = null;
@@ -159,14 +157,13 @@
     if (source) packName.seed(remakeName(source, game));
     reviewing = true;
     error = '';
-    cut = false;
     streaming = true;
     const c = (ctrl = new AbortController());
     try {
       const avoid = [...items, ...packs().flatMap((p) => packItems(specs, p))];
       const onName = packName.wanted ? (s: string) => packName.suggest(s) : undefined;
       const a = top ? amountFor(top, range) : amount;
-      const n = await generateItems(wizard, { theme: ask, amount: a, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal, source: block, onCut: () => (cut = true) });
+      const n = await generateItems(wizard, { theme: ask, amount: a, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal, source: block, onCut: changes.runCut });
       if (!c.signal.aborted && n === 0) error = `No usable ${one} came back. Try again or ask for something else.`;
     } catch (e) {
       error = (e as Error).message;
@@ -180,7 +177,6 @@
     if (streaming) { ctrl?.abort(); return; }
     items = [];
     error = '';
-    cut = false;
     reviewing = false;
     packName.reset();
     changes.clear();
@@ -242,7 +238,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your {one}…</p>
     {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
-    <Triage {items} {keyOf} bind:dropped cut={cut || changes.cut} fix={hasKey() ? fix : null} cap={listCapRule(wizard, count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+    <Triage {items} {keyOf} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={listCapRule(wizard, count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
       {#snippet below()}<WizardChanges {changes} />{/snippet}
       {#snippet item(i: ListItem)}
         <span class="it">

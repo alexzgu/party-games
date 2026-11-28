@@ -2,7 +2,7 @@
 // answer, so this runs the real SDK stream, line splitting and board building.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { settings } from '../../lib/settings.svelte';
-import { boardChange, boardClues, buildPrompt, generateBoard, givesAway, placeClue, emptyBoardFor, SYSTEM } from './generate';
+import { boardChange, boardClues, boardTiles, buildPrompt, FIX, generateBoard, givesAway, placeClue, emptyBoardFor, SYSTEM } from './generate';
 import { parseStreamLine, streamLine } from './parse';
 import { changeTurns, parts, tally } from '../../lib/wizardChange';
 import { NAME_ASK } from '../../lib/wizardAsk';
@@ -165,5 +165,24 @@ describe('asking for changes on a board', () => {
     const { game } = boardChange(board, () => cur);
     expect(game.read('Space | 2 | This is the planet Mars. | Mars', '')).toBeNull(); // gives its answer away
     expect(game.read('Space | 2 | The largest planet. | Jupiter', '')).toEqual({ category: 'Space', level: 2, clue: 'The largest planet.', answer: 'Jupiter' });
+  });
+});
+
+describe('Fix on a board', () => {
+  const tile = (clue: string, answer: string) => ({ clue, answer });
+  it('goes by each tile\'s place: two tiles with the same clue are two cards, and an uneven board loses none', () => {
+    const b = {
+      id: 'b', name: 'B', blurb: '', categories: [
+        { name: 'Music', clues: [tile('Same clue.', 'One')] },
+        { name: 'Music', clues: [tile('Same clue.', 'Two'), tile('Deeper.', 'Three')] },
+        { name: '', clues: [tile('', ''), tile('Blank name.', 'Four')] },
+      ],
+    };
+    const tiles = boardTiles(b);
+    expect(tiles.map((t) => t.at)).toEqual([[0, 0], [1, 0], [1, 1], [2, 1]]);
+    expect(tiles.map((t) => t.clue.category)).toEqual(['Music', 'Music (2)', 'Music (2)', 'Category 3']);
+    const keys = tiles.map((t) => FIX.keyOf(t.clue));
+    expect(new Set(keys).size).toBe(4);
+    expect(boardClues(b)).toEqual(tiles.map((t) => t.clue));
   });
 });

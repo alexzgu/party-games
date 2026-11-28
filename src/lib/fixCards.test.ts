@@ -11,13 +11,14 @@ vi.mock('./claude', async (real) => ({
   },
 }));
 
-const { fixCards, fixPrompt, fixTokens, fixReader, failedLine } = await import('./fixCards');
+const { fixCards, fixPrompt, fixTokens, fixReader, failedLine, sameCards } = await import('./fixCards');
 const { CardFix } = await import('./cardFix.svelte');
 const { FIX: RATHER } = await import('../games/rather/generate');
 const { FIX: SNARK } = await import('../games/snark/generate');
 const { FIX: TABOO } = await import('../games/taboo/generate');
 const { FIX: FOREHEAD } = await import('../games/forehead/generate');
 const { FIX: QUIZ } = await import('../games/quiz/generate');
+const { FIX: GIBBERISH } = await import('../games/gibberish/generate');
 
 const q = (text: string) => ({ field: 'prompts', text });
 const ctx = { request: 'office life', name: 'Office <b>Chaos</b>', blurb: 'Conjured by Fizzwick: office life' };
@@ -32,7 +33,7 @@ describe('the request', () => {
     expect(p).toContain('<cards>\n1. Question: work from home or work from a beach\n</cards>');
     expect(p).toContain('Write exactly one replacement for each numbered card, in the same order');
     expect(p).toContain('that number is the only exception to the output rules above');
-    expect(p).toMatch(/never repeat or closely rephrase them:\n<in_use>\nQuestion: be the boss or be the intern\nQuestion: fly or be invisible\n<\/in_use>$/);
+    expect(p).toMatch(/never repeat or closely rephrase them:\n<in_use>\n- Question: be the boss or be the intern\n- Question: fly or be invisible\n<\/in_use>$/);
     expect(fixTokens(RATHER, 1)).toBeLessThan(fixTokens(RATHER, 3));
   });
 
@@ -59,7 +60,7 @@ describe('the request', () => {
     const p = fixPrompt(TABOO, { ...ctx, picked: [card], problem: 'Clearer', kept: [{ word: 'Campfire', banned: ['Fire', 'Smores', 'Wood', 'Smoke', 'Night'] }], others: ['Compass'] });
     expect(p).toContain('1. Tent: Camp, Sleep, Outdoors, Poles, Zip');
     expect(p).toContain('with its own five banned words');
-    expect(p).toContain('Campfire: Fire, Smores, Wood, Smoke, Night\nCompass');
+    expect(p).toContain('- Campfire: Fire, Smores, Wood, Smoke, Night\n- Compass');
     const several = fixPrompt(TABOO, { ...ctx, picked: [card, { word: 'Lantern', banned: ['Light', 'Night', 'Glow', 'Camp', 'Battery'] }], problem: '', kept: [], others: [] });
     expect(several).toContain('1. Tent: Camp, Sleep, Outdoors, Poles, Zip\n2. Lantern: Light, Night, Glow, Camp, Battery');
   });
@@ -103,6 +104,34 @@ describe('matching the replacements back', () => {
     const same = fixReader(QUIZ, { ...ctx, picked: [clue], problem: '', kept: [], others: [] });
     same.read('1. space | 2 | The ringed giant, sixth from the Sun. | Saturn');
     expect(same.result()[0]).toMatchObject({ level: 2, answer: 'Saturn' });
+  });
+
+  it('a reply numbered from 0 counts from 0 only when no line is numbered n; else line 0 is ignored', () => {
+    const zero = fixReader(FOREHEAD, o);
+    ['0. Cream Puff', '1. Macaron', '2. Baguette'].forEach(zero.read);
+    expect(zero.result()).toEqual(['Cream Puff', 'Macaron', 'Baguette']);
+    const mixed = fixReader(FOREHEAD, o);
+    ['0. Brioche', '1. Cream Puff', '2. Macaron', '3. Baguette'].forEach(mixed.read);
+    expect(mixed.result()).toEqual(['Cream Puff', 'Macaron', 'Baguette']);
+  });
+
+  it('one card: the first line the game reads, numbered or not, only "1. " taken off', () => {
+    const one = { ...o, picked: ['Sourdough'] };
+    const yuma = fixReader(FOREHEAD, one);
+    yuma.read('3:10 to Yuma');
+    expect(yuma.result()).toEqual(['3:10 to Yuma']);
+    const up = fixReader(FOREHEAD, one);
+    up.read('1. 7 Up');
+    expect(up.result()).toEqual(['7 Up']);
+    const preamble = fixReader(FOREHEAD, one);
+    ['Here is a better one for the pack:', 'Cream Puff'].forEach(preamble.read);
+    expect(preamble.result()).toEqual(['Cream Puff']);
+  });
+
+  it('a preamble the reader rejects takes no card\'s place in an unnumbered reply', () => {
+    const r = fixReader(FOREHEAD, o);
+    ['Sure, here are your replacements:', 'Cream Puff', 'Macaron', 'Baguette'].forEach(r.read);
+    expect(r.result()).toEqual(['Cream Puff', 'Macaron', 'Baguette']);
   });
 
   it('one request for every marked card, with output tokens in proportion', async () => {
@@ -166,6 +195,36 @@ describe('a fix on screen', () => {
     expect(s.items).toEqual(['Croissant', 'Eclair']);
     expect(fix.failed).toBe(1);
     expect(fix.canUndo).toBe(false);
+  });
+});
+
+describe('a fix that keeps its card\'s key', () => {
+  const card = (phrase: string) => ({ phrase, answer: 'Mona Lisa', hint: 'Painting' });
+  const start = [card('Moan A Lease Ah'), { phrase: 'Hair Eye Pot Her', answer: 'Harry Potter', hint: 'Book' }];
+
+  it('counts as a change to the pack: cards are compared as written, not by key', () => {
+    expect(sameCards(GIBBERISH, start, start.slice())).toBe(true);
+    expect(sameCards(GIBBERISH, [card('Mow Nah Leaser'), start[1]], start)).toBe(false);
+  });
+
+  it('a later fix that changes nothing leaves the earlier one standing, and Undo still puts that one back', async () => {
+    const s = { items: start.slice() };
+    const fix = new CardFix({ game: GIBBERISH, context: () => ctx, others: () => [], items: () => s.items, setItems: (v) => (s.items = v) });
+    fix.toggle(start[0]);
+    reply = ['1. Mow Nah Leaser | Mona Lisa | Painting'];
+    await fix.send();
+    expect(s.items[0].phrase).toBe('Mow Nah Leaser');
+    expect(sameCards(GIBBERISH, s.items, start)).toBe(false);
+    fix.toggle(start[1]);
+    reply = ['1. Hair Eye Pot Her | Harry Potter | Book']; // its own card back: nothing usable
+    await fix.send();
+    expect(fix.failed).toBe(1);
+    expect(fix.earlier).toBe(true);
+    expect(fix.fixed.map((f) => f.neu.phrase)).toEqual(['Mow Nah Leaser']);
+    expect(fix.canUndo).toBe(true);
+    fix.undo();
+    expect(s.items).toEqual(start);
+    expect(fix.earlier).toBe(false);
   });
 });
 

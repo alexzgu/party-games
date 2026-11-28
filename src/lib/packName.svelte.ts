@@ -6,7 +6,9 @@
 // rewrites the pack the field is read-only, and putting an earlier name back (a failed or stopped
 // change, Undo) happens only when the player has not typed since that name was on screen. A name
 // seeded from elsewhere (a remade pack's source) counts as typed, on the first run and on changes,
-// until the player empties the field; going back to the request lets it go, to be seeded again.
+// until the player empties the field; it is seeded once for the pack on screen, so an emptied field
+// stays empty through More, Top up and changes; going back to the request lets it go, to be seeded
+// again.
 import { cleanName, cleanRequest, NAME_MAX, nameFrom } from './wizardAsk';
 
 export interface NameSnapshot { value: string; typed: boolean; suggested: boolean; seeded: boolean; for: string | null; typings: number }
@@ -21,6 +23,8 @@ export class PackName {
   #suggested = false;
   /** The name on screen was seeded (`seed`), and the field has not been emptied since. */
   #seeded = false;
+  /** A name was seeded for the pack on screen (emptied since or not): it is never seeded again for it. */
+  #sown = false;
   /** The way and the request of the pack on screen ("wizard\u0000pastries"). */
   #for: string | null = null;
 
@@ -41,6 +45,7 @@ export class PackName {
       this.#typed = false;
       this.#suggested = false;
       this.#seeded = false;
+      this.#sown = false;
     }
     if (this.wanted) this.value = nameFrom(request, empty);
   }
@@ -56,12 +61,14 @@ export class PackName {
   /**
    * A name to start from that is not Fizzwick's (a remade pack's source name), while nobody has set
    * one yet: shown, and held like a typed name (he is not asked for one, on this run or on changes).
+   * Once per pack: every later run on it (More, Top up) leaves the field as the player left it.
    */
   seed(name: string): void {
     const n = name.trim().slice(0, NAME_MAX);
-    if (!this.wanted || !n) return;
+    if (!this.wanted || !n || this.#sown) return;
     this.value = n;
     this.#seeded = true;
+    this.#sown = true;
   }
 
   /** The player typed in the field. Emptying a seeded name lets it go: the field is nobody's again. */
@@ -81,6 +88,7 @@ export class PackName {
 
   /** Back to the request: a name the player typed stays (for this same pack); anything else goes. */
   reset(): void {
+    this.#sown = false;
     if (this.#typed) return;
     this.#suggested = false;
     this.#seeded = false;

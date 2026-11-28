@@ -7,6 +7,7 @@ import TestScreen from './TestScreen.svelte';
 import { changeTurns, parts, resultLine, tally, type ChangeGame } from './wizardChange';
 import { MAX_REQUEST_BYTES } from './addMore';
 import { streamLines } from './claude';
+import { SERVER_MAX_TOKENS } from './wizard';
 import { NOTHING_BACK, WizardChanges } from './wizardChanges.svelte';
 import { PackName } from './packName.svelte';
 import { NAME_ASK } from './wizardAsk';
@@ -85,6 +86,21 @@ describe('how many a change asks for', () => {
     expect(ps.reduce((n, p) => n + p.counts.prompts, 0)).toBe(12);
     const snark = Array.from({ length: 8 }, (_, i) => ({ kind: 'prompt' as const, prompt: `Prompt number ${i} here`, safety: 'Yes' }));
     expect(counts(parts(SNARK, snark, 30))).toEqual([{ prompt: 30, final: finalsFor(30) }]);
+  });
+
+  it('spreads what the least to write back adds over requests, none above what one run may ask for', () => {
+    // Don't Say It, a typed cap of 200 with 20 kept: was one request for "exactly 200 cards".
+    const card = (i: number) => ({ word: `Word ${i}`, banned: ['A', 'B', 'C', 'D', 'E'] });
+    const ps = parts(TABOO, Array.from({ length: 20 }, (_, i) => card(i)), 200);
+    expect(counts(ps)).toEqual([{ all: 60 }, { all: 60 }, { all: 60 }, { all: 20 }]);
+    expect(TABOO.max).toBe(60);
+    expect(ps.map((p) => p.kept.length)).toEqual([20, 0, 0, 0]);
+    const o = { request: 'camping', asked: 200, kept: ps[0].kept, removed: [], earlier: [], ask: 'harder', avoid: [], named: false };
+    const later = changeTurns(TABOO, o, ps[1], 1, ps.length);
+    expect(later[1].content).toBe('(Nothing in this part yet.)');
+    expect(later[2].content).toContain('part 2 has nothing in it yet. Write it: exactly 60 cards');
+    // With nothing kept, the parts are all new from the first.
+    expect(counts(parts(FOREHEAD, [], 100))).toEqual([{ all: 80 }, { all: 20 }]);
   });
 });
 
@@ -348,6 +364,31 @@ describe('a change never loses what is on screen', () => {
     const body = new TextEncoder().encode(JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 4000, system: FOREHEAD.system, messages: turns })).length;
     expect(body).toBeLessThanOrEqual(MAX_REQUEST_BYTES);
     expect(turns[2].content).toContain('never bring them back');
+  });
+
+  it("asks each request for a first run's output tokens, in every game but Big Board (sized by its board)", async () => {
+    for (const g of [FOREHEAD, DIAL, GIBBERISH, QUICK, TABOO, SNARK, list(HAND, HAND_RANGE)] as ChangeGame<unknown, unknown>[]) expect(g.maxTokens).toBeUndefined();
+    const { make } = review(['Croissant']);
+    const seen = fakeReplies(vi.stubGlobal, 'Madeleine\n');
+    await make().ask('only French');
+    expect((seen.bodies[0] as unknown as { max_tokens: number }).max_tokens).toBe(SERVER_MAX_TOKENS);
+  });
+
+  it("the cut note speaks of the latest run only: the screen's own, a change or Undo", async () => {
+    const { make } = review(['Croissant', 'Bagel']);
+    const changes = make();
+    changes.runCut(); // the first run was cut off
+    expect(changes.cut).toBe(true);
+    fakeReplies(vi.stubGlobal, 'Croissant\nMadeleine\n', (() => fakeStream('Eclair\nMadel', 'max_tokens')));
+    await changes.ask('only French');
+    expect(changes.cut).toBe(false);
+    await changes.ask('sweeter');
+    expect(changes.cut).toBe(true);
+    changes.undo();
+    expect(changes.cut).toBe(false);
+    changes.runCut();
+    changes.newRun();
+    expect(changes.cut).toBe(false);
   });
 
   it('sends a change typed over several lines as one line', async () => {

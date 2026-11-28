@@ -129,6 +129,22 @@ describe('the name on the review screen', () => {
     expect(m.wanted).toBe(true);
   });
 
+  it('seeds a name once per pack: an emptied field stays let go through More and Top up, until back at the request', () => {
+    const ask = 'a Spectrum version of the source pack below';
+    const n = new PackName();
+    n.begin('wizard', ask, 'My pack');
+    n.seed('Classic (2)');
+    n.type('');
+    n.begin('wizard', ask, 'My pack'); // More or Top up runs the same request again
+    n.seed('Classic (2)');
+    expect(n.value).not.toBe('Classic (2)');
+    expect(n.wanted).toBe(true);
+    n.reset(); // back to the request
+    n.begin('wizard', ask, 'My pack');
+    n.seed('Classic (2)');
+    expect(n.value).toBe('Classic (2)');
+  });
+
   it('keeps a typed name only for the pack it was typed for', () => {
     const n = new PackName();
     n.begin('paste', '', '');

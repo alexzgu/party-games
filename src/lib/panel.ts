@@ -12,7 +12,9 @@ export const SHORT_SCREEN_PX = 700;
  * the Community lists (filters; they start folded).
  */
 export type PanelKind = 'setup' | 'editor' | 'community';
-const KEYS: Record<PanelKind, string> = { setup: 'setup:panel', editor: 'editor:panel', community: 'community:panel' };
+// Community's key is the filters' fold's own: the old 'community:panel' was saved when the fold
+// also held the search, and a choice made then says nothing about this fold.
+const KEYS: Record<PanelKind, string> = { setup: 'setup:panel', editor: 'editor:panel', community: 'community:filters' };
 
 /**
  * Shown when the game needs changes there to start (too few players), else the phone's own choice

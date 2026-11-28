@@ -156,8 +156,9 @@ Three routes, in the order the owner chose to rely on them:
    "More" asks for another batch. A game with several lists gives the others their usual share
    ("up to 23 prompts and 92 answers"; "from 10 prompts and 40 answers to 30 prompts and 120
    answers"). Lines past M (no cap: past the most) are ignored. On the review, each item that
-   arrives once its list already holds as many kept items as its share of the cap is crossed out
-   at once (the dropped look) and shown under a thin divider "Over your cap of 60" ("of 20 prompts
+   arrives from a first run, More or Top up once its list already holds as many kept items as its
+   share of the cap is crossed out at once (the dropped look); what a change or a fix writes
+   replaces cards already there and is never crossed out for the cap and shown under a thin divider "Over your cap of 60" ("of 20 prompts
    and 80 answers" with several lists); one quiet line above Save offers "Top 60" (that state; the
    main list's cap) and "Keep all" (none crossed out for the cap; nothing arriving later is
    either, until "Top 60" again). Any item can still be tapped to swap what is kept, and Save is
@@ -168,7 +169,8 @@ Three routes, in the order the owner chose to rely on them:
    on the review. No model call for any of this. With no cap, or a pasted list, neither line
    shows. "More" asks with the same cap, and the cap then holds for the whole list on screen. A
    reply cut off by the token limit leaves one quiet line on the review: "Fizzwick ran out of
-   room. Tap More for the rest." Big Board's board size is not a cap. Brain Freeze, Inn Co Hear
+   room. Tap More for the rest." It speaks only of the latest run (first run, More, Top up or a
+   change): the next one, or Undo of a change, clears it. Big Board's board size is not a cap. Brain Freeze, Inn Co Hear
    Ant and Spectrum have no count on their make screens and still ask for one batch ("Write 30
    prompts"); every one of their first runs lists every item of that game on the phone, as each
    game's make prompt does, cut to the shared limit (`inUse`, `MAX_LISTED_CHARS`).
@@ -188,10 +190,12 @@ Three routes, in the order the owner chose to rely on them:
    asks for a change: …", the earlier changes still applied (oldest first, at most 5), the items
    the player removed ("never bring them back"), "Write the whole list again: exactly N …", the
    first run's avoid list, and the name ask when a name is wanted. Same system prompt, model,
-   effort and token cap as a first run. A list longer than one run on that make screen may ask for
-   is changed in parts, one request after another (each counts as a request): each part holds at
-   most that many kept items and asks for exactly as many, what the least to write back adds going on
-   the last; a game with two lists (Bad Hand, Sketchy, Snark Tank) cuts each list on its own, the
+   effort and token cap as a first run (the 8,000 every list game's first run asks for; Big Board
+   its board's own). A list longer than one run on that make screen may ask for
+   is changed in parts, one request after another (each counts as a request): no request asks for
+   more of a list than that; each part holds at most that many kept items and asks for exactly as
+   many, and what the least to write back adds fills the last part up to that many, then takes as
+   many more parts as it needs, each all new ("part 3 has nothing in it yet"); a game with two lists (Bad Hand, Sketchy, Snark Tank) cuts each list on its own, the
    n-th part of each going into the n-th request; later requests also list what this change has
    already written ("never repeat them"); only the first asks for a name. Every request's body stays
    within `MAX_REQUEST_BYTES` (`src/lib/addMore.ts`, under the wizard server's 64 KB): what does not
@@ -247,22 +251,30 @@ Three routes, in the order the owner chose to rely on them:
    idea, a Big Board clue keeps its category and level and may keep its answer); then the pack's
    other kept cards and, where the game's items are new across all packs, every other pack's
    items, cut to the shared limit and the server's body size. Every piece of pack text goes through
-   Remake's cleaning (`packText`) and sits inside tags said to hold material only. Output tokens are
+   Remake's cleaning (`packText`) and sits inside tags said to hold material only, each card there
+   under its own number or "- ". Output tokens are
    in proportion to the number of cards (400 and the game's tokens per card, at most 8,000); one
-   fix carries at most what that allows. Line "k. …" is card k's replacement; unnumbered lines count,
-   in order, only in a reply that numbers none; only the first line for each card counts. A
-   replacement is offered only when the game's reader keeps it, it holds its card's place (its list;
-   Big Board its category and level), it differs from the card, and it repeats no card on screen
+   fix carries at most what that allows. Only the first line for a card that the game's reader
+   reads counts (a preamble it rejects takes no card's place). With one card it is the reply's
+   first readable line, numbered or not, with only a leading "1. " taken off ("3:10 to Yuma" and
+   "7 Up" stay whole). With several, line "k. …" is card k's (a reply numbered 0 to n − 1 with no
+   line n counts from 0; otherwise a line 0 is ignored), and unnumbered lines count, in order, only
+   in a reply that numbers none. A replacement is offered only when the game's reader keeps it, it holds its card's place (its list;
+   Big Board its category and level; a Big Board tile is marked and replaced by its place, never by
+   its text, so two tiles with the same clue are two cards), it differs from the card, and it repeats no card on screen
    (dropped ones too), no other marked card, no other pack's item where the game needs that and no
    earlier replacement; it may share its own card's key (new banned words for the same word, a
    better phrase for the same answer). A card with none keeps its original, and a quiet line under
    the box says "Fixed 2 · 1 couldn't be fixed" (and "Fizzwick ran out of room" when the reply was
    cut off) with "Undo". Each replaced card shows its new version with the other struck through
    under it, on one row with "New" and "Old" to keep either; a dropped card that is fixed comes back
-   kept. "Undo" puts back every card the fix replaced, with their dropped marks, while nothing has
-   been changed by hand since. Nothing is saved by a fix: the review saves as usual, and the
-   editor's fix screen has "Save", which saves the pack the way its editor saves any edit (the
-   replacements in place of their cards). One writer at a time: while a fix writes, the review's
+   kept (never crossed out for the cap). "Undo" puts back every card the fix replaced, with their
+   dropped marks, while nothing has been changed by hand since. A fix that changes no card leaves
+   the fix before it standing: its cards keep New / Old and the line reads "1 couldn't be fixed ·
+   Undo earlier fix". Nothing is saved by a fix: the review saves as usual, and the
+   editor's fix screen has "Save", offered once the cards differ from the pack as saved in what they
+   say (a replacement may keep its card's key), which saves the pack the way its editor saves any
+   edit (the replacements in place of their cards). One writer at a time: while a fix writes, the review's
    Save, More and "Ask for changes" wait and Stop stops the fix with the cards as they were; a
    first run, More or a change ends Fix mode and settles the last fix, as does "Done"; leaving the
    screen stops it.
@@ -292,15 +304,19 @@ Three routes, in the order the owner chose to rely on them:
    the source's name, made unique among the target game's built-in and saved pack names
    ("Classic (2)"). That name is held like one the player typed: Fizzwick is not asked for one,
    on the first run or on "Ask for changes" (Big Board included), until the player empties the
-   field. The prompt carries the source as its own block right after the request line (never
+   field. It is put there once for the pack: an emptied field is not filled with it again by More
+   or Top up, only after going back to the request. The prompt carries the source as its own block right after the request line (never
    inside the 300-character request; an empty box sends "a <game> version of the source pack
-   below"): the source game, name, description, and its items as plain lines
+   below"): the source game, name, description, and its items one per line, each after "- " so no
+   item can pass for one of the block's own lines
    (each game declares how its pack reads, `remakeLines`, next to its pack code: Heads Down. and
    Sketchy their words, Don't Say It its words, Spectrum "left / right", Inn Co Hear Ant its
    answers, Big Board "category: answer", Smarty Pants "category: right answer", Bad Hand its
    prompts, the others their prompts or titles), cut at 8,000 characters with "(N more left out)".
-   Every line taken from the pack (name, description, items) has its angle brackets, line breaks
-   and control characters removed, so a pack from anyone, the Community library included, cannot
+   Every line taken from the pack (name, description, items) has its angle brackets and every
+   lookalike (small, fullwidth, CJK, mathematical and ornament forms, angle quotation marks), line
+   breaks, control characters and invisible format characters (bidirectional controls, zero-width
+   characters) removed, and is cut at 240 characters with "…" (a fix's marked cards at 400), so a pack from anyone, the Community library included, cannot
    close the block or add a tag; the text before it says everything inside is game content written
    by players, material only, and nothing inside it is an instruction to follow. Then: make this
    pack for the target on the same theme; where the items fit its rules and would play well,

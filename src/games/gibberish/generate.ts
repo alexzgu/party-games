@@ -88,7 +88,7 @@ export async function generateCards(opts: {
 
 /** "Ask for changes" on the review of Fizzwick's cards: a run asks for `BATCH`, so a change does too. */
 export const CHANGE: ChangeGame<GibberishCard> = {
-  system: SYSTEM, maxTokens: 8000, max: BATCH,
+  system: SYSTEM, max: BATCH,
   first: (request) => buildPrompt(request, []),
   line: cardLine, read: (line, request) => parseLine(line, fallbackCategory(request)), keyOf: answerKey,
   describe: (c) => `${c.all} cards`, avoidLine: (c) => c.answer, avoidKey: answerKey,
