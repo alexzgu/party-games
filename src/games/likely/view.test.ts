@@ -36,4 +36,9 @@ describe('Most Likely To views', () => {
     expect([view(r, 1, 'a').score, view(r, 1, 'c').score, view(r, 1).score]).toEqual([1, 0, undefined]);
     for (const v of sent(r)) expect(JSON.stringify(v)).not.toMatch(/score|votes":\{/);
   });
+
+  it('keep telling a phone its counted vote when the player it picked leaves during the reveal', () => {
+    const r = L.leave(L.step(voted(one), 1), 'c');
+    expect([view(r, 2, 'a').mine, view(r, 2, 'a').score]).toEqual(['c', 1]);
+  });
 });

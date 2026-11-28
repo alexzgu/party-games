@@ -27,7 +27,7 @@ export type View = {
 
 function own(g: L.Game, pid: string): Partial<View> {
   if (!L.isActive(g, pid)) return {};
-  const mine = g.phase === 'vote' || g.phase === 'reveal' ? L.pickOf(g, pid) : undefined;
+  const mine = g.phase === 'vote' ? L.pickOf(g, pid) : g.phase === 'reveal' ? L.tapOf(g, pid) : undefined;
   return { score: L.scoreOf(g, pid), ...(mine === undefined ? {} : { mine }) };
 }
 

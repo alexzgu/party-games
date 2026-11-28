@@ -2083,7 +2083,7 @@ Amounts marked *house* are ours: the folk game keeps no score.
 - **Players**: as Would You Rather's (`lib/room/seating.ts`): late joiners are seated at once and
   may vote, and be voted for, on the prompt in play; a player who drops keeps their seat and score
   and nobody waits for them; one who leaves or is removed is out (their vote, and the votes for
-  them, stop counting; a phone whose pick left can pick again) and cannot be voted for; one who left
+  them, stop counting; a phone whose pick left can pick again while the vote is still open; after the reveal a phone's own result stays as revealed) and cannot be voted for; one who left
   may rejoin with their score. If fewer than two players are left when a prompt would start, the
   game ends.
 - Lobby, host controls, reconnects, name rules, Settings (`#/likely/settings`: "Prompt packs",

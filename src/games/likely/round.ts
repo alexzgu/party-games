@@ -4,7 +4,7 @@
 // a point (*house*, the same idea as Would You Rather's point for the bigger side; ties share the
 // top). Then the next prompt, or the end.
 import { freshDeal } from '../../lib/freshDeal';
-import { scorers, tally, tapOf } from './count';
+import { pickOf, scorers, tally, tapOf } from './count';
 import { likelyKey } from './rules';
 import { REVEAL_MS, active, enter, isActive, newGame, reconnecting, scoreOf, type Game, type Settings } from './state';
 
@@ -50,7 +50,9 @@ function reveal(g: Game, now: number): Game {
   for (const pid of won) scores[pid] = scoreOf(g, pid) + 1;
   const name = (pid: string) => g.players.find((p) => p.pid === pid)!.name;
   const past = { prompt: r.prompt, top: t.top.map(name), votes: t.counts[0]?.votes ?? 0 };
-  return enter({ ...g, scores, round: { ...r, tally: t }, results: [...g.results, past] }, 'reveal', now, REVEAL_MS);
+  // Only the votes that counted are kept, so what a phone is told about its own vote stays as revealed if the player it picked leaves now.
+  const votes = Object.fromEntries(active(g).flatMap((p) => { const to = pickOf(g, p.pid); return to === undefined ? [] : [[p.pid, to]]; }));
+  return enter({ ...g, scores, round: { ...r, votes, tally: t }, results: [...g.results, past] }, 'reveal', now, REVEAL_MS);
 }
 
 /** The host's advance: reveal now, or the next prompt (the end after the last). */

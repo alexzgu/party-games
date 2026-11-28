@@ -203,7 +203,7 @@ The app shows "Who's most likely to" in front of each prompt and "?" after it, s
 ```
 
 Quality bar (`src/games/likely/rules.ts`): 2–12 words, 80 characters at most; starts lowercase
-(names keep their capitals inside); never starts with "who" or "most likely"; no closing . ! or ?.
+(names keep their capitals inside); never starts with "who" or "most likely"; no closing . ! ? or ….
 Every prompt fits anyone in the room (nothing that needs a particular gender, job or relationship);
 funny, never cruel (nothing about looks, weight, money, intelligence or anything that singles
 someone out to be humiliated: "die first in a zombie apocalypse", "text the wrong person" are the
