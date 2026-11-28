@@ -9,6 +9,7 @@
 import type { Turn } from './claude';
 import { MAX_LISTED_CHARS, MAX_REQUEST_BYTES, streamMore } from './addMore';
 import { NAME_ASK } from './wizardAsk';
+import { exactly, type Amount } from './cap';
 
 /** The most characters a change may have. */
 export const CHANGE_MAX = 200;
@@ -21,8 +22,8 @@ export const REMOVED_CHARS = 4000;
 export interface ChangeGame<T, A = T> {
   system: string;
   maxTokens: number;
-  /** The first run's prompt for `request` and its soft ceiling `about` (cap.ts), with no avoid list and no name ask. */
-  first: (request: string, about: number) => string;
+  /** The first run's prompt for `request` and its `amount` (cap.ts), with no avoid list and no name ask. */
+  first: (request: string, amount: Amount) => string;
   /** One item as the line the game's reader reads (`read(line(t))` gives `t` back). */
   line: (t: T) => string;
   /** One streamed line to an item, or null when it is not a usable one. */
@@ -86,8 +87,8 @@ export interface ChangeAsk<T, A> {
   /** What the player first asked for, and the least the change writes back (cap.ts `changeFloor`). */
   request: string;
   asked: number;
-  /** The first run's soft ceiling, so its prompt is repeated as sent; none: `asked`. */
-  about?: number;
+  /** The first run's amount, so its prompt is repeated as sent; none: exactly `asked`. */
+  amount?: Amount;
   /** The list on screen: kept items (in order) and the ones the player removed. */
   kept: readonly T[];
   removed: readonly T[];
@@ -137,7 +138,7 @@ export function changeTurns<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A>, part:
     : `Write the whole list again: exactly ${g.describe(counts)}, in the same format. Keep the ones that still fit the change and replace the rest.`;
   const tail = [whole];
   if (o.named && at === 0) tail.push(NAME_ASK);
-  const first = g.first(o.request, o.about ?? o.asked);
+  const first = g.first(o.request, o.amount ?? exactly(o.asked));
   // An assistant message cannot be empty: a list with nothing kept says so.
   const list = part.kept.map(g.line).join('\n') || '(The player removed every item.)';
   let room = MAX_REQUEST_BYTES - OVERHEAD - bytes(g.system) - bytes(first) - bytes(list) - bytes([...head, ...tail].join('\n\n')) - 300;
@@ -175,7 +176,7 @@ export const resultLine = (t: { kept: number; replaced: number }): string => `Ke
  * none removed, avoided or already written. Resolves to how many came, or 0 when any request
  * brought nothing (the whole change then counts as failed).
  */
-export async function streamChange<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A> & { onItem: (t: T) => void; onName?: (name: string) => void; signal?: AbortSignal }): Promise<number> {
+export async function streamChange<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A> & { onItem: (t: T) => void; onName?: (name: string) => void; signal?: AbortSignal; onCut?: () => void }): Promise<number> {
   const all = parts(g, o.kept, o.asked);
   const written: T[] = [];
   const taken = [...o.removed.map(g.keyOf), ...o.avoid.map(g.avoidKey), ...(g.taken ?? [])];
@@ -189,7 +190,7 @@ export async function streamChange<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A>
       keyOf: g.keyOf,
       taken: [...taken, ...written.map(g.keyOf)],
       onItem: (t) => { left[kindOf(g, t)]--; written.push(t); o.onItem(t); },
-      onName: at === 0 ? o.onName : undefined, signal: o.signal,
+      onName: at === 0 ? o.onName : undefined, signal: o.signal, onCut: o.onCut,
     });
     if (got === 0 || o.signal?.aborted) return 0;
   }

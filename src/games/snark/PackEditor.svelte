@@ -7,6 +7,8 @@
   import ListTools from '../../components/ListTools.svelte';
   import PinnedPanel from '../../components/PinnedPanel.svelte';
   import AddMore from '../../components/AddMore.svelte';
+  import FixCards from '../../components/FixCards.svelte';
+  import LinkButton from '../../components/LinkButton.svelte';
   import FinalForm from './FinalForm.svelte';
   import WizardItem from './WizardItem.svelte';
   import { changeFinal, changePrompt, changeSaved, type Change, type PromptText } from './edits';
@@ -15,7 +17,7 @@
   import { sfx } from '../../lib/sound';
   import { findPrompts } from './find';
   import { afterRun, shareWizardPack } from '../../lib/library';
-  import { fillStock, MORE_RANGE, moreItems, snarkCapRule, toFill } from './generate';
+  import { FIX, fillStock, MORE_RANGE, moreItems, snarkCapRule, toFill } from './generate';
   import { addItems, addStock, itemKey, missingStock, packTexts, type SnarkItem, type Stock } from './pack';
 
   // One pack, every prompt listed with its stock answer: rename, add, edit, delete; every change
@@ -110,6 +112,30 @@
     return '';
   }
 
+  /** "🧙 Fix" is open in place of the editor. */
+  let fixing = $state(false);
+  /** The pack's prompts with their stock answers, then its finals: what "🧙 Fix" lists. */
+  const fixItems = (p: SnarkPack): SnarkItem[] => [
+    ...p.prompts.map((q): SnarkItem => ({ kind: 'prompt', prompt: q, safety: p.safety?.[q] ?? '' })),
+    ...(p.finals ?? []).map((f): SnarkItem => ({ kind: 'final', prompt: f.prompt, house: [...f.house] as SnarkFinal['house'] })),
+  ];
+  /** "🧙 Fix" saved: prompts, stock answers and finals rebuilt from the list (replacements in place), on the pack as saved now. */
+  function fixed(list: SnarkItem[]): string | void {
+    if (!pack) return;
+    const was = JSON.stringify(fixItems($state.snapshot(pack) as SnarkPack));
+    const why = apply((now) => {
+      if (JSON.stringify(fixItems(now)) !== was) return { problem: 'This pack was changed elsewhere, so nothing was saved. Fix it again.' };
+      const prompts = list.flatMap((i) => (i.kind === 'prompt' ? [i] : []));
+      const finals = list.flatMap((i): SnarkFinal[] => (i.kind === 'final' ? [{ prompt: i.prompt, house: [...i.house] as SnarkFinal['house'] }] : []));
+      const { safety: _, finals: __, ...rest } = now;
+      const stock = prompts.filter((i) => i.safety).map((i) => [i.prompt, i.safety] as const);
+      return { ...rest, prompts: prompts.map((i) => i.prompt), ...(stock.length ? { safety: Object.fromEntries(stock) } : {}), ...(now.finals ? { finals } : {}) };
+    });
+    if (why) return why;
+    fixing = false;
+    sfx.correct();
+  }
+
   function restore() {
     customSnark.restore(id);
     pack = customSnark.original(id) ?? null;
@@ -141,6 +167,12 @@
       {#snippet item(i: Stock)}<WizardItem {i} />{/snippet}
     </AddMore>
   {/if}
+{:else if fixing && pack}
+  {@const p = $state.snapshot(pack) as SnarkPack}
+  <FixCards name={p.name} cards={fixItems(p)} keyOf={itemKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={otherTexts}
+    onsave={fixed} onclose={() => (fixing = false)}>
+    {#snippet item(i: SnarkItem)}<WizardItem {i} />{/snippet}
+  </FixCards>
 {:else}
 <Screen title={pack?.name ?? 'Pack'} {onback} fill={!!pack && !gone}>
   {#if !pack || gone}
@@ -175,7 +207,7 @@
         <ListTools key="snark:prompts" bind:query bind:sort placeholder="Search prompts" shown={shown.length} total={pack?.prompts.length}>
           {#snippet title()}
             <h3 class="count" id="snark-items-h">{pack?.prompts.length} prompts</h3>
-            <p class="tip">Tap one to change it</p>
+            <p class="tip">Tap one to change it{#if !builtin && pack?.prompts.length} · <LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}</p>
           {/snippet}
           {#snippet extra()}{@render toggle()}{/snippet}
         </ListTools>

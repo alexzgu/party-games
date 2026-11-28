@@ -1,7 +1,9 @@
-// When Fizzwick wrote more than the player's cap: how many to leave out, and "Auto", which keeps
-// the first ones of each list as he ordered them (he is asked to put his best first). No model call.
+// The review against the player's cap. Over it: each item that lands past its list's cap (the kept
+// ones before it counted) is crossed out as it comes, under a divider "Over your cap of 60", with
+// "Top 60" (that state) and "Keep all" (none crossed out). Under it, once the run is done: "Got 14
+// of 20" with "Top up", which asks for the missing number. No model call for any of it.
 
-/** The cap of each list ("all" for a one-list game), how items say which list, and how counts read. */
+/** The cap of each list ("all" for a one-list game; the first is the main list, the one the player set), how items say which list, and how counts read. */
 export interface CapRule<T> {
   caps: Record<string, number>;
   kindOf?: (t: T) => string;
@@ -11,6 +13,8 @@ export interface CapRule<T> {
 
 const ALL = 'all';
 const kind = <T>(r: CapRule<T>, t: T) => r.kindOf?.(t) ?? ALL;
+/** The list the player's number counts. */
+const main = <T>(r: CapRule<T>) => Object.keys(r.caps)[0] ?? ALL;
 
 /** How many of each list `items` hold. */
 export function countsOf<T>(items: readonly T[], r: CapRule<T>): Record<string, number> {
@@ -19,36 +23,39 @@ export function countsOf<T>(items: readonly T[], r: CapRule<T>): Record<string, 
   return out;
 }
 
-/** How many kept items are over the cap, summed over the lists. */
-export function overBy<T>(items: readonly T[], dropped: ReadonlySet<string>, keyOf: (t: T) => string, r: CapRule<T>): number {
-  const kept = countsOf(items.filter((t) => !dropped.has(keyOf(t))), r);
-  return Object.entries(kept).reduce((n, [k, c]) => n + Math.max(0, c - (r.caps[k] ?? Infinity)), 0);
-}
-
-/** "Auto": the dropped marks with every kept item past its list's cap dropped too, the first ones kept. */
-export function autoDrop<T>(items: readonly T[], dropped: ReadonlySet<string>, keyOf: (t: T) => string, r: CapRule<T>): Set<string> {
-  const next = new Set(dropped);
-  const seen: Record<string, number> = {};
+/**
+ * The keys among `fresh` (items just arrived) that land past their list's cap: walking the list in
+ * order, each kept item counts, and a fresh one that would take its list past its cap is past it.
+ */
+export function pastCap<T>(items: readonly T[], dropped: ReadonlySet<string>, keyOf: (t: T) => string, r: CapRule<T>, fresh: ReadonlySet<string>): string[] {
+  const kept: Record<string, number> = {};
+  const out: string[] = [];
   for (const t of items) {
     const k = keyOf(t);
-    if (next.has(k)) continue;
-    const c = (seen[kind(r, t)] = (seen[kind(r, t)] ?? 0) + 1);
-    if (c > (r.caps[kind(r, t)] ?? Infinity)) next.add(k);
+    if (dropped.has(k)) continue;
+    const c = kind(r, t);
+    if (fresh.has(k) && (kept[c] ?? 0) >= (r.caps[c] ?? Infinity)) out.push(k);
+    else kept[c] = (kept[c] ?? 0) + 1;
   }
-  return next;
+  return out;
 }
 
-const told = <T>(r: CapRule<T>, counts: Record<string, number>) =>
-  r.describe ? r.describe(counts) : String(Object.values(counts).reduce((n, c) => n + c, 0));
+/** How many more of the main list the cap has room for, the kept ones counted. */
+export function roomLeft<T>(items: readonly T[], dropped: ReadonlySet<string>, keyOf: (t: T) => string, r: CapRule<T>): number {
+  const m = main(r);
+  const kept = items.filter((t) => !dropped.has(keyOf(t)) && kind(r, t) === m).length;
+  return Math.max(0, (r.caps[m] ?? 0) - kept);
+}
 
-/** "Fizzwick made 84. Your cap is 60." */
-export const overLine = <T>(items: readonly T[], r: CapRule<T>): string => `Fizzwick made ${told(r, countsOf(items, r))}. Your cap is ${told(r, r.caps)}.`;
+/** The main list's cap: "Top 60". */
+export const topLabel = <T>(r: CapRule<T>): string => `Top ${r.caps[main(r)]}`;
 
-/** While choosing: "Leave out 24 more". */
-export const leaveOutLine = (n: number): string => `Leave out ${n} more`;
+/** The divider: "Over your cap of 60" ("of 20 prompts and 80 answers" with several lists). */
+export const overLine = <T>(r: CapRule<T>): string => `Over your cap of ${r.describe ? r.describe(r.caps) : r.caps[main(r)]}`;
 
-/**
- * Whether the cap holds saving back: items are over it and "Keep all" was not tapped for this list
- * (`keptAllAt`: how many were on screen then; more coming in ends it).
- */
-export const capHolds = (over: number, keptAllAt: number, onScreen: number): boolean => over > 0 && keptAllAt !== onScreen;
+/** Under the cap: "Got 14 of 20" ("Got 14 of 20 prompts" with several lists). */
+export function gotLine<T>(items: readonly T[], dropped: ReadonlySet<string>, keyOf: (t: T) => string, r: CapRule<T>): string {
+  const m = main(r);
+  const cap = r.caps[m] ?? 0;
+  return `Got ${cap - roomLeft(items, dropped, keyOf, r)} of ${r.describe ? r.describe({ [m]: cap }) : cap}`;
+}

@@ -7,7 +7,7 @@
   import Segmented from '../../components/Segmented.svelte';
   import SaveTo from '../../components/SaveTo.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
-  import { customGibberish, isBuiltin, slugify, type GibberishCard, type GibberishPack } from '../../lib/content';
+  import { customGibberish, gibberishPacks, isBuiltin, slugify, type GibberishCard, type GibberishPack } from '../../lib/content';
   import { hasKey, WANTS } from '../../lib/claude';
   import MagicWords from '../../components/MagicWords.svelte';
   import WizardRequest from '../../components/WizardRequest.svelte';
@@ -20,7 +20,8 @@
   import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
-  import { CHANGE, generateCards, THEME_CHIPS } from './generate';
+  import { CHANGE, FIX, generateCards, THEME_CHIPS } from './generate';
+  import { CardFix } from '../../lib/cardFix.svelte';
   import { answerKey, parsePastedCards } from './parse';
   import { afterRun, passedSoFar, shareWizardPack } from '../../lib/library';
 
@@ -59,6 +60,8 @@
   let dest = $state('new');
   let streaming = $state(false);
   let error = $state('');
+  /** The last run's reply was cut off by the token limit. */
+  let cut = $state(false);
   let ctrl: AbortController | null = null;
 
   const destPack = $derived(myPacks.find((p) => p.id === dest));
@@ -73,9 +76,18 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's list: a run asks for one batch, and so does a change. */
   const changes = new Changes({
-    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => CHANGE.max, avoid: () => destPack?.cards ?? [],
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => CHANGE.max, avoid: () => allCards(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => (destPack ? null : packName), onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+    name: () => (destPack ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+  });
+
+  /** Every card on the phone, the pack added to included: an answer is never in two packs. */
+  const allCards = (): GibberishCard[] => [...new Map([...(destPack?.cards ?? []), ...gibberishPacks().flatMap((p) => p.cards)].map((c) => [answerKey(c), c])).values()];
+
+  /** "Fix" on Fizzwick's cards: an answer is never in two packs. */
+  const fix = new CardFix({
+    game: FIX, context: () => ({ request: ask, name: destPack?.name ?? packName.value, blurb: destPack?.blurb ?? '', source: block }), others: () => allCards(),
+    items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
   function pasted(list: GibberishCard[], skipped: string) {
@@ -100,6 +112,7 @@
     const onName = !destPack && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     reviewing = true;
     error = '';
+    cut = false;
     streaming = true;
     ctrl = new AbortController();
     const signal = ctrl.signal;
@@ -108,8 +121,9 @@
       await generateCards({
         theme: ask,
         source: block,
-        existing: [...$state.snapshot(items), ...(destPack?.cards ?? [])],
+        existing: [...$state.snapshot(items), ...allCards()],
         onName,
+        onCut: () => (cut = true),
         onCard: (c) => { items.push(c); sfx.tick(); },
         signal,
       });
@@ -127,6 +141,7 @@
     if (streaming) { ctrl?.abort(); return; }
     items = [];
     error = '';
+    cut = false;
     note = '';
     reviewing = false;
     packName.reset();
@@ -219,7 +234,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
     {/if}
 
-    <Triage {items} keyOf={answerKey} bind:dropped streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
+    <Triage {items} keyOf={answerKey} bind:dropped cut={cut || changes.cut} fix={mode === 'claude' && keyed ? fix : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
       {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       {#snippet item(c)}
         <span class="it">

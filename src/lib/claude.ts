@@ -90,13 +90,18 @@ export interface StreamOptions {
   onName?: (name: string) => void;
   signal?: AbortSignal;
   maxTokens?: number;
+  /** Called when the reply was cut off by the token limit (its unfinished last line is never handed over). */
+  onCut?: () => void;
 }
+
+/** Why a reply ended: finished, or cut off by the token limit. */
+export type Stop = 'done' | 'cut';
 
 /**
  * Streams a plain one-item-per-line answer and hands each line over the moment it is
  * complete, so results appear within a second or two instead of after the whole list.
  */
-export async function streamLines(opts: StreamOptions): Promise<void> {
+export async function streamLines(opts: StreamOptions): Promise<Stop> {
   const pass = viaPass() ? settings.wizardPass.trim() : '';
   const anthropic = await client(pass);
   let buffer = '';
@@ -133,11 +138,14 @@ export async function streamLines(opts: StreamOptions): Promise<void> {
     });
     const message = await stream.finalMessage();
     // A reply cut off by a limit ends mid-line: that half line is never an item.
-    if (message.stop_reason === 'max_tokens' || message.stop_reason === 'model_context_window_exceeded') buffer = '';
+    const cut = message.stop_reason === 'max_tokens' || message.stop_reason === 'model_context_window_exceeded';
+    if (cut) buffer = '';
     flush(true);
     if (message.stop_reason === 'refusal') throw new ClaudeError('Fizzwick refused that one. Try asking for something else.');
+    if (cut) opts.onCut?.();
+    return cut ? 'cut' : 'done';
   } catch (err) {
-    if (opts.signal?.aborted) return;
+    if (opts.signal?.aborted) return 'done';
     throw friendly(err, pass);
   }
 }

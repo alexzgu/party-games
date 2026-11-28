@@ -7,7 +7,7 @@
   import Segmented from '../../components/Segmented.svelte';
   import SaveTo from '../../components/SaveTo.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
-  import { customQuick, slugify, type QuickPack } from '../../lib/content';
+  import { customQuick, quickPacks, slugify, type QuickPack } from '../../lib/content';
   import { hasKey, WANTS } from '../../lib/claude';
   import MagicWords from '../../components/MagicWords.svelte';
   import WizardRequest from '../../components/WizardRequest.svelte';
@@ -20,7 +20,8 @@
   import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
-  import { CHANGE, generatePrompts, THEME_CHIPS } from './generate';
+  import { CHANGE, FIX, generatePrompts, THEME_CHIPS } from './generate';
+  import { CardFix } from '../../lib/cardFix.svelte';
   import { parsePasted } from './parse';
   import { promptKey } from './logic';
   import { afterRun, passedSoFar, shareWizardPack } from '../../lib/library';
@@ -59,6 +60,8 @@
   let dest = $state('new');
   let streaming = $state(false);
   let error = $state('');
+  /** The last run's reply was cut off by the token limit. */
+  let cut = $state(false);
   let ctrl: AbortController | null = null;
 
   const destPack = $derived(myPacks.find((p) => p.id === dest));
@@ -73,9 +76,18 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's list: a run asks for one batch, and so does a change. */
   const changes = new Changes({
-    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => CHANGE.max, avoid: () => destPack?.prompts ?? [],
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => CHANGE.max, avoid: () => allPrompts(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => (destPack ? null : packName), onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+    name: () => (destPack ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+  });
+
+  /** Every prompt on the phone, the pack added to included: a prompt is never in two packs. */
+  const allPrompts = (): string[] => [...new Map([...(destPack?.prompts ?? []), ...quickPacks().flatMap((p) => p.prompts)].map((q) => [promptKey(q), q])).values()];
+
+  /** "Fix" on Fizzwick's prompts: a prompt is never in two packs. */
+  const fix = new CardFix({
+    game: FIX, context: () => ({ request: ask, name: destPack?.name ?? packName.value, blurb: destPack?.blurb ?? '', source: block }), others: () => allPrompts(),
+    items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
   function pasted(list: string[], skipped: string) {
@@ -100,6 +112,7 @@
     const onName = !destPack && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     reviewing = true;
     error = '';
+    cut = false;
     streaming = true;
     ctrl = new AbortController();
     const signal = ctrl.signal;
@@ -108,8 +121,9 @@
       await generatePrompts({
         theme: ask,
         source: block,
-        existing: [...$state.snapshot(items), ...(destPack?.prompts ?? [])],
+        existing: [...$state.snapshot(items), ...allPrompts()],
         onName,
+        onCut: () => (cut = true),
         onPrompt: (p) => { items.push(p); sfx.tick(); },
         signal,
       });
@@ -127,6 +141,7 @@
     if (streaming) { ctrl?.abort(); return; }
     items = [];
     error = '';
+    cut = false;
     note = '';
     reviewing = false;
     packName.reset();
@@ -218,7 +233,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your prompts…</p>
     {/if}
 
-    <Triage {items} keyOf={promptKey} bind:dropped streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
+    <Triage {items} keyOf={promptKey} bind:dropped cut={cut || changes.cut} fix={mode === 'claude' && keyed ? fix : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
       {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       {#snippet item(p)}<span class="it"><span class="lead">Name 3</span> {p}</span>{/snippet}
     </Triage>

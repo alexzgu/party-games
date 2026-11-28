@@ -1,8 +1,12 @@
-<script lang="ts" generics="T">
-  import type { Snippet } from 'svelte';
+<script lang="ts" generics="T, A = T">
+  import { untrack, type Snippet } from 'svelte';
   import Button from './Button.svelte';
+  import LinkButton from './LinkButton.svelte';
   import WizardNote from './WizardNote.svelte';
-  import { autoDrop, capHolds, leaveOutLine, overBy, overLine, type CapRule } from '../lib/overCap';
+  import FixList from './FixList.svelte';
+  import FixBox from './FixBox.svelte';
+  import type { CardFix } from '../lib/cardFix.svelte';
+  import { gotLine, overLine, pastCap, roomLeft, topLabel, type CapRule } from '../lib/overCap';
 
   // Review loop for generated items: everything starts kept; tap to drop the duds.
   // Items stream in while the model is still writing.
@@ -20,6 +24,8 @@
     below,
     stopPutsBack = false,
     cap = null,
+    cut = false,
+    fix = null,
   }: {
     items: T[];
     keyOf: (t: T) => string;
@@ -31,23 +37,70 @@
     saveLabel?: string;
     onsave: (kept: T[]) => void;
     oncancel: () => void;
-    onmore?: () => void;
+    /** "More": another batch; with `count`, "Top up": exactly that many of the main list, under the same cap. */
+    onmore?: (count?: number) => void;
     /** Keys of the dropped items; bound by a screen that puts marks back (Undo of a change). */
     dropped?: Set<string>;
     /** Shown under the list ("Ask for changes", which hides its box while Fizzwick writes). */
     below?: Snippet;
     /** Stop brings back the list from before (a change), instead of keeping what is written so far. */
     stopPutsBack?: boolean;
-    /** The player's cap on Fizzwick's run (none: no cap, or a pasted list): over it, choose what to leave out. */
+    /** The player's cap on Fizzwick's run (none: no cap, or a pasted list): items past it come crossed out. */
     cap?: CapRule<T> | null;
+    /** The last reply was cut off by the token limit: a quiet note says so. */
+    cut?: boolean;
+    /** "Fix": mark cards and have Fizzwick rewrite just those (a wizard review only). */
+    fix?: CardFix<T, A> | null;
   } = $props();
+  /** Fizzwick is writing here: the screen's run, a change, or a fix. */
+  const writing = $derived(streaming || !!fix?.busy);
+  /**
+   * Another writer than the fix (a run, More, a change). A maker's `streaming` counts the fix too
+   * (its changes wait for it), and a fix never starts while another writes.
+   */
+  const other = $derived(streaming && !fix?.busy);
+  // Another run replaces the list: the last fix is settled and Fix mode ends.
+  $effect(() => {
+    if (other) untrack(() => { if (fix?.on) fix.toggleMode(); fix?.settle(); });
+  });
+  function leaveFix() {
+    fix?.settle();
+    fix?.toggleMode();
+  }
   const kept = $derived(items.filter((t) => !dropped.has(keyOf(t))));
-  const over = $derived(cap ? overBy(items, dropped, keyOf, cap) : 0);
-  /** "Choose" was tapped: the line counts down what is left to leave out. */
-  let choosing = $state(false);
-  /** How many items were on screen when "Keep all" was tapped: it holds only until more come. */
-  let keptAllAt = $state(-1);
-  const capped = $derived(capHolds(over, keptAllAt, items.length));
+
+  /** Keys crossed out on arrival for being past the cap; they show under the divider. */
+  let overflow = $state(new Set<string>());
+  /** "Keep all" was tapped: nothing more is crossed out for the cap. */
+  let keepAll = $state(false);
+  /** Keys already judged against the cap (not reactive: only arrivals are judged). */
+  const judged = new Set<string>();
+  $effect(() => {
+    const list = items.slice();
+    untrack(() => {
+      const fresh = new Set(list.map(keyOf).filter((k) => !judged.has(k)));
+      for (const k of fresh) judged.add(k);
+      if (!fresh.size || !cap || keepAll) return;
+      const past = pastCap(list, dropped, keyOf, cap, fresh);
+      if (!past.length) return;
+      dropped = new Set([...dropped, ...past]);
+      overflow = new Set([...overflow, ...past]);
+    });
+  });
+  const past = $derived(cap ? items.filter((t) => overflow.has(keyOf(t))) : []);
+  const within = $derived(past.length ? items.filter((t) => !overflow.has(keyOf(t))) : items);
+  const topOn = $derived(past.length > 0 && past.every((t) => dropped.has(keyOf(t))));
+  const room = $derived(cap && !past.length && items.length ? roomLeft(items, dropped, keyOf, cap) : 0);
+
+  function top() {
+    keepAll = false;
+    dropped = new Set([...dropped, ...past.map(keyOf)]);
+  }
+  function all() {
+    keepAll = true;
+    const out = new Set(past.map(keyOf));
+    dropped = new Set([...dropped].filter((k) => !out.has(k)));
+  }
 
   function toggle(t: T) {
     const k = keyOf(t);
@@ -59,33 +112,55 @@
 
 <div class="triage">
   <p class="count" aria-live="polite">
-    {#if streaming}<span class="dot" aria-hidden="true"></span>{/if}
-    <span>{#if streaming}Writing… {/if}<b>{kept.length}</b> kept · {items.length - kept.length} dropped · tap to toggle</span>
+    {#if writing}<span class="dot" aria-hidden="true"></span>{/if}
+    {#if fix?.on}
+      <span class="grow">{#if fix.busy}Fixing… {/if}<b>{fix.picked.length}</b> picked · tap the ones to fix</span>
+      {#if !fix.busy}<LinkButton onclick={leaveFix} tip="Back to keeping and dropping">Done</LinkButton>{/if}
+    {:else}
+      <span class="grow">{#if other}Writing… {/if}<b>{kept.length}</b> kept · {items.length - kept.length} dropped · tap to toggle</span>
+      {#if fix && items.length && !writing}<LinkButton onclick={() => fix.toggleMode()} tip="Mark cards for Fizzwick to rewrite">Fix</LinkButton>{/if}
+    {/if}
   </p>
   {#if wizard && items.length}<WizardNote />{/if}
-  <ul class="list">
-    {#each items as t (keyOf(t))}
-      <li class="pop-in">
-        <button class="chip" class:off={dropped.has(keyOf(t))} onclick={() => toggle(t)} aria-pressed={!dropped.has(keyOf(t))}>
-          {@render item(t)}
-        </button>
-      </li>
-    {/each}
-  </ul>
-  {#if below}{@render below()}{/if}
-  <div class="actions">
-    {#if capped && !streaming && cap}
-      <div class="over" role="status">
-        <span>{choosing ? leaveOutLine(over) : overLine(items, cap)}</span>
-        {#if !choosing}<Button size="sm" variant="secondary" onclick={() => (choosing = true)} tip="Tap the ones to leave out until you are at your cap">Choose</Button>{/if}
-        <Button size="sm" variant="secondary" onclick={() => (dropped = autoDrop(items, dropped, keyOf, cap))} tip="Keeps the first ones, his best, up to your cap">Auto</Button>
-        <Button size="sm" variant="ghost" onclick={() => (keptAllAt = items.length)} tip="Saves them all this time, past your cap">Keep all</Button>
-      </div>
+  {#snippet chips(list: T[])}
+    <ul class="list">
+      {#each list as t (keyOf(t))}
+        <li class="pop-in">
+          <button class="chip" class:off={dropped.has(keyOf(t))} onclick={() => toggle(t)} aria-pressed={!dropped.has(keyOf(t))}>
+            {@render item(t)}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/snippet}
+  {#if fix?.on}
+    <FixList {items} {keyOf} {item} {fix} {dropped} />
+    <FixBox {fix} />
+  {:else}
+    {@render chips(within)}
+    {#if past.length && cap}
+      <p class="divider" role="separator"><span>{overLine(cap)}</span></p>
+      {@render chips(past)}
     {/if}
-    <Button onclick={() => onsave(kept)} disabled={kept.length === 0 || streaming || capped} size="lg" tip="Keeps these and leaves out the dropped ones">{saveLabel} {kept.length}</Button>
+    {#if cut && !streaming}<p class="quiet">Fizzwick ran out of room. Tap More for the rest.</p>{/if}
+    {#if below}{@render below()}{/if}
+  {/if}
+  <div class="actions">
+    {#if past.length && cap && !fix?.on}
+      <p class="quiet capline" role="group" aria-label={overLine(cap)}>
+        <LinkButton onclick={top} pressed={topOn} tip="Keeps the first ones, his best, up to your cap">{topLabel(cap)}</LinkButton>
+        <LinkButton onclick={all} pressed={!topOn && keepAll} tip="Keeps these past your cap too">Keep all</LinkButton>
+      </p>
+    {:else if room > 0 && cap && !writing && !fix?.on}
+      <p class="quiet capline">
+        <span>{gotLine(items, dropped, keyOf, cap)}</span>
+        {#if onmore}<LinkButton onclick={() => onmore(room)} tip="Asks Fizzwick for the missing ones">Top up</LinkButton>{/if}
+      </p>
+    {/if}
+    <Button onclick={() => onsave(kept)} disabled={kept.length === 0 || writing} size="lg" tip="Keeps these and leaves out the dropped ones">{saveLabel} {kept.length}</Button>
     <div class="row">
-      {#if onmore}<Button variant="secondary" onclick={onmore} disabled={streaming} tip="Asks Fizzwick for another batch to add to these">More</Button>{/if}
-      <Button variant="ghost" onclick={oncancel} tip={streaming ? (stopPutsBack ? 'Stops Fizzwick and brings back your list as it was' : 'Stops Fizzwick; what is written so far stays') : 'Throws all of these away and goes back'}>{streaming ? 'Stop' : 'Discard all'}</Button>
+      {#if onmore}<Button variant="secondary" onclick={() => onmore()} disabled={writing} tip="Asks Fizzwick for another batch to add to these">More</Button>{/if}
+      <Button variant="ghost" onclick={() => (fix?.busy ? fix.stop() : oncancel())} tip={fix?.busy ? 'Stops Fizzwick; your cards stay as they were' : streaming ? (stopPutsBack ? 'Stops Fizzwick and brings back your list as it was' : 'Stops Fizzwick; what is written so far stays') : 'Throws all of these away and goes back'}>{writing ? 'Stop' : 'Discard all'}</Button>
     </div>
   </div>
 </div>
@@ -93,6 +168,7 @@
 <style>
   .triage { display: flex; flex-direction: column; gap: var(--s-3); }
   .count { color: var(--text-dim); display: flex; align-items: center; gap: var(--s-2); }
+  .grow { flex: 1 1 auto; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.3; transform: scale(0.7); } }
   .list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
@@ -101,6 +177,8 @@
   .chip.off { border-color: var(--line); background: transparent; color: var(--text-faint); text-decoration: line-through; }
   .actions { position: sticky; bottom: 0; padding: var(--s-3) 0 calc(var(--safe-bottom) + var(--s-3)); background: linear-gradient(to top, var(--bg) 75%, transparent); display: flex; flex-direction: column; gap: var(--s-2); }
   .row { display: flex; gap: var(--s-2); }
-  .over { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin-top: calc(-1 * var(--s-2)); padding-top: var(--s-2); background: var(--bg); font-size: 0.9rem; color: var(--text-dim); font-weight: 600; }
-  .over span { flex: 1 1 auto; }
+  .quiet { margin: 0; color: var(--text-faint); font-size: 0.85rem; line-height: 1.35; }
+  .capline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin-top: calc(-1 * var(--s-2)); padding-top: var(--s-2); background: var(--bg); }
+  .divider { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--text-faint); font-size: 0.8rem; }
+  .divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 </style>

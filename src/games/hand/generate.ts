@@ -1,7 +1,7 @@
 // "🧙 Ask the wizard" for Bad Hand: prompt cards and answer cards, about four answers per prompt.
 // Each streamed line is kept only when it meets AGENTS.md's Bad Hand rules (rules.ts, the content
 // gate's) and is new to every Bad Hand pack on the phone (src/lib/listWizard.ts).
-import type { ListWizard } from '../../lib/listWizard';
+import { listFix, type ListWizard } from '../../lib/listWizard';
 import { HAND_LISTS } from './rules';
 import { mostFor, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
@@ -34,3 +34,6 @@ export const WIZARD: ListWizard = {
   labels: { prompts: 'Prompt', answers: 'Answer' },
   split: (count) => ({ prompts: count, answers: count * 4 }),
 };
+
+/** "Fix": a card (about 20 tokens) and its number. */
+export const FIX = listFix(WIZARD, { tokens: 30, role: 'a prompt stays a prompt (each blank written ___) and an answer stays an answer that fits many prompts' });

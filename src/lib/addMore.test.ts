@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { amountFor } from './cap';
 
 // A fake wizard: records each request and answers with the lines `reply` holds.
 const sent: { system: string; prompt: string; maxTokens?: number }[] = [];
@@ -23,11 +24,10 @@ describe('morePrompt', () => {
     expect(p).toMatch(/other packs, so never use these either:\nMap$/);
   });
 
-  it('with a cap, gives a soft ceiling and no number to hit (an exact count stays only for Big Board)', () => {
-    const p = morePrompt({ name: 'Road Trip', blurb: '', have: [] }, { count: 60, about: 90, steer: '' }, 'items');
+  it('with a cap, up to the cap and its spare, strongest first, and no number to hit (an exact count stays only for Big Board)', () => {
+    const p = morePrompt({ name: 'Road Trip', blurb: '', have: [] }, { count: 60, amount: amountFor(60, { start: 20, min: 10, max: 80, step: 10, most: 400 }), steer: '' }, 'items');
     expect(p).toContain('Write new items for this pack, on its theme');
-    expect(p).toContain('as many good items as the request supports');
-    expect(p).toContain('Put your best first. Write no more than about 90 items.');
+    expect(p).toContain('Write up to 68 items. Put the strongest first. Stop early rather than pad: fewer good ones beat a full list.');
     expect(p).not.toMatch(/Write \d/);
   });
 

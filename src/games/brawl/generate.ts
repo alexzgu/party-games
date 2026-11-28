@@ -1,7 +1,7 @@
 // "🧙 Ask the wizard" for Doodle Brawl: titles for fighters. Each streamed line is kept only when
 // it meets AGENTS.md's Doodle Brawl rules (rules.ts, the content gate's) and is new to every
 // Doodle Brawl pack on the phone (src/lib/listWizard.ts).
-import type { ListWizard } from '../../lib/listWizard';
+import { listFix, type ListWizard } from '../../lib/listWizard';
 import { BRAWL_LISTS } from './rules';
 import { mostFor, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
@@ -25,3 +25,6 @@ Titles: 2 to 8 words, at most 60 characters, sentence case (capital first), no p
 Never repeat a title or use the examples.`;
 
 export const WIZARD: ListWizard = { specs: BRAWL_LISTS, system: SYSTEM, labels: { titles: 'Title' }, split: (count) => ({ titles: count }) };
+
+/** "Fix": a title (about 18 tokens) and its number. */
+export const FIX = listFix(WIZARD, { tokens: 26 });

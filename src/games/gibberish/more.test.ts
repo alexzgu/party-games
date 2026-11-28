@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { exactly } from '../../lib/cap';
 
 const sent: { prompt: string }[] = [];
 vi.mock('../../lib/claude', async (real) => ({
@@ -15,7 +16,7 @@ describe('moreCards (Inn Co Hear Ant)', () => {
   it('lists the answers in use and skips any answer used anywhere, filling a missing category from the pack', async () => {
     const pack = { id: 'my-a', name: 'Art', blurb: '', cards: [{ phrase: 'x', answer: 'Beyonce', hint: 'Singer' }, { phrase: 'y', answer: 'Prince', hint: 'Singer' }] };
     const got: string[] = [];
-    await moreCards(pack, [{ phrase: 'z', answer: 'Santa Claus', hint: 'Holiday' }], { count: 10, about: 10, steer: '', avoid: [], onItem: (c) => got.push(`${c.answer}/${c.hint}`) });
+    await moreCards(pack, [{ phrase: 'z', answer: 'Santa Claus', hint: 'Holiday' }], { count: 10, amount: exactly(10), steer: '', avoid: [], onItem: (c) => got.push(`${c.answer}/${c.hint}`) });
     expect(sent[0].prompt).toMatch(/Already in the pack \(their answers\)[^\n]*\nBeyonce\nPrince/);
     expect(sent[0].prompt).toMatch(/other packs \(their answers\)[^\n]*\nSanta Claus/);
     // Ice Cream and Harry Potter are system-prompt examples, Beyoncé is in the pack, Santa Claus in another pack.

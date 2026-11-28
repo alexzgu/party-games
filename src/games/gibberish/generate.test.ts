@@ -8,7 +8,8 @@ vi.mock('../../lib/claude', () => ({
   },
 }));
 
-const { generateCards } = await import('./generate');
+const { buildPrompt, generateCards } = await import('./generate');
+const { MAX_LISTED_CHARS } = await import('../../lib/addMore');
 
 describe('generateCards', () => {
   it('asks to avoid known answers and keeps only new, well-formed cards', async () => {
@@ -18,5 +19,13 @@ describe('generateCards', () => {
     expect(sent[0].system).toMatch(/real English dictionary word/);
     // Ice Cream is a built-in example, the accent-free Beyonce is a repeat, Mona Lisa is already in the pack.
     expect(got).toEqual(['Beyoncé/Singer']);
+  });
+
+  it('lists the answers in use one per line, cut to the shared limit like every other game', () => {
+    const many = Array.from({ length: 3000 }, (_, i) => `Answer number ${i}`);
+    const p = buildPrompt('art', many);
+    expect(p).toContain('These answers are already in use, so never use them again:\nAnswer number 0\nAnswer number 1\n');
+    expect(p.length).toBeLessThan(MAX_LISTED_CHARS + 2000);
+    expect(p).not.toContain('Answer number 2999');
   });
 });

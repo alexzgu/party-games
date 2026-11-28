@@ -14,6 +14,8 @@
   import CardForm from './CardForm.svelte';
   import Wizard from './Wizard.svelte';
   import AddMore from '../../components/AddMore.svelte';
+  import FixCards from '../../components/FixCards.svelte';
+  import LinkButton from '../../components/LinkButton.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { hasKey } from '../../lib/claude';
@@ -24,7 +26,7 @@
   import { reveal } from '../../lib/panel';
   import { cardId, clean, parseCards } from './cards';
   import { selectPack } from './persist';
-  import { MORE_RANGE, moreCards } from './generate';
+  import { FIX, MORE_RANGE, moreCards } from './generate';
   import { afterRun, shareWizardPack } from '../../lib/library';
   import { remakeBlurb, remakeOpen } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
@@ -171,6 +173,16 @@
     sfx.correct();
   }
 
+  /** "🧙 Fix" is open in place of the editor. */
+  let fixing = $state(false);
+  /** "🧙 Fix" saved: the cards as they came back, replacements in place, saved as any edit is. */
+  function fixed(list: TabooCard[]): string | void {
+    if (!pack) return;
+    save({ ...pack, cards: $state.snapshot(list) });
+    fixing = false;
+    sfx.correct();
+  }
+
   function deletePack() {
     if (pack?.id) customTaboo.remove(pack.id);
     confirm = null;
@@ -184,6 +196,12 @@
     ask={(o) => moreCards(p, otherWords(), o)} keyOf={cardId} onadd={addMore} onclose={() => (adding = false)}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
   </AddMore>
+{:else if fixing && pack}
+  {@const p = $state.snapshot(pack) as TabooPack}
+  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={otherWords}
+    accent="var(--c-taboo)" onsave={fixed} onclose={() => (fixing = false)}>
+    {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
+  </FixCards>
 {:else}
 <Screen title={pack ? (pack.id ? pack.name : 'Make a pack') : 'Pack not found'} accent="var(--c-taboo)" {onback} fill={!!pack && !(!pack.id && mode === 'claude')}>
   {#if pack && !pack.id && !reviewing && !source}
@@ -206,6 +224,7 @@
           <p class="status">
             <span>{pack.cards.length} {pack.cards.length === 1 ? 'card' : 'cards'}</span>
             {#if !builtin}<span class="tag">{pack.id ? 'yours' : 'new'}</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}
+            {#if pack.id && !builtin && pack.cards.length}<LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}
           </p>
           {#if pack.id}<PackActions game="taboo" {pack} onshared={() => (pack = pack && { ...pack, shared: true })} />{/if}
 

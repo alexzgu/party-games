@@ -3,7 +3,7 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
-  import { aboutFor, changeFloor, type Cap } from '../../lib/cap';
+  import { amountFor, changeFloor, type Cap } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
@@ -21,7 +21,8 @@
   import { hasKey, WANTS } from '../../lib/claude';
   import { sfx } from '../../lib/sound';
   import { parsePrompts as parse } from './prompts';
-  import { CHANGE, generateItems, MAKE_RANGE, snarkCapRule, THEME_CHIPS } from './generate';
+  import { CHANGE, FIX, generateItems, MAKE_RANGE, snarkCapRule, THEME_CHIPS } from './generate';
+  import { CardFix } from '../../lib/cardFix.svelte';
   import { addItems, itemKey, packTexts, type SnarkItem } from './pack';
   import { afterRun, passedSoFar, shareWizardPack } from '../../lib/library';
   import WizardItem from './WizardItem.svelte';
@@ -50,12 +51,14 @@
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
   const ask = $derived(remakeAsk(theme, source, 'snark'));
   let count = $state<Cap>(MAKE_RANGE.start);
-  /** The soft ceiling Fizzwick is given for the cap. */
-  const about = $derived(aboutFor(count, MAKE_RANGE.most));
+  /** What Fizzwick is told for the cap. */
+  const amount = $derived(amountFor(count, MAKE_RANGE));
   let items = $state<SnarkItem[]>([]);
   let reviewing = $state(false);
   let streaming = $state(false);
   let error = $state('');
+  /** The last run's reply was cut off by the token limit. */
+  let cut = $state(false);
   let ctrl: AbortController | null = null;
   onDestroy(() => ctrl?.abort());
 
@@ -63,9 +66,15 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's prompts. */
   const changes = new Changes({
-    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.filter((i) => i.kind === 'prompt').length), about: () => about, avoid: () => snarkPacks().flatMap(packTexts),
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.filter((i) => i.kind === 'prompt').length), amount: () => amount, avoid: () => snarkPacks().flatMap(packTexts),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => packName, onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+    name: () => packName, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+  });
+
+  /** "Fix" on Fizzwick's prompts: a prompt is never in two packs. */
+  const fix = new CardFix({
+    game: FIX, context: () => ({ request: ask, name: packName.value, blurb: '', source: block }), others: () => snarkPacks().flatMap(packTexts),
+    items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
   function newId(n: string): string {
@@ -84,7 +93,8 @@
 
   /** Whether everything the wizard put on screen came through a magic-words pass (shared only then). */
   let byPass = false;
-  async function run() {
+  /** `top`: "Top up", exactly that many under the same cap. */
+  async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
     byPass = passedSoFar(byPass, items.length);
@@ -94,11 +104,12 @@
     const onName = packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     reviewing = true;
     error = '';
+    cut = false;
     streaming = true;
     const c = (ctrl = new AbortController());
     try {
       const avoid = [...items.map((i) => i.prompt), ...snarkPacks().flatMap(packTexts)];
-      const n = await generateItems({ theme: ask, source: block, about, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal });
+      const n = await generateItems({ theme: ask, source: block, amount: top ? amountFor(top, MAKE_RANGE) : amount, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal, onCut: () => (cut = true) });
       if (!c.signal.aborted && n === 0) error = 'No usable prompts came back. Try again or ask for something else.';
     } catch (e) {
       error = (e as Error).message;
@@ -112,6 +123,7 @@
     if (streaming) { ctrl?.abort(); return; }
     items = [];
     error = '';
+    cut = false;
     reviewing = false;
     packName.reset();
     changes.clear();
@@ -159,13 +171,13 @@
     {#if error}
       <div class="error" role="alert">
         <p>{error}</p>
-        {#if !hasKey()}<MagicWords intro={WANTS} />{:else if !changes.writing}<Button variant="secondary" size="sm" onclick={run}>Try again</Button>{/if}
+        {#if !hasKey()}<MagicWords intro={WANTS} />{:else if !changes.writing}<Button variant="secondary" size="sm" onclick={() => run()}>Try again</Button>{/if}
       </div>
     {/if}
     {#if items.length === 0 && streaming}
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your prompts…</p>
     {/if}
-    <Triage {items} keyOf={itemKey} bind:dropped cap={snarkCapRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+    <Triage {items} keyOf={itemKey} bind:dropped cut={cut || changes.cut} fix={hasKey() ? fix : null} cap={snarkCapRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
       {#snippet below()}<WizardChanges {changes} />{/snippet}
       {#snippet item(i: SnarkItem)}<WizardItem {i} />{/snippet}
     </Triage>

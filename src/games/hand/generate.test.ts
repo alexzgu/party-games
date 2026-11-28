@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { exactly } from '../../lib/cap';
 
 // A fake wizard: records each request and answers with the lines `reply` holds.
 const sent: { system: string; prompt: string }[] = [];
@@ -29,20 +30,20 @@ describe('Bad Hand wizard lines', () => {
     sent.length = 0;
     reply = ['Prompt: Why is ___ my problem?', 'Prompt: What got me through finals?', 'Prompt: My landlord fixes the heat with ___', 'Answer: Spite', 'Answer: Glitter'];
     const got: unknown[] = [];
-    const n = await generateItems(WIZARD, { theme: 'College', about: 1, avoid: [{ field: 'prompts', text: 'Why is ___ my problem?' }], onItem: (i) => got.push(i) });
+    const n = await generateItems(WIZARD, { theme: 'College', amount: exactly(1), avoid: [{ field: 'prompts', text: 'Why is ___ my problem?' }], onItem: (i) => got.push(i) });
     expect(n).toBe(3);
     expect(got).toEqual([{ field: 'prompts', text: 'What got me through finals?' }, { field: 'answers', text: 'Spite' }, { field: 'answers', text: 'Glitter' }]);
-    expect(sent[0].prompt).toContain('Write as many good prompts and answers as the request supports');
-    expect(sent[0].prompt).toContain('Write no more than about 1 prompt and 4 answers.');
+    expect(sent[0].prompt).toContain('Put the strongest first. Stop early rather than pad');
+    expect(sent[0].prompt).toContain('Write up to 1 prompt and 4 answers.');
     expect(sent[0].prompt).not.toMatch(/Write \d/);
     expect(sent[0].prompt).toMatch(/already in use[^\n]*\nPrompt: Why is ___ my problem\?$/);
     const pack = { id: 'dorms', name: 'Dorms', blurb: 'College', prompts: ['Why is ___ my problem?'], answers: ['Spite'] };
     reply = ['Answer: Spite', 'Answer: Ramen at 4am'];
     const more: unknown[] = [];
-    await moreItems(WIZARD, pack, [], { count: 5, about: 5, steer: '', avoid: [], onItem: (i) => more.push(i) });
+    await moreItems(WIZARD, pack, [], { count: 5, amount: exactly(5), steer: '', avoid: [], onItem: (i) => more.push(i) });
     expect(more).toEqual([{ field: 'answers', text: 'Ramen at 4am' }]);
     expect(sent[1].prompt).toContain('Write new prompts and answers for this pack');
-    expect(sent[1].prompt).toContain('Write no more than about 5 prompts and 20 answers.');
+    expect(sent[1].prompt).toContain('Write up to 5 prompts and 20 answers.');
     expect(sent[1].prompt).toContain('Answer: Spite');
   });
 });

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { exactly } from './cap';
 import { settings } from './settings.svelte';
 import { render } from 'svelte/server';
 import { fakeReplies, fakeStream, unfinishedStream } from './testing';
@@ -98,7 +99,7 @@ describe('the three messages of a change', () => {
     const [part] = parts(FOREHEAD, o.kept, o.asked);
     const turns = changeTurns(FOREHEAD, o, part);
     expect(turns.map((t) => t.role)).toEqual(['user', 'assistant', 'user']);
-    expect(turns[0].content).toBe(FOREHEAD.first('pastries', 20));
+    expect(turns[0].content).toBe(FOREHEAD.first('pastries', exactly(20)));
     expect(turns[0].content).not.toContain(NAME_ASK);
     expect(turns[1].content).toBe('Croissant\nEclair');
     expect(part.counts).toEqual({ all: 20 });
@@ -372,5 +373,15 @@ describe('a reply cut off by the token limit', () => {
     const whole: string[] = [];
     await streamLines({ system: 's', prompt: 'p', onLine: (l) => whole.push(l) });
     expect(whole).toEqual(['Alpha', 'Beta', 'Gamma']);
+  });
+
+  it('says so in its result and to `onCut`, and a finished one does not', async () => {
+    settings.apiKey = 'sk-test';
+    fakeReplies(vi.stubGlobal, (() => fakeStream('Alpha\nBe', 'max_tokens')), 'Alpha');
+    let told = 0;
+    expect(await streamLines({ system: 's', prompt: 'p', onLine: () => {}, onCut: () => told++ })).toBe('cut');
+    expect(told).toBe(1);
+    expect(await streamLines({ system: 's', prompt: 'p', onLine: () => {}, onCut: () => told++ })).toBe('done');
+    expect(told).toBe(1);
   });
 });

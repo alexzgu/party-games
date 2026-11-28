@@ -8,9 +8,11 @@
   import PinnedPanel from '../../components/PinnedPanel.svelte';
   import PromptForm from './PromptForm.svelte';
   import AddMore from '../../components/AddMore.svelte';
+  import FixCards from '../../components/FixCards.svelte';
+  import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { afterRun, shareWizardPack } from '../../lib/library';
-  import { MORE_RANGE, morePrompts } from './generate';
+  import { FIX, MORE_RANGE, morePrompts } from './generate';
   import { promptKey } from './logic';
   import { tick } from 'svelte';
   import { findPrompts } from './find';
@@ -93,6 +95,16 @@
     sfx.correct();
   }
 
+  /** "🧙 Fix" is open in place of the editor. */
+  let fixing = $state(false);
+  /** "🧙 Fix" saved: the prompts as they came back, replacements in place, saved as any edit is. */
+  function fixed(list: string[]): string | void {
+    if (!pack) return;
+    persist({ ...pack, prompts: list });
+    fixing = false;
+    sfx.correct();
+  }
+
   function restore() {
     customQuick.restore(id);
     pack = customQuick.original(id) ?? null;
@@ -114,6 +126,12 @@
     ask={(o) => morePrompts(p, otherPrompts(), o)} keyOf={promptKey} onadd={addMore} onclose={() => (adding = false)}>
     {#snippet item(q: string)}<span class="q">{q}</span>{/snippet}
   </AddMore>
+{:else if fixing && pack}
+  {@const p = $state.snapshot(pack)}
+  <FixCards name={p.name} cards={p.prompts} keyOf={promptKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={otherPrompts}
+    onsave={fixed} onclose={() => (fixing = false)}>
+    {#snippet item(q: string)}<span class="q">{q}</span>{/snippet}
+  </FixCards>
 {:else}
 <Screen title={pack?.name ?? 'Pack'} {onback} fill={!!pack}>
   {#if !pack}
@@ -144,7 +162,7 @@
         <ListTools key="quick:prompts" bind:query bind:sort placeholder="Search prompts" shown={shown.length} total={pack?.prompts.length}>
           {#snippet title()}
             <h3 class="count" id="quick-items-h">{pack?.prompts.length} {pack?.prompts.length === 1 ? 'prompt' : 'prompts'}</h3>
-            <p class="tip">Each reads “Name 3 …”. Tap one to change it.</p>
+            <p class="tip">Each reads “Name 3 …”. Tap one to change it.{#if !builtin && pack?.prompts.length} · <LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}</p>
           {/snippet}
           {#snippet extra()}{@render toggle()}{/snippet}
         </ListTools>

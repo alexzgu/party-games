@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { exactly } from '../../lib/cap';
 import type { QuizBoard } from '../../lib/content';
 
 const sent: { prompt: string }[] = [];
@@ -24,7 +25,7 @@ const board = (): QuizBoard => ({
 async function ask(shape: 'category' | 'level', lines: string[]) {
   reply = lines;
   const got: { category: string; level: number; answer: string }[] = [];
-  await moreClues(board(), shape, { count: 1, about: 1, steer: 'harder', avoid: [], onItem: (k) => got.push(k) });
+  await moreClues(board(), shape, { count: 1, amount: exactly(1), steer: 'harder', avoid: [], onItem: (k) => got.push(k) });
   return got.map((k) => `${k.category}/${k.level}/${k.answer}`);
 }
 

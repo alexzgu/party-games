@@ -3,7 +3,7 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
-  import { aboutFor, capRule, changeFloor, type Cap } from '../../lib/cap';
+  import { amountFor, capRule, changeFloor, type Cap } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
@@ -24,7 +24,8 @@
   import { freshName } from '../../lib/packfile';
   import { sfx } from '../../lib/sound';
   import { prefs, savePrefs } from './state.svelte';
-  import { CHANGE, generateWords, MAKE_RANGE, THEME_CHIPS } from './generate';
+  import { CHANGE, FIX, generateWords, MAKE_RANGE, THEME_CHIPS } from './generate';
+  import { CardFix } from '../../lib/cardFix.svelte';
   import { itemKey, parsePastedWords } from './words';
 
   // "Make a deck": paste a list, type one by hand in the deck editor, or tell Fizzwick what you
@@ -43,12 +44,14 @@
   // The review demo is a wizard review: the name field starts with a name.
   if (start.demo) packName.begin('wizard', '', 'Wizard pack');
   let count = $state<Cap>(MAKE_RANGE.start);
-  /** The soft ceiling Fizzwick is given for the cap. */
-  const about = $derived(aboutFor(count, MAKE_RANGE.most));
+  /** What Fizzwick is told for the cap. */
+  const amount = $derived(amountFor(count, MAKE_RANGE));
   let phase = $state<'form' | 'triage'>(start.demo ? 'triage' : 'form');
   let items = $state<string[]>(start.demo ? ['Moon Landing', 'Taylor Swift', 'Pizza Rat', 'Spider-Man', 'Eiffel Tower', 'Karaoke Night', 'Hot Dog Eating Contest', 'Netflix and Chill', 'Zebra Crossing'] : []);
   let streaming = $state(start.demo);
   let error = $state('');
+  /** The last run's reply was cut off by the token limit. */
+  let cut = $state(false);
   let controller: AbortController | null = null;
   /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
   const opened = remakeOpen(route.params, 'forehead', !start.into && !start.isDemo);
@@ -80,9 +83,15 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's words. */
   const changes = new Changes({
-    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), about: () => about, avoid: () => targetDeck?.words ?? [],
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => targetDeck?.words ?? [],
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => (targetDeck ? null : packName), onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+    name: () => (targetDeck ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+  });
+
+  /** "Fix" on Fizzwick's words: words only need to be new within the pack (the one added to, when adding). */
+  const fix = new CardFix({
+    game: FIX, context: () => ({ request: ask, name: targetDeck?.name ?? packName.value, blurb: targetDeck?.blurb ?? '', source: block }), others: () => targetDeck?.words ?? [],
+    items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
   function pasted(list: string[], skipped: string) {
@@ -95,11 +104,13 @@
 
   /** Whether everything the wizard put on screen came through a magic-words pass (shared only then). */
   let byPass = false;
-  async function run() {
+  /** `top`: "Top up", exactly that many under the same cap. */
+  async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
     byPass = passedSoFar(byPass, items.length);
     error = '';
+    cut = false;
     streaming = true;
     phase = 'triage';
     controller?.abort();
@@ -111,7 +122,7 @@
     const onName = !targetDeck && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     try {
       await generateWords({
-        theme: ask, about, signal: ctl.signal, source: block,
+        theme: ask, amount: top ? amountFor(top, MAKE_RANGE) : amount, signal: ctl.signal, source: block, onCut: () => (cut = true),
         avoid: [...(targetDeck?.words ?? []), ...items],
         onItem: (w) => items.push(w),
         onName,
@@ -160,6 +171,7 @@
     }
     items = [];
     error = '';
+    cut = false;
     note = '';
     phase = 'form';
     // An instant pack set aside: the source stays attached, for Fizzwick to make one instead.
@@ -247,10 +259,10 @@
     {#if error}
       <div class="error" role="alert">
         <p>{error}</p>
-        <Button size="sm" variant="secondary" onclick={run} disabled={changes.writing}>Try again</Button>
+        <Button size="sm" variant="secondary" onclick={() => run()} disabled={changes.writing}>Try again</Button>
       </div>
     {/if}
-    <Triage {items} keyOf={itemKey} bind:dropped cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' && ask ? run : undefined}>
+    <Triage {items} keyOf={itemKey} bind:dropped cut={cut || changes.cut} fix={mode === 'claude' && ask && keyReady ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' && ask ? run : undefined}>
       {#snippet item(s: string)}<span class="word">{s}</span>{/snippet}
       {#snippet below()}{#if mode === 'claude' && ask}<WizardChanges {changes} />{/if}{/snippet}
     </Triage>

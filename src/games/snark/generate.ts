@@ -9,9 +9,10 @@ import { MAX_PROMPT_CHARS } from './prompts';
 import { itemKey, missingStock, packTexts, promptKey, type SnarkItem, type Stock } from './pack';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
 import type { ChangeGame } from '../../lib/wizardChange';
-import { amountLine, mostFor, type Cap, type CapRange } from '../../lib/cap';
+import { amountLine, mostFor, type Amount, type Cap, type CapRange } from '../../lib/cap';
 import type { CapRule } from '../../lib/overCap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
+import { fixFrom } from '../../lib/fixCards';
 
 export const THEME_CHIPS = ['Office life', 'Roommates', 'Dating apps', 'Road trips', 'Family dinners', 'Group chats', 'Weddings', 'College', 'Pets', 'The gym', 'Holidays', 'After dark'];
 
@@ -93,7 +94,7 @@ export function itemLine(i: SnarkItem): string {
 /** "Ask for changes" on the review of Fizzwick's prompts and finals; the avoid list is every other Snark prompt. */
 export const CHANGE: ChangeGame<SnarkItem, string> = {
   system: SYSTEM, maxTokens: 6000, max: MAKE_RANGE.max,
-  first: (request, about) => buildPrompt(request, about, finalsFor(about), []),
+  first: (request, amount) => buildPrompt(request, amount, []),
   line: itemLine, read: (line) => readItem(line), keyOf: itemKey,
   kindOf: (i) => i.kind, split: (count) => ({ prompt: count, final: finalsFor(count) }),
   describe: (c) => [c.prompt ? `${c.prompt} ${c.prompt === 1 ? 'prompt' : 'prompts'} with stock answers` : '', c.final ? `${c.final} ${c.final === 1 ? 'final' : 'finals'}` : ''].filter(Boolean).join(' and '),
@@ -107,15 +108,18 @@ export const snarkCapRule = (cap: Cap): CapRule<SnarkItem> | null =>
 /** "30 prompts with stock answers and 6 finals". */
 export const snarkAmount = (prompts: number, finals: number): string => `${prompts} prompts with stock answers and ${finals} ${finals === 1 ? 'final' : 'finals'}`;
 
-/** The prompt for at most about `prompts` prompts and `finals` finals from the player's `request`, never one in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(request: string, prompts: number, finals: number, avoid: readonly string[], named = false, source = ''): string {
-  const parts = withNameAsk([askedFor(request, 'a mix of everything', source), amountLine('prompts with stock answers, and finals,', snarkAmount(prompts, finals))], named);
+/** A count of prompts with its finals: "30 prompts with stock answers and 6 finals". */
+const withFinals = (n: number) => snarkAmount(n, finalsFor(n));
+
+/** The prompt for as many prompts (and their finals) as `amount` says from the player's `request`, never one in `avoid`; `named`: ask for a pack name too. */
+export function buildPrompt(request: string, amount: Amount, avoid: readonly string[], named = false, source = ''): string {
+  const parts = withNameAsk([askedFor(request, 'a mix of everything', source), amountLine(amount, 'prompts with stock answers, and finals,', withFinals)], named);
   const listed = within(avoid, MAX_LISTED_CHARS);
   if (listed.length) parts.push(`These prompts are already in use, so never use them again or closely rephrase them:\n${listed.join('\n')}`);
   return parts.join('\n\n');
 }
 
-interface ItemStream { prompt: string; prompts: number; taken: readonly string[]; onItem: (i: SnarkItem) => void; onName?: (name: string) => void; signal?: AbortSignal }
+interface ItemStream { prompt: string; prompts: number; taken: readonly string[]; onItem: (i: SnarkItem) => void; onName?: (name: string) => void; signal?: AbortSignal; onCut?: () => void }
 
 /** Streams up to `prompts` prompts and finalsFor(prompts) finals, none whose prompt is in `taken`. */
 function streamItems(o: ItemStream): Promise<number> {
@@ -123,26 +127,26 @@ function streamItems(o: ItemStream): Promise<number> {
   return streamMore<SnarkItem>({
     system: SYSTEM, prompt: o.prompt, count: left.prompt + left.final, maxTokens: SERVER_MAX_TOKENS,
     read: (line) => { const i = readItem(line); return i && left[i.kind] > 0 ? i : null; },
-    keyOf: itemKey, taken: o.taken.map(promptKey), signal: o.signal, onName: o.onName,
+    keyOf: itemKey, taken: o.taken.map(promptKey), signal: o.signal, onName: o.onName, onCut: o.onCut,
     onItem: (i) => { left[i.kind]--; o.onItem(i); },
   });
 }
 
 /**
- * "Make a pack": at most about `about` prompts and their finals for the player's request, never a prompt in
+ * "Make a pack": as many prompts and their finals as `amount` says for the player's request, never a prompt in
  * `avoid` (every Snark pack's, and those on screen). With `onName`, Fizzwick also suggests the
  * pack's name, handed there.
  */
-export function generateItems(o: { theme: string; about: number; avoid: readonly string[]; onItem: (i: SnarkItem) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string }): Promise<number> {
-  const prompt = buildPrompt(o.theme, o.about, finalsFor(o.about), o.avoid, !!o.onName, o.source);
-  return streamItems({ prompt, prompts: o.about, taken: o.avoid, onItem: o.onItem, onName: o.onName, signal: o.signal });
+export function generateItems(o: { theme: string; amount: Amount; avoid: readonly string[]; onItem: (i: SnarkItem) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void }): Promise<number> {
+  const prompt = buildPrompt(o.theme, o.amount, o.avoid, !!o.onName, o.source);
+  return streamItems({ prompt, prompts: o.amount.limit, taken: o.avoid, onItem: o.onItem, onName: o.onName, signal: o.signal, onCut: o.onCut });
 }
 
 /** More prompts and finals on top of `pack`, never one of its own, of those already written this time or of `others` (every other pack's). */
 export function moreItems(pack: SnarkPack, others: readonly string[], run: MoreRun<SnarkItem>): Promise<number> {
   const have = [...run.avoid.map((i) => i.prompt), ...packTexts(pack)];
-  const prompt = morePrompt({ name: pack.name, blurb: pack.blurb, have, others }, run, 'prompts with stock answers, and finals,', snarkAmount(run.about, finalsFor(run.about)));
-  return streamItems({ prompt, prompts: run.about, taken: [...have, ...others], onItem: run.onItem, signal: run.signal });
+  const prompt = morePrompt({ name: pack.name, blurb: pack.blurb, have, others }, run, 'prompts with stock answers, and finals,', withFinals);
+  return streamItems({ prompt, prompts: run.amount.limit, taken: [...have, ...others], onItem: run.onItem, signal: run.signal, onCut: run.onCut });
 }
 
 /** The prompts one "Fill in stock answers" asks about: missing ones not already answered on screen. */
@@ -172,6 +176,9 @@ export function fillStock(pack: SnarkPack, run: MoreRun<Stock>): Promise<number>
   };
   return streamMore({
     system: FILL_SYSTEM, prompt: fillPrompt(pack, ask, run.steer), count: ask.length, maxTokens: 4000,
-    read, keyOf: itemKey, taken: run.avoid.map(itemKey), onItem: run.onItem, signal: run.signal,
+    read, keyOf: itemKey, taken: run.avoid.map(itemKey), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
   });
 }
+
+/** "Fix": a prompt with its stock answer, or a final with its house lines (about 50 tokens), and its number. */
+export const FIX = fixFrom(CHANGE, { tokens: 70, role: 'a prompt comes back as a prompt with its own stock answer ("Prompt | stock answer"), and a final as a final with its own three house lines' });

@@ -7,6 +7,8 @@
   import SharedPill from '../../components/SharedPill.svelte';
   import PackActions from '../../components/PackActions.svelte';
   import AddMore from '../../components/AddMore.svelte';
+  import FixCards from '../../components/FixCards.svelte';
+  import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { afterRun, shareWizardPack } from '../../lib/library';
   import type { SortKey } from '../../lib/listing';
@@ -15,7 +17,7 @@
   import { sfx } from '../../lib/sound';
   import { prefs, savePrefs } from './state.svelte';
   import { findWords } from './find';
-  import { MORE_RANGE, moreWords } from './generate';
+  import { FIX, MORE_RANGE, moreWords } from './generate';
   import { itemKey } from './words';
   import { DEFAULT_ICON, nextIcon } from '../../lib/icon';
   import { reveal } from '../../lib/panel';
@@ -130,6 +132,16 @@
     void shareWizardPack('forehead', $state.snapshot(deck), byPass);
   }
 
+  /** "🧙 Fix" is open in place of the editor. */
+  let fixing = $state(false);
+  /** "🧙 Fix" saved: the words as they came back, replacements in place, saved as any edit is. */
+  function fixed(list: string[]): string | void {
+    deck.words = list;
+    fixing = false;
+    sfx.correct();
+    persist();
+  }
+
   function paste() {
     // A built-in only becomes an edit once words are actually added (MakeDeck saves it).
     if (!builtin) persist();
@@ -142,6 +154,12 @@
     ask={(o) => moreWords($state.snapshot(deck), o)} keyOf={(s: string) => s} onadd={addMore} onclose={() => (adding = false)}>
     {#snippet item(s: string)}<span class="word">{s}</span>{/snippet}
   </AddMore>
+{:else if fixing && deck.id}
+  {@const d = $state.snapshot(deck)}
+  <FixCards name={d.name} cards={d.words} keyOf={(s: string) => s} game={FIX} context={() => ({ request: '', name: d.name, blurb: d.blurb })} others={() => []}
+    accent="var(--c-forehead)" onsave={fixed} onclose={() => (fixing = false)}>
+    {#snippet item(s: string)}<span class="word">{s}</span>{/snippet}
+  </FixCards>
 {:else}
 <Screen title={existing ? (builtin ? 'Built-in pack' : 'Edit pack') : 'New pack'} accent="var(--c-forehead)" fill>
   <PinnedPanel kind="editor" label="forehead-words-h" foldId="forehead-details" foldName="details" foldSpoken="pack details" needed={!deck.id} keep="items">
@@ -186,7 +204,7 @@
       <div class="stack words">
         <div class="head">
           <ListTools key="forehead:words" bind:query bind:sort placeholder="Search words" shown={words.length} total={deck.words.length}>
-            {#snippet title()}<h3 id="forehead-words-h">Words <span class="faint n">{deck.words.length}</span></h3>{/snippet}
+            {#snippet title()}<h3 id="forehead-words-h">Words <span class="faint n">{deck.words.length}{#if deck.id && !builtin && deck.words.length} · <LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}</span></h3>{/snippet}
             {#snippet extra()}{@render toggle()}{/snippet}
           </ListTools>
         </div>

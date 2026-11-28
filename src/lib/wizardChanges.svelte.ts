@@ -9,6 +9,7 @@
 import { onDestroy } from 'svelte';
 import { oneLine, streamChange, tally, resultLine, type ChangeGame } from './wizardChange';
 import type { NameSnapshot, PackName } from './packName.svelte';
+import type { Amount } from './cap';
 
 /** What a screen hands a change; `S` is the whole review as it stands, to put back. */
 export interface ChangeTarget<T, A, S> {
@@ -17,8 +18,8 @@ export interface ChangeTarget<T, A, S> {
   /** What the player first asked for, and the least the change writes back (cap.ts `changeFloor`). */
   request: () => string;
   asked: () => number;
-  /** The first run's soft ceiling (cap.ts `aboutFor`), so its prompt is repeated as sent; none: `asked`. */
-  about?: () => number;
+  /** The first run's amount (cap.ts `amountFor`), so its prompt is repeated as sent; none: exactly `asked`. */
+  amount?: () => Amount;
   /** What a first run avoids, never what is on screen. */
   avoid: () => A[];
   /** The new pack's name; null when the items go into a pack that already exists (no changes offered then). */
@@ -49,6 +50,8 @@ export class Changes<T, A, S> {
   thread = $state<{ ask: string; result: string }[]>([]);
   busy = $state(false);
   error = $state('');
+  /** The last change's reply was cut off by the token limit. */
+  cut = $state(false);
   /** What the player is typing in the box, kept here so it outlives the box (hidden while Fizzwick writes). */
   draft = $state('');
   /** The review before each change in the thread, for Undo. */
@@ -101,16 +104,18 @@ export class Changes<T, A, S> {
     name?.askAgain();
     const named = !!name && name.wanted;
     this.error = '';
+    this.cut = false;
     this.busy = true;
     name?.hold(true);
     t.clear();
     const ctrl = (this.#ctrl = new AbortController());
     try {
       const n = await streamChange(game, {
-        request: t.request(), asked: t.asked(), about: t.about?.(), kept, removed, earlier: this.thread.map((e) => e.ask), ask,
-        avoid: t.avoid(), named, signal: ctrl.signal, onItem: t.add,
+        request: t.request(), asked: t.asked(), amount: t.amount?.(), kept, removed, earlier: this.thread.map((e) => e.ask), ask,
+        avoid: t.avoid(), named, signal: ctrl.signal, onItem: t.add, onCut: () => (this.cut = true),
         onName: named ? (raw) => name!.suggest(raw) : undefined,
       });
+      if (ctrl.signal.aborted || n === 0) this.cut = false;
       if (ctrl.signal.aborted) return t.restore(before);
       if (n === 0) {
         t.restore(before);
@@ -124,6 +129,7 @@ export class Changes<T, A, S> {
       if (oneLine(this.draft) === ask) this.draft = '';
     } catch (e) {
       t.restore(before);
+      this.cut = false;
       this.error = (e as Error).message;
     } finally {
       name?.hold(false);
@@ -146,6 +152,7 @@ export class Changes<T, A, S> {
     this.#after = this.#t.save();
     this.thread.pop();
     this.error = '';
+    this.cut = false;
   }
 
   /** The screen's own run starts ("More", "Try again"): the reviews before are no longer what Undo should bring back, and the last error goes. */
@@ -153,6 +160,7 @@ export class Changes<T, A, S> {
     this.#before = [];
     this.#after = null;
     this.error = '';
+    this.cut = false;
   }
 
   /** The review is gone (saved, discarded): start afresh. */
@@ -172,7 +180,7 @@ export interface ChangeScreen<T, A> {
   game: ChangeGame<T, A>;
   request: () => string;
   asked: () => number;
-  about?: () => number;
+  amount?: () => Amount;
   avoid: () => A[];
   running: () => boolean;
   items: () => T[];
@@ -194,7 +202,7 @@ export class WizardChanges<T, A = T> extends Changes<T, A, ListReview<T>> {
     const keyOf = s.game.keyOf;
     const keys = (items: T[]) => items.map(keyOf).join('\u0001');
     super({
-      game: () => s.game, request: s.request, asked: s.asked, about: s.about, avoid: s.avoid, name: s.name, running: s.running, items: s.items,
+      game: () => s.game, request: s.request, asked: s.asked, amount: s.amount, avoid: s.avoid, name: s.name, running: s.running, items: s.items,
       save: () => {
         const name = s.name();
         return { items: $state.snapshot(s.items()) as T[], dropped: new Set(s.dropped()), name: name ? name.snapshot() : null };

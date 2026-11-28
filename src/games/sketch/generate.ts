@@ -2,7 +2,7 @@
 // Telephone chain, about one idea per three words. Each streamed line is kept only when it meets
 // AGENTS.md's Sketchy rules (rules.ts, the content gate's) and is new to every Sketchy pack on the
 // phone (src/lib/listWizard.ts).
-import type { ListWizard } from '../../lib/listWizard';
+import { listFix, type ListWizard } from '../../lib/listWizard';
 import { SKETCH_LISTS } from './rules';
 import { mostFor, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
@@ -36,3 +36,6 @@ export const WIZARD: ListWizard = {
   labels: { words: 'Word', ideas: 'Idea' },
   split: (count) => ({ words: count, ideas: ideasFor(count) }),
 };
+
+/** "Fix": a word or an idea (up to about 15 tokens) and its number. */
+export const FIX = listFix(WIZARD, { tokens: 24, role: 'a word stays a word to draw and an idea stays an idea that starts a Telephone chain' });

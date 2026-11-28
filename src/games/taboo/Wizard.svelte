@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
-  import { aboutFor, capRule, changeFloor, type Cap } from '../../lib/cap';
+  import { amountFor, capRule, changeFloor, type Cap } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
   import MagicWords from '../../components/MagicWords.svelte';
@@ -17,7 +17,8 @@
   import { sfx } from '../../lib/sound';
   import { cardId } from './cards';
   import { passedSoFar } from '../../lib/library';
-  import { CHANGE, generateCards, MAKE_RANGE, THEME_CHIPS } from './generate';
+  import { CHANGE, FIX, generateCards, MAKE_RANGE, THEME_CHIPS } from './generate';
+  import { CardFix } from '../../lib/cardFix.svelte';
 
   // "🧙 Ask the wizard" on a new pack: what the player wants and a size, then Fizzwick's cards
   // stream into Triage under the pack's name; the kept ones become the pack. `taken` is every word
@@ -38,12 +39,14 @@
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
   const ask = $derived(remakeAsk(theme, source, 'taboo'));
   let count = $state<Cap>(MAKE_RANGE.start);
-  /** The soft ceiling Fizzwick is given for the cap. */
-  const about = $derived(aboutFor(count, MAKE_RANGE.most));
+  /** What Fizzwick is told for the cap. */
+  const amount = $derived(amountFor(count, MAKE_RANGE));
   const name = new PackName();
   let items = $state<TabooCard[]>([]);
   let streaming = $state(false);
   let error = $state('');
+  /** The last run's reply was cut off by the token limit. */
+  let cut = $state(false);
   let ctrl: AbortController | null = null;
   onDestroy(() => ctrl?.abort());
 
@@ -51,14 +54,21 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's cards. */
   const changes = new Changes({
-    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), about: () => about, avoid: () => taken(),
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => taken(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => name, onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+    name: () => name, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+  });
+
+  /** "Fix" on Fizzwick's cards: a word is never in two packs. */
+  const fix = new CardFix({
+    game: FIX, context: () => ({ request: ask, name: name.value, blurb: '', source: block }), others: () => taken(),
+    items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
   /** Whether everything the wizard put on screen came through a magic-words pass (shared only then). */
   let byPass = false;
-  async function run() {
+  /** `top`: "Top up", exactly that many under the same cap. */
+  async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
     byPass = passedSoFar(byPass, items.length);
@@ -68,11 +78,12 @@
     const onName = name.wanted ? (s: string) => name.suggest(s) : undefined;
     reviewing = true;
     error = '';
+    cut = false;
     streaming = true;
     const c = (ctrl = new AbortController());
     try {
       const avoid = [...items.map((x) => x.word), ...taken()];
-      const n = await generateCards({ theme: ask, source: block, about, avoid, onCard: (x) => { items.push(x); sfx.tick(); }, onName, signal: c.signal });
+      const n = await generateCards({ theme: ask, source: block, amount: top ? amountFor(top, MAKE_RANGE) : amount, avoid, onCard: (x) => { items.push(x); sfx.tick(); }, onName, signal: c.signal, onCut: () => (cut = true) });
       if (!c.signal.aborted && n === 0) error = 'No usable cards came back. Try again or ask for something else.';
     } catch (e) {
       error = (e as Error).message;
@@ -86,6 +97,7 @@
     if (streaming) { ctrl?.abort(); return; }
     items = [];
     error = '';
+    cut = false;
     reviewing = false;
     name.reset();
     changes.clear();
@@ -112,13 +124,13 @@
   {#if error}
     <div class="error" role="alert">
       <p>{error}</p>
-      {#if !hasKey()}<MagicWords intro={WANTS} />{:else if !changes.writing}<Button variant="secondary" size="sm" onclick={run}>Try again</Button>{/if}
+      {#if !hasKey()}<MagicWords intro={WANTS} />{:else if !changes.writing}<Button variant="secondary" size="sm" onclick={() => run()}>Try again</Button>{/if}
     </div>
   {/if}
   {#if items.length === 0 && streaming}
     <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
   {/if}
-  <Triage {items} keyOf={cardId} bind:dropped cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={(kept) => onsave(name.saved(ask, 'My pack'), theme, kept, byPass)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+  <Triage {items} keyOf={cardId} bind:dropped cut={cut || changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={(kept) => onsave(name.saved(ask, 'My pack'), theme, kept, byPass)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
     {#snippet below()}<WizardChanges {changes} />{/snippet}
   </Triage>

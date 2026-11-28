@@ -2,12 +2,13 @@
 // line becomes a card the moment it arrives.
 import { streamLines } from '../../lib/claude';
 import type { GibberishCard, GibberishPack } from '../../lib/content';
-import { morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
+import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import { answerKey, cardLine, parseLine } from './parse';
 import type { ChangeGame } from '../../lib/wizardChange';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
 import { mostFor, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
+import { fixFrom } from '../../lib/fixCards';
 
 export const THEME_CHIPS = ['Movies', 'Famous people', 'Food & drink', 'Songs', 'TV shows', 'Brands', 'Places', 'Sayings', 'Animals', '2000s throwback'];
 
@@ -37,10 +38,11 @@ Every card must meet all of these:
 6. The category is 1 to 3 words naming what kind of thing the answer is (Movie, Food, Singer, Saying). It never hints at the answer itself.
 Mix easy and harder cards. Never repeat an answer or use the example answers.`;
 
-/** The prompt for a batch from the player's `request`, never an answer in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(request: string, avoid: string[], named = false, source = ''): string {
+/** The prompt for a batch from the player's `request`, never an answer in `avoid` (every pack's: an answer is never in two packs); `named`: ask for a pack name too. */
+export function buildPrompt(request: string, avoid: readonly string[], named = false, source = ''): string {
   let p = withNameAsk([askedFor(request, 'a mix of everything', source), `Write ${BATCH} cards whose answers fit the request.`], named).join('\n');
-  if (avoid.length) p += `\nThese answers are already in the pack, so do not use them again: ${avoid.join('; ')}.`;
+  const used = inUse(avoid, 'These answers are already in use, so never use them again');
+  if (used) p += `\n${used}`;
   return p;
 }
 
@@ -51,8 +53,9 @@ export function fallbackCategory(request: string): string {
 }
 
 /**
- * Streams new cards for the player's request, skipping duplicates of `existing` and of each
- * other. With `onName`, Fizzwick also suggests the pack's name, handed there.
+ * Streams new cards for the player's request, skipping duplicates of `existing` (those on screen
+ * and every pack's on the phone) and of each other. With `onName`, Fizzwick also suggests the
+ * pack's name, handed there.
  */
 export async function generateCards(opts: {
   theme: string;
@@ -62,6 +65,8 @@ export async function generateCards(opts: {
   signal?: AbortSignal;
   /** A pack to remake, as its source block (lib/remake.ts). */
   source?: string;
+  /** The reply was cut off by the token limit. */
+  onCut?: () => void;
 }): Promise<void> {
   const seen = new Set([...opts.existing.map(answerKey), ...EXAMPLES.map((e) => answerKey(parseLine(e)!))]);
   const category = fallbackCategory(opts.theme);
@@ -70,6 +75,8 @@ export async function generateCards(opts: {
     prompt: buildPrompt(opts.theme, opts.existing.map((c) => c.answer), !!opts.onName, opts.source),
     signal: opts.signal,
     onName: opts.onName,
+    onCut: opts.onCut,
+    maxTokens: SERVER_MAX_TOKENS,
     onLine: (line) => {
       const card = parseLine(line, category);
       if (!card || seen.has(answerKey(card))) return;
@@ -109,7 +116,10 @@ export function moreCards(pack: GibberishPack, others: readonly GibberishCard[],
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: pack.name, blurb: pack.blurb, have: have.map((c) => c.answer), others: others.map((c) => c.answer), listed: 'their answers' }, run, 'cards'),
-    count: run.about, maxTokens: SERVER_MAX_TOKENS, read: (line) => parseLine(line, hint), keyOf: answerKey,
+    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: (line) => parseLine(line, hint), keyOf: answerKey, onCut: run.onCut,
     taken: [...have, ...others, ...EXAMPLES.map((e) => parseLine(e)!)].map(answerKey), onItem: run.onItem, signal: run.signal,
   });
 }
+
+/** "Fix": a card as a line (about 25 tokens) and its number. */
+export const FIX = fixFrom(CHANGE, { tokens: 40, role: 'each card comes back as a phrase of real words that sounds like a widely known answer, with its category' });

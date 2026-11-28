@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutFor, amountLine, CAP_MAX, capDown, capLabel, capTyped, capUp, changeFloor, mostFor, type CapRange } from './cap';
+import { amountFor, amountLine, CAP_MAX, capDown, capLabel, capTyped, capUp, changeFloor, exactly, mostFor, upToFor, usualFor, type CapRange } from './cap';
 
 const R: CapRange = { start: 40, min: 20, max: 80, step: 10, most: 400 };
 
@@ -34,13 +34,23 @@ describe('the cap control', () => {
 });
 
 describe('what Fizzwick is told', () => {
-  it('a soft ceiling of about 1.5 × the cap, up to the next 10, never past what a reply carries', () => {
-    expect(aboutFor(60, 400)).toBe(90);
-    expect(aboutFor(151, 400)).toBe(230);
-    expect(aboutFor(20, 400)).toBe(30);
-    expect(aboutFor(5, 400)).toBe(10);
-    expect(aboutFor(400, 130)).toBe(130);
-    expect(aboutFor(null, 130)).toBe(130);
+  it('with a cap, up to the cap and a spare of 15%, at most 8 more, never past what a reply carries', () => {
+    expect(upToFor(20, 400)).toBe(23);
+    expect(upToFor(60, 400)).toBe(68);
+    expect(upToFor(40, 400)).toBe(46);
+    expect(upToFor(5, 400)).toBe(6);
+    expect(upToFor(100, 400)).toBe(108);
+    expect(upToFor(60, 65)).toBe(65);
+    expect(amountFor(20, R)).toEqual({ cap: 20, upTo: 23, limit: 23 });
+  });
+
+  it('with no cap, the usual range of one batch: about half to one and a half times the default, under what a reply carries', () => {
+    expect(usualFor(40, 400)).toEqual({ low: 20, high: 60 });
+    expect(usualFor(30, 400)).toEqual({ low: 15, high: 45 });
+    expect(usualFor(45, 400)).toEqual({ low: 25, high: 70 });
+    expect(usualFor(10, 400)).toEqual({ low: 5, high: 15 });
+    expect(usualFor(40, 50)).toEqual({ low: 20, high: 50 });
+    expect(amountFor(null, R)).toEqual({ cap: null, low: 20, high: 60, limit: 400 });
   });
 
   it('the most a reply carries: three quarters of the tokens, in tens, at most the library limit', () => {
@@ -49,10 +59,16 @@ describe('what Fizzwick is told', () => {
     expect(mostFor(8000, 8)).toBe(CAP_MAX);
   });
 
-  it('as many good ones as fit, best first, under a ceiling that is not a target', () => {
-    const line = amountLine('cards', '90 cards');
-    expect(line).toBe('Write as many good cards as the request supports, and only good ones: stop when the quality would drop rather than padding the list. Put your best first. Write no more than about 90 cards.');
+  it('with a cap: up to the cap and its spare, strongest first, stopping early rather than padding', () => {
+    expect(amountLine(amountFor(20, R), 'words')).toBe('Write up to 23 words. Put the strongest first. Stop early rather than pad: fewer good ones beat a full list.');
+    expect(amountLine(exactly(6), 'prompts', (n) => `${n} prompts and ${n * 4} answers`)).toBe('Write up to 6 prompts and 24 answers. Put the strongest first. Stop early rather than pad: fewer good ones beat a full list.');
+  });
+
+  it('with no cap: as many strong ones as fit, the usual range, strongest first, and no number to hit', () => {
+    const line = amountLine(amountFor(null, R), 'words');
+    expect(line).toBe('Write as many strong words as genuinely fit the request: usually between 20 and 60. Put the strongest first, and stop before the quality drops.');
     expect(line).not.toMatch(/Write \d/);
+    expect(amountLine(amountFor(null, R), 'prompts and answers', (n) => `${n} prompts and ${n * 4} answers`)).toContain('usually from 20 prompts and 80 answers to 60 prompts and 240 answers.');
   });
 
   it('a change writes back as many as were on screen, up to the cap, and never shrinks a list kept past it', () => {

@@ -7,6 +7,10 @@
   import Stepper from '../../components/Stepper.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import AddMore from '../../components/AddMore.svelte';
+  import FixCards from '../../components/FixCards.svelte';
+  import LinkButton from '../../components/LinkButton.svelte';
+  import { hasKey } from '../../lib/claude';
+  import { boardClues, FIX } from './generate';
   import PinnedPanel from '../../components/PinnedPanel.svelte';
   import { addClues, moreClues, moreShapes, type MoreShape } from './more';
   import type { StreamClue } from './parse';
@@ -132,6 +136,33 @@
     sfx.correct();
   }
 
+  /**
+   * "🧙 Fix" is open in place of the editor: the filled tiles row by row, easiest first, with where
+   * each sits, so each replacement goes back to its own tile. Offered on the board Fizzwick just
+   * wrote and on the player's own boards.
+   */
+  let fixing = $state<{ cards: StreamClue[]; at: [number, number][] } | null>(null);
+  function openFix() {
+    if (!board) return;
+    const at: [number, number][] = [];
+    for (let r = 0; r < len; r++) board.categories.forEach((c, i) => { const k = c.clues[r]; if (k && k.clue.trim() && k.answer.trim()) at.push([i, r]); });
+    fixing = { cards: boardClues(board), at };
+  }
+  /** Fix saved: each replaced tile set in place, saved as any edit of this board is. */
+  function fixed(list: StreamClue[]): string | void {
+    if (!board || !fixing) return;
+    const f = fixing;
+    let next = board;
+    list.forEach((k, n) => {
+      const was = f.cards[n];
+      if (!was || (k.clue === was.clue && k.answer === was.answer)) return;
+      next = edit.setClue(next, f.at[n][0], f.at[n][1], { clue: k.clue, answer: k.answer });
+    });
+    fixing = null;
+    update(next);
+    sfx.correct();
+  }
+
   // "Ask for changes" on the board Fizzwick just wrote, until it is saved: he writes the whole
   // board again at its size as it stands, keeping what fits. Whether the unsaved board is his comes
   // from what is stored with it (the request), so a reload or "Continue" keeps the box and the note.
@@ -218,6 +249,14 @@
       <span class="more"><span class="where">{k.category} · {k.level * 100}</span><span>{k.clue}</span><b>→ {k.answer}</b></span>
     {/snippet}
   </AddMore>
+{:else if fixing && board}
+  {@const b = board}
+  <FixCards name={b.name} cards={fixing.cards} keyOf={FIX.keyOf} game={FIX}
+    context={() => ({ request: asked?.request ?? '', name: b.name, blurb: b.blurb, source: asked?.source })} onsave={fixed} onclose={() => (fixing = null)}>
+    {#snippet item(k: StreamClue)}
+      <span class="more"><span class="where">{k.category} · {k.level * 100}</span><span>{k.clue}</span><b>→ {k.answer}</b></span>
+    {/snippet}
+  </FixCards>
 {:else}
 <Screen title={fresh ? 'New pack' : 'Edit pack'} onback={() => { changes?.stop(); if (fresh && board) confirm = 'leave'; else onback(); }} fill={!!board}>
   {#if !board}
@@ -310,7 +349,7 @@
               </li>
             {/each}
           </ol>
-          <p class="faint small">Easiest at the top, hardest at the bottom.</p>
+          <p class="faint small">Easiest at the top, hardest at the bottom.{#if (asked || (!fresh && !builtin)) && hasKey() && gaps.length < cats.length * len} · <LinkButton onclick={openFix} tip="Mark clues for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}</p>
         </div>
       {/if}
       {#if changes}<WizardChanges {changes} />{/if}

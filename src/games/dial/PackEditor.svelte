@@ -10,9 +10,11 @@
   import ListTools from '../../components/ListTools.svelte';
   import PinnedPanel from '../../components/PinnedPanel.svelte';
   import AddMore from '../../components/AddMore.svelte';
+  import FixCards from '../../components/FixCards.svelte';
+  import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { afterRun, shareWizardPack } from '../../lib/library';
-  import { MORE_RANGE, moreCards } from './generate';
+  import { FIX, MORE_RANGE, moreCards } from './generate';
   import { customSpectra, spectrumPacks, type Spectrum, type SpectrumPack } from '../../lib/content';
   import { matches, sorted, type SortKey } from '../../lib/listing';
   import { reveal } from '../../lib/panel';
@@ -114,6 +116,15 @@
     adding = false;
   }
 
+  /** "🧙 Fix" is open in place of the editor. */
+  let fixing = $state(false);
+  /** "🧙 Fix" saved: the cards as they came back, replacements in place, saved as any edit is. */
+  function fixed(list: Spectrum[]): string | void {
+    if (!pack) return;
+    save({ ...pack, cards: list });
+    fixing = false;
+  }
+
   function restore() {
     customSpectra.restore(id);
     pack = find();
@@ -136,6 +147,12 @@
     ask={(o) => moreCards(p, otherCards(), o)} keyOf={cardId} onadd={addMore} onclose={() => (adding = false)}>
     {#snippet item(c: Spectrum)}<span class="scale">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
   </AddMore>
+{:else if fixing && pack}
+  {@const p = $state.snapshot(pack) as SpectrumPack}
+  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={otherCards}
+    accent="var(--c-dial)" onsave={fixed} onclose={() => (fixing = false)}>
+    {#snippet item(c: Spectrum)}<span class="scale">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
+  </FixCards>
 {:else}
 <Screen title={pack ? pack.name : 'Pack not found'} accent="var(--c-dial)" {onback} fill={!!pack}>
   {#if !pack}
@@ -152,6 +169,7 @@
           <p class="status">
             <span>{pack.cards.length} {pack.cards.length === 1 ? "card" : "cards"}</span>
             {#if !builtin}<span class="tag">yours</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}
+            {#if !builtin && pack.cards.length}<LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}
           </p>
           <PackActions game="dial" {pack} onshared={() => (pack = pack && { ...pack, shared: true })} />
         {/if}

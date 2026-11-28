@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { exactly } from './cap';
 import { settings } from './settings.svelte';
 import { fakeStream } from './testing';
 import { askedFor, BLURB_MAX, cleanName, cleanRequest, liftName, NAME_MAX, nameFrom, nameIn, REQUEST_MAX, wizardBlurb } from './wizardAsk';
@@ -181,13 +182,13 @@ describe('a wizard run end to end', () => {
     const sent = answer('Name：Paris Bakery\nCroissant\nName-Dropping\nEclair\n');
     const words: string[] = [];
     const names: string[] = [];
-    await generateWords({ theme: LONG, about: 10, avoid: [], onItem: (w) => words.push(w), onName: (n) => names.push(n), signal: new AbortController().signal });
+    await generateWords({ theme: LONG, amount: exactly(10), avoid: [], onItem: (w) => words.push(w), onName: (n) => names.push(n), signal: new AbortController().signal });
     expect(sent[0]).toContain(`The player asks for: ${LONG}`);
     expect(sent[0]).toMatch(/"Name: "/);
     expect(sent[0]).toMatch(/only exception to the output rules/);
     expect(names).toEqual(['Paris Bakery']);
     expect(words).toEqual(['Croissant', 'Name-Dropping', 'Eclair']);
-    await generateWords({ theme: LONG, about: 10, avoid: [], onItem: () => {}, signal: new AbortController().signal });
+    await generateWords({ theme: LONG, amount: exactly(10), avoid: [], onItem: () => {}, signal: new AbortController().signal });
     expect(sent[1]).not.toMatch(/"Name: "/);
   });
 
@@ -195,7 +196,7 @@ describe('a wizard run end to end', () => {
     answer('Name: Office Brawlers\nTitle: Reply-all champion of the world\nWorst at muting on calls\n');
     const got: string[] = [];
     let name = '';
-    await generateItems(WIZARD, { theme: 'office life', about: 5, avoid: [], onItem: (i) => got.push(i.text), onName: (n) => (name = n) });
+    await generateItems(WIZARD, { theme: 'office life', amount: exactly(5), avoid: [], onItem: (i) => got.push(i.text), onName: (n) => (name = n) });
     expect(name).toBe('Office Brawlers');
     expect(got).toEqual(['Reply-all champion of the world', 'Worst at muting on calls']);
   });
@@ -217,7 +218,7 @@ describe('a wizard run end to end', () => {
     expect(prompts).toEqual(['things you put on a hot dog']);
     answer('Name: Boat Names\nA terrible name for a yacht | The Unsinkable III\n');
     const quips: string[] = [];
-    await snarkItems({ theme: 'boats', about: 5, avoid: [], onItem: (i) => quips.push(i.prompt), onName });
+    await snarkItems({ theme: 'boats', amount: exactly(5), avoid: [], onItem: (i) => quips.push(i.prompt), onName });
     expect(quips).toEqual(['A terrible name for a yacht']);
     expect(names).toEqual(['Hot Takes', 'Art Class', 'Fridge Raid', 'Boat Names']);
     expect(sent[0]).toMatch(/"Name: "/);
@@ -227,11 +228,11 @@ describe('a wizard run end to end', () => {
     answer('Name: Label, Tag, Title, Call, Identity\nPizza: Cheese, Slice, Pepperoni, Italian, Delivery\n');
     const words: string[] = [];
     const names: string[] = [];
-    await tabooCards({ theme: 'nouns', about: 5, avoid: [], onCard: (c) => words.push(c.word), onName: (n) => names.push(n) });
+    await tabooCards({ theme: 'nouns', amount: exactly(5), avoid: [], onCard: (c) => words.push(c.word), onName: (n) => names.push(n) });
     expect(words).toEqual(['Name', 'Pizza']);
     expect(names).toEqual([]);
     answer('Name: Pizza Night\nPizza: Cheese, Slice, Pepperoni, Italian, Delivery\n');
-    await tabooCards({ theme: 'pizza', about: 5, avoid: [], onCard: () => {}, onName: (n) => names.push(n) });
+    await tabooCards({ theme: 'pizza', amount: exactly(5), avoid: [], onCard: () => {}, onName: (n) => names.push(n) });
     expect(names).toEqual(['Pizza Night']);
   });
 });

@@ -1,7 +1,7 @@
 // "🧙 Ask the wizard" for Most Likely To: prompts that follow "Who's most likely to". Each
 // streamed line is kept only when it meets AGENTS.md's Most Likely To rules (rules.ts, the content
 // gate's) and is new to every Most Likely To pack on the phone (src/lib/listWizard.ts).
-import type { ListWizard } from '../../lib/listWizard';
+import { listFix, type ListWizard } from '../../lib/listWizard';
 import { LIKELY_LISTS } from './rules';
 import { mostFor, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
@@ -30,3 +30,6 @@ Every prompt must meet all of these:
 Never repeat a prompt or use the examples.`;
 
 export const WIZARD: ListWizard = { specs: LIKELY_LISTS, system: SYSTEM, labels: { prompts: 'Prompt' }, split: (count) => ({ prompts: count }) };
+
+/** "Fix": a prompt (about 20 tokens) and its number. */
+export const FIX = listFix(WIZARD, { tokens: 28 });

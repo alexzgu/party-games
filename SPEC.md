@@ -143,24 +143,35 @@ Three routes, in the order the owner chose to rely on them:
    400 (the Community library's limit for one list); Enter or leaving the field takes it, Escape or
    anything else (empty, out of range, not a whole number) keeps the value before. The make button
    says "✨ Make up to 60" (no cap: "✨ Make words"); Add more's "✨ Up to 20 more". The count is
-   not remembered: each screen starts at its default. Fizzwick is never given a number to hit: the
-   prompt asks him to write as many good ones as the request supports, only good ones, stopping
-   when the quality would drop, his best first, and "no more than about" a soft ceiling: 1.5 × the
-   cap rounded up to the next 10, or with no cap the most a reply can carry for that game, both at
-   most that game's most (three quarters of the 8,000 output tokens the wizard server allows, at
-   the game's tokens per item with any other lists' share, in tens, at most 400; every capped make and
-   Add more run asks for those 8,000 tokens). A game with several lists gives the others their usual
-   share of the ceiling ("about 45 prompts and 180 answers"). Lines past the ceiling are ignored.
-   When the finished review of Fizzwick's run holds more kept items than the cap (each list against
-   its share), one line above Save says "Fizzwick made 84. Your cap is 60." with "Choose" (the line
-   becomes "Leave out 24 more", counting down as the player taps items to drop on the list),
-   "Auto" (drops every kept item past the cap, keeping the first ones as he wrote them, no model
-   call) and "Keep all" (saves past the cap this time; more items arriving ends it). Save waits
-   until the kept items are within the cap or "Keep all" was tapped. With no cap, a pasted list or
-   at or under the cap, nothing shows beyond the usual count. "More" on the review asks with the
-   same cap, and the cap then holds for the whole list on screen. Big Board's board size is not a
-   cap. Brain Freeze, Inn Co Hear Ant and Spectrum have no count on their make screens and still ask
-   for one batch ("about 30").
+   not remembered: each screen starts at its default. With a cap N the prompt asks him to write up
+   to M, his strongest first, and to stop early rather than pad ("Write up to 23 words. Put the
+   strongest first. Stop early rather than pad: fewer good ones beat a full list."), where M is N
+   and a spare for lines that fail the game's rules: the smaller of N × 1.15 rounded up and N + 8,
+   never past that game's most (three quarters of the 8,000 output tokens the wizard server allows,
+   at the game's tokens per item with any other lists' share, in tens, at most 400; every make and
+   Add more run asks for those 8,000 tokens). With no cap he gets the game's usual range for one
+   batch instead ("Write as many strong words as genuinely fit the request: usually between 20 and
+   60. Put the strongest first, and stop before the quality drops."): about half to one and a
+   half times the screen's default, in fives, at least 5, at most that game's most; the review's
+   "More" asks for another batch. A game with several lists gives the others their usual share
+   ("up to 23 prompts and 92 answers"; "from 10 prompts and 40 answers to 30 prompts and 120
+   answers"). Lines past M (no cap: past the most) are ignored. On the review, each item that
+   arrives once its list already holds as many kept items as its share of the cap is crossed out
+   at once (the dropped look) and shown under a thin divider "Over your cap of 60" ("of 20 prompts
+   and 80 answers" with several lists); one quiet line above Save offers "Top 60" (that state; the
+   main list's cap) and "Keep all" (none crossed out for the cap; nothing arriving later is
+   either, until "Top 60" again). Any item can still be tapped to swap what is kept, and Save is
+   never held back by the cap: whatever is kept is saved. When the run has finished with fewer
+   kept items in the main list than the cap and none over it, the quiet line reads "Got 14 of 20"
+   ("of 20 prompts" with several lists) with "Top up", which asks once, through "More", for
+   exactly the missing number as its cap (so up to that number and its spare), under the same cap
+   on the review. No model call for any of this. With no cap, or a pasted list, neither line
+   shows. "More" asks with the same cap, and the cap then holds for the whole list on screen. A
+   reply cut off by the token limit leaves one quiet line on the review: "Fizzwick ran out of
+   room. Tap More for the rest." Big Board's board size is not a cap. Brain Freeze, Inn Co Hear
+   Ant and Spectrum have no count on their make screens and still ask for one batch ("Write 30
+   prompts"); every one of their first runs lists every item of that game on the phone, as each
+   game's make prompt does, cut to the shared limit (`inUse`, `MAX_LISTED_CHARS`).
    **Asking for changes** (every game with the wizard, present and future; `src/lib/wizardChange.ts`,
    `wizardChanges.svelte.ts`, `WizardChanges`): on the review of a NEW pack Fizzwick made from a
    request, only with a key or pass (like "More"), a box "Ask for changes" (grows, at most 200
@@ -171,7 +182,7 @@ Three routes, in the order the owner chose to rely on them:
    many as are kept on screen and never fewer than were on screen before (kept and dropped) up to
    the cap, so the cap never shrinks a list kept past it; keeping what still fits and replacing the
    rest; the new items stream in as on a first run. Each request is always three
-   messages: the first run's prompt for the request and its soft ceiling (no avoid list, no name ask); as his
+   messages: the first run's prompt for the request and its amount (no avoid list, no name ask); as his
    own answer, the items the player kept, in exactly the lines that game reads (each game's
    serialiser sits next to its reader; `read(line(item))` gives the item back); then "The player
    asks for a change: …", the earlier changes still applied (oldest first, at most 5), the items
@@ -213,6 +224,48 @@ Three routes, in the order the owner chose to rely on them:
    size, category tabs, tiles), the board shows from memory and Stop replaces Save: the stored
    unsaved board stays the whole board from before until the change has finished, so a reload
    mid-change finds it untouched, box included.
+   **Fixing chosen cards** (every game with the wizard, present and future; `src/lib/fixCards.ts`,
+   `cardFix.svelte.ts`, `FixList`, `FixBox`, `FixCards`; each game's `generate.ts` exports its
+   `FIX`, and a test fails for a game with a wizard that has none): the player marks one or several
+   cards and Fizzwick rewrites just those, in one request, without redoing the pack. Where: the
+   review of every wizard maker (only with a key or pass and only on Fizzwick's items), as "Fix" at
+   the end of the review's count line; and in a saved pack's editor (the player's own packs, never a
+   built-in; Big Board: the board he just wrote and the player's own boards), as "🧙 Fix" in the
+   line of text by the card list, opening a screen in place of the editor as Add more does. In Fix
+   mode a tap marks a card (accent outline) instead of dropping it, the count line reads "3 picked
+   · tap the ones to fix" with "Done", and in place of "Ask for changes" one box asks "What's wrong?
+   (optional)" (at most 120 characters, one line) with "Easier", "Funnier" and "Clearer" as plain
+   words that fill it, and "Fix 3". The request carries the game's own system prompt; the pack's
+   name and description and the player's first request, for tone; a Remake source block when one
+   is attached; the marked cards numbered, in the game's own line format, and what is wrong (or,
+   when nothing is said, to make each clearly better); the instruction to write exactly one
+   replacement per numbered card, in the same order, each line starting with its number (said to be
+   the only exception to the output rules), each fixing the problem while keeping the card's role
+   in the pack (each game says what that means: a Snark Tank prompt comes back with its own stock
+   answer and a final with its three house lines, a Don't Say It word with its five banned words, a
+   Bad Hand prompt stays a prompt and an answer an answer, a Sketchy word a word and an idea an
+   idea, a Big Board clue keeps its category and level and may keep its answer); then the pack's
+   other kept cards and, where the game's items are new across all packs, every other pack's
+   items, cut to the shared limit and the server's body size. Every piece of pack text goes through
+   Remake's cleaning (`packText`) and sits inside tags said to hold material only. Output tokens are
+   in proportion to the number of cards (400 and the game's tokens per card, at most 8,000); one
+   fix carries at most what that allows. Line "k. …" is card k's replacement; unnumbered lines count,
+   in order, only in a reply that numbers none; only the first line for each card counts. A
+   replacement is offered only when the game's reader keeps it, it holds its card's place (its list;
+   Big Board its category and level), it differs from the card, and it repeats no card on screen
+   (dropped ones too), no other marked card, no other pack's item where the game needs that and no
+   earlier replacement; it may share its own card's key (new banned words for the same word, a
+   better phrase for the same answer). A card with none keeps its original, and a quiet line under
+   the box says "Fixed 2 · 1 couldn't be fixed" (and "Fizzwick ran out of room" when the reply was
+   cut off) with "Undo". Each replaced card shows its new version with the other struck through
+   under it, on one row with "New" and "Old" to keep either; a dropped card that is fixed comes back
+   kept. "Undo" puts back every card the fix replaced, with their dropped marks, while nothing has
+   been changed by hand since. Nothing is saved by a fix: the review saves as usual, and the
+   editor's fix screen has "Save", which saves the pack the way its editor saves any edit (the
+   replacements in place of their cards). One writer at a time: while a fix writes, the review's
+   Save, More and "Ask for changes" wait and Stop stops the fix with the cards as they were; a
+   first run, More or a change ends Fix mode and settles the last fix, as does "Done"; leaving the
+   screen stops it.
    Fizzwick writes from memory and nobody checks his facts, so wherever items he wrote are on
    screen (the review of a pack he just made, its "Add more" results, and in Big Board the board
    as he writes it and the new board's editor until it is saved), one quiet line (`WizardNote`)

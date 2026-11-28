@@ -25,6 +25,9 @@ import { remakeLines as rather } from '../games/rather/rules';
 import { remakeLines as trivia } from '../games/trivia/rules';
 import { remakeLines as likely } from '../games/likely/rules';
 import { makePath } from './makePath';
+import { packText } from './packText';
+
+export { packText };
 
 /** Every pack game's lines: a new pack game gets Remake by adding its own here. */
 const LINES: Record<PackGameId, PackLines<never>> = { forehead, dial, gibberish, quiz, taboo, quick, snark, brawl, hand, sketch, rather, trivia, likely };
@@ -115,14 +118,6 @@ export function cutLines(lines: readonly string[], budget = SOURCE_CHARS): { kep
   const kept = within(lines, budget);
   return { kept, left: lines.length - kept.length };
 }
-
-/**
- * A line taken from a pack, as the source block carries it: no angle brackets (so no tag, and no
- * way to close the block early), no line breaks or control characters, spacing collapsed; ordinary
- * punctuation stays. Packs come from anyone (the Community library), so this holds for every line.
- */
-export const packText = (s: string): string =>
-  s.replace(/[<>\uFF1C\uFF1E\u2039\u203A\u2329\u232A\u3008\u3009\u27E8\u27E9]/g, ' ').replace(/[\s\p{Cc}]+/gu, ' ').trim();
 
 /**
  * The block the prompt carries next to the player's request: the source pack, clearly marked off

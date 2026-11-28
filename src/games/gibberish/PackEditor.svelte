@@ -8,9 +8,11 @@
   import PinnedPanel from '../../components/PinnedPanel.svelte';
   import CardForm from './CardForm.svelte';
   import AddMore from '../../components/AddMore.svelte';
+  import FixCards from '../../components/FixCards.svelte';
+  import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { afterRun, shareWizardPack } from '../../lib/library';
-  import { MORE_RANGE, moreCards } from './generate';
+  import { FIX, MORE_RANGE, moreCards } from './generate';
   import { answerKey } from './parse';
   import { tick } from 'svelte';
   import { cardMatches, findCards } from './find';
@@ -93,6 +95,16 @@
     sfx.correct();
   }
 
+  /** "🧙 Fix" is open in place of the editor. */
+  let fixing = $state(false);
+  /** "🧙 Fix" saved: the cards as they came back, replacements in place, saved as any edit is. */
+  function fixed(list: GibberishCard[]): string | void {
+    if (!pack) return;
+    persist({ ...pack, cards: list });
+    fixing = false;
+    sfx.correct();
+  }
+
   function restore() {
     customGibberish.restore(id);
     pack = customGibberish.original(id) ?? null;
@@ -120,6 +132,18 @@
       </span>
     {/snippet}
   </AddMore>
+{:else if fixing && pack}
+  {@const p = $state.snapshot(pack)}
+  <FixCards name={p.name} cards={p.cards} keyOf={answerKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={otherCards}
+    onsave={fixed} onclose={() => (fixing = false)}>
+    {#snippet item(c: GibberishCard)}
+      <span class="it">
+        <span class="ph">{c.phrase}</span>
+        <span class="an">→ {c.answer}</span>
+        {#if c.hint}<span class="hi">{c.hint}</span>{/if}
+      </span>
+    {/snippet}
+  </FixCards>
 {:else}
 <Screen title={pack?.name ?? 'Pack'} {onback} fill={!!pack}>
   {#if !pack}
@@ -150,7 +174,7 @@
         <ListTools key="gibberish:cards" bind:query bind:sort placeholder="Search phrases, answers, categories" shown={shown.length} total={pack?.cards.length}>
           {#snippet title()}
             <h3 class="count" id="gibberish-items-h">{pack?.cards.length} {pack?.cards.length === 1 ? 'card' : 'cards'}</h3>
-            <p class="tip">Tap one to change it</p>
+            <p class="tip">Tap one to change it{#if !builtin && pack?.cards.length} · <LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}</p>
           {/snippet}
           {#snippet extra()}{@render toggle()}{/snippet}
         </ListTools>

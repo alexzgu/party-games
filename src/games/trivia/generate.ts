@@ -1,7 +1,7 @@
 // "🧙 Ask the wizard" for Smarty Pants: multiple-choice questions. Each streamed line is kept only
 // when it meets AGENTS.md's Smarty Pants rules (rules.ts, the content gate's) and is new to every
 // Smarty Pants pack on the phone (src/lib/listWizard.ts).
-import type { ListWizard } from '../../lib/listWizard';
+import { listFix, type ListWizard } from '../../lib/listWizard';
 import { TRIVIA_LISTS } from './rules';
 import { mostFor, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
@@ -31,3 +31,6 @@ Every question must meet all of these:
 Never repeat a question or use the examples.`;
 
 export const WIZARD: ListWizard = { specs: TRIVIA_LISTS, system: SYSTEM, labels: { questions: 'Question' }, split: (count) => ({ questions: count }) };
+
+/** "Fix": a question with its four answers (about 55 tokens) and its number. */
+export const FIX = listFix(WIZARD, { tokens: 70, role: 'each question comes back as a question with one right answer and three wrong ones, in the same six parts' });

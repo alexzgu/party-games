@@ -20,8 +20,9 @@
   import { wizardBlurb } from '../../lib/wizardAsk';
   import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
-  import { customSpectra, slugify, type Spectrum, type SpectrumPack } from '../../lib/content';
-  import { BATCH, CHANGE, generatePairs, parsePastedPairs, THEME_CHIPS } from './generate';
+  import { customSpectra, slugify, spectrumPacks, type Spectrum, type SpectrumPack } from '../../lib/content';
+  import { BATCH, CHANGE, FIX, generatePairs, parsePastedPairs, THEME_CHIPS } from './generate';
+  import { CardFix } from '../../lib/cardFix.svelte';
   import { cardId } from './state';
   import { selectPack } from './persist';
   import { afterRun, passedSoFar, shareWizardPack } from '../../lib/library';
@@ -47,6 +48,8 @@
   let batch = $state(0); // remounts Triage so each new batch starts all-kept
   let streaming = $state(false);
   let error = $state('');
+  /** The last run's reply was cut off by the token limit. */
+  let cut = $state(false);
   let kept = $state<Spectrum[]>([]);
   /** A new pack's name: on the review screen for Fizzwick's cards, and on the save step. */
   const packName = new PackName();
@@ -67,9 +70,18 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's cards: a run asks for one batch, and so does a change. */
   const changes = new Changes({
-    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => BATCH, avoid: () => savedPack?.cards ?? [],
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => BATCH, avoid: () => allCards(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => (savedPack ? null : packName), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+    name: () => (savedPack ? null : packName), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
+  });
+
+  /** Every card on the phone: a scale is never in two packs. */
+  const allCards = (): Spectrum[] => spectrumPacks().flatMap((p) => p.cards);
+
+  /** "Fix" on Fizzwick's cards: a scale is never in two packs. */
+  const fix = new CardFix({
+    game: FIX, context: () => ({ request: ask, name: savedPack?.name ?? packName.value, blurb: savedPack?.blurb ?? '', source: block }), others: () => allCards(),
+    items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
   /** A new list on review: no marks, no changes. */
@@ -104,8 +116,10 @@
     changes.newRun();
     byPass = passedSoFar(byPass, items.length);
     error = '';
+    cut = false;
     streaming = true;
     controller = new AbortController();
+    avoid = [...new Map([...avoid, ...allCards()].map((c) => [cardId(c), c])).values()];
     const seen = new Set([...avoid, ...items].map(cardId));
     // A new pack gets a name; cards added to the pack just saved need none.
     if (!savedPack) packName.begin('wizard', ask, 'My pack');
@@ -117,6 +131,7 @@
         source: block,
         avoid,
         onName,
+        onCut: () => (cut = true),
         signal: controller.signal,
         onPair: (c) => {
           if (seen.has(cardId(c))) return;
@@ -252,7 +267,7 @@
       </div>
     {:else}
     {#key batch}
-      <Triage {items} keyOf={cardId} bind:dropped streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
+      <Triage {items} keyOf={cardId} bind:dropped cut={cut || changes.cut} fix={mode === 'claude' && hasKey() ? fix : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
         {#snippet item(c: Spectrum)}<span class="pair">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
         {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       </Triage>

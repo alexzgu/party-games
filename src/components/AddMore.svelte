@@ -3,7 +3,7 @@
   import Screen from './Screen.svelte';
   import Button from './Button.svelte';
   import CapCount from './CapCount.svelte';
-  import { aboutFor, capRule, type Cap, type CapRange } from '../lib/cap';
+  import { amountFor, capRule, exactly, type Cap, type CapRange } from '../lib/cap';
   import type { CapRule } from '../lib/overCap';
   import Triage from './Triage.svelte';
   import WizardEffort from './WizardEffort.svelte';
@@ -61,12 +61,15 @@
 
   // svelte-ignore state_referenced_locally
   let count = $state<Cap>(range?.start ?? 1);
-  const about = $derived(range ? aboutFor(count, range.most) : 0);
+  /** What Fizzwick is told for the cap (no cap control: exactly the count, which the game's own ask sets). */
+  const amount = $derived(range ? amountFor(count, range) : exactly(count ?? 1));
   let steer = $state('');
   let phase = $state<'form' | 'review'>('form');
   let items = $state<T[]>([]);
   let streaming = $state(false);
   let error = $state('');
+  /** The last reply was cut off by the token limit. */
+  let cut = $state(false);
   let unsaved = $state('');
   let ctrl: AbortController | null = null;
   const keyed = $derived(hasKey());
@@ -75,15 +78,18 @@
   /** Whether every run behind the items on screen went through a pass. */
   let byPass = false;
 
-  async function run() {
+  /** `top`: "Top up", exactly that many under the same cap. */
+  async function run(top?: number) {
     byPass = passedSoFar(byPass, items.length);
     error = '';
+    cut = false;
     streaming = true;
     phase = 'review';
     ctrl?.abort();
     const c = (ctrl = new AbortController());
     try {
-      const n = await ask({ count, about, steer, avoid: $state.snapshot(items) as T[], signal: c.signal, onItem: (t) => items.push(t) });
+      const a = top && range ? amountFor(top, range) : amount;
+      const n = await ask({ count, amount: a, steer, avoid: $state.snapshot(items) as T[], signal: c.signal, onItem: (t) => items.push(t), onCut: () => (cut = true) });
       if (!c.signal.aborted && n === 0) error = EMPTY_HANDED;
     } catch (e) {
       error = (e as Error).message;
@@ -96,6 +102,7 @@
     if (streaming) { ctrl?.abort(); streaming = false; return; }
     items = [];
     error = '';
+    cut = false;
     phase = 'form';
   }
 
@@ -126,14 +133,14 @@
       <div class="error" role="alert">
         <p>{error}</p>
         <!-- A refused pass leaves the phone without the wizard: the words come back here, then Try again. -->
-        {#if !keyed}<MagicWords intro={WANTS} />{:else if !streaming}<Button size="sm" variant="secondary" onclick={run}>Try again</Button>{/if}
+        {#if !keyed}<MagicWords intro={WANTS} />{:else if !streaming}<Button size="sm" variant="secondary" onclick={() => run()}>Try again</Button>{/if}
       </div>
     {/if}
     {#if streaming && items.length === 0}
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring more {noun}…</p>
     {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
-    <Triage {items} {keyOf} {streaming} cap={range ? capOf(count) : null} wizard onsave={(kept: T[]) => { unsaved = onadd(kept, byPass) || ''; }} oncancel={cancel} onmore={range && keyed ? run : undefined} {item} />
+    <Triage {items} {keyOf} {streaming} {cut} cap={range ? capOf(count) : null} wizard onsave={(kept: T[]) => { unsaved = onadd(kept, byPass) || ''; }} oncancel={cancel} onmore={range && keyed ? run : undefined} {item} />
   {/if}
 </Screen>
 

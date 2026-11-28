@@ -1,7 +1,7 @@
 // "🧙 Ask the wizard" for Would You Rather: questions with two choices. Each streamed line is kept
 // only when it meets AGENTS.md's Would You Rather rules (rules.ts, the content gate's) and is new
 // to every Would You Rather pack on the phone (src/lib/listWizard.ts).
-import type { ListWizard } from '../../lib/listWizard';
+import { listFix, type ListWizard } from '../../lib/listWizard';
 import { RATHER_LISTS } from './rules';
 import { mostFor, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
@@ -30,3 +30,6 @@ Every question must meet all of these:
 Never repeat a question or use the examples.`;
 
 export const WIZARD: ListWizard = { specs: RATHER_LISTS, system: SYSTEM, labels: { prompts: 'Question' }, split: (count) => ({ prompts: count }) };
+
+/** "Fix": a question (about 30 tokens) and its number. */
+export const FIX = listFix(WIZARD, { tokens: 40 });

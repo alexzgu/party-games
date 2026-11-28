@@ -1,7 +1,7 @@
 // "Ask Claude" for Brain Freeze: the system prompt carries the quality bar, and each streamed
 // line becomes a prompt the moment it arrives.
 import { streamLines } from '../../lib/claude';
-import { morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
+import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import type { QuickPack } from '../../lib/content';
 import { promptKey } from './logic';
 import { cleanPrompt, promptError, promptLine } from './parse';
@@ -9,6 +9,7 @@ import type { ChangeGame } from '../../lib/wizardChange';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
 import { mostFor, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
+import { fixFrom } from '../../lib/fixCards';
 
 export const THEME_CHIPS = ['Food & drink', 'Movies & TV', 'Music', 'Sports', 'Around the house', 'Animals', 'Travel', 'School & work', '2000s throwback', 'After dark'];
 
@@ -31,24 +32,28 @@ Every prompt must meet all of these:
 4. For cheeky or adult themes: cheeky, never explicit.
 Mix easy and harder prompts. Never repeat a prompt or use the examples.`;
 
-/** The prompt for a batch from the player's `request`, never one in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(request: string, avoid: string[], named = false, source = ''): string {
+/** The prompt for a batch from the player's `request`, never one in `avoid` (every pack's: a prompt is never in two packs); `named`: ask for a pack name too. */
+export function buildPrompt(request: string, avoid: readonly string[], named = false, source = ''): string {
   let p = withNameAsk([askedFor(request, 'a mix of everything', source), `Write ${BATCH} prompts that fit the request.`], named).join('\n');
-  if (avoid.length) p += `\nThese are already in the pack, so do not use them again: ${avoid.join('; ')}.`;
+  const used = inUse(avoid);
+  if (used) p += `\n${used}`;
   return p;
 }
 
 /**
- * Streams new prompts for the player's request, skipping duplicates of `existing` and of each
- * other. With `onName`, Fizzwick also suggests the pack's name, handed there.
+ * Streams new prompts for the player's request, skipping duplicates of `existing` (those on screen
+ * and every pack's on the phone) and of each other. With `onName`, Fizzwick also suggests the
+ * pack's name, handed there.
  */
-export async function generatePrompts(opts: { theme: string; existing: string[]; onPrompt: (p: string) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string }): Promise<void> {
+export async function generatePrompts(opts: { theme: string; existing: string[]; onPrompt: (p: string) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void }): Promise<void> {
   const seen = new Set(opts.existing.map(promptKey));
   await streamLines({
     system: SYSTEM,
     prompt: buildPrompt(opts.theme, opts.existing, !!opts.onName, opts.source),
     signal: opts.signal,
     onName: opts.onName,
+    onCut: opts.onCut,
+    maxTokens: SERVER_MAX_TOKENS,
     onLine: (line) => {
       const p = cleanPrompt(line);
       if (!p || promptError(p, []) || seen.has(promptKey(p))) return;
@@ -84,6 +89,9 @@ export function morePrompts(pack: QuickPack, others: readonly string[], run: Mor
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: pack.name, blurb: pack.blurb, have, others }, run, 'prompts'),
-    count: run.about, maxTokens: SERVER_MAX_TOKENS, read: readPrompt, keyOf: promptKey, taken: [...have, ...others].map(promptKey), onItem: run.onItem, signal: run.signal,
+    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: readPrompt, keyOf: promptKey, taken: [...have, ...others].map(promptKey), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
   });
 }
+
+/** "Fix": a prompt as a line (about 12 tokens) and its number. */
+export const FIX = fixFrom(CHANGE, { tokens: 20 });

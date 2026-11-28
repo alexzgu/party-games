@@ -2,7 +2,7 @@
 // streamed line into a card, tolerating the list markers, quotes and odd separators models add.
 import { streamLines } from '../../lib/claude';
 import type { Spectrum, SpectrumPack } from '../../lib/content';
-import { morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
+import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import { cardId } from './state';
 import { dropNumberCells, pastedLines } from '../../lib/paste';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
@@ -10,10 +10,10 @@ import type { ChangeGame } from '../../lib/wizardChange';
 import type { PackLines } from '../../lib/packLines';
 import { mostFor, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
+import { fixFrom } from '../../lib/fixCards';
 
 export const BATCH = 20;
 const MAX_END = 40;
-const MAX_AVOID = 150;
 
 export const THEME_CHIPS = [
   'Mixed bag', 'Movies & TV', 'Food & drink', 'Music', 'Internet culture', 'Sports',
@@ -27,14 +27,11 @@ Avoid: scales with only two possible answers, ends that are not true opposites, 
 Output only the cards, one per line, formatted exactly as: Left end | Right end
 No numbering, headings, blank lines or commentary.`;
 
-/** The prompt for `count` cards from the player's `request`, never one in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(request: string, avoid: Spectrum[], count = BATCH, named = false, source = ''): string {
+/** The prompt for `count` cards from the player's `request`, never one in `avoid` (every pack's: a scale is never in two packs); `named`: ask for a pack name too. */
+export function buildPrompt(request: string, avoid: readonly Spectrum[], count = BATCH, named = false, source = ''): string {
   let p = withNameAsk([askedFor(request, 'Mixed bag', source), `Write ${count} cards for this request.`], named).join('\n');
-  const recent = avoid.slice(-MAX_AVOID);
-  if (recent.length) {
-    p += `\nThese cards already exist. Do not repeat them or closely rephrase them:\n`;
-    p += recent.map((c) => `${c.left} | ${c.right}`).join('\n');
-  }
+  const used = inUse(avoid.map(pairLine), 'These cards already exist, so never repeat them or closely rephrase them');
+  if (used) p += `\n${used}`;
   return p;
 }
 
@@ -98,15 +95,18 @@ export interface GenerateOptions {
   signal?: AbortSignal;
   /** A pack to remake, as its source block (lib/remake.ts). */
   source?: string;
+  /** The reply was cut off by the token limit. */
+  onCut?: () => void;
 }
 
-export function generatePairs(opts: GenerateOptions): Promise<void> {
-  return streamLines({
+export async function generatePairs(opts: GenerateOptions): Promise<void> {
+  await streamLines({
     system: SYSTEM,
     prompt: buildPrompt(opts.theme, opts.avoid, BATCH, !!opts.onName, opts.source),
     signal: opts.signal,
     onName: opts.onName,
-    maxTokens: 2000,
+    onCut: opts.onCut,
+    maxTokens: SERVER_MAX_TOKENS,
     onLine: (line) => {
       const card = parsePair(line);
       if (card) opts.onPair(card);
@@ -116,8 +116,8 @@ export function generatePairs(opts: GenerateOptions): Promise<void> {
 
 /** "Ask for changes" on the review of Fizzwick's cards: a run asks for `BATCH`, so a change does too. */
 export const CHANGE: ChangeGame<Spectrum> = {
-  system: SYSTEM, maxTokens: 2000, max: BATCH,
-  first: (request, count) => buildPrompt(request, [], count),
+  system: SYSTEM, maxTokens: SERVER_MAX_TOKENS, max: BATCH,
+  first: (request, amount) => buildPrompt(request, [], amount.limit),
   line: pairLine, read: (line) => parsePair(line), keyOf: cardId,
   describe: (c) => `${c.all} cards`, avoidLine: pairLine, avoidKey: cardId,
 };
@@ -136,7 +136,7 @@ export function moreCards(pack: SpectrumPack, others: readonly Spectrum[], run: 
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: pack.name, blurb: pack.blurb, have: have.map(pairLine), others: others.map(pairLine) }, run, 'cards'),
-    count: run.about, maxTokens: SERVER_MAX_TOKENS, read: parsePair, keyOf: cardId, taken: [...have, ...others].map(cardId), onItem: run.onItem, signal: run.signal,
+    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: parsePair, keyOf: cardId, taken: [...have, ...others].map(cardId), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
   });
 }
 
@@ -169,3 +169,6 @@ export function parsePastedPairs(text: string, existing: readonly Spectrum[] = [
 
 /** How a pack reads as lines for "Remake" (lib/remake.ts). */
 export const remakeLines: PackLines<SpectrumPack> = { what: 'scales, as left / right', lines: (p) => p.cards.map((c) => `${c.left} / ${c.right}`) };
+
+/** "Fix": a card as a line (about 10 tokens) and its number. */
+export const FIX = fixFrom(CHANGE, { tokens: 20, role: 'each card comes back as a new scale between two true opposites' });

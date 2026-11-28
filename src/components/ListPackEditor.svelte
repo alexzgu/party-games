@@ -9,6 +9,9 @@
   import PinnedPanel from './PinnedPanel.svelte';
   import Segmented from './Segmented.svelte';
   import AddMore from './AddMore.svelte';
+  import FixCards from './FixCards.svelte';
+  import LinkButton from './LinkButton.svelte';
+  import type { FixGame } from '../lib/fixCards';
   import type { SortKey } from '../lib/listing';
   import type { PackMeta } from '../lib/content';
   import { sfx } from '../lib/sound';
@@ -36,6 +39,7 @@
     store,
     packs,
     wizard,
+    fix,
     moreRange,
     steerHint,
     addLabel,
@@ -49,6 +53,8 @@
     /** Every pack of the game on this phone. */
     packs: () => Pack[];
     wizard: ListWizard;
+    /** How Fizzwick fixes chosen cards of this game (its generate.ts `FIX`). */
+    fix: FixGame<ListItem>;
     moreRange: CapRange;
     steerHint: string;
     /** The add button's words ("+ Card"). */
@@ -76,6 +82,8 @@
   let notice = $state('');
   let sort = $state<SortKey>('suggested');
   let adding = $state(false);
+  /** "🧙 Fix" is open in place of the editor. */
+  let fixing = $state(false);
   const total = $derived(pack ? specs.reduce((n, s) => n + listOf(pack!, s.field).length, 0) : 0);
   const shown = $derived(pack ? specs.map((s) => ({ spec: s, found: findItems(listOf(pack!, s.field), query, sort) })) : []);
   const found = $derived(shown.reduce((n, l) => n + l.found.length, 0));
@@ -174,6 +182,15 @@
     sfx.correct();
   }
 
+  /** "🧙 Fix" saved: the lists as they came back, replacements in place, saved as any edit is. */
+  function fixed(list: ListItem[]): string | void {
+    if (!pack || !upToDate()) return 'This pack was changed elsewhere, so nothing was saved. Fix it again.';
+    const lists = Object.fromEntries(specs.map((s) => [s.field, list.filter((i) => i.field === s.field).map((i) => i.text)]));
+    persist({ ...pack, ...lists });
+    fixing = false;
+    sfx.correct();
+  }
+
   function restore() {
     store.restore(id);
     pack = store.original(id) ?? null;
@@ -202,6 +219,12 @@
     ask={(o) => moreItems(wizard, p, others(), o)} {keyOf} onadd={added} onclose={() => (adding = false)}>
     {#snippet item(i: ListItem)}{@render tagged(i)}{/snippet}
   </AddMore>
+{:else if fixing && pack}
+  {@const p = $state.snapshot(pack) as Pack}
+  <FixCards name={p.name} cards={packItems(specs, p)} {keyOf} game={fix} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={others}
+    onsave={fixed} onclose={() => (fixing = false)}>
+    {#snippet item(i: ListItem)}{@render tagged(i)}{/snippet}
+  </FixCards>
 {:else}
 <Screen title={pack?.name ?? 'Pack'} {onback} fill={!!pack}>
   {#if !pack}
@@ -230,7 +253,7 @@
         <ListTools key="{game}:items" bind:query bind:sort placeholder="Search {specs.map((s) => s.many).join(' and ')}" shown={found} {total}>
           {#snippet title()}
             <h3 class="count" id="{prefix}-h">{total} {specs.length > 1 ? totalNoun : total === 1 ? specs[0].one : specs[0].many}</h3>
-            <p class="tip">Tap one to change it</p>
+            <p class="tip">Tap one to change it{#if !builtin && total} · <LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}</p>
           {/snippet}
           {#snippet extra()}{@render toggle()}{/snippet}
         </ListTools>

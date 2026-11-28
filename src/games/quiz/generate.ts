@@ -7,6 +7,7 @@ import { parseStreamLine, streamCell, streamCells, streamLine, type StreamClue }
 import { MAX_CATEGORIES, MAX_LEVELS } from './board';
 import { askedFor, cleanName, nameFrom, NAME_ASK, wizardBlurb } from '../../lib/wizardAsk';
 import type { ChangeGame } from '../../lib/wizardChange';
+import type { FixGame } from '../../lib/fixCards';
 
 export const SYSTEM = `You write boards for a team quiz game that a host reads aloud at a house party. Players are adults in their 20s in the US.
 
@@ -186,3 +187,26 @@ export function boardChange(before: QuizBoard, current: () => QuizBoard): { game
     },
   };
 }
+
+const cellKey = (s: string) => key(streamCell(s));
+
+/**
+ * "Fix" on a board: each new clue stays in its category and row (so each column still runs from
+ * easiest to hardest) and may keep its answer; no clue or answer may repeat one on the board, and
+ * a clue that names its own answer is never offered.
+ */
+export const FIX: FixGame<StreamClue> = {
+  system: SYSTEM,
+  line: streamLine,
+  read: (line) => {
+    const s = parseStreamLine(line);
+    return s && !givesAway(s.clue, s.answer) ? s : null;
+  },
+  keyOf: (s) => cellKey(s.clue),
+  keysOf: (s) => [cellKey(s.clue), `answer:${cellKey(s.answer)}`],
+  slotOf: (s) => `${cellKey(s.category)}|${s.level}`,
+  role: 'each clue stays in its category and at its level (the line keeps the same category and level), as easy or as hard as that level should be, so each column still runs from easiest to hardest; it may keep its answer',
+  tokens: 90,
+  avoidLine: streamLine,
+  avoidKey: (s) => cellKey(s.clue),
+};

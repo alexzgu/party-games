@@ -76,6 +76,7 @@ export function moreClues(b: QuizBoard, shape: MoreShape, run: MoreRun<StreamClu
     taken: run.avoid.map(slotKey),
     onItem: run.onItem,
     signal: run.signal,
+    onCut: run.onCut,
   });
 }
 

@@ -5,8 +5,9 @@ import type { WordDeck } from '../../lib/content';
 import { cleanLine, itemKey, wordLine } from './words';
 import type { ChangeGame } from '../../lib/wizardChange';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
-import { amountLine, mostFor, type CapRange } from '../../lib/cap';
+import { amountLine, mostFor, type Amount, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
+import { fixFrom } from '../../lib/fixCards';
 
 export const THEME_CHIPS = [
   '90s kids', 'Disney', 'Reality TV', 'Famous duos', 'Things at a wedding', 'Superheroes',
@@ -16,16 +17,16 @@ export const THEME_CHIPS = [
 
 export const SYSTEM = `You write cards for Heads Down, a Heads Up-style party game. One player holds the phone to their forehead without seeing the card; friends shout clues until they guess it.
 
-Write items that a group of adults in their 20s at a house party would instantly recognise and could clue within a few seconds: well-known names, titles, things, places and phrases. Mix easy and medium; skip anything obscure, niche or that needs explaining.
+Write items that a group of adults in their 20s at a house party would instantly recognise and could clue within a few seconds: well-known names, titles, things, places and phrases. Mix the difficulty: about 60% easy (nearly everyone gets it at once), 30% medium and 10% hard (a real stretch, still widely known); skip anything obscure, niche or that needs explaining.
 
 Format, strictly:
 - One item per line, nothing else: no numbering, bullets, quotes, emoji, headings, notes or blank lines.
 - Title Case, at most 4 words, no subtitles or colons.
 - No duplicates or near-duplicates, and no item that gives away another.`;
 
-/** The prompt for at most about `about` items from the player's `request`, never one in `avoid`; `named`: ask for a pack name too; `source`: a pack to remake (lib/remake.ts). */
-export function buildPrompt(request: string, about: number, avoid: readonly string[], named = false, source = ''): string {
-  const parts = withNameAsk([askedFor(request, 'anything fun', source), amountLine('items', `${about} items`)], named);
+/** The prompt for as many items as `amount` says from the player's `request`, never one in `avoid`; `named`: ask for a pack name too; `source`: a pack to remake (lib/remake.ts). */
+export function buildPrompt(request: string, amount: Amount, avoid: readonly string[], named = false, source = ''): string {
+  const parts = withNameAsk([askedFor(request, 'anything fun', source), amountLine(amount, 'items')], named);
   if (avoid.length) {
     parts.push(
       'More in the same spirit as the items below, but none of them again (not even reworded):',
@@ -43,15 +44,15 @@ export const MAKE_RANGE: CapRange = { start: 40, min: 20, max: 80, step: 10, mos
 /** "Ask for changes" on the review of Fizzwick's words. */
 export const CHANGE: ChangeGame<string> = {
   system: SYSTEM, maxTokens: 4000, max: MAKE_RANGE.max,
-  first: (request, about) => buildPrompt(request, about, []),
+  first: (request, amount) => buildPrompt(request, amount, []),
   line: wordLine, read: (line) => cleanLine(line), keyOf: itemKey,
   describe: (c) => `${c.all} items`, avoidLine: wordLine, avoidKey: itemKey,
 };
 
 export interface GenerateOptions {
   theme: string;
-  /** The soft ceiling (cap.ts `aboutFor`): the most handed over. */
-  about: number;
+  /** How many (cap.ts `amountFor`); its `limit` is the most handed over. */
+  amount: Amount;
   /** Words already in the target deck or already generated; never repeated. */
   avoid: readonly string[];
   onItem: (item: string) => void;
@@ -60,6 +61,8 @@ export interface GenerateOptions {
   signal: AbortSignal;
   /** A pack to remake, as its source block (lib/remake.ts). */
   source?: string;
+  /** The reply was cut off by the token limit. */
+  onCut?: () => void;
 }
 
 export async function generateWords(o: GenerateOptions): Promise<void> {
@@ -67,13 +70,14 @@ export async function generateWords(o: GenerateOptions): Promise<void> {
   let n = 0;
   await streamLines({
     system: SYSTEM,
-    prompt: buildPrompt(o.theme, o.about, o.avoid, !!o.onName, o.source),
+    prompt: buildPrompt(o.theme, o.amount, o.avoid, !!o.onName, o.source),
     signal: o.signal,
     onName: o.onName,
+    onCut: o.onCut,
     maxTokens: SERVER_MAX_TOKENS,
     onLine: (line) => {
       const item = cleanLine(line);
-      if (!item || n >= o.about) return;
+      if (!item || n >= o.amount.limit) return;
       const k = itemKey(item);
       if (!k || seen.has(k)) return;
       seen.add(k);
@@ -92,6 +96,9 @@ export function moreWords(deck: WordDeck, run: MoreRun<string>): Promise<number>
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: deck.name, blurb: deck.blurb, have }, run, 'items'),
-    count: run.about, maxTokens: SERVER_MAX_TOKENS, read: cleanLine, keyOf: itemKey, taken: have.map(itemKey), onItem: run.onItem, signal: run.signal,
+    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: cleanLine, keyOf: itemKey, taken: have.map(itemKey), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
   });
 }
+
+/** "Fix": a word as a line (about 8 tokens) and its number. */
+export const FIX = fixFrom(CHANGE, { tokens: 16 });

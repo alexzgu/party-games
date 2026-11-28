@@ -6,8 +6,9 @@ import type { TabooCard, TabooPack } from '../../lib/content';
 import { cardId, cardLine, key, parseCards } from './cards';
 import type { ChangeGame } from '../../lib/wizardChange';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
-import { amountLine, mostFor, type CapRange } from '../../lib/cap';
+import { amountLine, mostFor, type Amount, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
+import { fixFrom } from '../../lib/fixCards';
 
 export const THEME_CHIPS = ['Food & drink', 'Movies & TV', 'Music', 'Sports', 'Around the house', 'Animals', 'Travel', 'School & work', '2000s throwback', 'After dark'];
 
@@ -35,9 +36,9 @@ Every card must meet all of these:
 4. For cheeky or adult themes: cheeky, never explicit.
 Never repeat a word or use the examples.`;
 
-/** The prompt for at most about `about` cards from the player's `request`, never using any word in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(request: string, about: number, avoid: readonly string[], named = false, source = ''): string {
-  const parts = withNameAsk([askedFor(request, 'a mix of everything', source), amountLine('cards', `${about} cards`)], named);
+/** The prompt for as many cards as `amount` says from the player's `request`, never using any word in `avoid`; `named`: ask for a pack name too. */
+export function buildPrompt(request: string, amount: Amount, avoid: readonly string[], named = false, source = ''): string {
+  const parts = withNameAsk([askedFor(request, 'a mix of everything', source), amountLine(amount, 'cards')], named);
   const listed = within(avoid, MAX_LISTED_CHARS);
   if (listed.length) parts.push(`These words are already on cards, so never use them again:\n${listed.join('\n')}`);
   return parts.join('\n\n');
@@ -49,21 +50,21 @@ export function readCard(line: string): TabooCard | null {
 }
 
 /**
- * Streams up to `about` new cards for the player's request, never one whose word is in `avoid`
+ * Streams up to `amount.limit` new cards for the player's request, never one whose word is in `avoid`
  * (every word on the phone and on screen: a word is never in two packs) or repeated. With
  * `onName`, Fizzwick also suggests the pack's name, handed there.
  */
-export function generateCards(o: { theme: string; about: number; avoid: readonly string[]; onCard: (c: TabooCard) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string }): Promise<number> {
+export function generateCards(o: { theme: string; amount: Amount; avoid: readonly string[]; onCard: (c: TabooCard) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void }): Promise<number> {
   return streamMore({
-    system: SYSTEM, prompt: buildPrompt(o.theme, o.about, o.avoid, !!o.onName, o.source),
-    count: o.about, maxTokens: SERVER_MAX_TOKENS, read: readCard, keyOf: cardId, taken: o.avoid.map(key), onItem: o.onCard, onName: o.onName, signal: o.signal,
+    system: SYSTEM, prompt: buildPrompt(o.theme, o.amount, o.avoid, !!o.onName, o.source),
+    count: o.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: readCard, keyOf: cardId, taken: o.avoid.map(key), onItem: o.onCard, onName: o.onName, signal: o.signal, onCut: o.onCut,
   });
 }
 
 /** "Ask for changes" on the review of Fizzwick's cards; the avoid list is every other word on the phone. */
 export const CHANGE: ChangeGame<TabooCard, string> = {
   system: SYSTEM, maxTokens: 4000, max: MAKE_RANGE.max,
-  first: (request, about) => buildPrompt(request, about, []),
+  first: (request, amount) => buildPrompt(request, amount, []),
   line: cardLine, read: (line) => readCard(line), keyOf: cardId,
   describe: (c) => `${c.all} cards`, avoidLine: (w) => w, avoidKey: key,
 };
@@ -74,6 +75,9 @@ export function moreCards(pack: TabooPack, others: readonly string[], run: MoreR
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: pack.name, blurb: pack.blurb, have, others, listed: 'their words' }, run, 'cards'),
-    count: run.about, maxTokens: SERVER_MAX_TOKENS, read: readCard, keyOf: cardId, taken: [...have, ...others].map(key), onItem: run.onItem, signal: run.signal,
+    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: readCard, keyOf: cardId, taken: [...have, ...others].map(key), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
   });
 }
+
+/** "Fix": a card as a line (about 20 tokens) and its number. */
+export const FIX = fixFrom(CHANGE, { tokens: 32, role: 'each card comes back as a word with its own five banned words, the five most obvious clues for it' });

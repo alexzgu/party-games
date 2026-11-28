@@ -1,12 +1,14 @@
 // The most items a player lets Fizzwick write ("Up to 60 words"), on every make and Add more
-// screen: a whole number, or no cap. Fizzwick is never given a number to hit: he writes as many
-// good ones as the request supports, under a soft ceiling (`aboutFor`), and when he writes more
-// than the cap the review lets the player choose which to leave out (overCap.ts).
+// screen: a whole number, or no cap. With a cap Fizzwick is told to write up to the cap plus a
+// small spare for lines that fail the game's rules (`upToFor`), strongest first, stopping early
+// rather than padding; the review keeps the first ones up to the cap and shows the rest crossed
+// out (overCap.ts). With no cap he is given the game's usual range for one batch (`usualFor`), and
+// the review's "More" asks for another.
 
 /** A cap: the most items, or null for none. */
 export type Cap = number | null;
 
-/** A screen's cap control: where it starts, the least, the most −/+ reach, the step, and the most one run can carry. */
+/** A screen's cap control: where it starts (the game's default), the least, the most −/+ reach, the step, and the most one run can carry. */
 export interface CapRange { start: number; min: number; max: number; step: number; most: number }
 
 /** The most anyone may type: the Community library's limit for one list of a pack (libraryShape.ts `itemsMax`). */
@@ -35,15 +37,39 @@ export const capLabel = (v: Cap, noun: string): string => (v === null ? `Up to: 
  */
 export const mostFor = (tokens: number, perItem: number): number => Math.min(CAP_MAX, Math.floor((tokens * 0.75) / perItem / 10) * 10);
 
-/** The soft ceiling Fizzwick is given: about 1.5 × the cap, up to the next 10; with no cap, the most a reply can carry. */
-export const aboutFor = (cap: Cap, most: number): number => (cap === null ? most : Math.min(most, Math.ceil((cap * 1.5) / 10) * 10));
+/** With a cap, the most Fizzwick is told to write: the cap and a spare of 15%, at most 8 more, never past what a reply carries. */
+export const upToFor = (cap: number, most: number): number => Math.min(most, Math.ceil((cap * 115) / 100), cap + 8);
+
+/** In fives, at least 5. */
+const fives = (n: number) => Math.max(5, Math.round(n / 5) * 5);
+
+/** With no cap, the usual range for one batch: about half to one and a half times the game's default, under what a reply carries. */
+export function usualFor(start: number, most: number): { low: number; high: number } {
+  const high = Math.min(fives(start * 1.5), most);
+  return { low: Math.min(fives(start / 2), high), high };
+}
+
+/** How many one run asks for: up to `upTo` with a cap, or the usual range with none; `limit` is the most the stream hands over. */
+export type Amount =
+  | { cap: number; upTo: number; limit: number }
+  | { cap: null; low: number; high: number; limit: number };
+
+/** The amount for a cap on a screen with range `r`: with no cap the stream takes up to what a reply carries. */
+export const amountFor = (cap: Cap, r: CapRange): Amount =>
+  cap === null ? { cap: null, ...usualFor(r.start, r.most), limit: r.most } : { cap, upTo: upToFor(cap, r.most), limit: upToFor(cap, r.most) };
+
+/** A fixed amount with no spare: exactly `n` handed over at most (a run with no cap control, or a change's own counts). */
+export const exactly = (n: number): Amount => ({ cap: n, upTo: n, limit: n });
 
 /**
- * The prompt's line on how many: as many good ones as the request supports, best first, under a
- * ceiling that is never a target. `what` names them ("cards"); `ceiling` counts them ("90 cards").
+ * The prompt's line on how many. `what` names the items ("words"); a game with several lists
+ * passes `tell`, which says a main-list count with the others' share ("23 prompts and 92 answers").
  */
-export const amountLine = (what: string, ceiling: string): string =>
-  `Write as many good ${what} as the request supports, and only good ones: stop when the quality would drop rather than padding the list. Put your best first. Write no more than about ${ceiling}.`;
+export function amountLine(a: Amount, what: string, tell?: (n: number) => string): string {
+  if (a.cap !== null) return `Write up to ${tell ? tell(a.upTo) : `${a.upTo} ${what}`}. Put the strongest first. Stop early rather than pad: fewer good ones beat a full list.`;
+  const usual = tell ? `from ${tell(a.low)} to ${tell(a.high)}` : `between ${a.low} and ${a.high}`;
+  return `Write as many strong ${what} as genuinely fit the request: usually ${usual}. Put the strongest first, and stop before the quality drops.`;
+}
 
 /**
  * The least a change request writes back (wizardChange.ts `parts` floor): as many as were on

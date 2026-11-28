@@ -3,23 +3,25 @@
 // in a list and how a streamed line becomes an item; this file builds the request, keeps the stream
 // to new items and merges the kept ones into the pack.
 import { streamLines, type Turn } from './claude';
-import { amountLine, type Cap } from './cap';
+import { amountLine, type Amount, type Cap } from './cap';
 
-/** What the player asked for: the cap, the soft ceiling sent for it (cap.ts `aboutFor`), and an optional steer ("more 90s ones", "harder"). */
+/** What the player asked for: the cap, the amount sent for it (cap.ts `amountFor`), and an optional steer ("more 90s ones", "harder"). */
 export interface MoreAsk {
   count: Cap;
-  /** The most Fizzwick is told to write and the most handed over; none: exactly `count` (Big Board's one category or level). */
-  about?: number;
+  /** What Fizzwick is told to write and the most handed over; none: exactly `count` (Big Board's one category or level). */
+  amount?: Amount;
   steer: string;
 }
 
 /** One request from the add-more screen: the ask, plus what the screen already holds. */
 export interface MoreRun<T> extends MoreAsk {
-  about: number;
+  amount: Amount;
   /** Items already written this time, never to come again. */
   avoid: readonly T[];
   onItem: (t: T) => void;
   signal?: AbortSignal;
+  /** The reply was cut off by the token limit. */
+  onCut?: () => void;
 }
 
 /** The pack as the prompt sees it. */
@@ -59,19 +61,28 @@ export function within(lines: readonly string[], budget: number): string[] {
   return out;
 }
 
+/**
+ * A first run's avoid list: `head` and as many of `lines` as fit MAX_LISTED_CHARS, one per line;
+ * none: ''. Every game's make prompt lists what is already in use this way.
+ */
+export function inUse(lines: readonly string[], head = 'These are already in use, so never use them again or closely rephrase them'): string {
+  const used = within(lines, MAX_LISTED_CHARS);
+  return used.length ? `${head}:\n${used.join('\n')}` : '';
+}
+
 /** The theme a pack's description gives: the app's own placeholder blurbs say nothing about it. */
 export function aboutOf(blurb: string): string {
   const b = blurb.trim().replace(/^Conjured by Fizzwick:?\s*/i, '');
   return /^(pasted list|(made|pasted) on this phone|conjured by fizzwick|\d+ prompts)$/i.test(b) ? '' : b;
 }
 
-/** The request for more `noun` on top of a pack, at most about `ask.about` (with its count: "90 items"). */
-export function morePrompt(pack: MorePack, ask: MoreAsk, noun: string, ceiling?: string): string {
+/** The request for more `noun` on top of a pack, as many as `ask.amount` says (`tell`: a count with the other lists' share, "23 prompts and 92 answers"). */
+export function morePrompt(pack: MorePack, ask: MoreAsk, noun: string, tell?: (n: number) => string): string {
   const parts = [`Pack: ${pack.name.trim() || 'My pack'}`];
   const about = aboutOf(pack.blurb);
   if (about) parts.push(`About: ${about}`);
   const spirit = 'for this pack, on its theme and in the same spirit as the ones it already has.';
-  parts.push(ask.about === undefined ? `Write ${ask.count} more ${noun} ${spirit}` : `Write new ${noun} ${spirit} ${amountLine(noun, ceiling ?? `${ask.about} ${noun}`)}`);
+  parts.push(ask.amount === undefined ? `Write ${ask.count} more ${noun} ${spirit}` : `Write new ${noun} ${spirit} ${amountLine(ask.amount, noun, tell)}`);
   if (ask.steer.trim()) parts.push(`The player asks for: ${ask.steer.trim()}`);
   const what = pack.listed ? ` (${pack.listed})` : '';
   const have = within(pack.have, MAX_LISTED_CHARS);
@@ -99,6 +110,8 @@ export interface MoreStream<T> {
   /** The pack name the prompt asked for, lifted out of the stream (never an item). */
   onName?: (name: string) => void;
   signal?: AbortSignal;
+  /** The reply was cut off by the token limit. */
+  onCut?: () => void;
 }
 
 /** Streams the wizard's answer and hands over each new, unique item; resolves to how many came. */
@@ -112,6 +125,7 @@ export async function streamMore<T>(o: MoreStream<T>): Promise<number> {
     signal: o.signal,
     maxTokens: o.maxTokens,
     onName: o.onName,
+    onCut: o.onCut,
     onLine: (line) => {
       const item = n < o.count ? o.read(line) : null;
       const k = item ? o.keyOf(item) : '';

@@ -24,7 +24,9 @@
   import { NO_ROOM, putSplit, type AnyPack } from '../lib/packfile';
   import { addItems, itemKey, packItems, parseLists, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
   import { askLine, changeGame, generateItems, listCapRule, type ListWizard } from '../lib/listWizard';
-  import { aboutFor, changeFloor, type Cap, type CapRange } from '../lib/cap';
+  import { amountFor, changeFloor, type Cap, type CapRange } from '../lib/cap';
+  import { CardFix } from '../lib/cardFix.svelte';
+  import type { FixGame } from '../lib/fixCards';
 
   // "Make a pack" for a list pack (Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants):
   // paste a list, one item per line (numbers, bullets and quotes dropped), or tell Fizzwick what you
@@ -34,6 +36,7 @@
     specs,
     packs,
     wizard,
+    fix: fixGame,
     range,
     chips,
     route,
@@ -49,6 +52,8 @@
     specs: readonly ListSpec[];
     packs: () => Pack[];
     wizard: ListWizard;
+    /** How Fizzwick fixes chosen cards of this game (its generate.ts `FIX`). */
+    fix: FixGame<ListItem>;
     range: CapRange;
     chips: readonly string[];
     /** Which list a pasted line goes in; none: the paste box has a switch for it (Sketchy). */
@@ -82,6 +87,8 @@
   let reviewing = $state(false);
   let streaming = $state(false);
   let error = $state('');
+  /** The last run's reply was cut off by the token limit. */
+  let cut = $state(false);
   /** Why the pack could not be saved; everything on screen stays, to try again. */
   let unsaved = $state('');
   let ctrl: AbortController | null = null;
@@ -96,8 +103,8 @@
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
   const ask = $derived(remakeAsk(theme, source, game));
   const keyOf = $derived(itemKey(specs));
-  /** The soft ceiling Fizzwick is given for the cap. */
-  const about = $derived(aboutFor(count, range.most));
+  /** What Fizzwick is told for the cap. */
+  const amount = $derived(amountFor(count, range));
   const lists = $derived(count === null ? '' : askLine(wizard, wizard.split(count)));
   const pasteSpec = $derived(specs.find((x) => x.field === pasteField) ?? specs[0]);
   const one = $derived(specs.length > 1 ? 'items' : specs[0].many);
@@ -107,9 +114,16 @@
   /** "Ask for changes" on Fizzwick's items. */
   // svelte-ignore state_referenced_locally
   const changes = new Changes({
-    game: remakeChange(changeGame(wizard, range.max), () => block), request: () => ask, asked: () => changeFloor(count, items.filter((i) => i.field === specs[0].field).length), about: () => about, avoid: () => packs().flatMap((p) => packItems(specs, p)),
+    game: remakeChange(changeGame(wizard, range.max), () => block), request: () => ask, asked: () => changeFloor(count, items.filter((i) => i.field === specs[0].field).length), amount: () => amount, avoid: () => packs().flatMap((p) => packItems(specs, p)),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => packName, onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = libraryOn(game) && passedSoFar(byPass, n); error = ''; },
+    name: () => packName, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { byPass = libraryOn(game) && passedSoFar(byPass, n); error = ''; },
+  });
+
+  /** "Fix" on Fizzwick's items: every other pack's items are in use (a list game's items are new across all packs). */
+  // svelte-ignore state_referenced_locally
+  const fix = new CardFix({
+    game: fixGame, context: () => ({ request: ask, name: packName.value, blurb: '', source: block }), others: () => packs().flatMap((p) => packItems(specs, p)),
+    items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
   function newId(n: string): string {
@@ -135,7 +149,8 @@
    * in a game the Community library takes: a pack of any other game is never marked for sharing.
    */
   let byPass = false;
-  async function run() {
+  /** `top`: "Top up", exactly that many under the same cap. */
+  async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
     byPass = libraryOn(game) && passedSoFar(byPass, items.length);
@@ -144,12 +159,14 @@
     if (source) packName.seed(remakeName(source, game));
     reviewing = true;
     error = '';
+    cut = false;
     streaming = true;
     const c = (ctrl = new AbortController());
     try {
       const avoid = [...items, ...packs().flatMap((p) => packItems(specs, p))];
       const onName = packName.wanted ? (s: string) => packName.suggest(s) : undefined;
-      const n = await generateItems(wizard, { theme: ask, about, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal, source: block });
+      const a = top ? amountFor(top, range) : amount;
+      const n = await generateItems(wizard, { theme: ask, amount: a, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal, source: block, onCut: () => (cut = true) });
       if (!c.signal.aborted && n === 0) error = `No usable ${one} came back. Try again or ask for something else.`;
     } catch (e) {
       error = (e as Error).message;
@@ -163,6 +180,7 @@
     if (streaming) { ctrl?.abort(); return; }
     items = [];
     error = '';
+    cut = false;
     reviewing = false;
     packName.reset();
     changes.clear();
@@ -217,14 +235,14 @@
     {#if error}
       <div class="error" role="alert">
         <p>{error}</p>
-        {#if !hasKey()}<MagicWords intro={WANTS} />{:else if !changes.writing}<Button variant="secondary" size="sm" onclick={run}>Try again</Button>{/if}
+        {#if !hasKey()}<MagicWords intro={WANTS} />{:else if !changes.writing}<Button variant="secondary" size="sm" onclick={() => run()}>Try again</Button>{/if}
       </div>
     {/if}
     {#if items.length === 0 && streaming}
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your {one}…</p>
     {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
-    <Triage {items} {keyOf} bind:dropped cap={listCapRule(wizard, count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+    <Triage {items} {keyOf} bind:dropped cut={cut || changes.cut} fix={hasKey() ? fix : null} cap={listCapRule(wizard, count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
       {#snippet below()}<WizardChanges {changes} />{/snippet}
       {#snippet item(i: ListItem)}
         <span class="it">

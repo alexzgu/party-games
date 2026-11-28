@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { exactly } from './cap';
 import { GAMES, type PackGameId } from '../app.config';
 import { fakeStream } from './testing';
 import { settings } from './settings.svelte';
@@ -101,11 +102,11 @@ describe('Remake', () => {
 
   it('a list game sends the source as its own block after the request, with its own rules and counts as before', async () => {
     const block = sourceBlock(cartoons, 'rather');
-    const [body] = await sent(() => generateItems(RATHER, { theme: 'only the villains', about: 10, avoid: [{ field: 'prompts', text: 'fly or be invisible' }], onItem: () => {}, source: block }));
+    const [body] = await sent(() => generateItems(RATHER, { theme: 'only the villains', amount: exactly(10), avoid: [{ field: 'prompts', text: 'fly or be invisible' }], onItem: () => {}, source: block }));
     const prompt = body.messages[0].content;
     expect(body.system).toBe(RATHER.system);
-    expect(prompt.startsWith(`The player asks for: only the villains\n\n${block}\n\nWrite as many good questions as the request supports`)).toBe(true);
-    expect(prompt).toContain('Write no more than about 10 questions.');
+    expect(prompt.startsWith(`The player asks for: only the villains\n\n${block}\n\nWrite up to 10 questions`)).toBe(true);
+    expect(prompt).toContain('Write up to 10 questions.');
     expect(prompt).toContain('<source_pack>\nGame: Heads Down.\nPack: 2000s Cartoons\nAbout: Saturday mornings, 2000–2009\n');
     expect(prompt).toContain('SpongeBob\nDanny Phantom\nKim Possible\n</source_pack>');
     expect(prompt).toMatch(/These are already in use[^]*fly or be invisible/);
@@ -116,10 +117,10 @@ describe('Remake', () => {
 
   it("Don't Say It sends the block next to the request under its own system prompt and avoid list", async () => {
     const block = sourceBlock(cartoons, 'taboo');
-    const [body] = await sent(() => tabooCards({ theme: remakeAsk('', cartoons, 'taboo'), about: 30, avoid: ['Pizza'], onCard: () => {}, source: block }));
+    const [body] = await sent(() => tabooCards({ theme: remakeAsk('', cartoons, 'taboo'), amount: exactly(30), avoid: ['Pizza'], onCard: () => {}, source: block }));
     const prompt = body.messages[0].content;
     expect(body.system).toBe(TABOO_SYSTEM);
-    expect(prompt.startsWith(`The player asks for: a Don't Say It version of the source pack below\n\n${block}\n\nWrite as many good cards`)).toBe(true);
+    expect(prompt.startsWith(`The player asks for: a Don't Say It version of the source pack below\n\n${block}\n\nWrite up to`)).toBe(true);
     expect(block).toContain("Make this pack for Don't Say It on the same theme as the source pack.");
     expect(prompt).toMatch(/already on cards[^]*Pizza/);
   });
@@ -151,10 +152,9 @@ describe('Remake', () => {
   it('"Ask for changes" on a remade pack repeats the block in its first prompt, exactly as the first run sent it', () => {
     const block = sourceBlock(cartoons, 'rather');
     const g = remakeChange(changeGame(RATHER, RATHER_RANGE.max), () => block);
-    const first = g.first('only the villains', 10);
-    expect(first.startsWith(`The player asks for: only the villains\n\n${block}\n\nWrite as many good questions`)).toBe(true);
-    expect(first).toContain('no more than about 10 questions');
-    expect(changeGame(RATHER, RATHER_RANGE.max).first('x', 10)).not.toContain('<source_pack>');
+    const first = g.first('only the villains', exactly(10));
+    expect(first.startsWith(`The player asks for: only the villains\n\n${block}\n\nWrite up to 10 questions`)).toBe(true);
+    expect(changeGame(RATHER, RATHER_RANGE.max).first('x', exactly(10))).not.toContain('<source_pack>');
     expect(withSource('Something else', 'x', block)).toBe('Something else');
   });
 
