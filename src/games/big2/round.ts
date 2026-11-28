@@ -9,7 +9,7 @@ import { classify } from './combos';
 import { fault, lowestSingle, type Need } from './moves';
 import { lowest } from './order';
 import {
-  HAND_SIZE, RESULT_MS, enter, hand, newGame, note, playing, total,
+  HAND_SIZE, RESULT_MS, enter, hand, newGame, note, playing, resume, total,
   type Game, type NewEvent, type Result, type Settings,
 } from './state';
 
@@ -111,20 +111,20 @@ export function pass(g: Game, pid: string, at: number, now: number): Game {
   return advance({ ...g, passed: [...g.passed, pid] }, pid, now, [{ k: 'pass', by: pid }]);
 }
 
-/** For the player on turn (the timer ran out, or the host moved on): a pass, or leading, their lowest legal single. */
+/** For the player on turn (the timer ran out, or the host moved on, which ends a pause): a pass, or leading, their lowest legal single. */
 export function anyMove(g: Game, now: number): Game {
   const pid = g.turn;
   if (g.phase !== 'turn' || !pid) return g;
-  const free = { ...g, paused: null };
+  const free = resume(g, now);
   if (g.table) return pass(free, pid, g.at, now);
   const card = lowestSingle(hand(g, pid), need(g));
   return card === null ? g : play(free, pid, g.at, [card], now);
 }
 
-/** The host's advance: play for the player on turn, or the next deal after a result. */
+/** The host's advance, which ends a pause: play for the player on turn, or the next deal after a result. */
 export function step(g: Game, now: number, rand: Rand = Math.random): Game {
   if (g.phase === 'turn') return anyMove(g, now);
-  if (g.phase === 'result') return dealOut(g, now, rand, g.result?.out || null);
+  if (g.phase === 'result') return dealOut(resume(g, now), now, rand, g.result?.out || null);
   return g;
 }
 

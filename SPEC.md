@@ -1834,7 +1834,9 @@ Bad Hand). Choices marked *house* are ours where the published rules vary.
   with who plays next; the timer; each player in a panel in seat order (name, status: Asking, Away,
   Out, Next deal), a fan of backs with their card count and their books as rank badges; in the
   middle the pool (backs and count), "4 of 13 books down" and the last four outcomes small. Skip
-  reads "Ask for them" or "Next"; pause stops the turn's and the outcome's clock. A Players button
+  reads "Ask for them" or "Next" and also ends a pause; pause stops the turn's and the outcome's
+  clock. A player removed or leaving while paused passes the turn on as usual and the game stays
+  paused, the next turn's clock held at its full length until the host resumes. A Players button
   mid-game removes a player (after a confirm). Fits six 20-character names at 1366×768.
 - **Phone**: the hand as cards sorted by rank (`CardFan`; 25 cards fit a 360×640 phone); on your
   turn "Your turn!", a buzz and a sound, the hand to tap, the other players as buttons with their
@@ -2007,8 +2009,11 @@ banner as in Bad Hand). Choices marked *house* are ours where the published rule
   3") and whether to beat the table or lead; the timer; each player in a panel in seat order
   (name, status: Leading, Playing, Passed, Away, Out, Next deal, Next game; a fan of backs with
   their card count; their total points); in the middle the play on the table face up with who
-  played it, or who leads, and the last four events. Skip reads "Play for them" or "Next"; pause
-  stops the turn's and the result's clock. A Players button mid-game removes a player (after a
+  played it, or who leads, and the last four events. Skip reads "Play for them" or "Next" and also
+  ends a pause; pause stops the turn's and the result's clock. A player removed or leaving while
+  paused passes the turn on as usual (or ends the deal or the game) and the game stays paused, the
+  next turn's or result's clock held at its full length until the host resumes; a game that ends is
+  not paused. A Players button mid-game removes a player (after a
   confirm). Fits four 20-character names at 1366×768. The end: the standings, fewest points
   first, with confetti; Lobby (same players, a fresh game) or Close. History gets one entry on the
   host: who won, each player's points and how many deals were played (a deal the game ended in the middle of is not counted, there or on the standings).

@@ -106,6 +106,15 @@ describe('Big 2 timer', () => {
     expect(L.tick(g, 1e9)).toBe(g);
     expect(L.resume(g, 100_000).deadline).toBe(125_000);
   });
+
+  it('removing the player on turn while paused keeps the game paused, the next turn held at its full time', () => {
+    const g = L.pause(rigged(['3d 9s', '4c Kd', '5h 2s']), 5000);
+    const k = L.kick(g, 'p0', 6000);
+    expect([k.phase, k.turn, k.at, k.paused, L.left(k, 1e9)]).toEqual(['turn', 'p1', g.at + 1, 5000, 30_000]);
+    expect(L.tick(k, 1e9)).toBe(k);
+    expect(L.resume(k, 100_000).deadline).toBe(130_000);
+    expect(L.step(k, 7000).paused).toBe(null); // the host's Play for them ends a pause, as before
+  });
 });
 
 describe('Big 2 players', () => {

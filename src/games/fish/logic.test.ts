@@ -153,6 +153,15 @@ describe('Go Fish turns', () => {
     expect(L.tick(g, 1e9).phase).toBe('turn');
     expect(L.resume(g, 100_000).deadline).toBe(125_000);
   });
+
+  it('removing the player on turn while paused keeps the game paused, the next turn held at its full time', () => {
+    const g = L.pause(rigged(['7s 2h', '7h 9c', '4d'], 'Ks'), 5000);
+    const k = L.kick(g, 'p0', 6000);
+    expect([k.phase, k.turn, k.at, k.paused, L.left(k, 1e9)]).toEqual(['turn', 'p1', g.at + 1, 5000, 30_000]);
+    expect(L.tick(k, 1e9)).toBe(k);
+    expect(L.resume(k, 100_000).deadline).toBe(130_000);
+    expect(L.step(k, 7000).paused).toBe(null); // the host's Ask for them ends a pause, as before
+  });
 });
 
 describe('Go Fish players', () => {

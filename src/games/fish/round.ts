@@ -6,7 +6,7 @@
 import { pick, shuffle } from '../../lib/random';
 import { deal, isRank, rankOf, shuffledDeck, type Card, type Rank } from '../../lib/cards/deck';
 import {
-  SHOW_MS, active, allDown, enter, hand, holds, isActive, newGame, note, playing,
+  SHOW_MS, active, allDown, enter, hand, holds, isActive, newGame, note, playing, resume,
   type Game, type NewEvent, type Settings,
 } from './state';
 
@@ -135,20 +135,21 @@ export function ask(g: Game, pid: string, at: number, to: string, rank: Rank, no
   return enter({ ...game, turn: pid, from: again ? pid : after(game, pid), shown: added, drew }, 'show', now, SHOW_MS);
 }
 
-/** A random legal ask for the player whose turn it is (the timer ran out, or the host moved on). */
+/** A random legal ask for the player whose turn it is (the timer ran out, or the host moved on, which ends a pause). */
 export function anyAsk(g: Game, now: number, rand: Rand = Math.random): Game {
   const pid = g.turn;
   if (g.phase !== 'turn' || !pid) return g;
-  const settled = settle(g, now);
-  if (settled !== g) return settled;
+  const free = resume(g, now);
+  const settled = settle(free, now);
+  if (settled !== free) return settled;
   const ranks = [...new Set(hand(g, pid).map(rankOf))];
-  return ask({ ...g, paused: null }, pid, g.at, pick(askable(g, pid), rand), pick(ranks, rand), now);
+  return ask(free, pid, g.at, pick(askable(g, pid), rand), pick(ranks, rand), now);
 }
 
-/** The host's advance: ask for the player whose turn it is, or the next turn after an outcome. */
+/** The host's advance, which ends a pause: ask for the player whose turn it is, or the next turn after an outcome. */
 export function step(g: Game, now: number, rand: Rand = Math.random): Game {
   if (g.phase === 'turn') return anyAsk(g, now, rand);
-  if (g.phase === 'show') return begin(g, g.from ?? after(g, g.turn ?? ''), now);
+  if (g.phase === 'show') return begin(resume(g, now), g.from ?? after(g, g.turn ?? ''), now);
   return g;
 }
 

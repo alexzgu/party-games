@@ -15,19 +15,27 @@ export type Clocked = {
   quiet: number | null;
 };
 /** No clock runs in these phases. */
-const idle = (g: Clocked) => g.phase === 'lobby' || g.phase === 'over';
+const idle = (phase: string) => phase === 'lobby' || phase === 'over';
 
 export const left = (g: Clocked, now: number) => g.paused !== null ? g.frozen : g.deadline === null ? null : Math.max(0, g.deadline - now);
 export const reconnecting = (g: Clocked, now: number) => g.quiet !== null && now < g.quiet;
 
-/** A new phase (a new `at`, so late messages for the old one count for nothing), timed when `ms` is given. */
+/**
+ * A new phase (a new `at`, so late messages for the old one count for nothing), timed when `ms` is
+ * given. A paused game stays paused, the new phase's clock held at its full length until the host
+ * resumes; a game that ends (or goes back to the lobby) is never paused.
+ */
 export function enter<G extends Clocked>(g: G, phase: G['phase'], now: number, ms?: number): G {
-  return { ...g, phase, at: g.at + 1, deadline: ms === undefined ? null : now + ms, paused: null, frozen: null };
+  const held = g.paused !== null && !idle(phase);
+  return {
+    ...g, phase, at: g.at + 1, deadline: ms === undefined ? null : now + ms,
+    paused: held ? g.paused : null, frozen: held && ms !== undefined ? ms : null,
+  };
 }
 
 /** Stops the clock in any phase of play. */
 export const pause = <G extends Clocked>(g: G, now: number): G =>
-  g.paused !== null || idle(g) ? g : { ...g, paused: now, frozen: left(g, now) };
+  g.paused !== null || idle(g.phase) ? g : { ...g, paused: now, frozen: left(g, now) };
 
 export const resume = <G extends Clocked>(g: G, now: number): G =>
   g.paused === null ? g : { ...g, paused: null, frozen: null, deadline: g.frozen !== null ? now + g.frozen : g.deadline };
