@@ -82,8 +82,9 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
   /** This connection has been given a key: one each, whatever the other end asks. */
   private enrolled = false;
   /**
-   * Sent with the sign, to this phone alone: a redial after a drop says it, so the host knows the
-   * phone asking is the same one (seats.ts, `HOLD_MS`). In memory only; gone once seated or stopped.
+   * Sent with the sign, to this phone alone: a redial after a drop says it holds one and proves it as
+   * a key is proved, never sending it, so the host knows the phone asking is the same one (seats.ts,
+   * `HOLD_MS`). In memory only; gone once seated or stopped (Cancel included).
    */
   private ticket = '';
 
@@ -254,7 +255,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
       if (this.conn !== conn || !this.me) return;
       this.heard = Date.now();
       this.trouble = '';
-      this.write({ t: 'hello', pid: this.me.pid, name: this.me.name, keys: 1, ...(this.ticket ? { ticket: this.ticket } : {}) });
+      this.write({ t: 'hello', pid: this.me.pid, name: this.me.name, keys: 1, ...(this.ticket ? { held: 1 } : {}) });
     });
     conn.on('data', (raw) => {
       if (this.conn !== conn) return;
@@ -293,12 +294,16 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
     if ((this.link === 'live' || this.sign) && this.conn && Date.now() - this.heard > LINK_TIMEOUT) this.lose(this.conn);
   }
 
-  /** Shows the host that this phone has its seat's key, without sending it: one proof for each key it may be. */
-  private async prove(room: unknown, nonce: unknown): Promise<void> {
+  /**
+   * Shows the host that this phone has its seat's key, without sending it: one proof for each key it
+   * may be; `held`: of the ticket it was sent with its sign instead.
+   */
+  private async prove(room: unknown, nonce: unknown, held: boolean): Promise<void> {
     const conn = this.conn;
     if (!isKey(room) || !isKey(nonce)) return;
     const { here, there } = ends(conn?.peerConnection);
-    const macs = await Promise.all(this.keys.get(room).map((key) => proofOf(key, { room, nonce, host: there, phone: here })));
+    const secrets = held ? [this.ticket].filter(isKey) : this.keys.get(room);
+    const macs = await Promise.all(secrets.map((key) => proofOf(key, { room, nonce, host: there, phone: here })));
     if (conn && this.conn === conn) this.write({ t: 'proof', macs });
   }
 
@@ -309,11 +314,11 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
     this.write({ t: 'key', key: this.keys.make(room) });
   }
 
-  private receive(msg: { t: string; pid?: unknown; v?: unknown; why?: unknown; ask?: unknown; room?: unknown; nonce?: unknown; moved?: unknown; i?: unknown; ticket?: unknown }): void {
+  private receive(msg: { t: string; pid?: unknown; v?: unknown; why?: unknown; ask?: unknown; room?: unknown; nonce?: unknown; moved?: unknown; i?: unknown; ticket?: unknown; held?: unknown }): void {
     this.heard = Date.now();
     switch (msg.t) {
       case 'ping': this.write({ t: 'pong' }); break;
-      case 'prove': void this.prove(msg.room, msg.nonce); break;
+      case 'prove': void this.prove(msg.room, msg.nonce, msg.held === 1); break;
       case 'enrol': this.enrol(msg.room); break;
       case 'sign':
         if (!signAt(msg.i)) break;

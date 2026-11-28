@@ -1515,8 +1515,8 @@ about the game, replaces nobody and changes nothing.
   of at least 40 pictures, each an emoji and its plain word (`SIGNS`, e.g. 🐙 Octopus), at random
   (crypto where there is one) for that request, never the one the room's previous request got, and
   sends `{t: 'sign', i, ticket}` (its place in the list, and a new random 128-bit ticket) to that
-  connection alone. The phone keeps the ticket in memory only, never on screen or in storage, and
-  forgets it once welcomed or stopped (a refusal, Cancel, another join). The phone shows a sign
+  connection alone. The phone keeps the ticket in memory only, never on screen or in storage, never
+  sends it anywhere, and forgets it once welcomed or stopped (a refusal, Cancel, another join). The phone shows a sign
   only from that list (anything else is ignored), filling its whole screen with the emoji, large
   (its word as its accessible label), the word under it, "Show this screen to the host" and Cancel,
   and nothing from the other end (`SeatWait`). It shows it until it is welcomed or refused, Cancel,
@@ -1524,23 +1524,38 @@ about the game, replaces nobody and changes nothing.
   from an earlier request never matches the next one. The panel shows the same emoji and word: "A
   phone asks for Sam's seat. Does Sam's phone show this?" and "If it shows something else, or you
   can't see it, tap No." (Yes / No). No numbers appear anywhere in the check. Yes is for that one
-  phone: it enrols a new key, which becomes the seat's only key, and it is welcomed. At most one Yes waits to be used in a room: if the host opens New phone again,
-  removes the player or the room moves, the Yes is gone, the phone is refused, and a key it sends later changes nothing.
+  phone: it enrols a new key, which becomes the seat's only key, and it is welcomed. The Yes is for
+  that one seat, by its player id: if the game would now give the phone another seat (the player
+  left and someone else took the name), it is refused with "The room changed while you waited. Join
+  again." At most one Yes waits to be used in a room: if the host opens New phone again, removes
+  the player, the player leaves, another phone enrols a new key for that seat, or the room moves,
+  the Yes is gone, the phone is refused, and a key it sends later changes nothing.
 - **A dropped asker keeps its place for 90 s** (`HOLD_MS`). When the asking phone's connection drops
   by itself (closed or silent, as the host sees it), before or after the Yes, its place waits 90 s from
-  then; Cancel on the phone gives it up at once. Only the same phone gets it back: a hello carrying the
-  ticket it was sent with its sign, from the player id it asked with (the sign is on show, the ticket
-  never is, and it travels only on that phone's own encrypted connection). A connection still holding
-  that place (a redial the host has not seen drop) is cut off. Before the Yes the phone is asked about
+  then. Only the same phone gets it back. Its redial's hello says only that it holds a ticket
+  (`held: 1`), from the player id it asked with; where a place waits for that id, the host asks it to
+  prove the ticket exactly as a key is proved (`{t: 'prove', room, nonce, held: 1}`, answered by
+  `{t: 'proof', macs}` with an HMAC-SHA256 under the ticket of the room, a new one-time value and the
+  connection's two certificate fingerprints), so the ticket never travels again, a hello or proof
+  replayed on another connection is no use, and a proof passed along by a guest in between is wrong.
+  Only a right proof takes the place back, and only then is a connection still holding it (a redial
+  the host has not seen drop) cut off; a wrong or missing one leaves the phone a phone like any other.
+  Before the Yes the phone is asked about
   again, with the same sign and a new ticket, and the seat has a minute again from then; the panel
   meanwhile says "The phone asking for Sam's seat lost its connection. Waiting for it to come back."
   and "It has a minute and a half. You'll be asked about it again, with 🐙 Octopus." (Close), and Yes
   and No are not offered. After the Yes it enrols at once, with no tap, and plays the seat as it is
-  (score, turn, its own hand). Every drop starts a new 90 s. Without the ticket, or with another, or
-  from another id, a phone is handled as any phone: while the seat is open it is a second asker, so the
-  seat closes for both; otherwise as with no seat open. Opening New phone again, Close, removing the
-  player or a new code ends the wait, and so does a second asker; game clocks run on as for any
-  player who dropped.
+  (score, turn, its own hand); the panel meanwhile says "Waiting for Sam's new phone to come back." and
+  "It lost its connection after your Yes. It has a minute and a half." (Close, which takes the Yes back
+  at once), and once the 90 s pass "Sam's new phone did not come back in time. Try again." (OK). Every
+  drop starts a new 90 s. Without a right proof, or from another id, a phone is handled as any phone:
+  while the seat is open it is a second asker, so the seat closes for both; otherwise as with no seat
+  open. Opening New phone again, Close, removing the player or a new code ends the wait, and so does a
+  second asker, or (after the Yes) anything that ends the Yes; game clocks run on as for any player who
+  dropped. Cancel on a phone that is connected tells the host and gives the place up at once; Cancel on
+  a phone that has lost its connection cannot tell the host: it forgets the ticket, so that phone can
+  never take the place back (joining again it is another phone), and the host's wait ends at its 90 s
+  or on Close.
 - Recovery closes without giving the seat to anyone, with a note on the host screen
   (OK puts it away), when a second connection asks for the seat while it is open (both are refused:
   "Another phone asked for that seat too. Ask the host to try again."), when the asking phone

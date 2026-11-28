@@ -4,14 +4,14 @@
 
   // Host screen: the seat opened with New phone. While it is open, a minute at most; then the one
   // Yes or No when a phone asks for it, beside the picture that phone should show; while that phone
-  // is away after a drop, that it may come back; or, once it closed without anyone getting it, why.
-  // The game goes on meanwhile.
+  // is away after a drop, before or after the Yes, that it may come back (Close ends that); or, once
+  // it closed without anyone getting it, why. The game goes on meanwhile.
   let { link }: { link: HostLink } = $props();
   const r = $derived(link.recovery);
 </script>
 
 {#if r}
-  {#key `${r.pid}:${r.sign?.word}:${r.note}`}
+  {#key `${r.pid}:${r.sign?.word}:${r.note}:${r.away}`}
     <div class="ask pop-in" role={r.sign && !r.away ? 'alertdialog' : 'status'} aria-label="New phone for {r.name}">
       {#if r.note}
         <p>{r.note}</p>
@@ -20,6 +20,10 @@
         <p>The phone asking for {r.name}’s seat lost its connection. Waiting for it to come back.</p>
         <p class="small">It has a minute and a half. You’ll be asked about it again, with {r.sign.emoji} {r.sign.word}.</p>
         <div class="answers"><Button size="sm" variant="secondary" onclick={() => link.stopRecovery()} tip="Shuts the seat again">Close</Button></div>
+      {:else if r.away}
+        <p>Waiting for {r.name}’s new phone to come back.</p>
+        <p class="small">It lost its connection after your Yes. It has a minute and a half.</p>
+        <div class="answers"><Button size="sm" variant="secondary" onclick={() => link.stopRecovery()} tip="Takes back your Yes">Close</Button></div>
       {:else if r.sign}
         <p>A phone asks for {r.name}’s seat. Does {r.name}’s phone show this?</p>
         <div class="sign"><span class="emoji" role="img" aria-label={r.sign.word}>{r.sign.emoji}</span> <span aria-hidden="true">{r.sign.word}</span></div>

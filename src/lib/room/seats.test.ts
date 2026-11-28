@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ASK_HOST, HOLD_MS, KeyRing, OLD_PAGE, OPEN_MS, SIGNS, drawSign, ends, newKey, nextStep, proofOf, signAt, type Claim, type Step } from './seats';
+import { ASK_HOST, HOLD_MS, KeyRing, OLD_PAGE, OPEN_MS, SIGNS, drawSign, ends, isKey, newKey, nextStep, proofOf, signAt, type Claim, type Step } from './seats';
 import { LINK_TIMEOUT } from './net';
 import type { HostLink } from './host-link.svelte';
 import type { PhoneLink, BaseView } from './phone-link.svelte';
@@ -69,7 +69,10 @@ const until = (what: () => boolean, tries = 200): Promise<void> =>
 const settle = (p: Phone) => until(() => (p.got.length > 0 && p.types().at(-1) !== 'prove') || !p.conn.open);
 
 interface Phone { got: { t: string; [k: string]: unknown }[]; conn: End; key?: string; say(m: object): void; types(): string[] }
-/** A phone's page: says hello and answers the handshake as the app does (`modern`), with the key it has. */
+/**
+ * A phone's page: says hello and answers the handshake as the app does (`modern`), with the key it
+ * has; `ticket`: one from a sign, which its hello says it holds and which it proves when asked.
+ */
 function phone(link: HostLink, pid: string, name: string, key?: string, modern = true, opts: { near?: Sdp; far?: Sdp; mute?: boolean; ticket?: string } = {}): Phone {
   const [near, far] = [end(), end()];
   near.other = far;
@@ -85,11 +88,12 @@ function phone(link: HostLink, pid: string, name: string, key?: string, modern =
     if (m.t === 'enrol') { p.key = newKey(); near.send({ t: 'key', key: p.key }); }
     if (m.t === 'prove') {
       const { here, there } = ends(near.peerConnection);
-      void proofOf(p.key, { room: m.room as string, nonce: m.nonce as string, host: there, phone: here }).then((mac) => near.send({ t: 'proof', macs: mac ? [newKey(), mac] : [] }));
+      const secret = m.held === 1 ? opts.ticket : p.key;
+      void proofOf(secret, { room: m.room as string, nonce: m.nonce as string, host: there, phone: here }).then((mac) => near.send({ t: 'proof', macs: mac ? [newKey(), mac] : [] }));
     }
   });
   (link as unknown as { accept(c: unknown): void }).accept(far);
-  p.say({ t: 'hello', pid, name, ...(modern ? { keys: 1 } : {}), ...(opts.ticket ? { ticket: opts.ticket } : {}) });
+  p.say({ t: 'hello', pid, name, ...(modern ? { keys: 1 } : {}), ...(opts.ticket ? { held: 1 } : {}) });
   return p;
 }
 const why = (p: Phone) => p.got.find((m) => m.t === 'reject')?.why;
@@ -685,8 +689,10 @@ describe('a seat opened for a new phone', () => {
     host.link.answer(true);
     expect(slow.types()).toEqual(['sign', 'enrol']);
     slow.conn.close();
-    expect([host.link.pids(), pending(host), host.link.recovery]).toEqual([[], 0, null]);
+    // The panel keeps showing the Yes while it waits.
+    expect([host.link.pids(), pending(host), host.link.recovery]).toEqual([[], 0, { pid: 'p1', name: 'Sam', sign: null, note: '', away: true }]);
     await vi.advanceTimersByTimeAsync(HOLD_MS);
+    expect(host.link.recovery).toMatchObject({ pid: 'p1', sign: null, note: 'Sam’s new phone did not come back in time. Try again.', away: false });
     const late = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(slow) });
     await settle(late);
     expect(sentAway(late)).toBe(true);
@@ -706,14 +712,14 @@ describe('a seat opened for a new phone', () => {
       await vi.advanceTimersByTimeAsync(HOLD_MS - 1000);
       const back = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(asker) });
       await settle(back);
-      expect([back.types(), signOf(back), host.link.recovery]).toEqual([['sign'], sign, expect.objectContaining({ sign: SIGNS[sign!], away: false })]);
+      expect([back.types(), signOf(back), host.link.recovery]).toEqual([['prove', 'sign'], sign, expect.objectContaining({ sign: SIGNS[sign!], away: false })]);
       expect(ticketOf(back)).not.toBe(ticketOf(asker)); // each ticket is good once
       asker = back;
     }
     // Its request has a minute again from its return.
     await vi.advanceTimersByTimeAsync(OPEN_MS - 1000);
     host.link.answer(true);
-    expect(asker.types()).toEqual(['sign', 'enrol', 'welcome', 'view']);
+    expect(asker.types()).toEqual(['prove', 'sign', 'enrol', 'welcome', 'view']);
     expect(book(host).key('p1')).toBe(asker.key);
     close(host);
   });
@@ -737,15 +743,16 @@ describe('a seat opened for a new phone', () => {
   });
 
   it('after a drop is not given back once the player is removed or the seat goes to another phone', async () => {
-    for (const end of ['kick', 'reopen', 'close'] as const) {
+    for (const end of ['kick', 'reopen', 'close', 'revoke'] as const) {
       const { host } = await room();
       const first = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true });
       await until(() => first.types().includes('sign'));
-      if (end !== 'close') host.link.answer(true); // held after its Yes too; Close is on the panel only before it
+      if (end !== 'close') host.link.answer(true); // held after its Yes too; Close on the panel then takes the Yes back
       first.conn.close();
       if (end === 'kick') host.kick('p1');
       if (end === 'reopen') host.link.recoverSeat('p1', 'Sam');
-      if (end === 'close') host.link.stopRecovery();
+      if (end === 'close' || end === 'revoke') host.link.stopRecovery();
+      if (end !== 'reopen') expect(host.link.recovery, end).toBeNull();
       const key = book(host).key('p1');
       const back = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(first) });
       await settle(back);
@@ -753,9 +760,76 @@ describe('a seat opened for a new phone', () => {
       expect(back.got.find((m) => m.t === 'welcome')?.pid, end).not.toBe('p1');
       expect(book(host).key('p1'), end).toBe(key);
       if (end === 'reopen') expect([back.types(), signOf(back) !== signOf(first)]).toEqual([['sign'], true]);
-      if (end === 'close') expect(sentAway(back)).toBe(true);
+      if (end === 'close' || end === 'revoke') expect(sentAway(back)).toBe(true);
       close(host);
     }
+  });
+
+  it('after its Yes and a drop enrols that seat or none: a player who took the name meanwhile keeps their key', async () => {
+    const host = await load('fish');
+    const sam = phone(host.link, 'p1', 'Sam'); // Sam's own phone, still in the lobby
+    host.link.recoverSeat('p1', 'Sam');
+    const fresh = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true });
+    await until(() => fresh.types().includes('sign'));
+    host.link.answer(true);
+    expect(fresh.types()).toEqual(['sign', 'enrol']);
+    fresh.conn.close(); // gone before its key came
+    expect(host.link.recovery).toMatchObject({ pid: 'p1', away: true });
+    sam.say({ t: 'leave' }); // Sam's own phone leaves, which frees the name, and ends the Yes
+    expect(host.link.recovery).toBeNull();
+    const other = phone(host.link, 'p5', 'Sam'); // another player joins as Sam, then goes offline
+    expect(other.types()).toEqual(['enrol', 'welcome', 'view']);
+    other.conn.close();
+    const back = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(fresh) });
+    await settle(back);
+    expect([back.types().at(-1), back.types().includes('enrol'), book(host).key('p5'), book(host).key('p1')]).toEqual(['reject', false, other.key, undefined]);
+    expect(sentAway(back)).toBe(true);
+    close(host);
+  });
+
+  it('after a drop is given back only on proof of its ticket on the new connection: a replayed hello or proof, or one a guest relays, is no use', async () => {
+    const { host } = await room();
+    const first = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true });
+    await until(() => first.types().includes('sign'));
+    host.link.answer(true);
+    const ticket = ticketOf(first)!;
+    // The redial's hello says only that it holds a ticket. Replayed from another connection while the Yes's own is still
+    // live, it is asked to prove it; a guess is a phone like any other, and the live connection is not cut off.
+    const eve = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true, ticket: 'any' });
+    expect(eve.got).toEqual([{ t: 'prove', room: expect.any(String), nonce: expect.any(String), held: 1 }]);
+    eve.say({ t: 'proof', macs: [newKey()] });
+    await until(() => eve.types().length > 1);
+    expect([eve.types(), first.conn.open]).toEqual([['prove', 'prove'], true]); // then asked for Sam's key, as any phone
+    first.conn.close();
+    expect(host.link.recovery).toMatchObject({ pid: 'p1', away: true });
+    // A proof made for one connection, replayed on another: that one was asked about another one-time value.
+    const heard = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true, ticket });
+    const asked = heard.got[0];
+    const mac = await proofOf(ticket, { room: asked.room as string, nonce: asked.nonce as string, host: '', phone: '' });
+    const replay = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true, ticket: 'any' });
+    replay.say({ t: 'proof', macs: [mac] });
+    await until(() => replay.types().length > 1);
+    expect(replay.types()).toEqual(['prove', 'prove']);
+    // Relayed by a guest in between (the second time hiding its certificate behind the host's): bound to the wrong ends.
+    for (const seen of [sdp('GUEST'), sdp('HOST', 'GUEST')]) {
+      const relayed = phone(host.link, 'p9', 'Sam', undefined, true, {
+        ticket,
+        near: { currentLocalDescription: sdp('SAM'), currentRemoteDescription: seen },
+        far: { currentLocalDescription: sdp('HOST'), currentRemoteDescription: sdp(...(seen.sdp.includes('HOST') ? ['SAM', 'GUEST'] : ['GUEST'])) },
+      });
+      await until(() => relayed.types().includes('reject'));
+      expect(sentAway(relayed)).toBe(true);
+    }
+    expect([host.link.recovery?.away, book(host).key('p1')]).toEqual([true, expect.any(String)]);
+    const key = book(host).key('p1');
+    // The phone itself, on its own connection, with its own proof: back in its place, it enrols at once.
+    heard.say({ t: 'proof', macs: [mac] });
+    await until(() => heard.types().includes('enrol'));
+    heard.say({ t: 'key', key: newKey() });
+    expect(heard.types()).toEqual(['prove', 'enrol', 'welcome', 'view']);
+    expect(book(host).key('p1')).not.toBe(key);
+    expect([replay.conn.open, eve.conn.open, host.link.recovery]).toEqual([true, true, null]); // the strangers wait on their key proofs
+    close(host);
   });
 
   it('ends a Yes not yet used when the seat is opened again: its late key changes nothing', async () => {
@@ -937,14 +1011,50 @@ describe('the app\'s phone', () => {
     far.close = () => {};
     await vi.advanceTimersByTimeAsync(LINK_TIMEOUT + 1000);
     expect([p.sign, p.link, host.link.recovery?.away]).toEqual([null, 'joining', true]);
+    const ticket = (p as unknown as { ticket: string }).ticket;
+    const sent: unknown[] = [];
+    const peer = (p as unknown as { peer: { connect(to: string): End } }).peer;
+    const connect = peer.connect;
+    peer.connect = (to) => {
+      const c = connect(to);
+      const send = c.send;
+      c.send = (m) => { sent.push(m); send(m); };
+      return c;
+    };
     await vi.advanceTimersByTimeAsync(1000); // the redial
     await until(() => !!p.sign);
     expect([p.sign, host.link.recovery]).toEqual([shown, expect.objectContaining({ sign: shown, away: false })]);
+    // It said it holds a ticket and proved it: the ticket itself went nowhere.
+    expect(sent).toMatchObject([{ t: 'hello', keys: 1, held: 1 }, { t: 'proof', macs: [expect.stringMatching(/^[0-9a-f]{64}$/)] }]);
+    expect([isKey(ticket), JSON.stringify(sent).includes(ticket)]).toEqual([true, false]);
     host.link.answer(true);
     await until(() => !!p.view);
     const { view } = await import('../../games/fish/view');
     expect(p.view!.hand).toEqual(view(host.game as never, Date.now(), 'p1').hand);
     expect(p.view!.hand).toBeTruthy();
+    close(host);
+  });
+
+  it('that taps Cancel while away forgets its ticket: the host waits on until its 90 s or Close, and a new try is another phone', async () => {
+    const host = await load('snark');
+    phone(host.link, 'p1', 'Sam').conn.close();
+    const { PhoneLink } = await import('./phone-link.svelte');
+    const p = new PhoneLink<{ t: string }, BaseView>('snark', { keep: () => false });
+    host.link.recoverSeat('p1', 'Sam');
+    p.join(host.game!.code, 'Sam');
+    await until(() => !!p.sign);
+    const far = (p as unknown as { conn: End }).conn.other!;
+    far.send = () => {}; // the link goes dead one way
+    far.close = () => {};
+    await vi.advanceTimersByTimeAsync(LINK_TIMEOUT + 1000);
+    expect([p.link, host.link.recovery?.away]).toEqual(['joining', true]);
+    p.leave(); // Cancel, with no link to tell the host
+    expect((p as unknown as { ticket: string }).ticket).toBe('');
+    await vi.advanceTimersByTimeAsync(HOLD_MS - LINK_TIMEOUT - 2000);
+    expect(host.link.recovery?.away).toBe(true);
+    p.join(host.game!.code, 'Sam');
+    await until(() => p.link === 'stopped');
+    expect([p.stopped, host.link.recovery?.note]).toEqual([expect.stringMatching(/^Another phone/), expect.stringMatching(/^Two phones/)]);
     close(host);
   });
 

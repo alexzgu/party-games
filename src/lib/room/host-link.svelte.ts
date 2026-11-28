@@ -331,7 +331,7 @@ export class HostLink {
   }
 
   private receive(conn: DataConnection, raw: unknown): void {
-    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; pid?: unknown; name?: unknown; keys?: unknown; macs?: unknown; key?: unknown; ticket?: unknown } | null | undefined;
+    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; pid?: unknown; name?: unknown; keys?: unknown; macs?: unknown; key?: unknown; held?: unknown } | null | undefined;
     if (!msg || typeof msg !== 'object') return;
     this.heard.set(conn, Date.now());
     if (msg.t === 'pong') return;
@@ -340,7 +340,7 @@ export class HostLink {
       if (pid || this.moving) return; // seated already; or moving to a new code, where the phone asks again
       if (msg.t === 'proof') void this.desk.proof(conn, msg.macs);
       else if (msg.t === 'key') this.desk.key(conn, msg.key);
-      else if (str(msg.pid, 64) && str(msg.name, 200)) this.hello(conn, msg.pid, msg.name, msg.keys === 1, msg.ticket);
+      else if (str(msg.pid, 64) && str(msg.name, 200)) this.hello(conn, msg.pid, msg.name, msg.keys === 1, msg.held === 1);
       return;
     }
     if (!pid) {
@@ -349,17 +349,19 @@ export class HostLink {
     }
     if (msg.t === 'leave') {
       this.cut(conn);
+      this.desk.vacate(pid); // a Yes for this seat that a new phone has not used yet ends with it
       this.hooks.left(pid);
       if (!this.hooks.known(pid)) this.book.bind(pid, undefined); // not known, no key: the record cannot grow without end
     } else this.hooks.message(pid, msg);
   }
 
-  private hello(conn: DataConnection, pid: string, raw: string, modern: boolean, ticket: unknown): void {
+  /** `held`: the phone says it holds a ticket from New phone (it proves it; the ticket is never sent). */
+  private hello(conn: DataConnection, pid: string, raw: string, modern: boolean, held: boolean): void {
     const name = unmarked(raw);
     if (!name.trim() && raw.trim()) return this.refuse(conn, MARK_ONLY);
     if (!goodPid(pid)) return this.refuse(conn, BAD_PID);
     if (pid.startsWith(BOT_PID)) return this.refuse(conn, BOT_SEAT); // a phone may not take a seat run here
-    this.desk.hello(conn, pid, name, modern, ticket);
+    this.desk.hello(conn, pid, name, modern, held);
   }
 
   /** The seat the game gives a phone now, unless it is run here or its player was removed. */
