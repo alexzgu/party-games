@@ -3,13 +3,17 @@
 // gate's) and is new to every Most Likely To pack on the phone (src/lib/listWizard.ts).
 import type { ListWizard } from '../../lib/listWizard';
 import { LIKELY_LISTS } from './rules';
+import { mostFor, type CapRange } from '../../lib/cap';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 
 export const THEME_CHIPS = ['Chaos', 'Travel', 'Food', 'Work', 'Friendship', 'Pop culture', 'College', 'Holidays', 'Zombies', 'Roommates', 'Phones', 'After dark'];
 
+/** One item's lines, a prompt: about 20 tokens. */
+const MOST = mostFor(SERVER_MAX_TOKENS, 20);
 /** "Make a pack": how many prompts to ask for. */
-export const MAKE_RANGE = { start: 30, min: 10, max: 60, step: 5 };
+export const MAKE_RANGE: CapRange = { start: 30, min: 10, max: 60, step: 5, most: MOST };
 /** "🧙 Add more" on a pack: how many prompts to ask for. */
-export const MORE_RANGE = { start: 15, min: 5, max: 40, step: 5 };
+export const MORE_RANGE: CapRange = { start: 15, min: 5, max: 40, step: 5, most: MOST };
 
 export const SYSTEM = `You write prompts for Most Likely To, a party game. The app shows "Who's most likely to" in front of each prompt and "?" after it, so you write only the rest. Everyone points at the player who fits best, then the room tells the story.
 

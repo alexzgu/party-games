@@ -17,7 +17,9 @@ describe('Don\'t Say It wizard', () => {
   it('asks for the theme and size, with the quality bar and every word already taken', () => {
     const p = buildPrompt(' camping ', 30, ['Tent', 'Campfire']);
     expect(p).toContain('The player asks for: camping');
-    expect(p).toContain('Write 30 cards');
+    expect(p).toContain('Write as many good cards as the request supports');
+    expect(p).toContain('Write no more than about 30 cards.');
+    expect(p).not.toMatch(/Write \d/);
     expect(p).toMatch(/never use them again:\nTent\nCampfire$/);
     expect(SYSTEM).toMatch(/Exactly 5 banned words/);
     expect(SYSTEM).toMatch(/contains the word or sits inside it/);
@@ -44,7 +46,7 @@ describe('Don\'t Say It wizard', () => {
       'Canoe: Paddle, Lake, Boat, Row, Tip',
     ];
     const got: string[] = [];
-    const n = await generateCards({ theme: 'camping', count: 3, avoid: ['TENT'], onCard: (c) => got.push(c.word) });
+    const n = await generateCards({ theme: 'camping', about: 3, avoid: ['TENT'], onCard: (c) => got.push(c.word) });
     expect(got).toEqual(['Campfire', 'Hiking', 'Canoe']);
     expect(n).toBe(3);
   });
@@ -53,9 +55,9 @@ describe('Don\'t Say It wizard', () => {
     reply = ['Tent: Camping, Sleep, Outdoors, Zip, Poles', 'Lantern: Light, Dark, Battery, Glow, Night', 'Compass: North, Direction, Needle, Lost, Map', 'Canoe: Paddle, Lake, Boat, Row, Tip'];
     const pack = { id: 'my-camp', name: 'Camping', blurb: 'Conjured by Fizzwick: camping', cards: [{ word: 'Tent', banned: ['Camping', 'Sleep', 'Outdoors', 'Zip', 'Poles'] }] };
     const got: string[] = [];
-    await moreCards(pack, ['Compass'], { count: 5, steer: '', avoid: [{ word: 'Lantern', banned: [] }], onItem: (c) => got.push(c.word) });
+    await moreCards(pack, ['Compass'], { count: 5, about: 5, steer: '', avoid: [{ word: 'Lantern', banned: [] }], onItem: (c) => got.push(c.word) });
     const prompt = sent.at(-1)!.prompt;
-    expect(prompt).toContain('Write 5 more cards');
+    expect(prompt).toContain('Write no more than about 5 cards.');
     expect(prompt).toMatch(/Already in the pack \(their words\)[^\n]*\nLantern\nTent/);
     expect(prompt).toMatch(/other packs \(their words\)[^\n]*\nCompass/);
     expect(got).toEqual(['Canoe']);

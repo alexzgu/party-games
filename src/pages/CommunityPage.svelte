@@ -3,7 +3,8 @@
   import Community from '../components/Community.svelte';
   import GamePicker from '../components/GamePicker.svelte';
   import { communityGames, tabOf, viewUrl } from '../lib/communityView';
-  import { back, route, swap } from '../lib/router.svelte';
+  import { makePath } from '../lib/makePath';
+  import { back, go, route, swap } from '../lib/router.svelte';
 
   // The Community page (#/community/<game>), opened from the main menu: the Community packs of
   // every game in the library, the game chosen in a searchable box pinned under the header. The
@@ -19,7 +20,7 @@
   }
 </script>
 
-<Community {game} stay onclose={() => back('/')} closeLabel="Back to the main menu" onimport={() => {}}>
+<Community {game} stay onclose={() => back('/')} closeLabel="Back to the main menu" onimport={() => {}} onmake={() => go(makePath(game))}>
   {#snippet head()}
     <div class="pick"><GamePicker {options} value={game} label="Game" onpick={pick} /></div>
   {/snippet}

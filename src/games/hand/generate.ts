@@ -3,13 +3,17 @@
 // gate's) and is new to every Bad Hand pack on the phone (src/lib/listWizard.ts).
 import type { ListWizard } from '../../lib/listWizard';
 import { HAND_LISTS } from './rules';
+import { mostFor, type CapRange } from '../../lib/cap';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 
 export const THEME_CHIPS = ['Office life', 'Roommates', 'Dating apps', 'Family dinners', 'Group chats', 'College', 'Weddings', 'The gym', 'Road trips', 'Holidays', 'Pets', 'After dark'];
 
+/** One item's lines, a prompt (about 20) and its four answers (about 12 each): about 70 tokens. */
+const MOST = mostFor(SERVER_MAX_TOKENS, 70);
 /** "Make a pack": how many prompts to ask for (answers: four per prompt). */
-export const MAKE_RANGE = { start: 20, min: 5, max: 40, step: 5 };
+export const MAKE_RANGE: CapRange = { start: 20, min: 5, max: 40, step: 5, most: MOST };
 /** "🧙 Add more" on a pack: how many prompts to ask for. */
-export const MORE_RANGE = { start: 10, min: 5, max: 30, step: 5 };
+export const MORE_RANGE: CapRange = { start: 10, min: 5, max: 30, step: 5, most: MOST };
 
 export const SYSTEM = `You write cards for Bad Hand, a party game in the style of Cards Against Humanity. A judge reads a prompt card; everyone else plays the answer card from their hand that fills it in the funniest way.
 

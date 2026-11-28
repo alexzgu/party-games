@@ -2,7 +2,8 @@
   import { onDestroy } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
-  import Stepper from '../../components/Stepper.svelte';
+  import CapCount from '../../components/CapCount.svelte';
+  import { aboutFor, changeFloor, type Cap } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
@@ -20,7 +21,7 @@
   import { hasKey, WANTS } from '../../lib/claude';
   import { sfx } from '../../lib/sound';
   import { parsePrompts as parse } from './prompts';
-  import { CHANGE, generateItems, MAKE_RANGE, THEME_CHIPS } from './generate';
+  import { CHANGE, generateItems, MAKE_RANGE, snarkCapRule, THEME_CHIPS } from './generate';
   import { addItems, itemKey, packTexts, type SnarkItem } from './pack';
   import { afterRun, passedSoFar, shareWizardPack } from '../../lib/library';
   import WizardItem from './WizardItem.svelte';
@@ -45,7 +46,9 @@
   let theme = $state('');
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
   const ask = $derived(remakeAsk(theme, source, 'snark'));
-  let count = $state(MAKE_RANGE.start);
+  let count = $state<Cap>(MAKE_RANGE.start);
+  /** The soft ceiling Fizzwick is given for the cap. */
+  const about = $derived(aboutFor(count, MAKE_RANGE.most));
   let items = $state<SnarkItem[]>([]);
   let reviewing = $state(false);
   let streaming = $state(false);
@@ -57,7 +60,7 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's prompts. */
   const changes = new Changes({
-    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => count, avoid: () => snarkPacks().flatMap(packTexts),
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.filter((i) => i.kind === 'prompt').length), about: () => about, avoid: () => snarkPacks().flatMap(packTexts),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => packName, onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
   });
@@ -92,7 +95,7 @@
     const c = (ctrl = new AbortController());
     try {
       const avoid = [...items.map((i) => i.prompt), ...snarkPacks().flatMap(packTexts)];
-      const n = await generateItems({ theme: ask, source: block, count, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal });
+      const n = await generateItems({ theme: ask, source: block, about, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal });
       if (!c.signal.aborted && n === 0) error = 'No usable prompts came back. Try again or ask for something else.';
     } catch (e) {
       error = (e as Error).message;
@@ -143,10 +146,10 @@
           <button type="button" class="chip" class:on={theme === t} onclick={() => (theme = t)}>{t}</button>
         {/each}
       </div>{/if}
-      <Stepper label="How many prompts" bind:value={count} min={MAKE_RANGE.min} max={MAKE_RANGE.max} step={MAKE_RANGE.step} />
+      <CapCount bind:value={count} range={MAKE_RANGE} noun="prompts" />
       <WizardEffort />
       <p class="faint small">Each prompt comes with a stock answer for “Suggest”, plus a few finals for three-line duels. You keep the good ones.</p>
-      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count}</Button>
+      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count === null ? 'prompts' : `up to ${count}`}</Button>
     </form>
   {:else}
     <PackNameField name={packName} placeholder="My prompts" />
@@ -159,7 +162,7 @@
     {#if items.length === 0 && streaming}
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your prompts…</p>
     {/if}
-    <Triage {items} keyOf={itemKey} bind:dropped streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+    <Triage {items} keyOf={itemKey} bind:dropped cap={snarkCapRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
       {#snippet below()}<WizardChanges {changes} />{/snippet}
       {#snippet item(i: SnarkItem)}<WizardItem {i} />{/snippet}
     </Triage>

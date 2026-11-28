@@ -15,7 +15,7 @@
   import { sfx } from '../../lib/sound';
   import { findPrompts } from './find';
   import { afterRun, shareWizardPack } from '../../lib/library';
-  import { fillStock, MORE_RANGE, moreItems, toFill } from './generate';
+  import { fillStock, MORE_RANGE, moreItems, snarkCapRule, toFill } from './generate';
   import { addItems, addStock, itemKey, missingStock, packTexts, type SnarkItem, type Stock } from './pack';
 
   // One pack, every prompt listed with its stock answer: rename, add, edit, delete; every change
@@ -128,7 +128,7 @@
 {#if adding && pack}
   {@const p = $state.snapshot(pack) as SnarkPack}
   {#if adding === 'more'}
-    <AddMore name={p.name} noun="prompts" range={MORE_RANGE} steerHint="e.g. more about work, sillier"
+    <AddMore name={p.name} noun="prompts" range={MORE_RANGE} capOf={snarkCapRule} steerHint="e.g. more about work, sillier"
       ask={(o) => moreItems(p, otherTexts(), o)} keyOf={itemKey} onadd={(kept: SnarkItem[], byPass: boolean) => added((now) => addItems(now, kept), byPass)} onclose={() => (adding = '')}>
       {#snippet item(i: SnarkItem)}<WizardItem {i} />{/snippet}
     </AddMore>

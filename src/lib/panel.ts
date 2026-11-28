@@ -9,23 +9,25 @@ export const SHORT_SCREEN_PX = 700;
 
 /**
  * Pages sharing one fold choice: the setups (players, teams), the pack editors (pack details) and
- * the Community lists (search and filters).
+ * the Community lists (filters; they start folded).
  */
 export type PanelKind = 'setup' | 'editor' | 'community';
 const KEYS: Record<PanelKind, string> = { setup: 'setup:panel', editor: 'editor:panel', community: 'community:panel' };
 
 /**
  * Shown when the game needs changes there to start (too few players), else the phone's own choice
- * when it made one, else shown on a tall screen and hidden on a short one.
+ * when it made one, else shown on a tall screen and hidden on a short one; `foldedAtFirst` (the
+ * Community lists) hides it on any screen until the phone chooses.
  */
-export function openAtStart(saved: unknown, screenHeight: number, needed = false): boolean {
+export function openAtStart(saved: unknown, screenHeight: number, needed = false, foldedAtFirst = false): boolean {
   if (needed) return true;
-  return typeof saved === 'boolean' ? saved : screenHeight >= SHORT_SCREEN_PX;
+  if (typeof saved === 'boolean') return saved;
+  return !foldedAtFirst && screenHeight >= SHORT_SCREEN_PX;
 }
 
 /** Read once when the page opens, so the keyboard shrinking the screen never folds it. */
 export const panelOpen = (needed: boolean, kind: PanelKind = 'setup'): boolean =>
-  openAtStart(load<unknown>(KEYS[kind], null), innerHeight, needed);
+  openAtStart(load<unknown>(KEYS[kind], null), innerHeight, needed, kind === 'community');
 /** One choice for every game's pages of that kind, kept on the phone. */
 export const savePanelOpen = (open: boolean, kind: PanelKind = 'setup'): void => save(KEYS[kind], open);
 

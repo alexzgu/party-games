@@ -11,6 +11,11 @@ describe('openAtStart', () => {
     expect(openAtStart(null, SHORT_SCREEN_PX - 1)).toBe(false);
     expect(openAtStart('yes', 390)).toBe(false); // a stale shape counts as no choice
   });
+  it('folds it at first on any screen when asked to, yet keeps a choice', () => {
+    expect(openAtStart(null, 900, false, true)).toBe(false);
+    expect(openAtStart(true, 390, false, true)).toBe(true);
+    expect(openAtStart(null, 900, true, true)).toBe(true);
+  });
   it('shows it whatever was chosen while the game needs changes there to start', () => {
     expect(openAtStart(false, 900, true)).toBe(true);
     expect(openAtStart(null, 390, true)).toBe(true);
@@ -46,7 +51,9 @@ describe('panelOpen', () => {
     savePanelOpen(true, 'editor');
     expect(panelOpen(false, 'setup')).toBe(false);
     expect(panelOpen(false, 'editor')).toBe(true);
-    expect(panelOpen(false, 'community')).toBe(true);
+    expect(panelOpen(false, 'community')).toBe(false); // Community starts folded on any screen
+    savePanelOpen(true, 'community');
+    expect(panelOpen(false, 'community')).toBe(true); // once chosen, the choice stands
     savePanelOpen(false, 'community');
     expect(panelOpen(false, 'community')).toBe(false);
     expect(panelOpen(false, 'editor')).toBe(true);

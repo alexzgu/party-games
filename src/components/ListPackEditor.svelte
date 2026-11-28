@@ -15,7 +15,8 @@
   import { afterRun, shareWizardPack } from '../lib/library';
   import { NO_ROOM, putSplit, tooLong, type AnyPack } from '../lib/packfile';
   import { addItems, editProblem, findItems, itemKey, LIST_MAX, listOf, packItems, removeItem, setItem, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
-  import { moreItems, type ListWizard } from '../lib/listWizard';
+  import { listCapRule, moreItems, type ListWizard } from '../lib/listWizard';
+  import type { CapRange } from '../lib/cap';
 
   // One list pack (Doodle Brawl, Bad Hand, Sketchy), every list shown in turn: rename, add, edit,
   // delete; every change saves at once. Editing a built-in saves this device's copy under the same
@@ -48,7 +49,7 @@
     /** Every pack of the game on this phone. */
     packs: () => Pack[];
     wizard: ListWizard;
-    moreRange: { start: number; min: number; max: number; step: number };
+    moreRange: CapRange;
     steerHint: string;
     /** The add button's words ("+ Card"). */
     addLabel: string;
@@ -197,7 +198,7 @@
 
 {#if adding && pack}
   {@const p = $state.snapshot(pack) as Pack}
-  <AddMore name={p.name} noun={specs[0].many} range={moreRange} {steerHint}
+  <AddMore name={p.name} noun={specs[0].many} range={moreRange} {steerHint} capOf={(c) => listCapRule(wizard, c)}
     ask={(o) => moreItems(wizard, p, others(), o)} {keyOf} onadd={added} onclose={() => (adding = false)}>
     {#snippet item(i: ListItem)}{@render tagged(i)}{/snippet}
   </AddMore>

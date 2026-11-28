@@ -5,6 +5,8 @@ import type { WordDeck } from '../../lib/content';
 import { cleanLine, itemKey, wordLine } from './words';
 import type { ChangeGame } from '../../lib/wizardChange';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
+import { amountLine, mostFor, type CapRange } from '../../lib/cap';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 
 export const THEME_CHIPS = [
   '90s kids', 'Disney', 'Reality TV', 'Famous duos', 'Things at a wedding', 'Superheroes',
@@ -21,9 +23,9 @@ Format, strictly:
 - Title Case, at most 4 words, no subtitles or colons.
 - No duplicates or near-duplicates, and no item that gives away another.`;
 
-/** The prompt for `count` items from the player's `request`, never one in `avoid`; `named`: ask for a pack name too; `source`: a pack to remake (lib/remake.ts). */
-export function buildPrompt(request: string, count: number, avoid: readonly string[], named = false, source = ''): string {
-  const parts = withNameAsk([askedFor(request, 'anything fun', source), `Write ${count} items.`], named);
+/** The prompt for at most about `about` items from the player's `request`, never one in `avoid`; `named`: ask for a pack name too; `source`: a pack to remake (lib/remake.ts). */
+export function buildPrompt(request: string, about: number, avoid: readonly string[], named = false, source = ''): string {
+  const parts = withNameAsk([askedFor(request, 'anything fun', source), amountLine('items', `${about} items`)], named);
   if (avoid.length) {
     parts.push(
       'More in the same spirit as the items below, but none of them again (not even reworded):',
@@ -33,20 +35,23 @@ export function buildPrompt(request: string, count: number, avoid: readonly stri
   return parts.join('\n\n');
 }
 
-/** "Make a pack": how many words one run may ask for. */
-export const MAKE_RANGE = { start: 40, min: 20, max: 80, step: 10 };
+/** A word's line is at most 4 words: about 8 tokens, newline included. */
+const MOST = mostFor(SERVER_MAX_TOKENS, 8);
+/** "Make a pack": the cap on one run. */
+export const MAKE_RANGE: CapRange = { start: 40, min: 20, max: 80, step: 10, most: MOST };
 
 /** "Ask for changes" on the review of Fizzwick's words. */
 export const CHANGE: ChangeGame<string> = {
   system: SYSTEM, maxTokens: 4000, max: MAKE_RANGE.max,
-  first: (request, count) => buildPrompt(request, count, []),
+  first: (request, about) => buildPrompt(request, about, []),
   line: wordLine, read: (line) => cleanLine(line), keyOf: itemKey,
   describe: (c) => `${c.all} items`, avoidLine: wordLine, avoidKey: itemKey,
 };
 
 export interface GenerateOptions {
   theme: string;
-  count: number;
+  /** The soft ceiling (cap.ts `aboutFor`): the most handed over. */
+  about: number;
   /** Words already in the target deck or already generated; never repeated. */
   avoid: readonly string[];
   onItem: (item: string) => void;
@@ -62,13 +67,13 @@ export async function generateWords(o: GenerateOptions): Promise<void> {
   let n = 0;
   await streamLines({
     system: SYSTEM,
-    prompt: buildPrompt(o.theme, o.count, o.avoid, !!o.onName, o.source),
+    prompt: buildPrompt(o.theme, o.about, o.avoid, !!o.onName, o.source),
     signal: o.signal,
     onName: o.onName,
-    maxTokens: 4000,
+    maxTokens: SERVER_MAX_TOKENS,
     onLine: (line) => {
       const item = cleanLine(line);
-      if (!item || n >= o.count) return;
+      if (!item || n >= o.about) return;
       const k = itemKey(item);
       if (!k || seen.has(k)) return;
       seen.add(k);
@@ -79,7 +84,7 @@ export async function generateWords(o: GenerateOptions): Promise<void> {
 }
 
 /** "🧙 Add more" on a pack: how many words to ask for. */
-export const MORE_RANGE = { start: 20, min: 10, max: 80, step: 10 };
+export const MORE_RANGE: CapRange = { start: 20, min: 10, max: 80, step: 10, most: MOST };
 
 /** More words on top of `deck`, never one of its words or of those already written this time. */
 export function moreWords(deck: WordDeck, run: MoreRun<string>): Promise<number> {
@@ -87,6 +92,6 @@ export function moreWords(deck: WordDeck, run: MoreRun<string>): Promise<number>
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: deck.name, blurb: deck.blurb, have }, run, 'items'),
-    count: run.count, maxTokens: 4000, read: cleanLine, keyOf: itemKey, taken: have.map(itemKey), onItem: run.onItem, signal: run.signal,
+    count: run.about, maxTokens: SERVER_MAX_TOKENS, read: cleanLine, keyOf: itemKey, taken: have.map(itemKey), onItem: run.onItem, signal: run.signal,
   });
 }

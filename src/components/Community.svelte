@@ -7,6 +7,7 @@
   import CommunityFilters from './CommunityFilters.svelte';
   import CommunityItems from './CommunityItems.svelte';
   import CommunityRow from './CommunityRow.svelte';
+  import CommunityMake from './CommunityMake.svelte';
   import PinnedPanel from './PinnedPanel.svelte';
   import type { PackGameId } from '../app.config';
   import { hasKey } from '../lib/claude';
@@ -27,7 +28,7 @@
   // (pages/CommunityPage.svelte). The search, order, filters and open pack live in the address
   // (communityView.ts; the preview is its own history entry) and loaded lists, unfiltered, in
   // communityCache.ts, so Back, a reload or an import finds the list as it was left.
-  let { game, onclose, onimport, stay = false, closeLabel = 'Back to the packs', head }: {
+  let { game, onclose, onimport, stay = false, closeLabel = 'Back to the packs', head, onmake }: {
     game: PackGameId;
     onclose: () => void;
     /** A pack was saved on this phone. */
@@ -37,14 +38,16 @@
     closeLabel?: string;
     /** Above the list, under the header, always shown (the Community page's game picker). */
     head?: Snippet;
+    /** The "+" at the bottom right: this game's "Make a pack" screen; without it no "+". */
+    onmake?: () => void;
   } = $props();
 
   const SORTS = [{ value: 'stars' as Sort, label: 'Most stars' }, { value: 'new' as Sort, label: 'Newest' }];
   const view = $derived(readView(route.params));
   const filters = $derived(readFilters(route.params));
   const setView = (patch: Partial<CommunityView & Filters>) => swap(viewUrl(route.path, route.params, patch));
-  /** A search or a filter other than the default shortens the list: said while they are folded away. */
-  const narrowed = $derived(!!view.q || filters.own !== 'all' || filters.skip !== 'unskipped');
+  /** A filter other than the default shortens the list: said while the filters are folded away (the search never folds). */
+  const narrowed = $derived(filters.own !== 'all' || filters.skip !== 'unskipped');
 
   // Another game's list (chosen on the Community page) starts from its top.
   // svelte-ignore state_referenced_locally
@@ -242,6 +245,13 @@
   }
 </script>
 
+{#snippet pinned()}
+  {@render head?.()}
+  <div class="search">
+    <input type="text" inputmode="search" placeholder="Search names and descriptions" bind:value={query} maxlength="100" autocomplete="off" enterkeyhint="search" aria-label="Search Community packs" />
+  </div>
+{/snippet}
+
 {#snippet added()}
   <div class="added">
     <p role="status">{note}</p>
@@ -295,10 +305,9 @@
   </Screen>
 {:else}
   <Screen fill keep="community-screen" title="Community" onback={onclose} backLabel={closeLabel} actions={note ? added : undefined}>
-    <PinnedPanel kind="community" label="community-h" foldId="community-tools" foldName="filters" foldSpoken="search and filters"
-      foldNote={narrowed ? 'filters on' : ''} keep="community-list" notice={head}>
+    <PinnedPanel kind="community" label="community-h" foldId="community-tools" foldName="filters"
+      foldNote={narrowed ? 'filters on' : ''} keep="community-list" notice={pinned}>
       {#snippet top()}
-        <input type="text" inputmode="search" placeholder="Search names and descriptions" bind:value={query} maxlength="100" autocomplete="off" enterkeyhint="search" aria-label="Search Community packs" />
         <Segmented label="Order" options={SORTS} bind:value={() => view.sort, (sort) => setView({ sort })} />
         <CommunityFilters {filters} onchange={filter} />
       {/snippet}
@@ -308,7 +317,10 @@
           {@render toggle()}
         </div>
       {/snippet}
-      <div class="body">{@render list()}</div>
+      <div class="stage">
+        <div class="body">{@render list()}</div>
+        {#if onmake}<CommunityMake {onmake} />{/if}
+      </div>
     </PinnedPanel>
   </Screen>
 {/if}
@@ -344,7 +356,11 @@
   .community { display: contents; }
   .row { display: flex; align-items: center; gap: var(--s-2); min-height: var(--tap-min); padding-bottom: var(--s-2); }
   .row h3 { flex: 1; margin: 0; font-size: 1.05rem; }
-  .body { display: flex; flex-direction: column; gap: var(--s-3); }
+  .search { padding-bottom: var(--s-2); }
+  /* Fills the scroller, so the "+" sits at its bottom even over a short list; the list ends with
+     room for it (54px and its margin) so it never covers the last row or "Show more". */
+  .stage { min-height: 100%; display: flex; flex-direction: column; }
+  .body { flex: 1; display: flex; flex-direction: column; gap: var(--s-3); padding-bottom: calc(54px + var(--s-4)); }
   .state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); margin: 0; padding: var(--s-2) 0; }
   .state p { margin: 0; }
   .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }

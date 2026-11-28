@@ -8,6 +8,8 @@ import { dropNumberCells, pastedLines } from '../../lib/paste';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
 import type { ChangeGame } from '../../lib/wizardChange';
 import type { PackLines } from '../../lib/packLines';
+import { mostFor, type CapRange } from '../../lib/cap';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 
 export const BATCH = 20;
 const MAX_END = 40;
@@ -121,7 +123,8 @@ export const CHANGE: ChangeGame<Spectrum> = {
 };
 
 /** "🧙 Add more" on a pack: how many cards to ask for. */
-export const MORE_RANGE = { start: 10, min: 5, max: 40, step: 5 };
+/** A card's line, "Left | Right": about 10 tokens. */
+export const MORE_RANGE: CapRange = { start: 10, min: 5, max: 40, step: 5, most: mostFor(SERVER_MAX_TOKENS, 10) };
 
 
 /**
@@ -133,7 +136,7 @@ export function moreCards(pack: SpectrumPack, others: readonly Spectrum[], run: 
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: pack.name, blurb: pack.blurb, have: have.map(pairLine), others: others.map(pairLine) }, run, 'cards'),
-    count: run.count, maxTokens: 3000, read: parsePair, keyOf: cardId, taken: [...have, ...others].map(cardId), onItem: run.onItem, signal: run.signal,
+    count: run.about, maxTokens: SERVER_MAX_TOKENS, read: parsePair, keyOf: cardId, taken: [...have, ...others].map(cardId), onItem: run.onItem, signal: run.signal,
   });
 }
 

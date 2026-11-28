@@ -3,15 +3,19 @@
 // in a list and how a streamed line becomes an item; this file builds the request, keeps the stream
 // to new items and merges the kept ones into the pack.
 import { streamLines, type Turn } from './claude';
+import { amountLine, type Cap } from './cap';
 
-/** What the player asked for: how many, and an optional steer ("more 90s ones", "harder"). */
+/** What the player asked for: the cap, the soft ceiling sent for it (cap.ts `aboutFor`), and an optional steer ("more 90s ones", "harder"). */
 export interface MoreAsk {
-  count: number;
+  count: Cap;
+  /** The most Fizzwick is told to write and the most handed over; none: exactly `count` (Big Board's one category or level). */
+  about?: number;
   steer: string;
 }
 
 /** One request from the add-more screen: the ask, plus what the screen already holds. */
 export interface MoreRun<T> extends MoreAsk {
+  about: number;
   /** Items already written this time, never to come again. */
   avoid: readonly T[];
   onItem: (t: T) => void;
@@ -61,12 +65,13 @@ export function aboutOf(blurb: string): string {
   return /^(pasted list|(made|pasted) on this phone|conjured by fizzwick|\d+ prompts)$/i.test(b) ? '' : b;
 }
 
-/** The request for `ask.count` more `noun` on top of a pack. */
-export function morePrompt(pack: MorePack, ask: MoreAsk, noun: string): string {
+/** The request for more `noun` on top of a pack, at most about `ask.about` (with its count: "90 items"). */
+export function morePrompt(pack: MorePack, ask: MoreAsk, noun: string, ceiling?: string): string {
   const parts = [`Pack: ${pack.name.trim() || 'My pack'}`];
   const about = aboutOf(pack.blurb);
   if (about) parts.push(`About: ${about}`);
-  parts.push(`Write ${ask.count} more ${noun} for this pack, on its theme and in the same spirit as the ones it already has.`);
+  const spirit = 'for this pack, on its theme and in the same spirit as the ones it already has.';
+  parts.push(ask.about === undefined ? `Write ${ask.count} more ${noun} ${spirit}` : `Write new ${noun} ${spirit} ${amountLine(noun, ceiling ?? `${ask.about} ${noun}`)}`);
   if (ask.steer.trim()) parts.push(`The player asks for: ${ask.steer.trim()}`);
   const what = pack.listed ? ` (${pack.listed})` : '';
   const have = within(pack.have, MAX_LISTED_CHARS);

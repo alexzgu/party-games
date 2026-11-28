@@ -24,6 +24,7 @@ import { remakeLines as sketch } from '../games/sketch/rules';
 import { remakeLines as rather } from '../games/rather/rules';
 import { remakeLines as trivia } from '../games/trivia/rules';
 import { remakeLines as likely } from '../games/likely/rules';
+import { makePath } from './makePath';
 
 /** Every pack game's lines: a new pack game gets Remake by adding its own here. */
 const LINES: Record<PackGameId, PackLines<never>> = { forehead, dial, gibberish, quiz, taboo, quick, snark, brawl, hand, sketch, rather, trivia, likely };
@@ -43,13 +44,9 @@ export const remakeable = (game: string): game is PackGameId => Object.hasOwn(LI
 /** A pack's items as plain lines. */
 export const sourceLines = (s: RemakeSource): string[] => (LINES[s.game] as PackLines<AnyPack>).lines(s.pack);
 
-/** Where each game's maker opens (Don't Say It makes a new pack in its pack editor). */
-const MAKER: Partial<Record<PackGameId, string>> = { taboo: '/taboo/new' };
-const makerOf = (game: PackGameId): string => MAKER[game] ?? `/${game}/make`;
-
 /** The address of `to`'s maker with `s` attached. */
 export const remakePath = (to: PackGameId, s: { game: PackGameId; id: string }): string =>
-  `${makerOf(to)}?from=${encodeURIComponent(s.game)}&pack=${encodeURIComponent(s.id)}`;
+  `${makePath(to)}?from=${encodeURIComponent(s.game)}&pack=${encodeURIComponent(s.id)}`;
 
 /** The pack a maker for `to` was opened with (its address's `from` and `pack`), or null. */
 export function remakeFrom(params: URLSearchParams, to: PackGameId): RemakeSource | null {

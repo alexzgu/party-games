@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import Button from '../../components/Button.svelte';
-  import Stepper from '../../components/Stepper.svelte';
+  import CapCount from '../../components/CapCount.svelte';
+  import { aboutFor, capRule, changeFloor, type Cap } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
   import MagicWords from '../../components/MagicWords.svelte';
@@ -37,7 +38,9 @@
   const block = $derived(source ? sourceBlock(source, 'taboo') : '');
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
   const ask = $derived(remakeAsk(theme, source, 'taboo'));
-  let count = $state(MAKE_RANGE.start);
+  let count = $state<Cap>(MAKE_RANGE.start);
+  /** The soft ceiling Fizzwick is given for the cap. */
+  const about = $derived(aboutFor(count, MAKE_RANGE.most));
   const name = new PackName();
   let items = $state<TabooCard[]>([]);
   let streaming = $state(false);
@@ -49,7 +52,7 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's cards. */
   const changes = new Changes({
-    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => count, avoid: () => taken(),
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), about: () => about, avoid: () => taken(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => name, onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
   });
@@ -70,7 +73,7 @@
     const c = (ctrl = new AbortController());
     try {
       const avoid = [...items.map((x) => x.word), ...taken()];
-      const n = await generateCards({ theme: ask, source: block, count, avoid, onCard: (x) => { items.push(x); sfx.tick(); }, onName, signal: c.signal });
+      const n = await generateCards({ theme: ask, source: block, about, avoid, onCard: (x) => { items.push(x); sfx.tick(); }, onName, signal: c.signal });
       if (!c.signal.aborted && n === 0) error = 'No usable cards came back. Try again or ask for something else.';
     } catch (e) {
       error = (e as Error).message;
@@ -101,10 +104,10 @@
         <button type="button" class="chip" class:on={theme === t} onclick={() => (theme = t)}>{t}</button>
       {/each}
     </div>{/if}
-    <Stepper label="How many cards" bind:value={count} min={MAKE_RANGE.min} max={MAKE_RANGE.max} step={MAKE_RANGE.step} />
+    <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
     <WizardEffort />
     <p class="faint small">Each card comes with its five banned words. You keep the good ones.</p>
-    <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count}</Button>
+    <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count === null ? 'cards' : `up to ${count}`}</Button>
   </form>
 {:else}
   <PackNameField {name} />
@@ -117,7 +120,7 @@
   {#if items.length === 0 && streaming}
     <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
   {/if}
-  <Triage {items} keyOf={cardId} bind:dropped streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={(kept) => onsave(name.saved(ask, 'My pack'), theme, kept, byPass)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+  <Triage {items} keyOf={cardId} bind:dropped cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={(kept) => onsave(name.saved(ask, 'My pack'), theme, kept, byPass)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
     {#snippet below()}<WizardChanges {changes} />{/snippet}
   </Triage>

@@ -46,7 +46,7 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
 - `src/components/` — `Screen` (page frame: back button and title pinned at the top, actions pinned at the bottom), `PinnedPanel` (a page body where one part scrolls: a pinned top that folds away, a pinned row with the fold's button, the scroller with its edge hairlines, an optional pinned foot; used by `PackList`, every pack editor and the Community list), `PackList` (every pack game's pack page: pinned players or teams and packs row, the scrolling packs, the Add pack row), `ScrollWindow` (rows that grow, in a window scrolling on its own with fading edges), `GameCard` (one large row opening a page: a game, or the main menu's Games and Community packs), `CategoryEditor` (making or changing one of the Games page's own categories), `Dropdown` (the searchable drop-down box), `GamePicker` (its pick-one face choosing a game: the Community page, History), `CategoryMenu` (its pick-several face for the Games page's categories), `Popup`, `MenuButton` (a button opening a small menu),
   `HowTo` (the "?" header button that opens a game's rules), `RulesCard` (a setup's settings
   behind one row), `Button`,
-  `FitText` (text as large as its box allows), `Stepper`, `Toggle`, `Triage` (review generated
+  `FitText` (text as large as its box allows), `Stepper`, `CapCount` (the wizard's "Up to" cap), `SaveTo` (the makers' searchable "Save to"), `CommunityMake` (the Community list's "+"), `Toggle`, `Triage` (review generated
   items while they stream in), `WizardEffort` (how hard Fizzwick tries, on every make page), `WizardRequest` (the box where the player tells Fizzwick what they want), `PackNameField` (a wizard pack's name on its review screen), `WizardChanges` (asking Fizzwick for changes on a review), `WizardNote` (the line that Fizzwick can be wrong, over his results), `PackFile` (the row under every pack list: Add pack — New, Community, Import — and Export),
   `ExportPack` (Export), `Community` and `CommunityItems` (browse, preview, import and star
   Community packs, over a pack list or on the Community page), `ShareNote` (the note a failed Community share leaves), `UsernameField` (Settings' username box), `draw/Canvas` (the drawing pad: colours, pens, optional eraser, undo, clear) and `draw/InkCard` (a drawing shown), `cards/PlayingCard` and `cards/CardFan` (see Playing cards), `room/StartRoom`, `room/JoinRoom` and `room/LobbySeats` (the card games' first, join and lobby screens).
@@ -133,6 +133,34 @@ Three routes, in the order the owner chose to rely on them:
    name arriving alone updates the board in the making silently (only a clue ticks). The description
    is "Conjured by Fizzwick: " and the request, cut at a whole word with "…" to 80 characters in
    all (the board editor's limit, inside the library's 60 for names and 140 for descriptions).
+   **How many: a cap, never a target** (every make screen with a count and every "Add more", present
+   and future; `src/lib/cap.ts`, `CapCount`, `src/lib/overCap.ts`, `Triage`): the count is a most,
+   one row "Up to [−] 60 words [+]" (the number with its noun under it, spoken "Up to 60 words").
+   − and + step by the game's step (the ranges and defaults in each game's section are the steps'),
+   from any number (151 − 10 is 141), never below the least; + at or past the top of the steps sets
+   no cap, shown "any" (spoken "Up to: any words"), and − from there returns to the top. Tapping
+   the number turns it into a number field (numeric keyboard): any whole number from the least to
+   400 (the Community library's limit for one list); Enter or leaving the field takes it, Escape or
+   anything else (empty, out of range, not a whole number) keeps the value before. The make button
+   says "✨ Make up to 60" (no cap: "✨ Make words"); Add more's "✨ Up to 20 more". The count is
+   not remembered: each screen starts at its default. Fizzwick is never given a number to hit: the
+   prompt asks him to write as many good ones as the request supports, only good ones, stopping
+   when the quality would drop, his best first, and "no more than about" a soft ceiling: 1.5 × the
+   cap rounded up to the next 10, or with no cap the most a reply can carry for that game, both at
+   most that game's most (three quarters of the 8,000 output tokens the wizard server allows, at
+   the game's tokens per item with any other lists' share, in tens, at most 400; every capped make and
+   Add more run asks for those 8,000 tokens). A game with several lists gives the others their usual
+   share of the ceiling ("about 45 prompts and 180 answers"). Lines past the ceiling are ignored.
+   When the finished review of Fizzwick's run holds more kept items than the cap (each list against
+   its share), one line above Save says "Fizzwick made 84. Your cap is 60." with "Choose" (the line
+   becomes "Leave out 24 more", counting down as the player taps items to drop on the list),
+   "Auto" (drops every kept item past the cap, keeping the first ones as he wrote them, no model
+   call) and "Keep all" (saves past the cap this time; more items arriving ends it). Save waits
+   until the kept items are within the cap or "Keep all" was tapped. With no cap, a pasted list or
+   at or under the cap, nothing shows beyond the usual count. "More" on the review asks with the
+   same cap, and the cap then holds for the whole list on screen. Big Board's board size is not a
+   cap. Brain Freeze, Inn Co Hear Ant and Spectrum have no count on their make screens and still ask
+   for one batch ("about 30").
    **Asking for changes** (every game with the wizard, present and future; `src/lib/wizardChange.ts`,
    `wizardChanges.svelte.ts`, `WizardChanges`): on the review of a NEW pack Fizzwick made from a
    request, only with a key or pass (like "More"), a box "Ask for changes" (grows, at most 200
@@ -140,9 +168,10 @@ Three routes, in the order the owner chose to rely on them:
    pasted or typed lists, when the make screen adds to an existing pack (Heads Down. into a deck,
    Inn Co Hear Ant and Brain Freeze into a pack, Spectrum's "more like" a saved pack), on "Add more"
    or in a saved pack's editor. The answer replaces the list on screen: the whole list again, as
-   many as are kept on screen and never fewer than the run first asked for, keeping what still fits
-   and replacing the rest; the new items stream in as on a first run. Each request is always three
-   messages: the first run's prompt for the request and count (no avoid list, no name ask); as his
+   many as are kept on screen and never fewer than were on screen before (kept and dropped) up to
+   the cap, so the cap never shrinks a list kept past it; keeping what still fits and replacing the
+   rest; the new items stream in as on a first run. Each request is always three
+   messages: the first run's prompt for the request and its soft ceiling (no avoid list, no name ask); as his
    own answer, the items the player kept, in exactly the lines that game reads (each game's
    serialiser sits next to its reader; `read(line(item))` gives the item back); then "The player
    asks for a change: …", the earlier changes still applied (oldest first, at most 5), the items
@@ -150,7 +179,7 @@ Three routes, in the order the owner chose to rely on them:
    first run's avoid list, and the name ask when a name is wanted. Same system prompt, model,
    effort and token cap as a first run. A list longer than one run on that make screen may ask for
    is changed in parts, one request after another (each counts as a request): each part holds at
-   most that many kept items and asks for exactly as many, the first-asked count's extra going on
+   most that many kept items and asks for exactly as many, what the least to write back adds going on
    the last; a game with two lists (Bad Hand, Sketchy, Snark Tank) cuts each list on its own, the
    n-th part of each going into the n-th request; later requests also list what this change has
    already written ("never repeat them"); only the first asks for a name. Every request's body stays
@@ -373,7 +402,7 @@ stores the pack without one. Packs shared before usernames have none.
 Add pack → "🌍 Community" (beside "Import" in that menu) opens the Community packs over the pack list (the
 address gains `?community=1`, so Back closes it; the Community page from the main menu, under Shared
 behaviour, is the same browser with a game picker): a search of pack names and descriptions only
-(not the items, nor usernames), Most stars (then newest) or Newest, 30 at a time with "Show more"; each row
+(not the items, nor usernames), always shown, Most stars (then newest) or Newest, 30 at a time with "Show more"; each row
 shows name, description, item count and ★ stars, and the sharer's username as a small, quiet
 chip beside the count (nothing for a pack without one; no "made by" wording), then a small
 "Owned" or "Skipped" chip when it is; the preview shows the
@@ -386,7 +415,7 @@ fields first (`src/lib/libraryShape.ts`, the same rules the server stores by).
 its own) and leaves out items a built-in pack already has in games whose items must be new
 across packs (Spectrum, Inn Co Hear Ant, Brain Freeze, Don't Say It, Snark Tank, Doodle Brawl,
 Sketchy, Bad Hand, Would You Rather, Smarty Pants, Most Likely To).
-Two filters under the order choose among the packs, each on its own (`cown`, `cskip` in the
+Two filters under the order, folded with it, choose among the packs, each on its own (`cown`, `cskip` in the
 address): Owned (All, the default; Owned; Not owned) and Skipped (All; Skipped; Not skipped, the
 default). "Skip" in a preview leaves the pack out on this phone and returns to the list; "Unskip"
 takes that back. A pack is owned while one of this phone's own packs was imported from it (each
@@ -454,13 +483,20 @@ preview, past its list too) and ticks the new pack, as before.
   the search and order,
   and starts that game's list from its top, so Back from the page always returns to the main menu.
   The list screen (here and over a pack list) is built like the pack pages (`PinnedPanel`): pinned
-  under the header the game picker (on this page), then the search, the order and the Owned and Skipped filters,
-  which fold away, then a "Packs" row with the fold's button ("Filters" with an arrow, spoken
-  "Hide search and filters" or "Show search and filters"); only the packs, their states and "Show
-  more" scroll. While folded with a search or a filter other than the default (Owned: All;
-  Skipped: Not skipped) the button reads "Filters on" in the accent. The fold has its own remembered choice,
-  apart from the setups' and the pack editors', with the same start (shown on a screen 700 px tall
-  or more). Leaving for a preview and coming Back finds the packs scrolled where they were.
+  under the header and always shown, folded or not, the game picker (on this page) and the search;
+  under them the order and the Owned and Skipped filters fold away, then a "Packs" row with the
+  fold's button ("Filters" with an arrow, spoken "Hide filters" or "Show filters"); only the packs,
+  their states and "Show more" scroll. While folded with a filter other than the default (Owned:
+  All; Skipped: Not skipped) the button reads "Filters on" in the accent (the search never counts:
+  it is always in sight). The fold has its own remembered choice, apart from the setups' and the
+  pack editors'; until the phone has made one it starts folded, on any screen.
+  A round "+" (54 px, accent, tip and spoken name "Make a pack", `CommunityMake`) sits at the bottom
+  right of the list, sticking to the scroller's bottom edge above any bar pinned under it; the
+  list ends with room under its last row and "Show more" so it never covers them. It opens the
+  "Make a pack" screen of the game shown (`src/lib/makePath.ts`, the one place that address is
+  made, Remake included): over a pack list, the same screen Add pack → New opens (Don't Say It: its
+  new-pack editor); on this page, the game chosen in the picker (the picker has no "all games").
+  Back from there returns to the Community list as it was left. Leaving for a preview and coming Back finds the packs scrolled where they were.
   Opened from the main menu it starts on the first game with fresh lists. "Import" in a preview
   saves the pack in that game's packs (not ticked) and returns to the list exactly as it was left
   (same game, search, order, loaded pages and scroll), with a note pinned at the bottom,
@@ -489,6 +525,16 @@ preview, past its list too) and ticks the new pack, as before.
   fresh random username when it loses focus or the page is left. Nobody checks that usernames are
   unique. It is the name the room games' Join screens start with (see the shared room link) and
   goes with every pack the phone shares to the Community library.
+- **Save to** (`SaveTo`, `src/lib/saveTo.ts`; the makers that can add to one of the player's own
+  packs: Heads Down., Inn Co Hear Ant, Brain Freeze): shown only while the player has an own pack.
+  Closed, one box as tall as a plain field under the label "Save to", reading "A new pack" or "Add
+  to" and the pack's icon (if it has one) and name. Tapping it drops a panel over the page under
+  it: the pack lists' own search and sort toggles (`ListTools`, remembered per game, "Search your
+  packs", "3 of 12" while searching), then "A new pack" pinned as the first row, never scrolled
+  away nor hidden by a search, then the player's own packs in a window that scrolls on its own,
+  searched by name and sorted as the pack lists are (packs without a date count as oldest), a ✓ on
+  the current choice ("No packs match." when a search leaves none). Choosing a row closes it and
+  sets where the items go; a tap outside or Escape closes it unchanged.
 - **Rules** live in each game's "?" popup, not on its screens; the popup sits on setup and, in the
   pass-the-phone games, on every hand-off too.
 - **Settings behind a card** (`RulesCard`): a setup keeps players or teams and packs on the page and
@@ -680,7 +726,7 @@ shout clues; the holder tilts down for "got it", up for "pass".
   do nothing; in a Tap round tilting does nothing. A Tilt round on a phone that cannot feel
   motion takes taps instead, so it can always be played (`accepts` in `round.ts`).
   Between its name and its words, a pack's icon is a box that takes one character, typed or pasted ("Type or paste one emoji or letter"), shown large beside it: anything longer is cut to its first character as a person sees it (`oneIcon` in `src/lib/icon.ts`: a flag, a skin-toned or joined emoji like 👩‍🚀, or an accented letter is one), and an empty box means the default 🃏. Pack files and the Community library carry the icon (the library keeps it only when it is exactly one character); older packs keep theirs. No other game's packs have an icon.
-  On the player's own packs (not built-ins), "🧙 Add more" (`AddMore`, `src/lib/addMore.ts`) asks how many (10–80, default 20) and for an optional steer, then the wizard writes more in the pack's spirit (the request carries its name, description and every word, so none repeats); they stream into `Triage` for review and the kept ones go on top. No wizard: the magic-words box in place of the form.
+  On the player's own packs (not built-ins), "🧙 Add more" (`AddMore`, `src/lib/addMore.ts`) asks for a cap (see "How many"; steps 10–80, default 20) and for an optional steer, then the wizard writes more in the pack's spirit (the request carries its name, description and every word, so none repeats); they stream into `Triage` for review and the kept ones go on top. No wizard: the magic-words box in place of the form.
 - **Start tap**: `unlockAudio()`, `requestMotion()` (iOS prompt), sample gravity for the sign fix
   (`axisSignFromLookingAt`) and for where the page's top is (below), `keepAwake(true)`, and on
   Android try fullscreen + landscape lock (guarded; iOS has neither). Both samples are read

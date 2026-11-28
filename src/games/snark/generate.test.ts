@@ -41,7 +41,8 @@ describe('Snark Tank wizard lines', () => {
     expect([10, 15, 30, 3].map(finalsFor)).toEqual([2, 3, 6, 1]);
     const p = buildPrompt('Roommates', 30, 6, ['A terrible name for a boat']);
     expect(p).toContain('The player asks for: Roommates');
-    expect(p).toContain('Write 30 prompts with stock answers and 6 finals');
+    expect(p).toContain('Write no more than about 30 prompts with stock answers and 6 finals.');
+    expect(p).not.toMatch(/Write \d/);
     expect(p).toMatch(/already in use[^\n]*\nA terrible name for a boat$/);
     expect(SYSTEM).toMatch(/3 to 14 words, sentence case, no punctuation at the end/);
     expect(SYSTEM).toMatch(/Stock answers[^\n]*1 to 8 words/);
@@ -61,7 +62,7 @@ describe('Snark Tank wizard streams', () => {
       'THE WORST CHORE TO GET STUCK WITH | Dishes', // a repeat
     ];
     const got: string[] = [];
-    await generateItems({ theme: 'Roommates', count: 2, avoid: ['a terrible name for a boat'], onItem: (i) => got.push(`${i.kind}: ${i.prompt}`) });
+    await generateItems({ theme: 'Roommates', about: 2, avoid: ['a terrible name for a boat'], onItem: (i) => got.push(`${i.kind}: ${i.prompt}`) });
     expect(got).toEqual(['prompt: The worst chore to get stuck with', 'final: Three rules for a shared fridge', 'prompt: What your roommate does when you leave']);
   });
 
@@ -69,9 +70,9 @@ describe('Snark Tank wizard streams', () => {
     reply = ['A rule for the group chat | No voice notes', 'Final: Three rules for a shared fridge | Label it | Mine | Ours', 'The worst chore to get stuck with | Dishes', 'A new house rule nobody asked for | Shoes off, socks off'];
     const pack: SnarkPack = { id: 'mine', name: 'Home', blurb: '12 prompts', prompts: ['A rule for the group chat'], finals: [{ prompt: 'Three rules for a shared fridge', house: ['a', 'b', 'c'] }] };
     const got: string[] = [];
-    await moreItems(pack, ['The worst chore to get stuck with'], { count: 5, steer: '', avoid: [], onItem: (i) => got.push(i.prompt) });
+    await moreItems(pack, ['The worst chore to get stuck with'], { count: 5, about: 5, steer: '', avoid: [], onItem: (i) => got.push(i.prompt) });
     const prompt = sent.at(-1)!.prompt;
-    expect(prompt).toContain('Write 5 more prompts with stock answers and 1 final');
+    expect(prompt).toContain('Write no more than about 5 prompts with stock answers and 1 final.');
     expect(prompt).not.toContain('About:');
     expect(prompt).toMatch(/Already in the pack[^\n]*\nA rule for the group chat\nThree rules for a shared fridge/);
     expect(got).toEqual(['A new house rule nobody asked for']);
@@ -82,7 +83,7 @@ describe('Snark Tank wizard streams', () => {
     expect(toFill(pack)).toEqual(['A bad name for a dog?', 'The worst first date idea']);
     reply = ['a bad name for a dog | Sir Barksalot', 'A prompt nobody asked about | Hm', 'The worst first date idea | Splitting a single grape', 'A rule for the group chat | Ignored'];
     const got: { prompt: string; safety: string }[] = [];
-    await fillStock(pack, { count: 1, steer: 'sillier', avoid: [], onItem: (s) => got.push(s) });
+    await fillStock(pack, { count: 1, about: 1, steer: 'sillier', avoid: [], onItem: (s) => got.push(s) });
     expect(sent.at(-1)!.prompt).toMatch(/these 2 prompts:\nA bad name for a dog\?\nThe worst first date idea\n\nThe player asks for: sillier$/);
     expect(got).toEqual([{ prompt: 'A bad name for a dog?', safety: 'Sir Barksalot' }, { prompt: 'The worst first date idea', safety: 'Splitting a single grape' }]);
     expect(toFill(pack, got.slice(0, 1))).toEqual(['The worst first date idea']);

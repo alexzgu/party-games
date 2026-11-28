@@ -89,7 +89,7 @@
 </div>
 
 {#if browsing}
-  <div class="layer" data-keep-scroll="community"><Community {game} onclose={closeCommunity} onimport={fromCommunity} /></div>
+  <div class="layer" data-keep-scroll="community"><Community {game} onclose={closeCommunity} onimport={fromCommunity} {onmake} /></div>
 {/if}
 
 <style>

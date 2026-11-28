@@ -3,13 +3,17 @@
 // Doodle Brawl pack on the phone (src/lib/listWizard.ts).
 import type { ListWizard } from '../../lib/listWizard';
 import { BRAWL_LISTS } from './rules';
+import { mostFor, type CapRange } from '../../lib/cap';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 
 export const THEME_CHIPS = ['Office life', 'Roommates', 'Dating apps', 'Family reunions', 'Group chats', 'College', 'The gym', 'Road trips', 'Weddings', 'Pets', 'Holidays', 'After dark'];
 
+/** One item's lines, a title, up to 60 characters: about 18 tokens. */
+const MOST = mostFor(SERVER_MAX_TOKENS, 18);
 /** "Make a pack": how many titles to ask for (24 run a full room of eight on their own). */
-export const MAKE_RANGE = { start: 30, min: 10, max: 60, step: 5 };
+export const MAKE_RANGE: CapRange = { start: 30, min: 10, max: 60, step: 5, most: MOST };
 /** "🧙 Add more" on a pack: how many titles to ask for. */
-export const MORE_RANGE = { start: 15, min: 5, max: 40, step: 5 };
+export const MORE_RANGE: CapRange = { start: 15, min: 5, max: 40, step: 5, most: MOST };
 
 export const SYSTEM = `You write titles for Doodle Brawl, a party drawing game. Each player gets a secret title and draws a fighter who deserves it; then the room votes on which fighter fits the title best.
 

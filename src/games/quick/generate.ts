@@ -7,6 +7,8 @@ import { promptKey } from './logic';
 import { cleanPrompt, promptError, promptLine } from './parse';
 import type { ChangeGame } from '../../lib/wizardChange';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
+import { mostFor, type CapRange } from '../../lib/cap';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 
 export const THEME_CHIPS = ['Food & drink', 'Movies & TV', 'Music', 'Sports', 'Around the house', 'Animals', 'Travel', 'School & work', '2000s throwback', 'After dark'];
 
@@ -57,7 +59,8 @@ export async function generatePrompts(opts: { theme: string; existing: string[];
 }
 
 /** "🧙 Add more" on a pack: how many prompts to ask for. */
-export const MORE_RANGE = { start: 15, min: 5, max: 40, step: 5 };
+/** A prompt's line, 2 to 8 words: about 12 tokens. */
+export const MORE_RANGE: CapRange = { start: 15, min: 5, max: 40, step: 5, most: mostFor(SERVER_MAX_TOKENS, 12) };
 
 const readPrompt = (line: string) => {
   const p = cleanPrompt(line);
@@ -81,6 +84,6 @@ export function morePrompts(pack: QuickPack, others: readonly string[], run: Mor
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: pack.name, blurb: pack.blurb, have, others }, run, 'prompts'),
-    count: run.count, maxTokens: 3000, read: readPrompt, keyOf: promptKey, taken: [...have, ...others].map(promptKey), onItem: run.onItem, signal: run.signal,
+    count: run.about, maxTokens: SERVER_MAX_TOKENS, read: readPrompt, keyOf: promptKey, taken: [...have, ...others].map(promptKey), onItem: run.onItem, signal: run.signal,
   });
 }

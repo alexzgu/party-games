@@ -3,7 +3,7 @@
   import type { PackGameId } from '../app.config';
   import Screen from './Screen.svelte';
   import Button from './Button.svelte';
-  import Stepper from './Stepper.svelte';
+  import CapCount from './CapCount.svelte';
   import Triage from './Triage.svelte';
   import PasteList from './PasteList.svelte';
   import Segmented from './Segmented.svelte';
@@ -23,7 +23,8 @@
   import { afterRun, libraryOn, passedSoFar, shareWizardPack } from '../lib/library';
   import { NO_ROOM, putSplit, type AnyPack } from '../lib/packfile';
   import { addItems, itemKey, packItems, parseLists, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
-  import { askLine, changeGame, generateItems, type ListWizard } from '../lib/listWizard';
+  import { askLine, changeGame, generateItems, listCapRule, type ListWizard } from '../lib/listWizard';
+  import { aboutFor, changeFloor, type Cap, type CapRange } from '../lib/cap';
 
   // "Make a pack" for a list pack (Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants):
   // paste a list, one item per line (numbers, bullets and quotes dropped), or tell Fizzwick what you
@@ -48,7 +49,7 @@
     specs: readonly ListSpec[];
     packs: () => Pack[];
     wizard: ListWizard;
-    range: { start: number; min: number; max: number; step: number };
+    range: CapRange;
     chips: readonly string[];
     /** Which list a pasted line goes in; none: the paste box has a switch for it (Sketchy). */
     route?: (line: string) => string;
@@ -74,7 +75,7 @@
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
   let theme = $state('');
   // svelte-ignore state_referenced_locally
-  let count = $state(range.start);
+  let count = $state<Cap>(range.start);
   // svelte-ignore state_referenced_locally
   let pasteField = $state(specs[0].field);
   let items = $state<ListItem[]>([]);
@@ -92,7 +93,9 @@
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
   const ask = $derived(remakeAsk(theme, source, game));
   const keyOf = $derived(itemKey(specs));
-  const lists = $derived(askLine(wizard, wizard.split(count)));
+  /** The soft ceiling Fizzwick is given for the cap. */
+  const about = $derived(aboutFor(count, range.most));
+  const lists = $derived(count === null ? '' : askLine(wizard, wizard.split(count)));
   const pasteSpec = $derived(specs.find((x) => x.field === pasteField) ?? specs[0]);
   const one = $derived(specs.length > 1 ? 'items' : specs[0].many);
 
@@ -101,7 +104,7 @@
   /** "Ask for changes" on Fizzwick's items. */
   // svelte-ignore state_referenced_locally
   const changes = new Changes({
-    game: remakeChange(changeGame(wizard, range.max), () => block), request: () => ask, asked: () => count, avoid: () => packs().flatMap((p) => packItems(specs, p)),
+    game: remakeChange(changeGame(wizard, range.max), () => block), request: () => ask, asked: () => changeFloor(count, items.filter((i) => i.field === specs[0].field).length), about: () => about, avoid: () => packs().flatMap((p) => packItems(specs, p)),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => packName, onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = libraryOn(game) && passedSoFar(byPass, n); error = ''; },
   });
@@ -143,7 +146,7 @@
     try {
       const avoid = [...items, ...packs().flatMap((p) => packItems(specs, p))];
       const onName = packName.wanted ? (s: string) => packName.suggest(s) : undefined;
-      const n = await generateItems(wizard, { theme: ask, count, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal, source: block });
+      const n = await generateItems(wizard, { theme: ask, about, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal, source: block });
       if (!c.signal.aborted && n === 0) error = `No usable ${one} came back. Try again or ask for something else.`;
     } catch (e) {
       error = (e as Error).message;
@@ -201,9 +204,9 @@
           <button type="button" class="chip" class:on={theme === t} onclick={() => (theme = t)}>{t}</button>
         {/each}
       </div>{/if}
-      <Stepper label="How many {specs[0].many}" bind:value={count} min={range.min} max={range.max} step={range.step} />
+      <CapCount bind:value={count} {range} noun={specs[0].many} />
       <WizardEffort />
-      <p class="faint small">Fizzwick writes {lists}. You keep the good ones.</p>
+      <p class="faint small">Fizzwick writes as many good ones as he can{lists ? `, up to ${lists}` : ''}. You keep the best.</p>
       <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes it; you choose what to keep">✨ Make pack</Button>
     </form>
   {:else}
@@ -218,7 +221,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your {one}…</p>
     {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
-    <Triage {items} {keyOf} bind:dropped streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+    <Triage {items} {keyOf} bind:dropped cap={listCapRule(wizard, count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
       {#snippet below()}<WizardChanges {changes} />{/snippet}
       {#snippet item(i: ListItem)}
         <span class="it">

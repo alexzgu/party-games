@@ -4,13 +4,17 @@
 // phone (src/lib/listWizard.ts).
 import type { ListWizard } from '../../lib/listWizard';
 import { SKETCH_LISTS } from './rules';
+import { mostFor, type CapRange } from '../../lib/cap';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 
 export const THEME_CHIPS = ['Movies and TV', 'Food', 'Animals', 'Sports', 'Office life', 'Camping', 'The beach', 'Holidays', 'College', 'Music', 'Video games', 'After dark'];
 
+/** One item's lines, a word (about 5) and its share of ideas (one per three, about 15): about 10 tokens. */
+const MOST = mostFor(SERVER_MAX_TOKENS, 10);
 /** "Make a pack": how many words to ask for (ideas: one per three). */
-export const MAKE_RANGE = { start: 45, min: 15, max: 120, step: 15 };
+export const MAKE_RANGE: CapRange = { start: 45, min: 15, max: 120, step: 15, most: MOST };
 /** "🧙 Add more" on a pack: how many words to ask for. */
-export const MORE_RANGE = { start: 30, min: 15, max: 90, step: 15 };
+export const MORE_RANGE: CapRange = { start: 30, min: 15, max: 90, step: 15, most: MOST };
 /** Ideas to ask for with `words` words: one per three, at least five. */
 export const ideasFor = (words: number): number => Math.max(5, Math.round(words / 3));
 

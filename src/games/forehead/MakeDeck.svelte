@@ -2,10 +2,12 @@
   import { onDestroy, untrack } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
-  import Stepper from '../../components/Stepper.svelte';
+  import CapCount from '../../components/CapCount.svelte';
+  import { aboutFor, capRule, changeFloor, type Cap } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
+  import SaveTo from '../../components/SaveTo.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
   import { customDecks, dedupe, slugify, wordDecks, type WordDeck } from '../../lib/content';
   import { afterRun, passedSoFar, shareWizardPack } from '../../lib/library';
@@ -40,7 +42,9 @@
   const packName = new PackName();
   // The review demo is a wizard review: the name field starts with a name.
   if (start.demo) packName.begin('wizard', '', 'Wizard pack');
-  let count = $state(MAKE_RANGE.start);
+  let count = $state<Cap>(MAKE_RANGE.start);
+  /** The soft ceiling Fizzwick is given for the cap. */
+  const about = $derived(aboutFor(count, MAKE_RANGE.most));
   let phase = $state<'form' | 'triage'>(start.demo ? 'triage' : 'form');
   let items = $state<string[]>(start.demo ? ['Moon Landing', 'Taylor Swift', 'Pizza Rat', 'Spider-Man', 'Eiffel Tower', 'Karaoke Night', 'Hot Dog Eating Contest', 'Netflix and Chill', 'Zebra Crossing'] : []);
   let streaming = $state(start.demo);
@@ -73,7 +77,7 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's words. */
   const changes = new Changes({
-    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => count, avoid: () => targetDeck?.words ?? [],
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), about: () => about, avoid: () => targetDeck?.words ?? [],
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => (targetDeck ? null : packName), onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
   });
@@ -104,7 +108,7 @@
     const onName = !targetDeck && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     try {
       await generateWords({
-        theme: ask, count, signal: ctl.signal, source: block,
+        theme: ask, about, signal: ctl.signal, source: block,
         avoid: [...(targetDeck?.words ?? []), ...items],
         onItem: (w) => items.push(w),
         onName,
@@ -181,13 +185,7 @@
 
 {#snippet saveTo()}
   {#if mine.length}
-    <label class="field">
-      <span class="lbl">Save to</span>
-      <select bind:value={target}>
-        <option value="new">A new pack</option>
-        {#each mine as d (d.id)}<option value={d.id}>Add to {d.emoji} {d.name}</option>{/each}
-      </select>
-    </label>
+    <SaveTo bind:value={target} packs={mine} key="forehead:saveto" />
   {/if}
 {/snippet}
 
@@ -215,10 +213,10 @@
             <button type="button" class="chip" class:on={theme === t} onclick={() => chip(t)}>{t}</button>
           {/each}
         </div>{/if}
-        <Stepper label="How many words" bind:value={count} min={MAKE_RANGE.min} max={MAKE_RANGE.max} step={MAKE_RANGE.step} />
+        <CapCount bind:value={count} range={MAKE_RANGE} noun="words" />
         {@render saveTo()}
         <WizardEffort />
-        <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count}</Button>
+        <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count === null ? 'words' : `up to ${count}`}</Button>
       </form>
     {/if}
   {:else}
@@ -249,7 +247,7 @@
         <Button size="sm" variant="secondary" onclick={run} disabled={changes.writing}>Try again</Button>
       </div>
     {/if}
-    <Triage {items} keyOf={itemKey} bind:dropped streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' && ask ? run : undefined}>
+    <Triage {items} keyOf={itemKey} bind:dropped cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' && ask ? run : undefined}>
       {#snippet item(s: string)}<span class="word">{s}</span>{/snippet}
       {#snippet below()}{#if mode === 'claude' && ask}<WizardChanges {changes} />{/if}{/snippet}
     </Triage>

@@ -16,8 +16,10 @@ describe('moreWords', () => {
   it('asks with the pack and every word on screen, and hands over only new words, up to the count', async () => {
     const deck = { id: 'my-x', name: 'Party Night', emoji: '🎉', blurb: 'Conjured by Fizzwick: parties', words: ['Moon Landing'] };
     const got: string[] = [];
-    const n = await moreWords(deck, { count: 3, steer: 'more 2000s', avoid: ['Pizza Rat'], onItem: (w) => got.push(w) });
-    expect(sent[0].prompt).toContain('Write 3 more items');
+    const n = await moreWords(deck, { count: 3, about: 3, steer: 'more 2000s', avoid: ['Pizza Rat'], onItem: (w) => got.push(w) });
+    expect(sent[0].prompt).toContain('Write new items for this pack');
+    expect(sent[0].prompt).toContain('Write no more than about 3 items.');
+    expect(sent[0].prompt).not.toMatch(/Write \d/);
     expect(sent[0].prompt).toContain('Pack: Party Night');
     expect(sent[0].prompt).toContain('The player asks for: more 2000s');
     expect(sent[0].prompt).toMatch(/Pizza Rat\nMoon Landing/);

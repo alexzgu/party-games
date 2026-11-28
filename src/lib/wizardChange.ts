@@ -21,8 +21,8 @@ export const REMOVED_CHARS = 4000;
 export interface ChangeGame<T, A = T> {
   system: string;
   maxTokens: number;
-  /** The first run's prompt for `request` and `count`, with no avoid list and no name ask. */
-  first: (request: string, count: number) => string;
+  /** The first run's prompt for `request` and its soft ceiling `about` (cap.ts), with no avoid list and no name ask. */
+  first: (request: string, about: number) => string;
   /** One item as the line the game's reader reads (`read(line(t))` gives `t` back). */
   line: (t: T) => string;
   /** One streamed line to an item, or null when it is not a usable one. */
@@ -83,9 +83,11 @@ export function parts<T, A>(g: ChangeGame<T, A>, kept: readonly T[], asked: numb
 }
 
 export interface ChangeAsk<T, A> {
-  /** What the player first asked for, and how many. */
+  /** What the player first asked for, and the least the change writes back (cap.ts `changeFloor`). */
   request: string;
   asked: number;
+  /** The first run's soft ceiling, so its prompt is repeated as sent; none: `asked`. */
+  about?: number;
   /** The list on screen: kept items (in order) and the ones the player removed. */
   kept: readonly T[];
   removed: readonly T[];
@@ -135,7 +137,7 @@ export function changeTurns<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A>, part:
     : `Write the whole list again: exactly ${g.describe(counts)}, in the same format. Keep the ones that still fit the change and replace the rest.`;
   const tail = [whole];
   if (o.named && at === 0) tail.push(NAME_ASK);
-  const first = g.first(o.request, o.asked);
+  const first = g.first(o.request, o.about ?? o.asked);
   // An assistant message cannot be empty: a list with nothing kept says so.
   const list = part.kept.map(g.line).join('\n') || '(The player removed every item.)';
   let room = MAX_REQUEST_BYTES - OVERHEAD - bytes(g.system) - bytes(first) - bytes(list) - bytes([...head, ...tail].join('\n\n')) - 300;

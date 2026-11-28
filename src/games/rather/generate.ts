@@ -3,13 +3,17 @@
 // to every Would You Rather pack on the phone (src/lib/listWizard.ts).
 import type { ListWizard } from '../../lib/listWizard';
 import { RATHER_LISTS } from './rules';
+import { mostFor, type CapRange } from '../../lib/cap';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 
 export const THEME_CHIPS = ['Superpowers', 'Food', 'Dating', 'Work', 'Money', 'Travel', 'Pop culture', 'College', 'Gross', 'Impossible choices', 'Roommates', 'After dark'];
 
+/** One item's lines, a question, up to 130 characters: about 30 tokens. */
+const MOST = mostFor(SERVER_MAX_TOKENS, 30);
 /** "Make a pack": how many questions to ask for. */
-export const MAKE_RANGE = { start: 30, min: 10, max: 60, step: 5 };
+export const MAKE_RANGE: CapRange = { start: 30, min: 10, max: 60, step: 5, most: MOST };
 /** "🧙 Add more" on a pack: how many questions to ask for. */
-export const MORE_RANGE = { start: 15, min: 5, max: 40, step: 5 };
+export const MORE_RANGE: CapRange = { start: 15, min: 5, max: 40, step: 5, most: MOST };
 
 export const SYSTEM = `You write questions for Would You Rather, a party game. The app shows "Would you rather" in front of each question, so you write only the rest: two choices joined by "or". Everyone picks a side, then the room argues about it.
 

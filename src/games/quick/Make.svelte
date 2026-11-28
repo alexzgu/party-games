@@ -5,6 +5,7 @@
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
+  import SaveTo from '../../components/SaveTo.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
   import { customQuick, slugify, type QuickPack } from '../../lib/content';
   import { hasKey, WANTS } from '../../lib/claude';
@@ -165,13 +166,7 @@
 
 {#snippet saveTo()}
   {#if myPacks.length}
-    <label class="dest">
-      <span>Save to</span>
-      <select bind:value={dest}>
-        <option value="new">A new pack</option>
-        {#each myPacks as p (p.id)}<option value={p.id}>Add to “{p.name}”</option>{/each}
-      </select>
-    </label>
+    <SaveTo bind:value={dest} packs={myPacks} key="quick:saveto" />
   {/if}
 {/snippet}
 
@@ -233,7 +228,6 @@
   .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
   .chip { min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong); background: var(--surface); font-weight: 600; }
   .chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
-  .dest { display: flex; flex-direction: column; gap: var(--s-1); font-weight: 600; color: var(--text-dim); }
   .error { display: flex; flex-direction: column; gap: var(--s-2); align-items: flex-start; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: color-mix(in srgb, var(--c-bad) 16%, var(--surface)); }
   .waiting { display: flex; align-items: center; gap: var(--s-2); color: var(--text-dim); }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }

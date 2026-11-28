@@ -3,13 +3,17 @@
 // Smarty Pants pack on the phone (src/lib/listWizard.ts).
 import type { ListWizard } from '../../lib/listWizard';
 import { TRIVIA_LISTS } from './rules';
+import { mostFor, type CapRange } from '../../lib/cap';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 
 export const THEME_CHIPS = ['A bit of everything', 'Science', 'History', 'Geography', 'Movies', 'TV', 'Music', 'Sports', 'Food and drink', 'Animals', 'Video games', 'The 2000s'];
 
+/** One item's lines, a question with its four answers: about 55 tokens. */
+const MOST = mostFor(SERVER_MAX_TOKENS, 55);
 /** "Make a pack": how many questions to ask for. */
-export const MAKE_RANGE = { start: 30, min: 10, max: 60, step: 5 };
+export const MAKE_RANGE: CapRange = { start: 30, min: 10, max: 60, step: 5, most: MOST };
 /** "🧙 Add more" on a pack: how many questions to ask for. */
-export const MORE_RANGE = { start: 15, min: 5, max: 40, step: 5 };
+export const MORE_RANGE: CapRange = { start: 15, min: 5, max: 40, step: 5, most: MOST };
 
 export const SYSTEM = `You write questions for Smarty Pants, a multiple-choice trivia game played on phones at a party. Each question has one right answer and three wrong ones; the app shuffles the four answers.
 

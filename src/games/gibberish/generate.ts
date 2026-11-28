@@ -6,6 +6,8 @@ import { morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import { answerKey, cardLine, parseLine } from './parse';
 import type { ChangeGame } from '../../lib/wizardChange';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
+import { mostFor, type CapRange } from '../../lib/cap';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 
 export const THEME_CHIPS = ['Movies', 'Famous people', 'Food & drink', 'Songs', 'TV shows', 'Brands', 'Places', 'Sayings', 'Animals', '2000s throwback'];
 
@@ -87,7 +89,8 @@ export const CHANGE: ChangeGame<GibberishCard> = {
 };
 
 /** "🧙 Add more" on a pack: how many cards to ask for. */
-export const MORE_RANGE = { start: 10, min: 5, max: 30, step: 5 };
+/** A card's line, "Phrase | Answer | Category": about 25 tokens. */
+export const MORE_RANGE: CapRange = { start: 10, min: 5, max: 30, step: 5, most: mostFor(SERVER_MAX_TOKENS, 25) };
 
 /** The category most of the pack's cards share, for a card that comes without one. */
 function usualHint(cards: readonly GibberishCard[]): string {
@@ -106,7 +109,7 @@ export function moreCards(pack: GibberishPack, others: readonly GibberishCard[],
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: pack.name, blurb: pack.blurb, have: have.map((c) => c.answer), others: others.map((c) => c.answer), listed: 'their answers' }, run, 'cards'),
-    count: run.count, maxTokens: 4000, read: (line) => parseLine(line, hint), keyOf: answerKey,
+    count: run.about, maxTokens: SERVER_MAX_TOKENS, read: (line) => parseLine(line, hint), keyOf: answerKey,
     taken: [...have, ...others, ...EXAMPLES.map((e) => parseLine(e)!)].map(answerKey), onItem: run.onItem, signal: run.signal,
   });
 }

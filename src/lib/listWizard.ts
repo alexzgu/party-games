@@ -6,13 +6,16 @@ import { MAX_LISTED_CHARS, morePrompt, streamMore, within, type MoreRun } from '
 import { checked, itemKey, packItems, type ListItem, type ListPack, type ListSpec } from './listPack';
 import { askedFor, withNameAsk } from './wizardAsk';
 import type { ChangeGame } from './wizardChange';
+import { amountLine, type Cap } from './cap';
+import type { CapRule } from './overCap';
+import { SERVER_MAX_TOKENS } from './wizard';
 
 export interface ListWizard {
   specs: readonly ListSpec[];
   system: string;
   /** Each list's line label, by field ("Prompt"). */
   labels: Record<string, string>;
-  /** How many of each list one ask for `count` wants; the main (first) list gets `count` itself. */
+  /** How many of each list go with `count` of the main (first) list, which gets `count` itself. */
   split: (count: number) => Record<string, number>;
 }
 
@@ -32,19 +35,28 @@ export function readLine(w: ListWizard, line: string): ListItem | null {
 /** An item as the line `readLine` reads: "Prompt: …". */
 export const itemLine = (w: ListWizard, i: ListItem): string => `${w.labels[i.field]}: ${i.text}`;
 
+/** "prompts and answers": the lists asked for, by name. */
+const kinds = (w: ListWizard, counts: Record<string, number>): string => w.specs.filter((s) => counts[s.field]).map((s) => s.many).join(' and ');
+
 /** "30 prompts and 120 answers" (a list asked for none is left out). */
 export const askLine = (w: ListWizard, counts: Record<string, number>): string =>
   w.specs.filter((s) => counts[s.field]).map((s) => `${counts[s.field]} ${counts[s.field] === 1 ? s.one : s.many}`).join(' and ');
+
+/** The review's rule over the cap: each list's share of it ("30 prompts and 120 answers" with several lists). */
+export const listCapRule = (w: ListWizard, cap: Cap): CapRule<ListItem> | null =>
+  cap === null ? null : { caps: w.split(cap), kindOf: (i) => i.field, describe: w.specs.length > 1 ? (c) => askLine(w, c) : undefined };
 
 /** Items as the request lists them: "Prompt: …". */
 const listed = (w: ListWizard, items: readonly ListItem[]): string[] => items.map((i) => itemLine(w, i));
 
 /**
- * The prompt for a new pack from the player's `request`, never an item in `avoid`; `named`: ask for
- * a pack name too; `source`: a pack to remake (remake.ts), as its own block after the request.
+ * The prompt for a new pack from the player's `request`, at most about `about` of the main list,
+ * never an item in `avoid`; `named`: ask for a pack name too; `source`: a pack to remake
+ * (remake.ts), as its own block after the request.
  */
-export function buildPrompt(w: ListWizard, request: string, count: number, avoid: readonly ListItem[], named = false, source = ''): string {
-  const parts = withNameAsk([askedFor(request, 'a mix of everything', source), `Write ${askLine(w, w.split(count))} that fit the request.`], named);
+export function buildPrompt(w: ListWizard, request: string, about: number, avoid: readonly ListItem[], named = false, source = ''): string {
+  const counts = w.split(about);
+  const parts = withNameAsk([askedFor(request, 'a mix of everything', source), amountLine(kinds(w, counts), askLine(w, counts))], named);
   const used = within(listed(w, avoid), MAX_LISTED_CHARS);
   if (used.length) parts.push(`These are already in use, so never use them again or closely rephrase them:\n${used.join('\n')}`);
   return parts.join('\n\n');
@@ -57,7 +69,7 @@ function stream(w: ListWizard, o: Stream): Promise<number> {
   const total = Object.values(left).reduce((n, x) => n + x, 0);
   const key = itemKey(w.specs);
   return streamMore<ListItem>({
-    system: w.system, prompt: o.prompt, count: total, maxTokens: 8000,
+    system: w.system, prompt: o.prompt, count: total, maxTokens: SERVER_MAX_TOKENS,
     read: (line) => { const i = readLine(w, line); return i && (left[i.field] ?? 0) > 0 ? i : null; },
     keyOf: key, taken: o.taken.map(key), signal: o.signal, onName: o.onName,
     onItem: (i) => { left[i.field]--; o.onItem(i); },
@@ -65,11 +77,11 @@ function stream(w: ListWizard, o: Stream): Promise<number> {
 }
 
 /**
- * "Make a pack": `count` items for the player's request, never one in `avoid` (every pack's of the
+ * "Make a pack": at most about `about` of the main list (and the others to go with it) for the player's request, never one in `avoid` (every pack's of the
  * game, and those on screen). With `onName`, Fizzwick also suggests the pack's name, handed there.
  */
-export function generateItems(w: ListWizard, o: { theme: string; count: number; avoid: readonly ListItem[]; onItem: (i: ListItem) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string }): Promise<number> {
-  return stream(w, { prompt: buildPrompt(w, o.theme, o.count, o.avoid, !!o.onName, o.source), counts: w.split(o.count), taken: o.avoid, onItem: o.onItem, onName: o.onName, signal: o.signal });
+export function generateItems(w: ListWizard, o: { theme: string; about: number; avoid: readonly ListItem[]; onItem: (i: ListItem) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string }): Promise<number> {
+  return stream(w, { prompt: buildPrompt(w, o.theme, o.about, o.avoid, !!o.onName, o.source), counts: w.split(o.about), taken: o.avoid, onItem: o.onItem, onName: o.onName, signal: o.signal });
 }
 
 /** "Ask for changes" on the review of Fizzwick's items; `max` is the most one run on the make screen asks for. */
@@ -77,7 +89,7 @@ export function changeGame(w: ListWizard, max: number): ChangeGame<ListItem> {
   const key = itemKey(w.specs);
   return {
     system: w.system, maxTokens: 8000, max,
-    first: (request, count) => buildPrompt(w, request, count, []),
+    first: (request, about) => buildPrompt(w, request, about, []),
     line: (i) => itemLine(w, i), read: (line) => readLine(w, line), keyOf: key,
     kindOf: (i) => i.field, split: w.split, describe: (c) => askLine(w, c),
     avoidLine: (i) => itemLine(w, i), avoidKey: key,
@@ -87,9 +99,7 @@ export function changeGame(w: ListWizard, max: number): ChangeGame<ListItem> {
 /** "🧙 Add more": more on top of `pack`, never one of its own, of those written this time or of `others` (every other pack's). */
 export function moreItems(w: ListWizard, pack: ListPack, others: readonly ListItem[], run: MoreRun<ListItem>): Promise<number> {
   const have = [...run.avoid, ...packItems(w.specs, pack)];
-  const counts = w.split(run.count);
-  // The main list's count is the stepper's, so "Write 15 more prompts and 60 answers".
-  const noun = askLine(w, counts).replace(/^\d+ /, '');
-  const prompt = morePrompt({ name: pack.name, blurb: pack.blurb, have: listed(w, have), others: listed(w, others) }, run, noun);
+  const counts = w.split(run.about);
+  const prompt = morePrompt({ name: pack.name, blurb: pack.blurb, have: listed(w, have), others: listed(w, others) }, run, kinds(w, counts), askLine(w, counts));
   return stream(w, { prompt, counts, taken: [...have, ...others], onItem: run.onItem, signal: run.signal });
 }

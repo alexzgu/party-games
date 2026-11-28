@@ -2,7 +2,9 @@
   import { onDestroy, type Snippet } from 'svelte';
   import Screen from './Screen.svelte';
   import Button from './Button.svelte';
-  import Stepper from './Stepper.svelte';
+  import CapCount from './CapCount.svelte';
+  import { aboutFor, capRule, type Cap, type CapRange } from '../lib/cap';
+  import type { CapRule } from '../lib/overCap';
   import Triage from './Triage.svelte';
   import WizardEffort from './WizardEffort.svelte';
   import MagicWords from './MagicWords.svelte';
@@ -27,13 +29,14 @@
     cta = '',
     title = '🧙 Add more',
     accent,
+    capOf = capRule,
   }: {
     /** The pack's name, shown on the screen. */
     name: string;
     /** What the items are called, plural ("words", "cards"). */
     noun: string;
-    /** The count stepper; null when `size` asks instead (Big Board). */
-    range?: { start: number; min: number; max: number; step: number } | null;
+    /** The cap control; null when `size` asks instead (Big Board). */
+    range?: CapRange | null;
     steerHint?: string;
     /** Asks the wizard for `count` more, never one of `avoid` (already on this screen); resolves to how many came. */
     ask: (o: MoreRun<T>) => Promise<number>;
@@ -52,10 +55,13 @@
     /** The screen's title, when not "🧙 Add more" (Snark Tank's "🧙 Fill in stock answers"). */
     title?: string;
     accent?: string;
+    /** The review's rule over the cap, for a game with several lists (one list: the cap itself). */
+    capOf?: (cap: Cap) => CapRule<T> | null;
   } = $props();
 
   // svelte-ignore state_referenced_locally
-  let count = $state(range?.start ?? 1);
+  let count = $state<Cap>(range?.start ?? 1);
+  const about = $derived(range ? aboutFor(count, range.most) : 0);
   let steer = $state('');
   let phase = $state<'form' | 'review'>('form');
   let items = $state<T[]>([]);
@@ -77,7 +83,7 @@
     ctrl?.abort();
     const c = (ctrl = new AbortController());
     try {
-      const n = await ask({ count, steer, avoid: $state.snapshot(items) as T[], signal: c.signal, onItem: (t) => items.push(t) });
+      const n = await ask({ count, about, steer, avoid: $state.snapshot(items) as T[], signal: c.signal, onItem: (t) => items.push(t) });
       if (!c.signal.aborted && n === 0) error = EMPTY_HANDED;
     } catch (e) {
       error = (e as Error).message;
@@ -106,14 +112,14 @@
   {:else if phase === 'form'}
     <form class="stack" onsubmit={(e) => { e.preventDefault(); void run(); }}>
       {#if size}{@render size()}{:else if range}
-        <Stepper label="How many" bind:value={count} min={range.min} max={range.max} step={range.step} />
+        <CapCount bind:value={count} {range} noun={noun} />
       {/if}
       <label class="field">
         <span class="lbl">Anything to steer him? (optional)</span>
         <input type="text" placeholder={steerHint} bind:value={steer} maxlength="120" autocomplete="off" enterkeyhint="go" />
       </label>
       <WizardEffort />
-      <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">{cta || `✨ ${count} more`}</Button>
+      <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">{cta || (count === null ? `✨ More ${noun}` : `✨ Up to ${count} more`)}</Button>
     </form>
   {:else}
     {#if error}
@@ -127,7 +133,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring more {noun}…</p>
     {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
-    <Triage {items} {keyOf} {streaming} wizard onsave={(kept: T[]) => { unsaved = onadd(kept, byPass) || ''; }} oncancel={cancel} onmore={range && keyed ? run : undefined} {item} />
+    <Triage {items} {keyOf} {streaming} cap={range ? capOf(count) : null} wizard onsave={(kept: T[]) => { unsaved = onadd(kept, byPass) || ''; }} oncancel={cancel} onmore={range && keyed ? run : undefined} {item} />
   {/if}
 </Screen>
 
