@@ -4,6 +4,7 @@
 // category | question | the right answer | three wrong answers
 // ("Science | What gas do plants take in from the air? | Carbon dioxide | Oxygen | Nitrogen | Helium").
 import { stripEnd, type ListSpec } from '../../lib/listSpec';
+import type { PackLines } from '../../lib/packLines';
 
 /** What splits the parts: a bar with a space on each side. */
 export const SEP = ' | ';
@@ -87,3 +88,6 @@ export const TRIVIA_LISTS: readonly ListSpec[] = [
     hint: 'Six parts split by " | ": category | question | right answer | three wrong answers.',
   },
 ];
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<{ questions: string[] }> = { what: 'trivia, as category: right answer', lines: (p) => p.questions.map((q) => { const x = parts(q); return `${x.category}: ${x.right}`; }) };

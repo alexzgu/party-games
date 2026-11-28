@@ -12,9 +12,11 @@
   import WizardRequest from './WizardRequest.svelte';
   import PackNameField from './PackNameField.svelte';
   import WizardChanges from './WizardChanges.svelte';
+  import RemakeSource from './RemakeSource.svelte';
   import { WizardChanges as Changes } from '../lib/wizardChanges.svelte';
   import { PackName } from '../lib/packName.svelte';
-  import { wizardBlurb } from '../lib/wizardAsk';
+  import { remakeAsk, remakeBlurb, remakeChange, remakeFrom, sourceBlock } from '../lib/remake';
+  import { route as here } from '../lib/router.svelte';
   import { slugify, type PackMeta } from '../lib/content';
   import { hasKey, WANTS } from '../lib/claude';
   import { sfx } from '../lib/sound';
@@ -83,6 +85,12 @@
   let unsaved = $state('');
   let ctrl: AbortController | null = null;
   onDestroy(() => ctrl?.abort());
+  /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
+  // svelte-ignore state_referenced_locally
+  let source = $state(remakeFrom(here.params, game));
+  const block = $derived(source ? sourceBlock(source, game) : '');
+  /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
+  const ask = $derived(remakeAsk(theme, source, game));
   const keyOf = $derived(itemKey(specs));
   const lists = $derived(askLine(wizard, wizard.split(count)));
   const pasteSpec = $derived(specs.find((x) => x.field === pasteField) ?? specs[0]);
@@ -93,7 +101,7 @@
   /** "Ask for changes" on Fizzwick's items. */
   // svelte-ignore state_referenced_locally
   const changes = new Changes({
-    game: changeGame(wizard, range.max), request: () => theme, asked: () => count, avoid: () => packs().flatMap((p) => packItems(specs, p)),
+    game: remakeChange(changeGame(wizard, range.max), () => block), request: () => ask, asked: () => count, avoid: () => packs().flatMap((p) => packItems(specs, p)),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => packName, onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = libraryOn(game) && passedSoFar(byPass, n); error = ''; },
   });
@@ -125,8 +133,9 @@
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
     byPass = libraryOn(game) && passedSoFar(byPass, items.length);
-    if (!theme.trim()) return;
-    packName.begin('wizard', theme, defaultName);
+    if (!ask.trim()) return;
+    packName.begin('wizard', ask, defaultName);
+    if (source) packName.seed(source.pack.name);
     reviewing = true;
     error = '';
     streaming = true;
@@ -134,7 +143,7 @@
     try {
       const avoid = [...items, ...packs().flatMap((p) => packItems(specs, p))];
       const onName = packName.wanted ? (s: string) => packName.suggest(s) : undefined;
-      const n = await generateItems(wizard, { theme, count, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal });
+      const n = await generateItems(wizard, { theme: ask, count, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal, source: block });
       if (!c.signal.aborted && n === 0) error = `No usable ${one} came back. Try again or ask for something else.`;
     } catch (e) {
       error = (e as Error).message;
@@ -154,9 +163,9 @@
   }
 
   function save(kept: ListItem[]) {
-    const n = packName.saved(theme, defaultName);
+    const n = packName.saved(ask, defaultName);
     const id = newId(n);
-    const pack = afterRun(addItems(empty(id, n, wizardBlurb(theme)), specs, $state.snapshot(kept) as ListItem[]), byPass, true);
+    const pack = afterRun(addItems(empty(id, n, remakeBlurb(theme, source)), specs, $state.snapshot(kept) as ListItem[]), byPass, true);
     const saved = putSplit(game, pack);
     if (!saved.length) { unsaved = NO_ROOM; return; }
     for (const p of saved) void shareWizardPack(game, p as unknown as AnyPack, byPass);
@@ -166,10 +175,10 @@
 </script>
 
 <Screen title="Make a pack" onback={() => { ctrl?.abort(); onback(); }}>
-  {#if !reviewing}
+  {#if !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
   {/if}
-  {#if !reviewing && mode === 'paste'}
+  {#if !reviewing && mode === 'paste' && !source}
     <label class="field">
       <span>Pack name</span>
       <input type="text" bind:value={name} maxlength="40" placeholder="Our friend group" autocomplete="off" />
@@ -185,16 +194,17 @@
     <MagicWords intro={WANTS} />
   {:else if !reviewing}
     <form class="stack" onsubmit={(e) => { e.preventDefault(); void run(); }}>
-      <WizardRequest id="{game}-request" bind:value={theme} placeholder={requestHint} />
-      <div class="chips" role="group" aria-label="Ideas">
+      {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
+      <WizardRequest id="{game}-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : requestHint} />
+      {#if !source}<div class="chips" role="group" aria-label="Ideas">
         {#each chips as t (t)}
           <button type="button" class="chip" class:on={theme === t} onclick={() => (theme = t)}>{t}</button>
         {/each}
-      </div>
+      </div>{/if}
       <Stepper label="How many {specs[0].many}" bind:value={count} min={range.min} max={range.max} step={range.step} />
       <WizardEffort />
       <p class="faint small">Fizzwick writes {lists}. You keep the good ones.</p>
-      <Button type="submit" size="lg" disabled={!theme.trim()} tip="Fizzwick writes it; you choose what to keep">✨ Make pack</Button>
+      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes it; you choose what to keep">✨ Make pack</Button>
     </form>
   {:else}
     <PackNameField name={packName} placeholder={defaultName} />

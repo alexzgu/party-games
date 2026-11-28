@@ -34,12 +34,12 @@ const shape = (cats: number, levels: number) =>
   `${cats} ${cats === 1 ? 'category' : 'categories'} with ${levels} ${levels === 1 ? 'level' : 'levels'} each: ${cats * levels} lines in all, levels numbered 1 to ${levels}`;
 
 /** The prompt for a board from the player's `request`, with no name ask. */
-const boardAsk = (request: string, cats: number, levels: number) =>
-  `${askedFor(request, 'a mix of everything')}\nWrite a board of ${shape(cats, levels)}.`;
+const boardAsk = (request: string, cats: number, levels: number, source = '') =>
+  `${askedFor(request, 'a mix of everything', source)}\nWrite a board of ${shape(cats, levels)}.`;
 
 /** The prompt for a board from the player's `request`, with a name for it. */
-export function buildPrompt(request: string, cats: number, levels: number): string {
-  return `${boardAsk(request, cats, levels)}\n${NAME_ASK}`;
+export function buildPrompt(request: string, cats: number, levels: number, source = ''): string {
+  return `${boardAsk(request, cats, levels, source)}\n${NAME_ASK}`;
 }
 
 const tokensFor = (cats: number, levels: number) => Math.max(4000, 600 + cats * levels * 100);
@@ -101,13 +101,17 @@ export async function generateBoard(opts: {
   levels: number;
   onBoard: (b: QuizBoard, clue: boolean) => void;
   signal?: AbortSignal;
+  /** A pack to remake, as its source block (lib/remake.ts). */
+  source?: string;
+  /** The stand-in name and description, in place of the request's (a remade board's: its source's). */
+  start?: Pick<QuizBoard, 'name' | 'blurb'>;
 }): Promise<QuizBoard> {
   const cats = Math.min(MAX_CATEGORIES, Math.max(1, opts.cats));
   const levels = Math.min(MAX_LEVELS, Math.max(1, opts.levels));
-  let board = emptyBoardFor(opts.topic, cats, levels);
+  let board = { ...emptyBoardFor(opts.topic, cats, levels), ...opts.start };
   await streamLines({
     system: SYSTEM,
-    prompt: buildPrompt(opts.topic, cats, levels),
+    prompt: buildPrompt(opts.topic, cats, levels, opts.source),
     signal: opts.signal,
     maxTokens: tokensFor(cats, levels),
     // Nobody can type in the board's name while it streams: Fizzwick's good name replaces the stand-in.

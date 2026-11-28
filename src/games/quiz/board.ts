@@ -3,6 +3,7 @@
 // left uneven. Built-in boards in the repo stay 3–6 × 3–5 (the content gate); on the phone a
 // board may be 1–8 categories × 1–10 levels.
 import type { QuizBoard, QuizCategory, QuizClue } from '../../lib/content';
+import type { PackLines } from '../../lib/packLines';
 
 export const MAX_CATEGORIES = 8;
 export const MAX_LEVELS = 10;
@@ -120,3 +121,6 @@ export function tidyBoard(b: QuizBoard): QuizBoard {
     })),
   };
 }
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<QuizBoard> = { what: 'quiz answers, as category: answer', lines: (b) => b.categories.flatMap((c) => c.clues.map((q) => `${c.name}: ${q.answer}`)) };

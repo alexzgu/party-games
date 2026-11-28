@@ -8,8 +8,10 @@
   import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
+  import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
+  import { remakeAsk, remakeChange, sourceBlock, type RemakeSource as Source } from '../../lib/remake';
   import { hasKey, WANTS } from '../../lib/claude';
   import type { TabooCard } from '../../lib/content';
   import { sfx } from '../../lib/sound';
@@ -20,9 +22,11 @@
   // "🧙 Ask the wizard" on a new pack: what the player wants and a size, then Fizzwick's cards
   // stream into Triage under the pack's name; the kept ones become the pack. `taken` is every word
   // already on the phone.
-  let { taken, reviewing = $bindable(false), onsave }: {
+  let { taken, reviewing = $bindable(false), source = $bindable(null), onsave }: {
     taken: () => string[];
     reviewing?: boolean;
+    /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
+    source?: Source | null;
     /** `byPass`: every card came through a magic-words pass, so the pack may be shared. */
     /** `request`: what the player asked for, whole. */
     onsave: (name: string, request: string, cards: TabooCard[], byPass: boolean) => void;
@@ -30,6 +34,9 @@
 
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
   let theme = $state('');
+  const block = $derived(source ? sourceBlock(source, 'taboo') : '');
+  /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
+  const ask = $derived(remakeAsk(theme, source, 'taboo'));
   let count = $state(MAKE_RANGE.start);
   const name = new PackName();
   let items = $state<TabooCard[]>([]);
@@ -42,7 +49,7 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's cards. */
   const changes = new Changes({
-    game: CHANGE, request: () => theme, asked: () => count, avoid: () => taken(),
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => count, avoid: () => taken(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => name, onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
   });
@@ -53,8 +60,9 @@
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
     byPass = passedSoFar(byPass, items.length);
-    if (!theme.trim()) return;
-    name.begin('wizard', theme, 'My pack');
+    if (!ask.trim()) return;
+    name.begin('wizard', ask, 'My pack');
+    if (source) name.seed(source.pack.name);
     const onName = name.wanted ? (s: string) => name.suggest(s) : undefined;
     reviewing = true;
     error = '';
@@ -62,7 +70,7 @@
     const c = (ctrl = new AbortController());
     try {
       const avoid = [...items.map((x) => x.word), ...taken()];
-      const n = await generateCards({ theme, count, avoid, onCard: (x) => { items.push(x); sfx.tick(); }, onName, signal: c.signal });
+      const n = await generateCards({ theme: ask, source: block, count, avoid, onCard: (x) => { items.push(x); sfx.tick(); }, onName, signal: c.signal });
       if (!c.signal.aborted && n === 0) error = 'No usable cards came back. Try again or ask for something else.';
     } catch (e) {
       error = (e as Error).message;
@@ -86,16 +94,17 @@
   <MagicWords intro={WANTS} />
 {:else if !reviewing}
   <form class="stack" onsubmit={(e) => { e.preventDefault(); void run(); }}>
-    <WizardRequest id="taboo-request" bind:value={theme} placeholder="e.g. summer camp memories: activities, camp food, counselors, nothing too niche" />
-    <div class="chips" role="group" aria-label="Ideas">
+    {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
+    <WizardRequest id="taboo-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. summer camp memories: activities, camp food, counselors, nothing too niche'} />
+    {#if !source}<div class="chips" role="group" aria-label="Ideas">
       {#each THEME_CHIPS as t (t)}
         <button type="button" class="chip" class:on={theme === t} onclick={() => (theme = t)}>{t}</button>
       {/each}
-    </div>
+    </div>{/if}
     <Stepper label="How many cards" bind:value={count} min={MAKE_RANGE.min} max={MAKE_RANGE.max} step={MAKE_RANGE.step} />
     <WizardEffort />
     <p class="faint small">Each card comes with its five banned words. You keep the good ones.</p>
-    <Button type="submit" size="lg" disabled={!theme.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count}</Button>
+    <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count}</Button>
   </form>
 {:else}
   <PackNameField {name} />
@@ -108,7 +117,7 @@
   {#if items.length === 0 && streaming}
     <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
   {/if}
-  <Triage {items} keyOf={cardId} bind:dropped streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={(kept) => onsave(name.saved(theme, 'My pack'), theme, kept, byPass)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+  <Triage {items} keyOf={cardId} bind:dropped streaming={changes.writing} stopPutsBack={changes.busy} wizard onsave={(kept) => onsave(name.saved(ask, 'My pack'), theme, kept, byPass)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
     {#snippet below()}<WizardChanges {changes} />{/snippet}
   </Triage>

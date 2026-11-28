@@ -1,8 +1,9 @@
 // What makes a Don't Say It card valid, shared by the content gate, the pack editor and pasting:
 // a word of 1–3 words and exactly five different banned words of 1–3 words, none of which
 // contains the word or sits inside it ("Pizza" cannot ban "Pizzas" or "Pizza slice").
-import type { TabooCard } from '../../lib/content';
+import type { TabooCard, TabooPack } from '../../lib/content';
 import { pastedLines, tableCells } from '../../lib/paste';
+import type { PackLines } from '../../lib/packLines';
 
 export const BANNED_COUNT = 5;
 export const MAX_WORDS = 3;
@@ -63,3 +64,6 @@ export function parseCards(text: string): { cards: TabooCard[]; bad: { line: str
   }
   return { cards, bad };
 }
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<TabooPack> = { what: 'words to describe', lines: (p) => p.cards.map((c) => c.word) };

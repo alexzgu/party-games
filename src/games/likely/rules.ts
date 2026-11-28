@@ -3,6 +3,7 @@
 // (src/lib/listPack.ts). The app shows "Who's most likely to" in front of each prompt and "?" after
 // it, so a pack stores only the rest ("forget their own birthday").
 import { stripEnd, type ListSpec } from '../../lib/listSpec';
+import type { PackLines } from '../../lib/packLines';
 
 /** Characters in one prompt, at most. */
 export const PROMPT_MAX = 80;
@@ -52,3 +53,6 @@ export const LIKELY_LISTS: readonly ListSpec[] = [
     example: 'forget their own birthday', hint: '2 to 12 words; "Who’s most likely to" is shown in front and "?" after.',
   },
 ];
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<{ prompts: string[] }> = { what: "who's-most-likely-to prompts", lines: (p) => p.prompts };

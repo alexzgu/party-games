@@ -36,8 +36,8 @@ Every card must meet all of these:
 Mix easy and harder cards. Never repeat an answer or use the example answers.`;
 
 /** The prompt for a batch from the player's `request`, never an answer in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(request: string, avoid: string[], named = false): string {
-  let p = withNameAsk([askedFor(request, 'a mix of everything'), `Write ${BATCH} cards whose answers fit the request.`], named).join('\n');
+export function buildPrompt(request: string, avoid: string[], named = false, source = ''): string {
+  let p = withNameAsk([askedFor(request, 'a mix of everything', source), `Write ${BATCH} cards whose answers fit the request.`], named).join('\n');
   if (avoid.length) p += `\nThese answers are already in the pack, so do not use them again: ${avoid.join('; ')}.`;
   return p;
 }
@@ -58,12 +58,14 @@ export async function generateCards(opts: {
   onCard: (c: GibberishCard) => void;
   onName?: (name: string) => void;
   signal?: AbortSignal;
+  /** A pack to remake, as its source block (lib/remake.ts). */
+  source?: string;
 }): Promise<void> {
   const seen = new Set([...opts.existing.map(answerKey), ...EXAMPLES.map((e) => answerKey(parseLine(e)!))]);
   const category = fallbackCategory(opts.theme);
   await streamLines({
     system: SYSTEM,
-    prompt: buildPrompt(opts.theme, opts.existing.map((c) => c.answer), !!opts.onName),
+    prompt: buildPrompt(opts.theme, opts.existing.map((c) => c.answer), !!opts.onName, opts.source),
     signal: opts.signal,
     onName: opts.onName,
     onLine: (line) => {

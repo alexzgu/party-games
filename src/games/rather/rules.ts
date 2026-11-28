@@ -3,6 +3,7 @@
 // (src/lib/listPack.ts). The app shows "Would you rather" in front of each question, so a pack
 // stores only the rest: two choices joined by one " or " ("be able to fly or be invisible").
 import { stripEnd, type ListSpec } from '../../lib/listSpec';
+import type { PackLines } from '../../lib/packLines';
 
 /** Characters in one choice, at most. */
 export const CHOICE_MAX = 60;
@@ -65,3 +66,6 @@ export const RATHER_LISTS: readonly ListSpec[] = [
     example: 'be able to fly or be invisible', hint: 'Two choices joined by "or", up to 12 words each; "Would you rather" is shown in front.',
   },
 ];
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<{ prompts: string[] }> = { what: 'would-you-rather questions', lines: (p) => p.prompts };

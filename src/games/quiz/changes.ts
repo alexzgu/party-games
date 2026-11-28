@@ -8,6 +8,7 @@ import { afterRun } from '../../lib/library';
 import { viaPass } from '../../lib/claude';
 import { PackName, type NameSnapshot } from '../../lib/packName.svelte';
 import { Changes } from '../../lib/wizardChanges.svelte';
+import { remakeChange } from '../../lib/remake';
 import { boardChange, boardClues } from './generate';
 import type { StreamClue } from './parse';
 
@@ -16,6 +17,8 @@ export type BoardReview = { board: QuizBoard; tab: number; name: NameSnapshot };
 export interface BoardScreen {
   /** What Fizzwick was asked for the board. */
   request: string;
+  /** The source block when the board remakes another game's pack (lib/remake.ts), else none. */
+  source?: string;
   board: () => QuizBoard | null;
   /** Puts a board on screen only. */
   show: (b: QuizBoard) => void;
@@ -40,7 +43,7 @@ export function boardChanges(s: BoardScreen): Changes<StreamClue, StreamClue, Bo
       const c = boardChange(r.board, () => s.board() ?? r.board);
       place = c.place;
       size = c.game.max;
-      return c.game;
+      return remakeChange(c.game, () => s.source ?? '');
     },
     request: () => s.request, asked: () => size, avoid: () => [],
     name: () => s.name, running: () => false,

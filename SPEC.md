@@ -192,6 +192,34 @@ Three routes, in the order the owner chose to rely on them:
    request form, on a pasted or typed list, or in a saved pack's editor. "Got it" hides it at
    once and for good on this phone, in every game, present and future (one flag,
    `settings.wizardNoteSeen`); when storage is blocked the note simply keeps showing.
+   **Remaking a pack for another game** (every pack game, present and future; `src/lib/remake.ts`,
+   `RemakeButton`, `RemakeSource`): a version of a pack, built-in or the player's own, made for
+   another game is always a new, ordinary pack of that game; the source is never changed or
+   linked. "Remake" sits with Export and Share in every pack editor's details (tip "Make a version
+   of this pack for another game") and opens a popup "Remake for": one search box over every
+   other pack game, in the app's order (the drop-down's search). Choosing one opens that game's own
+   maker (Don't Say It: its new-pack editor in wizard mode) with the source attached as one line
+   above the request box, "From Heads Down. · 2000s Cartoons" with ✕ to detach it (the maker is
+   then as usual). While attached, the paste/wizard switch and the idea chips are hidden, the box
+   takes extra wishes ("Anything else? e.g. only the hardest ones") and may stay empty, the count
+   keeps the game's own default, and the review's name field starts with the source's name
+   (Fizzwick is not asked for one). The prompt carries the source as its own block right after
+   the request line (never inside the 300-character request; an empty box sends "a <game> version
+   of the source pack below"): the source game, name, description, and its items as plain lines
+   (each game declares how its pack reads, `remakeLines`, next to its pack code: Heads Down. and
+   Sketchy their words, Don't Say It its words, Spectrum "left / right", Inn Co Hear Ant its
+   answers, Big Board "category: answer", Smarty Pants "category: right answer", Bad Hand its
+   prompts, the others their prompts or titles), cut at 8,000 characters with "(N more left out)";
+   then: make this pack for the target on the same theme; where the items fit its rules and would
+   play well, build on them; where not, keep only the theme; never copy an item that breaks its
+   rules; the request comes first and the target's instructions apply in full. Everything else is
+   the target maker's own: its system prompt, avoid list, checks, dropped lines, review, "Ask for
+   changes" (whose first prompt carries the same block) and Undo. A test fails for a pack game
+   with no `remakeLines`. Two pairs need no model and are marked "instant" in the list:
+   a Don't Say It or Sketchy pack to Heads Down. goes straight to Heads Down.'s review with the
+   source's words through Heads Down.'s own word rules (repeats and misfits dropped, "N words did
+   not fit Heads Down.'s rules and were left out."), named after the source and described "From
+   Don't Say It: <name>"; Cancel there leaves the source attached on the wizard form.
 4. **The magic words** (second way in, kept apart from invite links): a small Cloudflare Worker
    in `worker/` (setup in `worker/README.md`) holds its own, spend-capped Anthropic key and a few
    shared party phrases as secrets the owner enters in Cloudflare. A friend types a word or a
@@ -515,7 +543,7 @@ preview, past its list too) and ticks the new pack, as before.
 - **Pack editors** (every game's pack page for one pack; `Screen` with `fill`, `PinnedPanel`, the
   same layout as the pack pages): the page fits the screen and only the items scroll (words,
   cards, prompts; Big Board: the open category). Above them, pinned under the header: the pack's
-  details (Community note, status, name, Export, Share, the add form, Restore or Delete where the
+  details (Community note, status, name, Export, Share and Remake, the add form, Restore or Delete where the
   editor had them there), which fold away, then the items row (title and count, search, sort, the
   open search bar or sort chips, and at its end "Details" with an arrow, spoken "Hide pack
   details" or "Show pack details"). The actions stay pinned at the bottom as before (Add more,

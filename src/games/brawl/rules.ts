@@ -2,6 +2,7 @@
 // shared by the pack editor, "Make a pack" (pasted lists), the wizard and pack files
 // (src/lib/listPack.ts).
 import { stripEnd, type ListSpec } from '../../lib/listSpec';
+import type { PackLines } from '../../lib/packLines';
 
 /** Characters in a title, at most (the longest built-in has 47). */
 export const TITLE_MAX = 60;
@@ -34,3 +35,6 @@ export function titleProblem(t: string): string {
 export const BRAWL_LISTS: readonly ListSpec[] = [
   { field: 'titles', one: 'title', many: 'titles', tidy: tidyTitle, problem: titleProblem, key: titleKey, max: TITLE_MAX, example: "World's okayest roommate", hint: '2 to 8 words: a funny title someone can draw a fighter for.' },
 ];
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<{ titles: string[] }> = { what: 'titles for drawn fighters', lines: (p) => p.titles };

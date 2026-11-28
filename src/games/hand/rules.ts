@@ -2,6 +2,7 @@
 // the pack editor, "Make a pack" (pasted lists), the wizard and pack files (src/lib/listPack.ts).
 import { BLANK, blanks } from './cards';
 import { stripEnd, type ListSpec } from '../../lib/listSpec';
+import type { PackLines } from '../../lib/packLines';
 
 export const PROMPT_MAX = 140;
 export const ANSWER_MAX = 60;
@@ -47,3 +48,6 @@ export const HAND_LISTS: readonly ListSpec[] = [
 
 /** A pasted card is a prompt when it has a blank or asks a question; anything else is an answer. */
 export const cardList = (line: string): 'prompts' | 'answers' => (/_{2,}/.test(line) || line.trim().endsWith('?') ? 'prompts' : 'answers');
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<{ prompts: string[] }> = { what: 'fill-in-the-blank prompts', lines: (p) => p.prompts };

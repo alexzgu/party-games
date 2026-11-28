@@ -2,6 +2,7 @@
 // shared by the pack editor, "Make a pack" (pasted lists), the wizard and pack files
 // (src/lib/listPack.ts).
 import { stripEnd, type ListSpec } from '../../lib/listSpec';
+import type { PackLines } from '../../lib/packLines';
 
 export const WORD_MAX = 24;
 export const IDEA_MAX = 70;
@@ -37,3 +38,6 @@ export const SKETCH_LISTS: readonly ListSpec[] = [
   { field: 'words', one: 'word', many: 'words', tidy, problem: wordProblem, key: sameKey, max: WORD_MAX, example: 'Bunk bed', hint: 'For Draw & guess: 1 to 3 words, letters only, something you can draw.' },
   { field: 'ideas', one: 'idea', many: 'ideas', tidy, problem: ideaProblem, key: sameKey, max: IDEA_MAX, example: 'A raccoon cramming for finals', hint: 'For Telephone: 3 to 10 words, a scene someone can draw.' },
 ];
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<{ words: string[] }> = { what: 'words to draw', lines: (p) => p.words };

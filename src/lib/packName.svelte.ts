@@ -48,6 +48,17 @@ export class PackName {
     this.#suggested = true;
   }
 
+  /**
+   * A name to start from that is not Fizzwick's (a remade pack's source name): shown, and counted
+   * as suggested so he is not asked for one, while nobody has set a name yet.
+   */
+  seed(name: string): void {
+    const n = name.trim().slice(0, NAME_MAX);
+    if (!this.wanted || !n) return;
+    this.value = n;
+    this.#suggested = true;
+  }
+
   /** The player typed in the field. */
   type(value: string): void {
     if (this.locked) return;

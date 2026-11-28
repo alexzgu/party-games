@@ -12,9 +12,12 @@
   import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
+  import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
   import { wizardBlurb } from '../../lib/wizardAsk';
+  import { remakeAsk, remakeBlurb, remakeChange, remakeFrom, sourceBlock } from '../../lib/remake';
+  import { route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
   import { CHANGE, generateCards, THEME_CHIPS } from './generate';
   import { answerKey, parsePastedCards } from './parse';
@@ -39,6 +42,12 @@
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
   // svelte-ignore state_referenced_locally
   let theme = $state(demoItems ? 'Movies' : '');
+  /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
+  // svelte-ignore state_referenced_locally
+  let source = $state(demoItems || demoNoKey ? null : remakeFrom(route.params, 'gibberish'));
+  const block = $derived(source ? sourceBlock(source, 'gibberish') : '');
+  /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
+  const ask = $derived(remakeAsk(theme, source, 'gibberish'));
   /** A new pack's name: Fizzwick's on the review screen, or typed for a pasted list. */
   const packName = new PackName();
   // svelte-ignore state_referenced_locally
@@ -52,7 +61,7 @@
 
   const MODES = [{ value: 'paste' as const, label: 'Paste', tip: 'Type or paste your own, one per line' }, { value: 'claude' as const, label: '🧙 Wizard', tip: 'Fizzwick writes cards from what you ask for' }];
   // svelte-ignore state_referenced_locally
-  let mode = $state<'paste' | 'claude'>(keyed ? 'claude' : 'paste');
+  let mode = $state<'paste' | 'claude'>(keyed || source ? 'claude' : 'paste');
   let pasteText = $state('');
   let note = $state('');
 
@@ -60,7 +69,7 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's list: a run asks for one batch, and so does a change. */
   const changes = new Changes({
-    game: CHANGE, request: () => theme, asked: () => CHANGE.max, avoid: () => destPack?.cards ?? [],
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => CHANGE.max, avoid: () => destPack?.cards ?? [],
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => (destPack ? null : packName), onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
   });
@@ -80,9 +89,10 @@
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
     byPass = passedSoFar(byPass, items.length);
-    if (!theme.trim()) return;
+    if (!ask.trim()) return;
     // A new pack gets a name; cards added to one of mine need none.
-    if (!destPack) packName.begin('wizard', theme, 'My pack');
+    if (!destPack) packName.begin('wizard', ask, 'My pack');
+    if (!destPack && source) packName.seed(source.pack.name);
     const onName = !destPack && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     reviewing = true;
     error = '';
@@ -92,7 +102,8 @@
     const before = items.length;
     try {
       await generateCards({
-        theme,
+        theme: ask,
+        source: block,
         existing: [...$state.snapshot(items), ...(destPack?.cards ?? [])],
         onName,
         onCard: (c) => { items.push(c); sfx.tick(); },
@@ -139,9 +150,9 @@
       share(pack);
       onsaved(destPack.id);
     } else {
-      const name = mode === 'paste' ? packName.value.trim() || 'My pack' : packName.saved(theme, 'My pack');
+      const name = mode === 'paste' ? packName.value.trim() || 'My pack' : packName.saved(ask, 'My pack');
       const id = uniqueId(name);
-      const blurb = mode === 'paste' ? 'Pasted list' : wizardBlurb(theme.trim() || name);
+      const blurb = mode === 'paste' ? 'Pasted list' : source ? remakeBlurb(theme, source) : wizardBlurb(theme.trim() || name);
       const pack = afterRun<GibberishPack>({ id, name, blurb, cards }, passMade(), true);
       customGibberish.put(pack);
       share(pack);
@@ -166,10 +177,10 @@
 {/snippet}
 
 <Screen title="Make a pack" onback={() => { ctrl?.abort(); onback(); }}>
-  {#if !reviewing}
+  {#if !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
   {/if}
-  {#if !reviewing && mode === 'paste'}
+  {#if !reviewing && mode === 'paste' && !source}
     <PasteList submit="Review cards" label="Phrase | Answer | Category (optional)"
       placeholder={'Eye Scream | Ice Cream | Food\nSand A Claws | Santa Claus | Holiday\nHair Eye Pot Her | Harry Potter'}
       parse={(t) => parsePastedCards(t, destPack?.cards ?? [])} onadd={pasted} bind:text={pasteText}>
@@ -179,16 +190,17 @@
     <MagicWords intro={WANTS} demo={demoNoKey} />
   {:else if !reviewing}
     <form class="theme" onsubmit={(e) => { e.preventDefault(); void run(); }}>
-      <WizardRequest id="gibberish-request" bind:value={theme} placeholder="e.g. famous 90s movies and the stars in them, nothing too obscure" />
-      <div class="chips" role="group" aria-label="Ideas">
+      {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
+      <WizardRequest id="gibberish-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. famous 90s movies and the stars in them, nothing too obscure'} />
+      {#if !source}<div class="chips" role="group" aria-label="Ideas">
         {#each THEME_CHIPS as c (c)}
           <button type="button" class="chip" class:on={theme === c} onclick={() => (theme = c)}>{c}</button>
         {/each}
-      </div>
+      </div>{/if}
       {@render saveTo()}
       <WizardEffort />
       <p class="faint small">Fizzwick writes about 24 cards. You keep the good ones.</p>
-      <Button type="submit" size="lg" disabled={!theme.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make cards</Button>
+      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make cards</Button>
     </form>
   {:else}
     {#if !destPack}

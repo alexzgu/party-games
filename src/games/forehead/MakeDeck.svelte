@@ -14,10 +14,11 @@
   import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
+  import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
-  import { wizardBlurb } from '../../lib/wizardAsk';
-  import { back, go } from '../../lib/router.svelte';
+  import { droppedNote, instantBlurb, instantWords, isInstant, remakeAsk, remakeBlurb, remakeChange, remakeFrom, sourceBlock } from '../../lib/remake';
+  import { back, go, route } from '../../lib/router.svelte';
   import { freshName } from '../../lib/packfile';
   import { sfx } from '../../lib/sound';
   import { prefs, savePrefs } from './state.svelte';
@@ -45,6 +46,13 @@
   let streaming = $state(start.demo);
   let error = $state('');
   let controller: AbortController | null = null;
+  /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
+  let source = $state(start.into || start.isDemo ? null : remakeFrom(route.params, 'forehead'));
+  const block = $derived(source ? sourceBlock(source, 'forehead') : '');
+  /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
+  const ask = $derived(remakeAsk(theme, source, 'forehead'));
+  /** The review holds a Don't Say It or Sketchy pack's own words, made with no wizard. */
+  let instant = $state(false);
 
   const targetDeck = $derived(mine.find((d) => d.id === target));
   const keyReady = $derived(hasKey());
@@ -65,7 +73,7 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's words. */
   const changes = new Changes({
-    game: CHANGE, request: () => theme, asked: () => count, avoid: () => targetDeck?.words ?? [],
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => count, avoid: () => targetDeck?.words ?? [],
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => (targetDeck ? null : packName), onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
   });
@@ -91,11 +99,12 @@
     const ctl = (controller = new AbortController());
     const before = items.length;
     // A new pack gets a name; words added to one of mine need none.
-    if (!targetDeck) packName.begin('wizard', theme, 'Wizard pack');
+    if (!targetDeck) packName.begin('wizard', ask, 'Wizard pack');
+    if (!targetDeck && source) packName.seed(source.pack.name);
     const onName = !targetDeck && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     try {
       await generateWords({
-        theme, count, signal: ctl.signal,
+        theme: ask, count, signal: ctl.signal, source: block,
         avoid: [...(targetDeck?.words ?? []), ...items],
         onItem: (w) => items.push(w),
         onName,
@@ -118,10 +127,11 @@
       customDecks.put(saved);
     } else {
       const fromPaste = mode === 'paste';
-      const typed = fromPaste ? deckName.trim().slice(0, 40) || 'My pack' : packName.saved(theme, 'Wizard pack');
+      const typed = fromPaste ? deckName.trim().slice(0, 40) || 'My pack' : packName.saved(ask, 'Wizard pack');
       const name = freshName(typed, (n) => wordDecks().some((d) => d.name.toLowerCase() === n)); // never two tiles alike
       id = 'my-' + slugify(name) + '-' + Date.now().toString(36);
-      saved = afterRun<WordDeck>({ id, name, emoji: fromPaste ? '📝' : '✨', blurb: fromPaste ? 'Pasted list' : wizardBlurb(theme), words: dedupe(kept) }, run, true);
+      const blurb = instant && source ? instantBlurb(source) : fromPaste ? 'Pasted list' : remakeBlurb(theme, source);
+      saved = afterRun<WordDeck>({ id, name, emoji: fromPaste ? '📝' : '✨', blurb, words: dedupe(kept) }, run, true);
       customDecks.put(saved);
     }
     // What the wizard made, or the pack it added to, goes to the Community library whole.
@@ -145,6 +155,8 @@
     error = '';
     note = '';
     phase = 'form';
+    // An instant pack set aside: the source stays attached, for Fizzwick to make one instead.
+    if (instant) { instant = false; mode = 'claude'; }
     packName.reset();
     changes.clear();
   }
@@ -155,6 +167,16 @@
   }
 
   onDestroy(() => controller?.abort());
+
+  // A Don't Say It or Sketchy pack's words need no wizard: straight to the review, under its name.
+  const opened = untrack(() => source);
+  if (opened && isInstant(opened.game, 'forehead')) {
+    const got = instantWords(opened);
+    mode = 'paste';
+    deckName = opened.pack.name.slice(0, 40);
+    instant = true;
+    pasted(got.words, droppedNote(got.dropped, 'forehead'));
+  } else if (opened) mode = 'claude';
 </script>
 
 {#snippet saveTo()}
@@ -171,7 +193,7 @@
 
 <Screen title="Make a pack" accent="var(--c-forehead)">
   {#if phase === 'form'}
-    <Segmented label="How to make it" options={MODES} bind:value={mode} />
+    {#if !source}<Segmented label="How to make it" options={MODES} bind:value={mode} />{/if}
     {#if mode === 'paste'}
       <PasteList submit="Review words" label="One word or phrase per line" placeholder={'Moon Landing\nTaylor Swift\nPizza Rat, Karaoke Night'}
         parse={(t) => parsePastedWords(t, targetDeck?.words ?? [])} onadd={pasted} bind:text={pasteText}>
@@ -185,17 +207,18 @@
     {:else if !keyReady && demo == null}
       <MagicWords intro={WANTS} />
     {:else}
-      <form class="stack" onsubmit={(e) => { e.preventDefault(); if (theme.trim()) void run(); }}>
-        <WizardRequest id="forehead-request" bind:value={theme} placeholder="e.g. French pastries you'd find in a Paris bakery, nothing too obscure" autofocus />
-        <div class="chips" aria-label="Ideas">
+      <form class="stack" onsubmit={(e) => { e.preventDefault(); if (ask.trim()) void run(); }}>
+        {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
+        <WizardRequest id="forehead-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : "e.g. French pastries you'd find in a Paris bakery, nothing too obscure"} autofocus={!source} />
+        {#if !source}<div class="chips" aria-label="Ideas">
           {#each THEME_CHIPS as t (t)}
             <button type="button" class="chip" class:on={theme === t} onclick={() => chip(t)}>{t}</button>
           {/each}
-        </div>
+        </div>{/if}
         <Stepper label="How many words" bind:value={count} min={MAKE_RANGE.min} max={MAKE_RANGE.max} step={MAKE_RANGE.step} />
         {@render saveTo()}
         <WizardEffort />
-        <Button type="submit" size="lg" disabled={!theme.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count}</Button>
+        <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count}</Button>
       </form>
     {/if}
   {:else}
@@ -226,9 +249,9 @@
         <Button size="sm" variant="secondary" onclick={run} disabled={changes.writing}>Try again</Button>
       </div>
     {/if}
-    <Triage {items} keyOf={itemKey} bind:dropped streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' && theme ? run : undefined}>
+    <Triage {items} keyOf={itemKey} bind:dropped streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} onsave={save} oncancel={cancel} onmore={mode === 'claude' && ask ? run : undefined}>
       {#snippet item(s: string)}<span class="word">{s}</span>{/snippet}
-      {#snippet below()}{#if mode === 'claude' && theme}<WizardChanges {changes} />{/if}{/snippet}
+      {#snippet below()}{#if mode === 'claude' && ask}<WizardChanges {changes} />{/if}{/snippet}
     </Triage>
   {/if}
 </Screen>

@@ -21,9 +21,9 @@ Format, strictly:
 - Title Case, at most 4 words, no subtitles or colons.
 - No duplicates or near-duplicates, and no item that gives away another.`;
 
-/** The prompt for `count` items from the player's `request`, never one in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(request: string, count: number, avoid: readonly string[], named = false): string {
-  const parts = withNameAsk([askedFor(request, 'anything fun'), `Write ${count} items.`], named);
+/** The prompt for `count` items from the player's `request`, never one in `avoid`; `named`: ask for a pack name too; `source`: a pack to remake (lib/remake.ts). */
+export function buildPrompt(request: string, count: number, avoid: readonly string[], named = false, source = ''): string {
+  const parts = withNameAsk([askedFor(request, 'anything fun', source), `Write ${count} items.`], named);
   if (avoid.length) {
     parts.push(
       'More in the same spirit as the items below, but none of them again (not even reworded):',
@@ -53,6 +53,8 @@ export interface GenerateOptions {
   /** When given, Fizzwick also suggests the pack's name, handed here. */
   onName?: (name: string) => void;
   signal: AbortSignal;
+  /** A pack to remake, as its source block (lib/remake.ts). */
+  source?: string;
 }
 
 export async function generateWords(o: GenerateOptions): Promise<void> {
@@ -60,7 +62,7 @@ export async function generateWords(o: GenerateOptions): Promise<void> {
   let n = 0;
   await streamLines({
     system: SYSTEM,
-    prompt: buildPrompt(o.theme, o.count, o.avoid, !!o.onName),
+    prompt: buildPrompt(o.theme, o.count, o.avoid, !!o.onName, o.source),
     signal: o.signal,
     onName: o.onName,
     maxTokens: 4000,

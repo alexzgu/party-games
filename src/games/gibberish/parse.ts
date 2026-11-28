@@ -2,6 +2,8 @@
 // would make a bad card: headers, missing parts, or a phrase that gives the answer away.
 import type { GibberishCard } from '../../lib/content';
 import { dropNumberCells, pastedLines } from '../../lib/paste';
+import type { GibberishPack } from '../../lib/content';
+import type { PackLines } from '../../lib/packLines';
 
 const FILLER = new Set(['a', 'an', 'the', 'of', 'and', 'in', 'on', 'to', 'for', 'at', 'by', 'or']);
 
@@ -109,3 +111,6 @@ export function parsePastedCards(text: string, existing: readonly GibberishCard[
   }
   return out;
 }
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<GibberishPack> = { what: 'answers the phrases sound like', lines: (p) => p.cards.map((c) => c.answer) };

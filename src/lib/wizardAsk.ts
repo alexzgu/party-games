@@ -16,8 +16,12 @@ const BLURB_START = 'Conjured by Fizzwick';
 /** A request as sent: trimmed, at most `REQUEST_MAX` characters. */
 export const cleanRequest = (request: string): string => request.trim().slice(0, REQUEST_MAX).trim();
 
-/** The prompt's opening line: the whole request, or `fallback` when there is none. */
-export const askedFor = (request: string, fallback: string): string => `The player asks for: ${cleanRequest(request) || fallback}`;
+/**
+ * The prompt's opening line: the whole request, or `fallback` when there is none; `source`, a pack
+ * to remake (remake.ts `sourceBlock`), follows it as a block of its own, never inside the request.
+ */
+export const askedFor = (request: string, fallback: string, source = ''): string =>
+  `The player asks for: ${cleanRequest(request) || fallback}${source ? `\n\n${source}` : ''}`;
 
 /**
  * What the prompt adds when a name is wanted: one marked first line, said to be the only exception

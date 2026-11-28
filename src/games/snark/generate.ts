@@ -96,8 +96,8 @@ export const CHANGE: ChangeGame<SnarkItem, string> = {
 };
 
 /** The prompt for `prompts` prompts and `finals` finals from the player's `request`, never one in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(request: string, prompts: number, finals: number, avoid: readonly string[], named = false): string {
-  const parts = withNameAsk([askedFor(request, 'a mix of everything'), `Write ${prompts} prompts with stock answers and ${finals} ${finals === 1 ? 'final' : 'finals'} that fit the request.`], named);
+export function buildPrompt(request: string, prompts: number, finals: number, avoid: readonly string[], named = false, source = ''): string {
+  const parts = withNameAsk([askedFor(request, 'a mix of everything', source), `Write ${prompts} prompts with stock answers and ${finals} ${finals === 1 ? 'final' : 'finals'} that fit the request.`], named);
   const listed = within(avoid, MAX_LISTED_CHARS);
   if (listed.length) parts.push(`These prompts are already in use, so never use them again or closely rephrase them:\n${listed.join('\n')}`);
   return parts.join('\n\n');
@@ -121,8 +121,8 @@ function streamItems(o: ItemStream): Promise<number> {
  * `avoid` (every Snark pack's, and those on screen). With `onName`, Fizzwick also suggests the
  * pack's name, handed there.
  */
-export function generateItems(o: { theme: string; count: number; avoid: readonly string[]; onItem: (i: SnarkItem) => void; onName?: (name: string) => void; signal?: AbortSignal }): Promise<number> {
-  const prompt = buildPrompt(o.theme, o.count, finalsFor(o.count), o.avoid, !!o.onName);
+export function generateItems(o: { theme: string; count: number; avoid: readonly string[]; onItem: (i: SnarkItem) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string }): Promise<number> {
+  const prompt = buildPrompt(o.theme, o.count, finalsFor(o.count), o.avoid, !!o.onName, o.source);
   return streamItems({ prompt, prompts: o.count, taken: o.avoid, onItem: o.onItem, onName: o.onName, signal: o.signal });
 }
 

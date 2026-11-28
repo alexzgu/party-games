@@ -1,6 +1,8 @@
 // What makes a Snark Tank prompt usable, shared by "Make a pack" (pasted lists) and pack files.
 import { dedupe } from '../../lib/content';
 import { firstCell, pastedLines } from '../../lib/paste';
+import type { SnarkPack } from '../../lib/content';
+import type { PackLines } from '../../lib/packLines';
 
 export const MAX_PROMPT_CHARS = 140;
 
@@ -25,3 +27,6 @@ export function parsePrompts(text: string): { items: string[]; skipped: string[]
   for (let i = unique.length; i < items.length; i++) skipped.push('repeated');
   return { items: unique, skipped };
 }
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<SnarkPack> = { what: 'prompts for funny answers', lines: (p) => p.prompts };

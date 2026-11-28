@@ -11,9 +11,11 @@
   import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
+  import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
-  import { wizardBlurb } from '../../lib/wizardAsk';
+  import { remakeAsk, remakeBlurb, remakeChange, remakeFrom, sourceBlock } from '../../lib/remake';
+  import { route } from '../../lib/router.svelte';
   import { customSnark, slugify, snarkPacks } from '../../lib/content';
   import { hasKey, WANTS } from '../../lib/claude';
   import { sfx } from '../../lib/sound';
@@ -29,13 +31,20 @@
   let { onsaved, onback }: { onsaved: (id: string) => void; onback: () => void } = $props();
 
   const MODES = [{ value: 'paste' as const, label: 'Paste', tip: 'Type or paste your own, one per line' }, { value: 'claude' as const, label: '🧙 Wizard', tip: 'Fizzwick writes prompts from what you ask for' }];
-  let mode = $state<'paste' | 'claude'>(hasKey() ? 'claude' : 'paste');
+  /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
+  // svelte-ignore state_referenced_locally
+  let source = $state(remakeFrom(route.params, 'snark'));
+  const block = $derived(source ? sourceBlock(source, 'snark') : '');
+  // svelte-ignore state_referenced_locally
+  let mode = $state<'paste' | 'claude'>(hasKey() || source ? 'claude' : 'paste');
   /** A pasted list's name, typed on the paste screen. */
   let name = $state('');
   /** The wizard pack's name, on the review screen. */
   const packName = new PackName();
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
   let theme = $state('');
+  /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
+  const ask = $derived(remakeAsk(theme, source, 'snark'));
   let count = $state(MAKE_RANGE.start);
   let items = $state<SnarkItem[]>([]);
   let reviewing = $state(false);
@@ -48,7 +57,7 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's prompts. */
   const changes = new Changes({
-    game: CHANGE, request: () => theme, asked: () => count, avoid: () => snarkPacks().flatMap(packTexts),
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => count, avoid: () => snarkPacks().flatMap(packTexts),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => packName, onItem: () => sfx.tick(), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
   });
@@ -73,8 +82,9 @@
     if (changes.writing) return; // one writer at a time: a change or this run
     changes.newRun();
     byPass = passedSoFar(byPass, items.length);
-    if (!theme.trim()) return;
-    packName.begin('wizard', theme, 'My prompts');
+    if (!ask.trim()) return;
+    packName.begin('wizard', ask, 'My prompts');
+    if (source) packName.seed(source.pack.name);
     const onName = packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     reviewing = true;
     error = '';
@@ -82,7 +92,7 @@
     const c = (ctrl = new AbortController());
     try {
       const avoid = [...items.map((i) => i.prompt), ...snarkPacks().flatMap(packTexts)];
-      const n = await generateItems({ theme, count, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal });
+      const n = await generateItems({ theme: ask, source: block, count, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal });
       if (!c.signal.aborted && n === 0) error = 'No usable prompts came back. Try again or ask for something else.';
     } catch (e) {
       error = (e as Error).message;
@@ -102,9 +112,9 @@
   }
 
   function save(kept: SnarkItem[]) {
-    const n = packName.saved(theme, 'My prompts');
+    const n = packName.saved(ask, 'My prompts');
     const id = newId(n);
-    const pack = afterRun(addItems({ id, name: n, blurb: wizardBlurb(theme), prompts: [] }, $state.snapshot(kept) as SnarkItem[]), byPass, true);
+    const pack = afterRun(addItems({ id, name: n, blurb: remakeBlurb(theme, source), prompts: [] }, $state.snapshot(kept) as SnarkItem[]), byPass, true);
     customSnark.put(pack);
     void shareWizardPack('snark', pack, byPass);
     sfx.correct();
@@ -113,10 +123,10 @@
 </script>
 
 <Screen title="Make a pack" onback={() => { ctrl?.abort(); onback(); }}>
-  {#if !reviewing}
+  {#if !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
   {/if}
-  {#if !reviewing && mode === 'paste'}
+  {#if !reviewing && mode === 'paste' && !source}
     <label class="field">
       <span>Pack name</span>
       <input type="text" bind:value={name} maxlength="40" placeholder="Our friend group" autocomplete="off" />
@@ -126,16 +136,17 @@
     <MagicWords intro={WANTS} />
   {:else if !reviewing}
     <form class="stack" onsubmit={(e) => { e.preventDefault(); void run(); }}>
-      <WizardRequest id="snark-request" bind:value={theme} placeholder="e.g. living with roommates: chore wars, passive-aggressive notes, a bit cheeky" />
-      <div class="chips" role="group" aria-label="Ideas">
+      {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
+      <WizardRequest id="snark-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. living with roommates: chore wars, passive-aggressive notes, a bit cheeky'} />
+      {#if !source}<div class="chips" role="group" aria-label="Ideas">
         {#each THEME_CHIPS as t (t)}
           <button type="button" class="chip" class:on={theme === t} onclick={() => (theme = t)}>{t}</button>
         {/each}
-      </div>
+      </div>{/if}
       <Stepper label="How many prompts" bind:value={count} min={MAKE_RANGE.min} max={MAKE_RANGE.max} step={MAKE_RANGE.step} />
       <WizardEffort />
       <p class="faint small">Each prompt comes with a stock answer for “Suggest”, plus a few finals for three-line duels. You keep the good ones.</p>
-      <Button type="submit" size="lg" disabled={!theme.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count}</Button>
+      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count}</Button>
     </form>
   {:else}
     <PackNameField name={packName} placeholder="My prompts" />

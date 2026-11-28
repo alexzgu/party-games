@@ -32,8 +32,8 @@ Every card must meet all of these:
 Never repeat a word or use the examples.`;
 
 /** The prompt for `count` cards from the player's `request`, never using any word in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(request: string, count: number, avoid: readonly string[], named = false): string {
-  const parts = withNameAsk([askedFor(request, 'a mix of everything'), `Write ${count} cards that fit the request.`], named);
+export function buildPrompt(request: string, count: number, avoid: readonly string[], named = false, source = ''): string {
+  const parts = withNameAsk([askedFor(request, 'a mix of everything', source), `Write ${count} cards that fit the request.`], named);
   const listed = within(avoid, MAX_LISTED_CHARS);
   if (listed.length) parts.push(`These words are already on cards, so never use them again:\n${listed.join('\n')}`);
   return parts.join('\n\n');
@@ -49,9 +49,9 @@ export function readCard(line: string): TabooCard | null {
  * (every word on the phone and on screen: a word is never in two packs) or repeated. With
  * `onName`, Fizzwick also suggests the pack's name, handed there.
  */
-export function generateCards(o: { theme: string; count: number; avoid: readonly string[]; onCard: (c: TabooCard) => void; onName?: (name: string) => void; signal?: AbortSignal }): Promise<number> {
+export function generateCards(o: { theme: string; count: number; avoid: readonly string[]; onCard: (c: TabooCard) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string }): Promise<number> {
   return streamMore({
-    system: SYSTEM, prompt: buildPrompt(o.theme, o.count, o.avoid, !!o.onName),
+    system: SYSTEM, prompt: buildPrompt(o.theme, o.count, o.avoid, !!o.onName, o.source),
     count: o.count, maxTokens: 4000, read: readCard, keyOf: cardId, taken: o.avoid.map(key), onItem: o.onCard, onName: o.onName, signal: o.signal,
   });
 }

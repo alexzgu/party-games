@@ -7,6 +7,7 @@ import { cardId } from './state';
 import { dropNumberCells, pastedLines } from '../../lib/paste';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';
 import type { ChangeGame } from '../../lib/wizardChange';
+import type { PackLines } from '../../lib/packLines';
 
 export const BATCH = 20;
 const MAX_END = 40;
@@ -25,8 +26,8 @@ Output only the cards, one per line, formatted exactly as: Left end | Right end
 No numbering, headings, blank lines or commentary.`;
 
 /** The prompt for `count` cards from the player's `request`, never one in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(request: string, avoid: Spectrum[], count = BATCH, named = false): string {
-  let p = withNameAsk([askedFor(request, 'Mixed bag'), `Write ${count} cards for this request.`], named).join('\n');
+export function buildPrompt(request: string, avoid: Spectrum[], count = BATCH, named = false, source = ''): string {
+  let p = withNameAsk([askedFor(request, 'Mixed bag', source), `Write ${count} cards for this request.`], named).join('\n');
   const recent = avoid.slice(-MAX_AVOID);
   if (recent.length) {
     p += `\nThese cards already exist. Do not repeat them or closely rephrase them:\n`;
@@ -93,12 +94,14 @@ export interface GenerateOptions {
   /** When given, Fizzwick also suggests the pack's name, handed here. */
   onName?: (name: string) => void;
   signal?: AbortSignal;
+  /** A pack to remake, as its source block (lib/remake.ts). */
+  source?: string;
 }
 
 export function generatePairs(opts: GenerateOptions): Promise<void> {
   return streamLines({
     system: SYSTEM,
-    prompt: buildPrompt(opts.theme, opts.avoid, BATCH, !!opts.onName),
+    prompt: buildPrompt(opts.theme, opts.avoid, BATCH, !!opts.onName, opts.source),
     signal: opts.signal,
     onName: opts.onName,
     maxTokens: 2000,
@@ -160,3 +163,6 @@ export function parsePastedPairs(text: string, existing: readonly Spectrum[] = [
   }
   return out;
 }
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<SpectrumPack> = { what: 'scales, as left / right', lines: (p) => p.cards.map((c) => `${c.left} / ${c.right}`) };

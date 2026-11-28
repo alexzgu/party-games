@@ -150,12 +150,12 @@
   function typedName(value: string) {
     if (!board || changes?.busy) return;
     boardName.type(value);
-    saveNewAsk({ request: asked!.request, typed: true });
+    saveNewAsk({ ...asked!, typed: true });
     update({ ...board, name: boardName.value });
   }
   // svelte-ignore state_referenced_locally
   const changes = asked && boardChanges({
-    request: asked.request, board: () => board, show: (b) => (board = b), store: saveNewBoard,
+    request: asked.request, source: asked.source, board: () => board, show: (b) => (board = b), store: saveNewBoard,
     tab: () => ci, setTab: (i) => (ci = i), name: boardName, onItem: () => sfx.tick(),
   });
 

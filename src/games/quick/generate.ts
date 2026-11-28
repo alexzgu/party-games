@@ -30,8 +30,8 @@ Every prompt must meet all of these:
 Mix easy and harder prompts. Never repeat a prompt or use the examples.`;
 
 /** The prompt for a batch from the player's `request`, never one in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(request: string, avoid: string[], named = false): string {
-  let p = withNameAsk([askedFor(request, 'a mix of everything'), `Write ${BATCH} prompts that fit the request.`], named).join('\n');
+export function buildPrompt(request: string, avoid: string[], named = false, source = ''): string {
+  let p = withNameAsk([askedFor(request, 'a mix of everything', source), `Write ${BATCH} prompts that fit the request.`], named).join('\n');
   if (avoid.length) p += `\nThese are already in the pack, so do not use them again: ${avoid.join('; ')}.`;
   return p;
 }
@@ -40,11 +40,11 @@ export function buildPrompt(request: string, avoid: string[], named = false): st
  * Streams new prompts for the player's request, skipping duplicates of `existing` and of each
  * other. With `onName`, Fizzwick also suggests the pack's name, handed there.
  */
-export async function generatePrompts(opts: { theme: string; existing: string[]; onPrompt: (p: string) => void; onName?: (name: string) => void; signal?: AbortSignal }): Promise<void> {
+export async function generatePrompts(opts: { theme: string; existing: string[]; onPrompt: (p: string) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string }): Promise<void> {
   const seen = new Set(opts.existing.map(promptKey));
   await streamLines({
     system: SYSTEM,
-    prompt: buildPrompt(opts.theme, opts.existing, !!opts.onName),
+    prompt: buildPrompt(opts.theme, opts.existing, !!opts.onName, opts.source),
     signal: opts.signal,
     onName: opts.onName,
     onLine: (line) => {

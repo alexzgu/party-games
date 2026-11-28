@@ -4,6 +4,8 @@
 import { cleanItem } from '../../lib/claude';
 import { firstCell, pastedLines } from '../../lib/paste';
 import { promptKey } from './logic';
+import type { QuickPack } from '../../lib/content';
+import type { PackLines } from '../../lib/packLines';
 
 export const MAX_WORDS = 10;
 
@@ -54,3 +56,6 @@ export function parsePasted(text: string, existing: readonly string[] = []): { i
   }
   return { items, skipped };
 }
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<QuickPack> = { what: 'prompts to name three things for', lines: (p) => p.prompts };

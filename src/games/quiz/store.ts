@@ -74,10 +74,12 @@ export function saveNewBoard(b: QuizBoard | null): void {
 }
 
 /** What the player asked Fizzwick for the board waiting to be saved, and whether they typed its name (for "Ask for changes"). */
-export interface NewBoardAsk { request: string; typed: boolean }
+/** `source`: the source block when the board remakes another game's pack (lib/remake.ts), for "Ask for changes". */
+export interface NewBoardAsk { request: string; typed: boolean; source?: string }
 export function loadNewAsk(): NewBoardAsk | null {
   const a = load<Partial<NewBoardAsk> | null>(NEW_ASK, null);
-  return a && typeof a.request === 'string' && a.request.trim() ? { request: a.request, typed: a.typed === true } : null;
+  if (!a || typeof a.request !== 'string' || !a.request.trim()) return null;
+  return { request: a.request, typed: a.typed === true, ...(typeof a.source === 'string' && a.source ? { source: a.source } : {}) };
 }
 export const saveNewAsk = (a: NewBoardAsk | null): void => (a ? save(NEW_ASK, a) : remove(NEW_ASK));
 

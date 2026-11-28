@@ -39,9 +39,12 @@ export const askLine = (w: ListWizard, counts: Record<string, number>): string =
 /** Items as the request lists them: "Prompt: …". */
 const listed = (w: ListWizard, items: readonly ListItem[]): string[] => items.map((i) => itemLine(w, i));
 
-/** The prompt for a new pack from the player's `request`, never an item in `avoid`; `named`: ask for a pack name too. */
-export function buildPrompt(w: ListWizard, request: string, count: number, avoid: readonly ListItem[], named = false): string {
-  const parts = withNameAsk([askedFor(request, 'a mix of everything'), `Write ${askLine(w, w.split(count))} that fit the request.`], named);
+/**
+ * The prompt for a new pack from the player's `request`, never an item in `avoid`; `named`: ask for
+ * a pack name too; `source`: a pack to remake (remake.ts), as its own block after the request.
+ */
+export function buildPrompt(w: ListWizard, request: string, count: number, avoid: readonly ListItem[], named = false, source = ''): string {
+  const parts = withNameAsk([askedFor(request, 'a mix of everything', source), `Write ${askLine(w, w.split(count))} that fit the request.`], named);
   const used = within(listed(w, avoid), MAX_LISTED_CHARS);
   if (used.length) parts.push(`These are already in use, so never use them again or closely rephrase them:\n${used.join('\n')}`);
   return parts.join('\n\n');
@@ -65,8 +68,8 @@ function stream(w: ListWizard, o: Stream): Promise<number> {
  * "Make a pack": `count` items for the player's request, never one in `avoid` (every pack's of the
  * game, and those on screen). With `onName`, Fizzwick also suggests the pack's name, handed there.
  */
-export function generateItems(w: ListWizard, o: { theme: string; count: number; avoid: readonly ListItem[]; onItem: (i: ListItem) => void; onName?: (name: string) => void; signal?: AbortSignal }): Promise<number> {
-  return stream(w, { prompt: buildPrompt(w, o.theme, o.count, o.avoid, !!o.onName), counts: w.split(o.count), taken: o.avoid, onItem: o.onItem, onName: o.onName, signal: o.signal });
+export function generateItems(w: ListWizard, o: { theme: string; count: number; avoid: readonly ListItem[]; onItem: (i: ListItem) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string }): Promise<number> {
+  return stream(w, { prompt: buildPrompt(w, o.theme, o.count, o.avoid, !!o.onName, o.source), counts: w.split(o.count), taken: o.avoid, onItem: o.onItem, onName: o.onName, signal: o.signal });
 }
 
 /** "Ask for changes" on the review of Fizzwick's items; `max` is the most one run on the make screen asks for. */

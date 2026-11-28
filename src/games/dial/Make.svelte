@@ -14,9 +14,12 @@
   import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
+  import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
   import { wizardBlurb } from '../../lib/wizardAsk';
+  import { remakeAsk, remakeBlurb, remakeChange, remakeFrom, sourceBlock } from '../../lib/remake';
+  import { route } from '../../lib/router.svelte';
   import { customSpectra, slugify, type Spectrum, type SpectrumPack } from '../../lib/content';
   import { BATCH, CHANGE, generatePairs, parsePastedPairs, THEME_CHIPS } from './generate';
   import { cardId } from './state';
@@ -30,6 +33,12 @@
   let step = $state<Step>(initial.length ? 'review' : 'theme');
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
   let theme = $state('');
+  /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
+  // svelte-ignore state_referenced_locally
+  let source = $state(initial.length ? null : remakeFrom(route.params, 'dial'));
+  const block = $derived(source ? sourceBlock(source, 'dial') : '');
+  /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
+  const ask = $derived(remakeAsk(theme, source, 'dial'));
   // svelte-ignore state_referenced_locally
   let items = $state<Spectrum[]>(initial.slice());
   let batch = $state(0); // remounts Triage so each new batch starts all-kept
@@ -47,7 +56,7 @@
 
   const MODES = [{ value: 'paste' as const, label: 'Paste', tip: 'Type or paste your own, one per line' }, { value: 'claude' as const, label: '🧙 Wizard', tip: 'Fizzwick writes cards from what you ask for' }];
   // svelte-ignore state_referenced_locally
-  let mode = $state<'paste' | 'claude'>(hasKey() || initial.length ? 'claude' : 'paste');
+  let mode = $state<'paste' | 'claude'>(hasKey() || initial.length || source ? 'claude' : 'paste');
   let pasteText = $state('');
   let note = $state('');
 
@@ -55,7 +64,7 @@
   let dropped = $state(new Set<string>());
   /** "Ask for changes" on Fizzwick's cards: a run asks for one batch, and so does a change. */
   const changes = new Changes({
-    game: CHANGE, request: () => theme, asked: () => BATCH, avoid: () => savedPack?.cards ?? [],
+    game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => BATCH, avoid: () => savedPack?.cards ?? [],
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
     name: () => (savedPack ? null : packName), running: () => streaming, onStart: (n) => { byPass = passedSoFar(byPass, n); error = ''; },
   });
@@ -96,11 +105,13 @@
     controller = new AbortController();
     const seen = new Set([...avoid, ...items].map(cardId));
     // A new pack gets a name; cards added to the pack just saved need none.
-    if (!savedPack) packName.begin('wizard', theme, 'My pack');
+    if (!savedPack) packName.begin('wizard', ask, 'My pack');
+    if (!savedPack && source) packName.seed(source.pack.name);
     const onName = !savedPack && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     try {
       await generatePairs({
-        theme,
+        theme: ask,
+        source: block,
         avoid,
         onName,
         signal: controller.signal,
@@ -161,8 +172,8 @@
   }
 
   function saveNew() {
-    const name = packName.saved(theme, 'My pack');
-    const blurb = mode === 'paste' ? 'Pasted list' : wizardBlurb(theme || name);
+    const name = packName.saved(ask, 'My pack');
+    const blurb = mode === 'paste' ? 'Pasted list' : source ? remakeBlurb(theme, source) : wizardBlurb(theme || name);
     const pack = afterRun<SpectrumPack>({ id: `my-${slugify(name)}-${Date.now().toString(36)}`, name, blurb, cards: kept, custom: true }, passMade(), true);
     customSpectra.put(pack);
     finish(pack);
@@ -198,25 +209,26 @@
 
 <Screen title="Make a pack" accent="var(--c-dial)" {onback} backLabel="Back to setup" actions={step === 'saved' ? savedActions : undefined}>
   {#if step === 'theme'}
-    <Segmented label="How to make it" options={MODES} bind:value={mode} />
+    {#if !source}<Segmented label="How to make it" options={MODES} bind:value={mode} />{/if}
     {#if savedPack}<p class="muted">Adding to <b>{savedPack.name}</b></p>{/if}
   {/if}
-  {#if step === 'theme' && mode === 'paste'}
+  {#if step === 'theme' && mode === 'paste' && !source}
     <PasteList submit="Review cards" label="One per line: Left | Right" placeholder={'Cold | Hot\nUnderrated | Overrated\nCheap | Expensive'}
       parse={(t) => parsePastedPairs(t, savedPack?.cards ?? [])} onadd={pasted} bind:text={pasteText} />
   {:else if step === 'theme' && !hasKey()}
     <MagicWords intro={WANTS} />
   {:else if step === 'theme'}
     <form class="stack" onsubmit={(e) => { e.preventDefault(); startFresh(theme); }}>
-      <WizardRequest id="dial-request" bind:value={theme} placeholder="e.g. food and cooking scales that would start arguments at a dinner party" />
+      {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
+      <WizardRequest id="dial-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. food and cooking scales that would start arguments at a dinner party'} />
       <WizardEffort />
       <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">Make 20</Button>
     </form>
-    <div class="chips" aria-label="Ideas">
+    {#if !source}<div class="chips" aria-label="Ideas">
       {#each THEME_CHIPS as c (c)}
         <button class="chip" onclick={() => startFresh(c)} data-tip="Asks Fizzwick for cards about this right away">{c}</button>
       {/each}
-    </div>
+    </div>{/if}
   {:else if step === 'review'}
     {#if mode === 'paste'}
       <p class="muted">Your list. Tap a card to drop it.</p>

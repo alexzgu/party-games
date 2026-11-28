@@ -1,6 +1,8 @@
 // Cleaning for generated lines: Claude is asked for bare Title Case items, one per line,
 // but a stray bullet, number, quote or chatty preface must never reach a card.
 import { firstCell, pastedLines } from '../../lib/paste';
+import type { WordDeck } from '../../lib/content';
+import type { PackLines } from '../../lib/packLines';
 
 export const MAX_WORDS_PER_ITEM = 4;
 export const MAX_ITEM_CHARS = 40;
@@ -69,3 +71,6 @@ export function parsePastedWords(text: string, existing: readonly string[] = [])
   }
   return out;
 }
+
+/** How a pack reads as lines for "Remake" (lib/remake.ts). */
+export const remakeLines: PackLines<WordDeck> = { what: 'words to guess', lines: (d) => d.words };

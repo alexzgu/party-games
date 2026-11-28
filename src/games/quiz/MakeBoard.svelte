@@ -13,6 +13,10 @@
   import MagicWords from '../../components/MagicWords.svelte';
   import WizardRequest from '../../components/WizardRequest.svelte';
   import WizardNote from '../../components/WizardNote.svelte';
+  import RemakeSource from '../../components/RemakeSource.svelte';
+  import { remakeAsk, remakeBlurb, remakeFrom, sourceBlock } from '../../lib/remake';
+  import { NAME_MAX } from '../../lib/wizardAsk';
+  import { route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
   import { blankBoard, DEFAULT_CATEGORIES, DEFAULT_LEVELS, emptyTiles, MAX_CATEGORIES, MAX_LEVELS } from './board';
   import { parsePastedBoard } from './parse';
@@ -40,11 +44,16 @@
     { value: 'paste' as const, label: 'Paste', tip: 'Paste clues and answers as text' },
     { value: 'claude' as const, label: '🧙 Wizard', tip: 'Fizzwick writes the clues from what you ask for' },
   ];
+  /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
+  let source = $state(remakeFrom(route.params, 'quiz'));
   // svelte-ignore state_referenced_locally
-  let mode = $state<'blank' | 'paste' | 'claude'>(keyed ? 'claude' : 'blank');
+  let mode = $state<'blank' | 'paste' | 'claude'>(keyed || source ? 'claude' : 'blank');
   let name = $state('');
   /** What the player asked Fizzwick for. */
   let topic = $state('');
+  const block = $derived(source ? sourceBlock(source, 'quiz') : '');
+  /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
+  const request = $derived(remakeAsk(topic, source, 'quiz'));
   let cats = $state(DEFAULT_CATEGORIES);
   let len = $state(DEFAULT_LEVELS);
   let pasteText = $state('');
@@ -65,24 +74,26 @@
   /** Opens `b` in the editor; `wizard` for a board Fizzwick wrote. */
   function make(b: QuizBoard, note = '', wizard = false) {
     saveNewBoard(draft(b, wizard));
-    saveNewAsk(wizard ? { request: topic, typed: false } : null); // what Fizzwick was asked, for "Ask for changes" in the editor
+    saveNewAsk(wizard ? { request, typed: false, source: block } : null); // what Fizzwick was asked, for "Ask for changes" in the editor
     onmade(b, note);
   }
 
   async function ask() {
-    if (!topic.trim() || streaming) return;
+    if (!request.trim() || streaming) return;
     error = '';
     streaming = true;
     byPass = viaPass();
-    live = emptyBoardFor(topic, cats, len);
+    // A remade board starts under its source's name and says where it came from (Fizzwick's name still replaces the stand-in).
+    const start = source ? { name: source.pack.name.slice(0, NAME_MAX), blurb: remakeBlurb(topic, source) } : undefined;
+    live = { ...emptyBoardFor(request, cats, len), ...start };
     ctrl = new AbortController();
     const signal = ctrl.signal;
     try {
       const done = await generateBoard({
-        topic, cats, levels: len, signal,
+        topic: request, source: block, start, cats, levels: len, signal,
         // Every update is kept as the draft; only a clue landing ticks, never the name alone.
         // The draft is stored with what Fizzwick was asked, so it is known as his after a reload.
-        onBoard: (b, clue) => { live = b; saveNewBoard(draft(b, true)); saveNewAsk({ request: topic, typed: false }); if (clue) sfx.tick(); },
+        onBoard: (b, clue) => { live = b; saveNewBoard(draft(b, true)); saveNewAsk({ request, typed: false, source: block }); if (clue) sfx.tick(); },
       });
       live = done;
       if (signal.aborted) return;
@@ -140,9 +151,9 @@
       {/if}
     </section>
   {:else}
-    <Segmented label="How to make it" options={MODES} bind:value={mode} />
+    {#if !source}<Segmented label="How to make it" options={MODES} bind:value={mode} />{/if}
 
-    {#if mode === 'blank'}
+    {#if mode === 'blank' && !source}
       <div class="form">
         <label class="field"><span>Pack name</span>
           <input type="text" bind:value={name} placeholder="My pack" maxlength="40" autocomplete="off" enterkeyhint="done" />
@@ -151,7 +162,7 @@
         <p class="faint small">Then type every clue and answer in the editor.</p>
         <Button size="lg" onclick={() => { make(blankBoard(name, cats, len)); sfx.tap(); }} tip="Opens an empty pack to type the clues into">Blank pack</Button>
       </div>
-    {:else if mode === 'paste'}
+    {:else if mode === 'paste' && !source}
       <label class="field"><span>Pack name</span>
         <input type="text" bind:value={name} placeholder="Pasted pack" maxlength="40" autocomplete="off" enterkeyhint="done" />
       </label>
@@ -166,16 +177,17 @@
       </div>
     {:else}
       <div class="form">
-        <WizardRequest id="quiz-request" bind:value={topic} placeholder="e.g. Taylor Swift's eras for casual fans, from her country days to now" />
-        <div class="chips" role="group" aria-label="Ideas">
+        {#if source}<RemakeSource {source} ondetach={() => (source = null)} />{/if}
+        <WizardRequest id="quiz-request" bind:value={topic} placeholder={source ? 'Anything else? e.g. only the hardest ones' : "e.g. Taylor Swift's eras for casual fans, from her country days to now"} />
+        {#if !source}<div class="chips" role="group" aria-label="Ideas">
           {#each TOPICS as t (t)}
             <button type="button" class="chip" class:on={topic === t} onclick={() => (topic = t)}>{t}</button>
           {/each}
-        </div>
+        </div>{/if}
         {@render size()}
         <WizardEffort />
         <p class="faint small">Fizzwick writes {cats * len} clues, easiest row first. You fix anything in the editor before saving.</p>
-        <Button size="lg" onclick={ask} disabled={!topic.trim()} tip="Fizzwick writes it; you can change anything before saving">✨ Make pack</Button>
+        <Button size="lg" onclick={ask} disabled={!request.trim()} tip="Fizzwick writes it; you can change anything before saving">✨ Make pack</Button>
       </div>
     {/if}
   {/if}
