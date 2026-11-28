@@ -33,7 +33,7 @@
   }
   li.flash { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); box-shadow: inset 0 0 0 2px var(--accent); }
   .name { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .next { margin-left: var(--s-2); font-size: 0.78rem; font-weight: 600; color: var(--text-faint); }
+  .next { margin-left: var(--s-2); font-size: max(min(var(--text-floor), calc(0.78rem / var(--text-scale))), 0.78rem); font-weight: 600; color: var(--text-faint); }
   .pips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 45%; }
   .pips i { width: 9px; height: 9px; border-radius: 50%; background: var(--surface-hi); }
   .pips i.on { background: var(--c-gold); }

@@ -95,6 +95,9 @@
      height guessed at Normal is multiplied by it. Never under 1: smaller text and Compact only
      leave more room, so the pad keeps its Normal size; Large text takes room from the pad. */
   --chrome-scale: max(1, var(--text-scale));
+  /* The least a label shrinks to at Small text: 12px, or its Normal size where that is less. A size
+     under 0.8rem is written max(min(var(--text-floor), calc(Xrem / var(--text-scale))), Xrem). */
+  --text-floor: 12px;
 
   --tap: 56px; /* minimum height of anything tappable */
   --tap-min: 44px; /* the smallest a small icon button may be; never shrinks */

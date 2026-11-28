@@ -81,6 +81,11 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
   private keys: KeyRing;
   /** This connection has been given a key: one each, whatever the other end asks. */
   private enrolled = false;
+  /**
+   * Sent with the sign, to this phone alone: a redial after a drop says it, so the host knows the
+   * phone asking is the same one (seats.ts, `HOLD_MS`). In memory only; gone once seated or stopped.
+   */
+  private ticket = '';
 
   constructor(private game: string, private hooks: PhoneHooks<Out, V>) {
     this.keys = new KeyRing(game);
@@ -159,6 +164,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
   private halt(why: string, grace = 0): void {
     this.stopped = why;
     this.sign = null;
+    this.ticket = '';
     this.link = 'stopped';
     if (this.retry) clearTimeout(this.retry);
     if (this.watchdog) clearInterval(this.watchdog);
@@ -248,7 +254,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
       if (this.conn !== conn || !this.me) return;
       this.heard = Date.now();
       this.trouble = '';
-      this.write({ t: 'hello', pid: this.me.pid, name: this.me.name, keys: 1 });
+      this.write({ t: 'hello', pid: this.me.pid, name: this.me.name, keys: 1, ...(this.ticket ? { ticket: this.ticket } : {}) });
     });
     conn.on('data', (raw) => {
       if (this.conn !== conn) return;
@@ -303,17 +309,22 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
     this.write({ t: 'key', key: this.keys.make(room) });
   }
 
-  private receive(msg: { t: string; pid?: unknown; v?: unknown; why?: unknown; ask?: unknown; room?: unknown; nonce?: unknown; moved?: unknown; i?: unknown }): void {
+  private receive(msg: { t: string; pid?: unknown; v?: unknown; why?: unknown; ask?: unknown; room?: unknown; nonce?: unknown; moved?: unknown; i?: unknown; ticket?: unknown }): void {
     this.heard = Date.now();
     switch (msg.t) {
       case 'ping': this.write({ t: 'pong' }); break;
       case 'prove': void this.prove(msg.room, msg.nonce); break;
       case 'enrol': this.enrol(msg.room); break;
-      case 'sign': this.sign = signAt(msg.i) ?? this.sign; break;
+      case 'sign':
+        if (!signAt(msg.i)) break;
+        this.sign = signAt(msg.i);
+        this.ticket = isKey(msg.ticket) ? msg.ticket : '';
+        break;
       case 'welcome':
         if (this.me && typeof msg.pid === 'string') this.setMe({ ...this.me, pid: msg.pid, joined: true });
         this.link = 'live';
         this.sign = null;
+        this.ticket = '';
         this.trouble = '';
         this.attempts = 0;
         this.missing = 0;

@@ -74,7 +74,7 @@
   .lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; line-height: 1.2; overflow-wrap: anywhere; }
   .lines li { padding-left: var(--s-2); border-left: 3px solid color-mix(in srgb, var(--who) 60%, transparent); }
   .safety { color: var(--text-dim); font-weight: 700; font-size: 0.85rem; }
-  .tag { padding: 1px 8px; margin-right: 4px; border-radius: var(--r-pill); background: var(--overlay-strong); color: var(--text); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+  .tag { padding: 1px 8px; margin-right: 4px; border-radius: var(--r-pill); background: var(--overlay-strong); color: var(--text); font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
   .house { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--overlay-strong); font-size: 0.95rem; }
   .missing .text { color: var(--text-faint); font-style: italic; }
   .by { display: flex; align-items: center; gap: var(--s-2); }

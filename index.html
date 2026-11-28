@@ -14,16 +14,19 @@
     <title>Party Box</title>
     <script>
       // Puts the saved colour scheme and display choices on <html> before the first paint;
-      // applyTheme() and applyDisplay() take over once the app loads. Anything unknown is Normal,
-      // and a screen read from across the room (the pattern in src/lib/farRead.ts) keeps Normal text.
+      // applyTheme() and applyDisplay() take over once the app loads. A display value the player did
+      // not pick (unknown, missing, or an older save's "normal": see settings.svelte.ts) is the default,
+      // Small text and Compact spacing; a screen read from across the room (src/lib/farRead.ts) keeps Normal text.
       (function () {
         var root = document.documentElement, s = {};
         try { s = JSON.parse(localStorage.getItem('hr:settings') || '{}'); } catch (e) {}
         if (!s || typeof s !== 'object') s = {};
         var path = location.hash.replace(/^#/, '').split('?')[0] || '/';
         var far = /^\/(?:[a-z0-9]+\/host|quiz\/play|forehead\/play)(?:\/|$)/.test(path);
-        root.dataset.text = !far && (s.textSize === 'small' || s.textSize === 'large') ? s.textSize : 'normal';
-        root.dataset.density = s.spacing === 'compact' ? 'compact' : 'normal';
+        var picked = s.display === 2;
+        var text = s.textSize === 'large' || (s.textSize === 'normal' && picked) ? s.textSize : 'small';
+        root.dataset.text = far ? 'normal' : text;
+        root.dataset.density = s.spacing === 'normal' && picked ? 'normal' : 'compact';
         try {
           var t = s.theme || 'dark';
           if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

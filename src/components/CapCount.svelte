@@ -59,6 +59,6 @@
   .num { width: 76px; height: 48px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: inherit;
     display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05;
     font-family: var(--font-display); font-weight: 800; font-size: 1.3rem; font-variant-numeric: tabular-nums; text-align: center; }
-  button.num small { font-family: var(--font-body); font-weight: 600; font-size: 0.7rem; color: var(--text-dim); }
+  button.num small { font-family: var(--font-body); font-weight: 600; font-size: max(min(var(--text-floor), calc(0.7rem / var(--text-scale))), 0.7rem); color: var(--text-dim); }
   input.num { background: var(--bg-sunk); border: 1.5px solid var(--accent); min-height: 0; }
 </style>

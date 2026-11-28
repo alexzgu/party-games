@@ -49,5 +49,5 @@
   }
   .vs { flex: none; width: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; gap: 3px; }
   .vs b { font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; color: var(--text-dim); text-transform: uppercase; }
-  .vs span { font-size: 0.62rem; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+  .vs span { font-size: max(min(var(--text-floor), calc(0.62rem / var(--text-scale))), 0.62rem); color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
 </style>

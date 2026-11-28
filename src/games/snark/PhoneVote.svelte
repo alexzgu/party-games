@@ -74,7 +74,7 @@
   .lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; text-align: left; font-size: 1.1rem; }
   .lines li { padding-left: var(--s-3); border-left: 3px solid var(--line-strong); }
   .tag + .lines, .tick + .lines { margin-top: var(--s-4); }
-  .tag { position: absolute; top: 8px; left: 12px; padding: 2px 10px; border-radius: var(--r-pill); background: var(--me, var(--accent)); color: var(--on-accent); font-family: var(--font-body); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; font-style: normal; }
+  .tag { position: absolute; top: 8px; left: 12px; padding: 2px 10px; border-radius: var(--r-pill); background: var(--me, var(--accent)); color: var(--on-accent); font-family: var(--font-body); font-size: max(min(var(--text-floor), calc(0.75rem / var(--text-scale))), 0.75rem); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; font-style: normal; }
   .room { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
   .count { color: var(--text-faint); font-weight: 700; font-size: 0.9rem; }
 </style>

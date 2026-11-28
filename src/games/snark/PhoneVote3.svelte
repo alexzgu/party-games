@@ -99,7 +99,7 @@
   .all { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .all li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--surface); font-weight: 700; line-height: 1.25; }
   .all li.mine { border: 2px solid var(--me, var(--accent)); }
-  .tag { flex: none; padding: 2px 10px; border-radius: var(--r-pill); background: var(--me, var(--accent)); color: var(--on-accent); font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+  .tag { flex: none; padding: 2px 10px; border-radius: var(--r-pill); background: var(--me, var(--accent)); color: var(--on-accent); font-size: max(min(var(--text-floor), calc(0.75rem / var(--text-scale))), 0.75rem); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
   .room { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
   .count { color: var(--text-faint); font-weight: 700; font-size: 0.9rem; }
   .send { position: sticky; bottom: 0; padding: var(--s-3) 0 calc(var(--safe-bottom) + var(--s-2)); background: linear-gradient(to top, var(--bg) 70%, transparent); }

@@ -107,7 +107,7 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     background: color-mix(in srgb, var(--team) 22%, var(--bg-raised)); border: 2px solid var(--team);
   }
-  .lname { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.72rem; font-weight: 800; color: var(--team); }
+  .lname { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); font-weight: 800; color: var(--team); }
   .lead b { font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; line-height: 1.05; font-variant-numeric: tabular-nums; }
   @media (min-width: 700px) {
     .mid .strip, .many .strip { display: grid; grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); overflow: visible; }

@@ -224,9 +224,9 @@
   .rows .icon { flex: none; margin: 0; font-size: 1.5rem; }
   .rows .name { padding-right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s-2); }
   .rows .meta { margin-top: 2px; padding: 0; min-height: 0; }
-  .details { color: var(--text-faint); font-size: 0.78rem; line-height: 1.3; margin-top: 2px; }
+  .details { color: var(--text-faint); font-size: max(min(var(--text-floor), calc(0.78rem / var(--text-scale))), 0.78rem); line-height: 1.3; margin-top: 2px; }
   .tag {
-    font-family: var(--font-body); font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+    font-family: var(--font-body); font-size: max(min(var(--text-floor), calc(0.68rem / var(--text-scale))), 0.68rem); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
     padding: 1px 7px; border-radius: var(--r-pill); background: var(--overlay-strong); color: var(--text-dim);
   }
 

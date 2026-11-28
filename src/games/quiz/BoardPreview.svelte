@@ -27,13 +27,13 @@
   .preview { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 4px; }
   .head {
     min-height: 40px; padding: 4px; border-radius: var(--r-sm); display: grid; place-items: center; text-align: center;
-    font-size: 0.68rem; font-weight: 800; text-transform: uppercase; line-height: 1.1; overflow-wrap: anywhere; color: var(--text-faint);
+    font-size: max(min(var(--text-floor), calc(0.68rem / var(--text-scale))), 0.68rem); font-weight: 800; text-transform: uppercase; line-height: 1.1; overflow-wrap: anywhere; color: var(--text-faint);
     background: var(--bg-sunk); border: 1px solid var(--line);
   }
   .head.named { color: var(--text); background: color-mix(in srgb, var(--accent) 16%, var(--bg-raised)); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   .tile {
     min-height: 40px; padding: 3px; border-radius: var(--r-sm); display: grid; place-items: center; text-align: center;
-    background: var(--surface); border: 1px solid var(--line); font-size: 0.68rem; line-height: 1.1; overflow: hidden;
+    background: var(--surface); border: 1px solid var(--line); font-size: max(min(var(--text-floor), calc(0.68rem / var(--text-scale))), 0.68rem); line-height: 1.1; overflow: hidden;
   }
   .tile span { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .v { color: var(--text-faint); font-weight: 800; font-family: var(--font-display); }

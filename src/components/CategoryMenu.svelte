@@ -59,7 +59,7 @@
 <style>
   .yours {
     flex: none; padding: 1px var(--s-2); border-radius: var(--r-pill); border: 1px dashed var(--line-strong);
-    color: var(--text-dim); font-size: 0.75rem; font-weight: 700;
+    color: var(--text-dim); font-size: max(min(var(--text-floor), calc(0.75rem / var(--text-scale))), 0.75rem); font-weight: 700;
   }
   .count { flex: none; color: var(--text-dim); font-weight: 600; font-size: 0.85rem; }
   .clear, .edit {

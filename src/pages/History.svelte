@@ -98,7 +98,7 @@
   .title { font-weight: 700; }
   .early {
     align-self: flex-start; padding: 1px 8px; border-radius: var(--r-pill);
-    font-size: 0.72rem; font-weight: 700; color: var(--c-pass); border: 1px solid color-mix(in srgb, var(--c-pass) 50%, transparent);
+    font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); font-weight: 700; color: var(--c-pass); border: 1px solid color-mix(in srgb, var(--c-pass) 50%, transparent);
   }
   .early-note { color: var(--c-pass); font-size: 0.9rem; margin: calc(-1 * var(--s-2)) 0 var(--s-3); }
   .clear { margin-top: var(--s-4); display: flex; justify-content: center; }

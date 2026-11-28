@@ -197,7 +197,7 @@
     background: var(--bg-raised); border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     border-top: 0; border-left: 0; transform: rotate(45deg); border-radius: 0 0 5px 0;
   }
-  .say { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.78rem; text-align: center; }
+  .say { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; font-size: max(min(var(--text-floor), calc(0.78rem / var(--text-scale))), 0.78rem); text-align: center; }
   .phrase { flex: 1; min-height: 0; position: relative; }
 
   .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
@@ -209,7 +209,7 @@
     min-height: var(--tap-lg); border-radius: var(--r-md); background: color-mix(in srgb, var(--accent) 16%, var(--surface));
     display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--s-1) var(--s-2); text-align: center;
   }
-  .category span { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-faint); font-weight: 700; }
+  .category span { font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-faint); font-weight: 700; }
   .category b { font-family: var(--font-display); font-size: 1.1rem; line-height: 1.1; }
 
   .who { font-family: var(--font-body); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-dim); margin-top: var(--s-1); }

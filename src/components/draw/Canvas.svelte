@@ -114,5 +114,6 @@
   button { min-height: 44px; min-width: 0; background: var(--surface); border-radius: var(--r-sm); border: 2px solid transparent; }
   button[aria-pressed='true'] { border-color: var(--accent); }
   .palette button { padding: 0; }
-  .palette span { display: block; width: min(var(--s-5), 100%); height: auto; aspect-ratio: 1; margin: auto; border-radius: 50%; background: var(--swatch); border: 1px solid var(--ink-paper); }
+  /* A colour dot keeps one size: Compact spacing must not shrink what it shows. */
+  .palette span { display: block; width: min(24px, 100%); height: auto; aspect-ratio: 1; margin: auto; border-radius: 50%; background: var(--swatch); border: 1px solid var(--ink-paper); }
 </style>

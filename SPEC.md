@@ -57,7 +57,7 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
   have their own (`--card-face`, `--card-red`, `--card-black`, `--card-edge`, `--card-back`, `--card-back-2`,
   `--card-w-sm|md|lg`), the same in both schemes. Sizes follow the phone's Display settings
   (Text size: Small, Normal, Large; Spacing: Compact, Normal; kept in `settings.textSize` and
-  `settings.spacing`, anything unknown read as Normal) through `data-text` and `data-density` on
+  `settings.spacing`) through `data-text` and `data-density` on
   `<html>`, which only redefine tokens in `tokens.css`, the one place for sizes; every screen follows
   at once with no reload. `App.svelte` sets both whenever the screen or the settings change
   (`applyDisplay`), and `index.html` sets them from storage before the first paint. Text is sized in
@@ -69,8 +69,13 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
   plain text next to it), so smaller text and Compact may draw it smaller but never make it harder
   to tap; its focus ring and tip stay on what is drawn.
   A height guessed around a screen-fitted area (a drawing pad) is multiplied by `--chrome-scale`.
-  Text boxes are at least 16 px in every mode, so phones never zoom into them. Normal/Normal is the
-  original look. **Screens read from across the room show Normal text whatever the setting**
+  Text boxes are at least 16 px in every mode, so phones never zoom into them. At Small a label
+  never goes under 12 px (`--text-floor`), or under its Normal size where that is less; a colour dot
+  on the drawing pad keeps its size in Compact. Normal/Normal is the original look; **Small/Compact
+  is what every phone gets until its player picks otherwise**. Only a pick in Settings → Display is
+  stored (with `display: 2` in the stored settings); a value missing, unknown, or "normal" in settings
+  stored before then (when every save wrote both, chosen or not) reads as the default, while any
+  other older value was picked and is kept. **Screens read from across the room show Normal text whatever the setting**
   (`src/lib/farRead.ts`, by address): every own-phones
   game's host screen (`#/<game>/host`: lobby, play, scores, end), Big Board's play screens
   (`#/quiz/play`: board, clue, win) and the Heads Down. round (`#/forehead/play`: ready, countdown,
@@ -751,7 +756,7 @@ preview, past its list too) and ticks the new pack, as before.
   "“<name>” added to your packs in <game>." (plus anything skipped or left out), until the next
   search, order, game or preview, or its ✕. Without a wizard server the address shows Home.
   Any other address, such as one of a game taken out of the app (`#/song`), shows Home.
-- **Settings**: Feel (sound, vibration; switching either on plays a sample chime or buzz), Look (colours; pack lists as Tiles or List, the same choice as the switch on every pack list), Display ("Text size": Small, Normal, Large; "Spacing": Compact, Normal; both Normal at first, applied at once and kept on this phone), Heads Down. (scored-word feedback,
+- **Settings**: Feel (sound, vibration; switching either on plays a sample chime or buzz), Look (colours; pack lists as Tiles or List, the same choice as the switch on every pack list), Display ("Text size": Small, Normal, Large; "Spacing": Compact, Normal; Small and Compact until the player picks, applied at once, a pick kept on this phone), Heads Down. (scored-word feedback,
   "Calibrate tilt" with the calibration note under it, "Check tilt" with its notes under it),
   The wizard, Cards (allow repeats), and App (refresh the offline cache and reload).
   The wizard never mentions invite links. Without a key
@@ -1509,7 +1514,9 @@ about the game, replaces nobody and changes nothing.
   without a valid proof) gets a sign: the host picks one of a fixed list
   of at least 40 pictures, each an emoji and its plain word (`SIGNS`, e.g. 🐙 Octopus), at random
   (crypto where there is one) for that request, never the one the room's previous request got, and
-  sends `{t: 'sign', i}` (its place in the list) to that connection alone. The phone shows a sign
+  sends `{t: 'sign', i, ticket}` (its place in the list, and a new random 128-bit ticket) to that
+  connection alone. The phone keeps the ticket in memory only, never on screen or in storage, and
+  forgets it once welcomed or stopped (a refusal, Cancel, another join). The phone shows a sign
   only from that list (anything else is ignored), filling its whole screen with the emoji, large
   (its word as its accessible label), the word under it, "Show this screen to the host" and Cancel,
   and nothing from the other end (`SeatWait`). It shows it until it is welcomed or refused, Cancel,
@@ -1517,12 +1524,28 @@ about the game, replaces nobody and changes nothing.
   from an earlier request never matches the next one. The panel shows the same emoji and word: "A
   phone asks for Sam's seat. Does Sam's phone show this?" and "If it shows something else, or you
   can't see it, tap No." (Yes / No). No numbers appear anywhere in the check. Yes is for that one
-  connection: the phone enrols a new key, which becomes the seat's only key, and it is welcomed. At most one Yes waits to be used in a room: if that
-  connection drops before then, or the host opens New phone again, removes the player or the room
-  moves, the Yes is gone, the phone is refused, and a key it sends later changes nothing. Recovery closes without giving the seat to anyone, with a note on the host screen
+  phone: it enrols a new key, which becomes the seat's only key, and it is welcomed. At most one Yes waits to be used in a room: if the host opens New phone again,
+  removes the player or the room moves, the Yes is gone, the phone is refused, and a key it sends later changes nothing.
+- **A dropped asker keeps its place for 90 s** (`HOLD_MS`). When the asking phone's connection drops
+  by itself (closed or silent, as the host sees it), before or after the Yes, its place waits 90 s from
+  then; Cancel on the phone gives it up at once. Only the same phone gets it back: a hello carrying the
+  ticket it was sent with its sign, from the player id it asked with (the sign is on show, the ticket
+  never is, and it travels only on that phone's own encrypted connection). A connection still holding
+  that place (a redial the host has not seen drop) is cut off. Before the Yes the phone is asked about
+  again, with the same sign and a new ticket, and the seat has a minute again from then; the panel
+  meanwhile says "The phone asking for Sam's seat lost its connection. Waiting for it to come back."
+  and "It has a minute and a half. You'll be asked about it again, with 🐙 Octopus." (Close), and Yes
+  and No are not offered. After the Yes it enrols at once, with no tap, and plays the seat as it is
+  (score, turn, its own hand). Every drop starts a new 90 s. Without the ticket, or with another, or
+  from another id, a phone is handled as any phone: while the seat is open it is a second asker, so the
+  seat closes for both; otherwise as with no seat open. Opening New phone again, Close, removing the
+  player or a new code ends the wait, and so does a second asker; game clocks run on as for any
+  player who dropped.
+- Recovery closes without giving the seat to anyone, with a note on the host screen
   (OK puts it away), when a second connection asks for the seat while it is open (both are refused:
   "Another phone asked for that seat too. Ask the host to try again."), when the asking phone
-  disconnects, or when the minute runs out; and with no note on No, Close, or a new code. A phone
+  cancels, when its 90 s pass ("The phone asking for Sam's seat did not come back in time. Try
+  again."), or when the minute runs out; and with no note on No, Close, or a new code. A phone
   proving the key meanwhile is let in as usual and recovery stays open. The 10 s limit on joining
   stands still while the host is asked.
 - A connection is given one seat, once. Leaving, removal and replacement stop the host listening to

@@ -181,7 +181,7 @@
     background: var(--bg-raised); border: 2px solid color-mix(in srgb, var(--c-taboo) 55%, transparent);
     box-shadow: var(--shadow);
   }
-  .label { text-align: center; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-faint); }
+  .label { text-align: center; font-size: max(min(var(--text-floor), calc(0.78rem / var(--text-scale))), 0.78rem); font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-faint); }
   .label.no { color: var(--c-taboo); padding-top: var(--s-2); border-top: 2px dashed color-mix(in srgb, var(--c-taboo) 40%, transparent); }
   .word { flex: 1 1 90px; min-height: 90px; position: relative; color: var(--text); }
   .banned { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; text-align: center; }
@@ -199,7 +199,7 @@
     background: color-mix(in srgb, var(--c-bad) 20%, var(--surface)); color: var(--c-bad);
     border: 2px solid color-mix(in srgb, var(--c-bad) 60%, transparent) !important;
   }
-  .buzz small { font-family: var(--font-body); font-size: 0.75rem; font-weight: 700; color: var(--text-dim); line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+  .buzz small { font-family: var(--font-body); font-size: max(min(var(--text-floor), calc(0.75rem / var(--text-scale))), 0.75rem); font-weight: 700; color: var(--text-dim); line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
   .got { min-height: 96px; gap: var(--s-2); font-size: 1.7rem; background: var(--c-good); color: var(--on-accent); }
   .skip { min-height: var(--tap); gap: var(--s-2); font-size: 1.15rem; background: var(--surface); color: var(--text); }
 

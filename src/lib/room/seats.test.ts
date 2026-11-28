@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ASK_HOST, KeyRing, OLD_PAGE, OPEN_MS, SIGNS, drawSign, ends, newKey, nextStep, proofOf, signAt, type Claim, type Step } from './seats';
+import { ASK_HOST, HOLD_MS, KeyRing, OLD_PAGE, OPEN_MS, SIGNS, drawSign, ends, newKey, nextStep, proofOf, signAt, type Claim, type Step } from './seats';
 import { LINK_TIMEOUT } from './net';
 import type { HostLink } from './host-link.svelte';
 import type { PhoneLink, BaseView } from './phone-link.svelte';
@@ -70,7 +70,7 @@ const settle = (p: Phone) => until(() => (p.got.length > 0 && p.types().at(-1) !
 
 interface Phone { got: { t: string; [k: string]: unknown }[]; conn: End; key?: string; say(m: object): void; types(): string[] }
 /** A phone's page: says hello and answers the handshake as the app does (`modern`), with the key it has. */
-function phone(link: HostLink, pid: string, name: string, key?: string, modern = true, opts: { near?: Sdp; far?: Sdp; mute?: boolean } = {}): Phone {
+function phone(link: HostLink, pid: string, name: string, key?: string, modern = true, opts: { near?: Sdp; far?: Sdp; mute?: boolean; ticket?: string } = {}): Phone {
   const [near, far] = [end(), end()];
   near.other = far;
   far.other = near;
@@ -89,7 +89,7 @@ function phone(link: HostLink, pid: string, name: string, key?: string, modern =
     }
   });
   (link as unknown as { accept(c: unknown): void }).accept(far);
-  p.say({ t: 'hello', pid, name, ...(modern ? { keys: 1 } : {}) });
+  p.say({ t: 'hello', pid, name, ...(modern ? { keys: 1 } : {}), ...(opts.ticket ? { ticket: opts.ticket } : {}) });
   return p;
 }
 const why = (p: Phone) => p.got.find((m) => m.t === 'reject')?.why;
@@ -188,6 +188,8 @@ async function load(game: keyof typeof GAMES): Promise<Host> {
 }
 /** The sign a phone was sent (its place in SIGNS). */
 const signOf = (p: Phone) => p.got.find((m) => m.t === 'sign')?.i as number | undefined;
+/** The ticket a phone was last sent with its sign. */
+const ticketOf = (p: Phone) => p.got.findLast((m) => m.t === 'sign')?.ticket as string | undefined;
 const close = (h: Host) => { const x = h as unknown as { end?(): void; close?(): void }; (x.end ?? x.close)!.call(h); };
 /** What the host keeps about phones that have no seat yet. */
 const book = (h: Host) => (h.link as unknown as { book: { key(pid: string): string | undefined } }).book;
@@ -242,7 +244,7 @@ describe.each(Object.keys(GAMES) as (keyof typeof GAMES)[])('%s seats', (game) =
     const sam = phone(host.link, 'p1', 'Sam');
     sam.conn.close();
     host.link.recoverSeat('p1', 'Sam');
-    expect(host.link.recovery).toEqual({ pid: 'p1', name: 'Sam', sign: null, note: '' });
+    expect(host.link.recovery).toEqual({ pid: 'p1', name: 'Sam', sign: null, note: '', away: false });
     const no = phone(host.link, 'p8', 'sam');
     await settle(no);
     expect([no.types(), host.link.recovery?.sign]).toEqual([['sign'], SIGNS[signOf(no)!]]);
@@ -651,14 +653,32 @@ describe('a seat opened for a new phone', () => {
     close(host);
   });
 
-  it('is for one connection: a Yes it did not live to use is gone, and so is the seat', async () => {
+  it('leaves a phone with its key free to come back any time after a drop, 90 s or not', async () => {
+    const host = await load('hand');
+    const sam = phone(host.link, 'p1', 'Sam');
+    sam.conn.close();
+    await vi.advanceTimersByTimeAsync(2 * HOLD_MS);
+    const back = phone(host.link, 'p1', 'Sam', sam.key);
+    await settle(back);
+    expect(back.types()).toEqual(['prove', 'welcome', 'view']);
+    close(host);
+  });
+
+  it('is for one phone: one that drops and never comes back loses its place after 90 s, a Yes with it', async () => {
     const { host, sam } = await room();
     const first = await ask(host);
     first.conn.close();
-    expect(host.link.recovery).toMatchObject({ sign: null, note: expect.stringMatching(/went away/) });
+    expect(host.link.recovery).toMatchObject({ sign: SIGNS[signOf(first)!], note: '', away: true });
     expect(pending(host)).toBe(0);
+    host.link.answer(true); // nobody to say Yes to while it is away
+    await vi.advanceTimersByTimeAsync(HOLD_MS - 1000);
+    expect(host.link.recovery?.away).toBe(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(host.link.recovery).toMatchObject({ sign: null, note: expect.stringMatching(/did not come back in time/), away: false });
+    expect(sentAway(await ask(host, 'p9'))).toBe(true); // closed: as with no seat open
+    host.link.stopRecovery();
 
-    // A Yes, then the connection drops before its key comes: no key changes, nobody is seated.
+    // A Yes, then the connection drops before its key comes and nobody comes back: no key changes, nobody is seated.
     host.link.recoverSeat('p1', 'Sam');
     const slow = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true });
     await until(() => slow.types().includes('sign'));
@@ -666,10 +686,76 @@ describe('a seat opened for a new phone', () => {
     expect(slow.types()).toEqual(['sign', 'enrol']);
     slow.conn.close();
     expect([host.link.pids(), pending(host), host.link.recovery]).toEqual([[], 0, null]);
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    const late = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(slow) });
+    await settle(late);
+    expect(sentAway(late)).toBe(true);
     const back = phone(host.link, 'p1', 'Sam', sam.key);
     await settle(back);
     expect(back.types()).toContain('welcome');
     close(host);
+  });
+
+  it('waits 90 s for its asking phone after a drop: back with its ticket, it is asked about again with the same sign', async () => {
+    const { host } = await room();
+    let asker = await ask(host);
+    const sign = signOf(asker);
+    for (let drop = 0; drop < 2; drop++) { // a second drop starts a new 90 s
+      asker.conn.close();
+      expect(host.link.recovery).toMatchObject({ sign: SIGNS[sign!], away: true });
+      await vi.advanceTimersByTimeAsync(HOLD_MS - 1000);
+      const back = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(asker) });
+      await settle(back);
+      expect([back.types(), signOf(back), host.link.recovery]).toEqual([['sign'], sign, expect.objectContaining({ sign: SIGNS[sign!], away: false })]);
+      expect(ticketOf(back)).not.toBe(ticketOf(asker)); // each ticket is good once
+      asker = back;
+    }
+    // Its request has a minute again from its return.
+    await vi.advanceTimersByTimeAsync(OPEN_MS - 1000);
+    host.link.answer(true);
+    expect(asker.types()).toEqual(['sign', 'enrol', 'welcome', 'view']);
+    expect(book(host).key('p1')).toBe(asker.key);
+    close(host);
+  });
+
+  it('after a drop is given back to nobody without its ticket, with another one, or from another player id', async () => {
+    for (const claim of ['none', 'other', 'id'] as const) {
+      const { host } = await room();
+      const first = await ask(host);
+      first.conn.close();
+      const ticket = claim === 'none' ? undefined : claim === 'other' ? newKey() : ticketOf(first);
+      const thief = await phone(host.link, claim === 'id' ? 'p7' : 'p9', 'Sam', undefined, true, { ticket });
+      await settle(thief);
+      // A second phone asking: the seat closes for both, as when the first is still there.
+      expect([why(thief), thief.types().includes('welcome')]).toEqual([expect.stringMatching(/Another phone/), false]);
+      expect(host.link.recovery).toMatchObject({ note: expect.stringMatching(/^Two phones/), away: false });
+      const real = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(first) });
+      await settle(real);
+      expect(sentAway(real)).toBe(true);
+      close(host);
+    }
+  });
+
+  it('after a drop is not given back once the player is removed or the seat goes to another phone', async () => {
+    for (const end of ['kick', 'reopen', 'close'] as const) {
+      const { host } = await room();
+      const first = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true });
+      await until(() => first.types().includes('sign'));
+      if (end !== 'close') host.link.answer(true); // held after its Yes too; Close is on the panel only before it
+      first.conn.close();
+      if (end === 'kick') host.kick('p1');
+      if (end === 'reopen') host.link.recoverSeat('p1', 'Sam');
+      if (end === 'close') host.link.stopRecovery();
+      const key = book(host).key('p1');
+      const back = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(first) });
+      await settle(back);
+      // Today's rules: removed, Sam's name is free to a new player in the lobby; reopened, a new request; closed, sent to the host.
+      expect(back.got.find((m) => m.t === 'welcome')?.pid, end).not.toBe('p1');
+      expect(book(host).key('p1'), end).toBe(key);
+      if (end === 'reopen') expect([back.types(), signOf(back) !== signOf(first)]).toEqual([['sign'], true]);
+      if (end === 'close') expect(sentAway(back)).toBe(true);
+      close(host);
+    }
   });
 
   it('ends a Yes not yet used when the seat is opened again: its late key changes nothing', async () => {
@@ -832,6 +918,33 @@ describe('the app\'s phone', () => {
     // may be a refusal) against the end of the advance; stopping just before it looks only at the link having gone.
     await vi.advanceTimersByTimeAsync(LINK_TIMEOUT + 1000);
     expect([p.sign, p.link]).toEqual([null, 'joining']);
+    close(host);
+  });
+
+  it('that drops while asking for a seat comes back to it by itself, and on Yes plays its own hand', async () => {
+    const host = await load('fish');
+    const sam = phone(host.link, 'p1', 'Sam');
+    while (host.game!.phase === 'lobby' && host.addBot() === null) host.start();
+    sam.conn.close();
+    const { PhoneLink } = await import('./phone-link.svelte');
+    const p = new PhoneLink<{ t: string }, BaseView & { hand?: unknown }>('fish', { keep: () => false });
+    host.link.recoverSeat('p1', 'Sam');
+    p.join(host.game!.code, 'Sam');
+    await until(() => !!p.sign);
+    const shown = p.sign;
+    const far = (p as unknown as { conn: End }).conn.other!;
+    far.send = () => {}; // the link goes dead one way
+    far.close = () => {};
+    await vi.advanceTimersByTimeAsync(LINK_TIMEOUT + 1000);
+    expect([p.sign, p.link, host.link.recovery?.away]).toEqual([null, 'joining', true]);
+    await vi.advanceTimersByTimeAsync(1000); // the redial
+    await until(() => !!p.sign);
+    expect([p.sign, host.link.recovery]).toEqual([shown, expect.objectContaining({ sign: shown, away: false })]);
+    host.link.answer(true);
+    await until(() => !!p.view);
+    const { view } = await import('../../games/fish/view');
+    expect(p.view!.hand).toEqual(view(host.game as never, Date.now(), 'p1').hand);
+    expect(p.view!.hand).toBeTruthy();
     close(host);
   });
 

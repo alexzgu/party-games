@@ -210,7 +210,7 @@
   .got:active:not(:disabled) { background: color-mix(in srgb, var(--team) 30%, transparent); }
   .num {
     flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
-    font-size: 0.7rem; font-weight: 800; background: var(--team); color: var(--bg);
+    font-size: max(min(var(--text-floor), calc(0.7rem / var(--text-scale))), 0.7rem); font-weight: 800; background: var(--team); color: var(--bg);
   }
   .cname { min-width: 0; font-weight: 800; font-size: clamp(0.85rem, calc(1.9vmin * var(--text-scale)), 1.25rem); line-height: 1.1; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .x {

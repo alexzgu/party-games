@@ -283,8 +283,8 @@ export class HostLink {
     this.heard.set(conn, Date.now());
     this.parts.set(conn, new Assembler());
     conn.on('data', (raw) => this.receive(conn, raw));
-    conn.on('close', () => this.drop(conn));
-    conn.on('error', () => this.drop(conn));
+    conn.on('close', () => this.drop(conn, true));
+    conn.on('error', () => this.drop(conn, true));
     this.deadline(conn);
   }
 
@@ -293,18 +293,19 @@ export class HostLink {
     setTimeout(() => {
       if (this.pidOf.has(conn) || !this.heard.has(conn)) return;
       if (this.desk.asking(conn)) this.deadline(conn);
-      else this.cut(conn);
+      else this.cut(conn, true);
     }, HELLO_TIMEOUT);
   }
 
-  /** Stops listening to a connection at once and closes it. */
-  private cut(conn: DataConnection): void {
-    this.drop(conn);
+  /** Stops listening to a connection at once and closes it; `lost`: as if it had dropped by itself. */
+  private cut(conn: DataConnection, lost = false): void {
+    this.drop(conn, lost);
     conn.close();
   }
 
-  private drop(conn: DataConnection): void {
-    this.desk.drop(conn);
+  /** `lost`: the connection dropped (no word from either side), so a phone getting a seat through recovery may come back to it. */
+  private drop(conn: DataConnection, lost = false): void {
+    this.desk.drop(conn, lost);
     const pid = this.pidOf.get(conn);
     this.pidOf.delete(conn);
     this.heard.delete(conn);
@@ -318,7 +319,7 @@ export class HostLink {
   private ping(): void {
     const now = Date.now();
     for (const [conn, at] of this.heard) {
-      if (now - at > LINK_TIMEOUT) { conn.close(); this.drop(conn); }
+      if (now - at > LINK_TIMEOUT) { this.drop(conn, true); conn.close(); }
       else this.write(conn, { t: 'ping' });
     }
   }
@@ -330,7 +331,7 @@ export class HostLink {
   }
 
   private receive(conn: DataConnection, raw: unknown): void {
-    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; pid?: unknown; name?: unknown; keys?: unknown; macs?: unknown; key?: unknown } | null | undefined;
+    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; pid?: unknown; name?: unknown; keys?: unknown; macs?: unknown; key?: unknown; ticket?: unknown } | null | undefined;
     if (!msg || typeof msg !== 'object') return;
     this.heard.set(conn, Date.now());
     if (msg.t === 'pong') return;
@@ -339,10 +340,13 @@ export class HostLink {
       if (pid || this.moving) return; // seated already; or moving to a new code, where the phone asks again
       if (msg.t === 'proof') void this.desk.proof(conn, msg.macs);
       else if (msg.t === 'key') this.desk.key(conn, msg.key);
-      else if (str(msg.pid, 64) && str(msg.name, 200)) this.hello(conn, msg.pid, msg.name, msg.keys === 1);
+      else if (str(msg.pid, 64) && str(msg.name, 200)) this.hello(conn, msg.pid, msg.name, msg.keys === 1, msg.ticket);
       return;
     }
-    if (!pid) return;
+    if (!pid) {
+      if (msg.t === 'leave') this.desk.drop(conn); // Cancel on a phone still asking for a seat: whatever it had waiting ends
+      return;
+    }
     if (msg.t === 'leave') {
       this.cut(conn);
       this.hooks.left(pid);
@@ -350,12 +354,12 @@ export class HostLink {
     } else this.hooks.message(pid, msg);
   }
 
-  private hello(conn: DataConnection, pid: string, raw: string, modern: boolean): void {
+  private hello(conn: DataConnection, pid: string, raw: string, modern: boolean, ticket: unknown): void {
     const name = unmarked(raw);
     if (!name.trim() && raw.trim()) return this.refuse(conn, MARK_ONLY);
     if (!goodPid(pid)) return this.refuse(conn, BAD_PID);
     if (pid.startsWith(BOT_PID)) return this.refuse(conn, BOT_SEAT); // a phone may not take a seat run here
-    this.desk.hello(conn, pid, name, modern);
+    this.desk.hello(conn, pid, name, modern, ticket);
   }
 
   /** The seat the game gives a phone now, unless it is run here or its player was removed. */

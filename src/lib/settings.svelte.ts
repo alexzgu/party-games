@@ -31,10 +31,23 @@ export const SPACINGS = ['compact', 'normal'] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 export type Spacing = (typeof SPACINGS)[number];
 
-/** A stored value this version does not know (or none) reads as Normal. */
-const pick = <T extends string>(allowed: readonly T[], v: unknown): T | 'normal' => (allowed as readonly unknown[]).includes(v) ? (v as T) : 'normal';
-export const textSizeOf = (v: unknown): TextSize => pick(TEXT_SIZES, v);
-export const spacingOf = (v: unknown): Spacing => pick(SPACINGS, v);
+/** What a player who never chose gets: small text and compact spacing. */
+export const DISPLAY_DEFAULT = { textSize: 'small', spacing: 'compact' } as const satisfies { textSize: TextSize; spacing: Spacing };
+type DisplayKey = keyof typeof DISPLAY_DEFAULT;
+
+/** A stored value this version does not know (or none) reads as the default. */
+const pick = <T extends string>(allowed: readonly T[], v: unknown, fallback: T): T => (allowed as readonly unknown[]).includes(v) ? (v as T) : fallback;
+export const textSizeOf = (v: unknown): TextSize => pick(TEXT_SIZES, v, DISPLAY_DEFAULT.textSize);
+export const spacingOf = (v: unknown): Spacing => pick(SPACINGS, v, DISPLAY_DEFAULT.spacing);
+
+/**
+ * Stored settings carry `display: 2` once they hold only display choices the player made. Before,
+ * every save wrote both, so an older "normal" (the default then) is no sign of a choice and reads as
+ * the default now; any other older value was picked by hand and is kept. index.html repeats this.
+ */
+const STORES_CHOICES = 2;
+/** The display settings the player picked themselves (Settings > Display): the only ones stored. */
+const chosen = new Set<DisplayKey>();
 
 const DEFAULTS: Settings = {
   sound: true,
@@ -46,19 +59,32 @@ const DEFAULTS: Settings = {
   theme: 'dark',
   packView: 'tiles',
   wizardNoteSeen: false,
-  textSize: 'normal',
-  spacing: 'normal',
+  ...DISPLAY_DEFAULT,
 };
 
 function stored(): Settings {
-  const s = load('settings', DEFAULTS);
-  return { ...s, textSize: textSizeOf(s.textSize), spacing: spacingOf(s.spacing) };
+  // Read without the defaults first: a display value missing from storage is no choice.
+  const { display, ...raw } = load<Partial<Settings> & { display?: unknown }>('settings', {});
+  const read = { textSize: textSizeOf(raw.textSize), spacing: spacingOf(raw.spacing) };
+  for (const k of Object.keys(DISPLAY_DEFAULT) as DisplayKey[]) {
+    if (read[k] === raw[k] && (display === STORES_CHOICES || read[k] !== 'normal')) chosen.add(k);
+  }
+  return { ...DEFAULTS, ...raw, textSize: chosen.has('textSize') ? read.textSize : DISPLAY_DEFAULT.textSize, spacing: chosen.has('spacing') ? read.spacing : DISPLAY_DEFAULT.spacing };
 }
 
 export const settings = $state<Settings>(stored());
 
+/** Stores the settings; the display ones only where the player picked them (`choose`), so a new default reaches everyone else. */
 export function saveSettings(): void {
-  save('settings', $state.snapshot(settings));
+  const s: Partial<Settings> & { display: number } = { ...$state.snapshot(settings), display: STORES_CHOICES };
+  for (const k of Object.keys(DISPLAY_DEFAULT) as DisplayKey[]) if (!chosen.has(k)) delete s[k];
+  save('settings', s);
+}
+
+/** The player picked this display setting themselves (Settings > Display): kept from now on, whatever the default becomes. */
+export function choose(key: DisplayKey): void {
+  chosen.add(key);
+  saveSettings();
 }
 
 /** Puts the chosen colour scheme on <html data-theme>, following the phone when 'system'. */
