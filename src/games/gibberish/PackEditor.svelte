@@ -268,7 +268,7 @@
   .card:active { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
   .ph { font-family: var(--font-display); font-weight: 800; font-size: 1.1rem; line-height: 1.15; }
   .an { color: var(--text-dim); font-weight: 600; }
-  .hi { color: var(--text-faint); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  .hi { color: var(--text-faint); font-size: max(min(var(--text-floor), calc(0.78rem / var(--text-scale))), 0.78rem); text-transform: uppercase; letter-spacing: 0.06em; }
   .it { display: flex; flex-direction: column; }
   .confirm { display: flex; flex-direction: column; gap: var(--s-2); }
   .confirm p { margin: 0 0 var(--s-2); }

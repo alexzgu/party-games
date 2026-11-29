@@ -489,7 +489,7 @@
   }
   .tab.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
   .tab .tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .badge { flex: none; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--r-pill); background: var(--c-pass); color: var(--bg); font-size: 0.72rem; font-weight: 800; display: grid; place-items: center; }
+  .badge { flex: none; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--r-pill); background: var(--c-pass); color: var(--bg); font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); font-weight: 800; display: grid; place-items: center; }
   .tab.add { border-style: dashed; color: var(--text-dim); }
   .tab:disabled { opacity: 0.4; }
   .cat { display: flex; flex-direction: column; gap: var(--s-3); }
@@ -511,7 +511,7 @@
   .inputs input { font-weight: 700; }
   .missing { border-color: color-mix(in srgb, var(--c-pass) 60%, var(--line-strong)); }
   .more { display: flex; flex-direction: column; gap: 2px; }
-  .where { color: var(--text-faint); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+  .where { color: var(--text-faint); font-size: max(min(var(--text-floor), calc(0.78rem / var(--text-scale))), 0.78rem); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
   .confirm { display: flex; flex-direction: column; gap: var(--s-2); }
   .confirm p { margin: 0 0 var(--s-2); }
   /* The category names take the paragraph's own bottom space: one line, cut with "…". */

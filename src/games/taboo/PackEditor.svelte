@@ -328,7 +328,7 @@
   .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: 0.92rem; }
   .field input { font-weight: 700; font-size: 1.1rem; }
   .status { display: flex; align-items: center; gap: var(--s-2); color: var(--text-dim); }
-  .tag { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 8px; border-radius: var(--r-pill); background: var(--surface-hi); color: var(--text-dim); }
+  .tag { font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 8px; border-radius: var(--r-pill); background: var(--surface-hi); color: var(--text-dim); }
   .tag.hot { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--accent); }
   .add { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--bg-raised); border: 1.5px dashed var(--line-strong); }
   .add-head { display: flex; align-items: center; justify-content: space-between; }

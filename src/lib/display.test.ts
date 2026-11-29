@@ -183,10 +183,8 @@ describe('display tokens', () => {
 
   it('keep every small label at 12 px or more at Small text', () => {
     expect(tokens(':root')['--text-floor']).toBe('12px');
-    // Owned by the pack makers and editors, changed on another branch: to follow at integration.
-    const later = /PackEditor|ListPackMake|gibberish\/Make|BoardEditor|WizardItem/;
     const src = new URL('../', import.meta.url);
-    const files = readdirSync(src, { recursive: true }).map(String).filter((f) => f.endsWith('.svelte') && !later.test(f));
+    const files = readdirSync(src, { recursive: true }).map(String).filter((f) => f.endsWith('.svelte'));
     for (const f of files) {
       const bare = [...readFileSync(new URL(f, src), 'utf8').matchAll(/font-size:\s*(0?\.\d+)rem/g)].filter((m) => parseFloat(m[1]) < 0.8);
       expect(bare.map((m) => m[0]), f).toEqual([]);

@@ -274,5 +274,5 @@
   @keyframes pulse { 50% { opacity: 0.3; transform: scale(0.7); } }
   .it { display: flex; flex-direction: column; gap: 2px; text-align: left; }
   .q { font-weight: 700; }
-  .tag { align-self: flex-start; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface-hi); color: var(--text-dim); }
+  .tag { align-self: flex-start; font-size: max(min(var(--text-floor), calc(0.7rem / var(--text-scale))), 0.7rem); text-transform: uppercase; letter-spacing: 0.06em; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface-hi); color: var(--text-dim); }
 </style>
