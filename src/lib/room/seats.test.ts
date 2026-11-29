@@ -72,9 +72,10 @@ interface Phone { got: { t: string; [k: string]: unknown }[]; conn: End; key?: s
 /**
  * A phone's page: says hello and answers the handshake as the app does (`modern`), with the key it
  * has; `ticket`: one from a sign, which its hello says it holds and which it proves when asked;
- * `old`: a page that does keys but not ticket proofs; `hello`: more for its hello to say.
+ * `old`: a page that does keys but not ticket proofs; `hello`: more for its hello to say; `cut`: the
+ * link drops as a message of that kind comes, which never arrives.
  */
-function phone(link: HostLink, pid: string, name: string, key?: string, modern = true, opts: { near?: Sdp; far?: Sdp; mute?: boolean; ticket?: string; old?: boolean; hello?: object } = {}): Phone {
+function phone(link: HostLink, pid: string, name: string, key?: string, modern = true, opts: { near?: Sdp; far?: Sdp; mute?: boolean; ticket?: string; old?: boolean; hello?: object; cut?: string } = {}): Phone {
   const [near, far] = [end(), end()];
   near.other = far;
   far.other = near;
@@ -84,6 +85,7 @@ function phone(link: HostLink, pid: string, name: string, key?: string, modern =
   near.on('data', (raw) => {
     const m = raw as Phone['got'][number];
     if (m.t === 'ping') return near.send({ t: 'pong' });
+    if (m.t === opts.cut) return near.close();
     p.got.push(m);
     if (opts.mute) return;
     if (m.t === 'enrol') { p.key = newKey(); near.send({ t: 'key', key: p.key }); }
@@ -714,7 +716,7 @@ describe('a seat opened for a new phone', () => {
       const back = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(asker) });
       await settle(back);
       expect([back.types(), signOf(back), host.link.recovery]).toEqual([['prove', 'sign'], sign, expect.objectContaining({ sign: SIGNS[sign!], away: false })]);
-      expect(ticketOf(back)).not.toBe(ticketOf(asker)); // each ticket is good once
+      expect(ticketOf(back)).toBe(ticketOf(asker)); // one ticket for the whole request
       asker = back;
     }
     // Its request has a minute again from its return.
@@ -722,6 +724,22 @@ describe('a seat opened for a new phone', () => {
     host.link.answer(true);
     expect(asker.types()).toEqual(['prove', 'sign', 'enrol', 'welcome', 'view']);
     expect(book(host).key('p1')).toBe(asker.key);
+    close(host);
+  });
+
+  it('takes back its asking phone after a drop as the sign is sent again: the phone still holds the ticket the request has', async () => {
+    const { host } = await room();
+    const first = await ask(host);
+    const [sign, ticket] = [signOf(first), ticketOf(first)];
+    first.conn.close();
+    const cut = phone(host.link, 'p9', 'Sam', undefined, true, { ticket, cut: 'sign' });
+    await until(() => !cut.conn.open);
+    expect([cut.types(), host.link.recovery]).toEqual([['prove'], expect.objectContaining({ sign: SIGNS[sign!], away: true })]);
+    const back = phone(host.link, 'p9', 'Sam', undefined, true, { ticket });
+    await settle(back);
+    expect([back.types(), signOf(back), ticketOf(back), host.link.recovery]).toEqual([['prove', 'sign'], sign, ticket, expect.objectContaining({ sign: SIGNS[sign!], away: false })]);
+    host.link.answer(true);
+    expect([back.types().at(-1), book(host).key('p1')]).toEqual(['view', back.key]);
     close(host);
   });
 
@@ -885,8 +903,8 @@ describe('a seat opened for a new phone', () => {
     close(host);
   });
 
-  it('never gives a place back past its 90 s, even before its timer has run', async () => {
-    for (const yes of [false, true]) {
+  it('never gives a place back past its 90 s, even before its timer has run: its request ends then, and a new name joins as usual', async () => {
+    for (const [yes, newFirst] of [[false, false], [true, false], [false, true]] as const) {
       const { host } = await room();
       const first = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true });
       await until(() => first.types().includes('sign'));
@@ -895,11 +913,14 @@ describe('a seat opened for a new phone', () => {
       const key = book(host).key('p1');
       vi.setSystemTime(Date.now() + HOLD_MS + 1); // the clock moves on; no timer runs
       expect(host.link.recovery?.away).toBe(true);
+      const late = yes ? 'Sam’s new phone did not come back in time. Try again.' : 'The phone asking for Sam’s seat did not come back in time. Try again.';
+      const zed = () => phone(host.link, `z${Number(newFirst)}`, 'Zed').types();
+      if (newFirst) expect([zed(), host.link.recovery]).toEqual([['enrol', 'welcome', 'view'], expect.objectContaining({ note: late, away: false })]);
       const back = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(first) });
       await settle(back);
-      expect([back.types().includes('enrol'), book(host).key('p1')]).toEqual([false, key]);
-      if (yes) expect(sentAway(back)).toBe(true);
-      else expect(why(back)).toMatch(/^Another phone/);
+      expect([back.types().includes('enrol'), book(host).key('p1'), sentAway(back)]).toEqual([false, key, true]);
+      expect(host.link.recovery).toMatchObject({ pid: 'p1', sign: null, note: late, away: false });
+      if (!newFirst) expect(zed()).toEqual(['enrol', 'welcome', 'view']);
       close(host);
     }
   });

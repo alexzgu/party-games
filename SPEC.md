@@ -1516,7 +1516,8 @@ about the game, replaces nobody and changes nothing.
   of at least 40 pictures, each an emoji and its plain word (`SIGNS`, e.g. 🐙 Octopus), at random
   (crypto where there is one) for that request, never the one the room's previous request got, and
   sends `{t: 'sign', i, ticket}` (its place in the list, and a new random 128-bit ticket) to that
-  connection alone; a phone whose hello did not say `tickets: 1` gets `{t: 'sign', i}` with no ticket
+  connection alone; that ticket is the request's only one, for as long as it lasts (until the phone is
+  seated, refused or cancels, or the request is closed or runs out of time); a phone whose hello did not say `tickets: 1` gets `{t: 'sign', i}` with no ticket
   (the host never reads a `ticket` in a hello, so a page that would send one gets nothing to send). The phone keeps the ticket in memory only, never on screen or in storage, never
   sends it anywhere, and forgets it once welcomed or stopped (a refusal, Cancel, another join). The phone shows a sign
   only from that list (anything else is ignored), filling its whole screen with the emoji, large
@@ -1536,18 +1537,24 @@ about the game, replaces nobody and changes nothing.
   by itself (closed or silent, as the host sees it), before or after the Yes, its place waits 90 s from
   then, if it was sent a ticket (a phone without one: its drop ends recovery, or the Yes, as when it
   cancels). The 90 s are a deadline kept with the place: past it the place is never given back, even
-  if its timer has not yet run. Only the same phone gets it back. Its redial's hello says only that it holds a ticket
+  if its timer has not yet run. The first time the host looks at the place after that (a hello, a
+  proof, a phone asking for the seat), it ends exactly as its timer would end it: before the Yes the
+  request closes with its timeout note, so a new phone is handled by the game's ordinary join rules,
+  not as a second asker. Only the same phone gets it back. Its redial's hello says only that it holds a ticket
   (`held: 1`, counted only with `tickets: 1`), from the player id it asked with; the host asks it to
   prove the ticket exactly as a key is proved (`{t: 'prove', room, nonce, held: 1}`, answered by
   `{t: 'proof', macs}` with an HMAC-SHA256 under the ticket of the room, a new one-time value and the
-  connection's two certificate fingerprints), so the ticket never travels again, a hello or proof
+  connection's two certificate fingerprints), so the phone never sends the ticket, a hello or proof
   replayed on another connection is no use, and a proof passed along by a guest in between is wrong.
   It is asked the same way where no place waits for that id (a new one-time value, the proof checked
   against a throwaway ticket, so it fails), so the question never tells whether a place waits.
   Only a right proof takes the place back, and only then is a connection still holding it (a redial
-  the host has not seen drop) cut off; a wrong or missing one leaves the phone a phone like any other.
-  Before the Yes the phone is asked about
-  again, with the same sign and a new ticket, and the seat has a minute again from then; the panel
+  the host has not seen drop) cut off; a wrong proof leaves the phone a phone like any other (the
+  game's ordinary admission, with no approval). No answer, or an answer that is not a list of at most
+  two proofs, is not judged at all: the connection is closed at the ordinary 10 s limit on joining,
+  and the place waits on. Before the Yes the phone is asked about
+  again, with the same sign and the same ticket (sent again with the sign, so a phone whose link drops
+  again before that sign arrives still holds the right one), and the seat has a minute again from then; the panel
   meanwhile says "The phone asking for Sam's seat lost its connection. Waiting for it to come back."
   and "It has a minute and a half. You'll be asked about it again, with 🐙 Octopus." (Close), and Yes
   and No are not offered. After the Yes it enrols at once, with no tap, and plays the seat as it is
