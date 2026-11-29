@@ -10,12 +10,13 @@
 // player's saved packs (Add more, "Save to", Spectrum's "+ pack", Snark Tank's stock answers)
 // never sends anything, whatever the pack's marks (`added`): its editor's "Share changes" sends the
 // whole pack, with all of it on screen. A pack editor's own line (SharePack.svelte) is bound to the
-// pack as saved (`print`). A choice belongs to one review of one pack: it starts afresh with a new
-// review or run (`reset`) and for another destination pack.
+// pack as that editor shows it (`editorChoice`), which must be the pack as saved. A choice
+// belongs to one review of one pack: it starts afresh with a new review or run (`reset`) and for
+// another destination pack.
 import type { PackGameId } from '../app.config';
-import { libraryNote, libraryOn, markWizardSave, neutralDescription, ownDescription, passedSoFar, sharesOnSave, shareWizardPack, cleanDescription, type ShareMarks, type ShareValue, type WizardShare } from './library';
+import { libraryNote, libraryOn, markWizardSave, neutralDescription, ownDescription, packPrint, passedSoFar, sharesOnSave, shareWizardPack, cleanDescription, type ShareMarks, type ShareValue, type WizardShare } from './library';
 import { described } from './content';
-import { ownPack } from './packfile';
+import { ownPack, type AnyPack } from './packfile';
 import { lastShared } from './shareLog.svelte';
 
 /** What a save that added to a pack already shared says: nothing was sent, and how to send it. */
@@ -28,8 +29,9 @@ export interface ShareSource {
   /** The pack the save adds to (never published by it), or null for a new pack; read each time, so a changed pick follows. */
   target?: () => ShareTarget | null;
   /**
-   * The content the line describes, as `packPrint` of the pack as saved (a pack editor's Share);
-   * read each time the line renders. None: a review, whose save gives the content (`saved`).
+   * The content the line describes, as `packPrint` of the pack its editor shows (a pack editor's
+   * Share: `editorChoice`); read each time the line renders. None: a review, whose save gives the
+   * content (`saved`).
    */
   print?: () => string | null;
   /** Whether everything behind the items on screen went through a pass, when the screen keeps that itself (a Big Board draft's mark). */
@@ -210,4 +212,15 @@ export class ShareChoice {
     markWizardSave(this.game, id, { description: '', private: false, shown: false, byPass: this.byPass });
     if (ownPack(this.game, id)?.shared === true) libraryNote(SHARE_CHANGES_NOTE);
   }
+}
+
+/**
+ * A pack editor's Share (SharePack.svelte): the line describes the pack as saved on this phone
+ * (`saved`: its marks and description), for the content the editor shows (`shown`, as
+ * `packPrint`), which is what a share then checks the saved pack against (library.ts
+ * `publishPack`). A save that failed, or a change in another tab the editor has not shown, makes
+ * the two differ, and nothing is sent.
+ */
+export function editorChoice(game: PackGameId, saved: () => AnyPack | undefined, shown: () => AnyPack): ShareChoice {
+  return new ShareChoice(game, { target: () => saved() ?? null, print: () => packPrint(game, shown()) });
 }

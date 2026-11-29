@@ -412,7 +412,11 @@ Three routes, in the order the owner chose to rely on them:
 
 **Every pack can be opened and edited**, built-in or the player's own. Editing a built-in saves
 an edit under the same id that replaces it everywhere on that phone, marked "Edited", until
-"Restore original". Only the player's own packs can be deleted.
+"Restore original". Only the player's own packs can be deleted. A change that finds no room on
+the phone never looks saved: it stays where it was made (its form, the Add more or Fix review,
+the name field; Heads Down. words and Big Board tiles stay in the pack on screen) with "There is no
+room left on this device to save that. Nothing was changed.", and the pack's Share waits, saying
+the same, until a later save stores it.
 
 **Packs are called packs in every game** (a Heads Down. pack is a list of words, a Big Board
 pack is one whole board). Code, routes and storage keys keep their older names (`decks`, `board`).
@@ -472,7 +476,8 @@ to, fixes or changes a saved pack never sends anything, in any game ("🧙 Add m
 in "Save to", Spectrum's "+ <pack>", Snark Tank's "Stock answers", hand edits): a pack already
 shared keeps its mark and reads "changed since", Fizzwick's additions say once, in the small
 sharing note, "Saved. Share changes to update Community.", and its editor's "Share changes" sends
-the whole pack as the editor shows it, with its line (`ShareChoice.added`). Only what the wizard wrote through a
+the whole pack as the editor shows it, with its line (`ShareChoice.added`). This holds in every
+game; the games' own notes below say only what differs. Only what the wizard wrote through a
 pass is shared by itself (decided as each run starts): anything made with the host's own key or an
 invite link never is, even once the phone has a pass, nor is a built-in pack or its edit. One rule
 decides it for every game (`sharesOnSave`), Big Board's saved draft included. Each own
@@ -597,6 +602,10 @@ out by the naming Import uses (`savedNames`) and again when the packs on the pho
 Working it out only reads: an own pack whose id a new built-in takes shows under its new id at once,
 and the move is stored as the app starts and before each save (`settle` in `content.ts`).
 An editor open in two tabs saves no old copy over a newer one: it shows the newer and asks again.
+Share sends the pack its editor shows, and only when that is the pack as saved (`editorChoice` in
+`shareChoice.svelte.ts`): when they differ (changed in another tab since, a save that failed)
+nothing is sent, the line says "This pack changed somewhere else. Look again, then share." and the
+editor shows the pack as saved.
 Snark Tank's puts each change on the pack as saved by then (`snark/edits.ts`): a prompt or final
 changed or deleted elsewhere, a deleted pack or a full phone saves nothing, and the form stays open
 with what was typed and says why.
@@ -1026,7 +1035,7 @@ shout clues; the holder tilts down for "got it", up for "pass".
   real data. The file goes to a laptop lab server when the page is served from one, else to
   share / download.
 
-Community: wizard packs and Add more are shared; "🌍 Community" is in Add pack under the pack list on setup; imported words are kept even when a built-in pack has them.
+Community: "🌍 Community" is in Add pack under the pack list on setup; imported words are kept even when a built-in pack has them.
 
 ## Game 2 — Spectrum (`dial`)
 
@@ -1068,7 +1077,7 @@ team sets a dial to where they think the target is.
   player's own emptied), the hand-off says "The chosen packs have no cards. Go back to setup and
   pick a pack." and its button becomes "Back to setup", which ends the game.
 
-Community: wizard packs and Add more are shared; "🌍 Community" is in Add pack under the pack list on setup; scales a built-in pack has are left out on import.
+Community: "🌍 Community" is in Add pack under the pack list on setup; scales a built-in pack has are left out on import.
 
 ## Game 3 — Inn Co Hear Ant (`gibberish`)
 
@@ -1087,7 +1096,7 @@ aloud, sounds like something well known ("Eye Scream" → Ice Cream).
   "Nobody" → answer revealed, no point. Skip draws a new card without penalty.
 - Scoreboard between cards; first to the target wins (win screen, rematch). State saved.
 
-Community: wizard packs and Add more are shared; "🌍 Community" is in Add pack under the pack list on setup; answers a built-in pack has are left out on import.
+Community: "🌍 Community" is in Add pack under the pack list on setup; answers a built-in pack has are left out on import.
 
 ## Game 4 — Big Board (`quiz`)
 
@@ -1157,7 +1166,7 @@ are 3–6 categories × 3–5 clues; packs made or edited on the phone may be 1�
   <topic>", which the owner's Claude Code chat makes). Every route opens the new
   pack in the editor, kept in storage (`quiz:new-board`) until "Save pack" (or "Save draft" with empty tiles), which picks it on setup.
 
-Community: a board Fizzwick wrote is shared when it is first saved from the editor, and again after Add more; "🌍 Community" is in Add pack under the pack list; the preview lists every category's clues and answers.
+Community: a board Fizzwick wrote is shared when it is first saved from the editor; "🌍 Community" is in Add pack under the pack list; the preview lists every category's clues and answers.
 
 ## Game 5 — Don't Say It (`taboo`)
 
@@ -1198,7 +1207,7 @@ beside them watching for slips.
 - **Packs**: `src/content/taboo/*.json` (Classic 150, Pop Culture 100, After Dark 60). Paste
   lines `Word: one, two, three, four, five` in the pack editor to add many.
 
-Community: wizard packs and Add more are shared; "🌍 Community" is in Add pack under the pack list on setup; words a built-in pack has are left out on import.
+Community: "🌍 Community" is in Add pack under the pack list on setup; words a built-in pack has are left out on import.
 
 ## Game 6 — Brain Freeze (`quick`)
 
@@ -1239,7 +1248,7 @@ few seconds to name three things that fit it out loud; the room judges.
 - **Content**: `src/content/quick/*.json`, `{"prompts": ["things you'd find in a fridge", …]}`
   stored without the "Name 3" lead-in. Built-ins: Classic (200), Pop Culture (120), After Dark (80).
 
-Community: wizard packs and Add more are shared; "🌍 Community" is in Add pack under the pack list on setup; prompts a built-in pack has are left out on import.
+Community: "🌍 Community" is in Add pack under the pack list on setup; prompts a built-in pack has are left out on import.
 
 ## Hosting
 
@@ -1350,7 +1359,7 @@ prompts, answers and scores; 3–8 players join from their phones at the same si
   short stock line or a random two-word phrase; three short lines in a three-line duel; vote at
   random (3 votes spread at random in the final).
 
-Community: wizard packs, Add more and Stock answers are shared with their stock answers and finals, and imported with them; "🌍 Community" is in Add pack under the pack list in the game settings; prompts a built-in pack has are left out on import.
+Community: a pack is shared and imported with its stock answers and finals; "🌍 Community" is in Add pack under the pack list in the game settings; prompts a built-in pack has are left out on import.
 
 ### Snark Tank: Quiplash 3 options (`snark`, on by setting)
 
@@ -1689,8 +1698,7 @@ stages the bouts. Two rounds. No spectator seats; late joiners vote.
   have "🧙 Add more" (5–40, default 15). Every route keeps a title only when it meets the content
   rules (2–8 words, capital first, no closing . ! or ?, 60 characters; `src/games/brawl/rules.ts`),
   and the wizard's are also new to every Doodle Brawl pack on the phone; anything else is dropped
-  unseen. Community: wizard packs and Add more are shared; titles a built-in has are left out on
-  import.
+  unseen. Community: titles a built-in has are left out on import.
 - The drawing timer applies to each pass. Submit early or let the phone send your drawing at
   the buzzer. A half-finished drawing survives a phone reload. Drawings over 200 KB
   or 6,000 points are rejected. The host removes stored art when the room closes.
@@ -1751,8 +1759,7 @@ on their own phones through the shared room link; a host screen shows the room. 
   only when it meets the content rules below (`src/games/sketch/rules.ts`), and the wizard's are
   also new to every Sketchy pack on the phone; anything else is dropped unseen. A pack may hold
   only words or only ideas; the Community library takes one with at least one word. Community:
-  wizard packs and Add more are shared with both lists; words and ideas a built-in has are left
-  out on import.
+  a pack is shared with both lists; words and ideas a built-in has are left out on import.
 
 ### Telephone
 
@@ -1944,7 +1951,7 @@ prompt and the answers. Amounts marked *house* are ours.
   pasted and wizard cards are tidied first: any run of underscores is one blank, first letter
   capital, an answer's closing full stop dropped), and the wizard's are also new to every Bad Hand
   pack on the phone; anything else is dropped unseen. The editor lists prompts, then answers. The
-  Community library takes a pack with at least one prompt. Community: wizard packs and Add more are
+  Community library takes a pack with at least one prompt. Community: a pack is
   shared with both lists; cards a built-in has are left out on import.
 - **Content** (`src/content/hand/*.json`): `{"id", "name", "blurb", "added"?, "prompts": [...],
   "answers": [...]}`. A prompt has up to two blanks written `___`; one with none ends with "?".
@@ -2073,8 +2080,7 @@ own phone, with a screen everyone can see (3 to 12 players)."). Its card on the 
   made "or", and a first word of one capital then lowercase letters or apostrophes ("Lick",
   "Don't") lowercased, since what follows "Would you rather" is a verb or adverb, never a name; a
   first word like "DJ" is left and the line refused), and the wizard's are also new to every Would
-  You Rather pack on the phone; anything else is dropped unseen. Community: wizard packs and Add
-  more are shared; questions a built-in has (the same choices in either order) are left out on
+  You Rather pack on the phone; anything else is dropped unseen. Community: questions a built-in has (the same choices in either order) are left out on
   import.
 - **Content** (`src/content/rather/*.json`): `{"id", "name", "blurb", "added"?, "prompts": [...]}`.
   A question is two choices joined by exactly one " or ", each 1–12 words and at most 60
@@ -2241,7 +2247,7 @@ Bad Hand). Amounts marked *house* are ours.
   three letters, as in "Washington D.C." and "Martin Luther King Jr."; nothing is reordered), and the wizard's are also new to every Smarty Pants pack on the phone; anything else
   is dropped unseen. The wizard is asked for facts that are certain and will not change, exactly
   one right answer, wrong answers of the same kind and length as the right one, and a spread of
-  categories. Community: wizard packs and Add more are shared; questions a built-in has (the same
+  categories. Community: questions a built-in has (the same
   question text, whatever its category and answers) are left out on import.
 - **Content** (`src/content/trivia/*.json`): `{"id", "name", "blurb", "added"?, "questions": [...]}`.
   A question is one line of six parts split by " | ": category, question, the right answer, three
@@ -2407,7 +2413,7 @@ Amounts marked *house* are ours: the folk game keeps no score.
   "Who’s most likely to", "Who is most likely to" or "Most likely to" and closing punctuation
   dropped, and a first word of one capital then lowercase letters or apostrophes lowercased; a first
   word like "DJ" is left and the line refused), and the wizard's are also new to every Most Likely
-  To pack on the phone. Community: wizard packs and Add more are shared; prompts a built-in has are
+  To pack on the phone. Community: prompts a built-in has are
   left out on import.
 - **Content** (`src/content/likely/*.json`): `{"id", "name", "blurb", "added"?, "prompts": [...]}`.
   A prompt is 2–12 words and at most 80 characters, starts lowercase (names keep their capitals),

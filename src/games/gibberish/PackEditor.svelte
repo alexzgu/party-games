@@ -12,6 +12,7 @@
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { marksNow, withMarksOf } from '../../lib/library';
+  import { NO_ROOM } from '../../lib/packfile';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, MORE_RANGE, moreCards } from './generate';
   import { answerKey } from './parse';
@@ -45,28 +46,32 @@
 
   const categories = [...new Set(gibberishPacks().flatMap((p) => p.cards.map((c) => c.hint)).filter(Boolean))].sort();
 
-  /** Saves the pack; false when there was no room (nothing changed). */
+  /** The last save found no room: Share waits until one stores the pack again. */
+  let unsaved = $state(false);
+
+  /** Saves the pack and shows it; false when there was no room (nothing saved, the pack on screen unchanged). */
   function persist(next: GibberishPack): boolean {
     const { custom: _, ...plain } = next;
-    const ok = customGibberish.put($state.snapshot(plain));
+    unsaved = !customGibberish.put($state.snapshot(plain));
+    if (unsaved) return false;
     pack = next;
     edited = customGibberish.isEdited(id);
-    return ok;
+    return true;
   }
 
   function rename() {
     if (!pack) return;
     const n = name.trim().replace(/\s+/g, ' ');
     if (!n || n === pack.name) { name = pack.name; return; }
-    persist({ ...pack, name: n });
+    persist({ ...pack, name: n }); // no room: the field keeps the name, and the list says so
   }
 
-  function saveCard(card: GibberishCard) {
+  function saveCard(card: GibberishCard): string | void {
     if (!pack || open === null) return;
     // A new card goes first, where the player can see it landed.
     const cards = open === 'new' ? [card, ...pack.cards] : pack.cards.map((c, i) => (i === open ? card : c));
     const at = open === 'new' ? 0 : open;
-    persist({ ...pack, cards });
+    if (!persist({ ...pack, cards })) return NO_ROOM; // the form stays open with it
     open = null;
     sfx.correct();
     // A card the search would hide clears the search, so it never vanishes on save.
@@ -81,19 +86,20 @@
     setTimeout(() => { if (fresh === i) fresh = null; }, 1600);
   }
 
-  function deleteCard(index: number) {
+  function deleteCard(index: number): string | void {
     if (!pack) return;
-    persist({ ...pack, cards: pack.cards.filter((_, i) => i !== index) });
+    if (!persist({ ...pack, cards: pack.cards.filter((_, i) => i !== index) })) return NO_ROOM;
     open = null;
   }
 
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
   const otherCards = () => gibberishPacks().filter((p) => p.id !== id).flatMap((p) => p.cards);
-  function addMore(kept: GibberishCard[], share: ShareChoice) {
+  function addMore(kept: GibberishCard[], share: ShareChoice): string | void {
     if (pack) {
-      const ok = persist({ ...pack, cards: mergeOnTop(pack.cards, kept, answerKey) });
-      if (ok) share.added(id); // never sent: "Share changes" does
+      // No room: the review stays open with what was kept.
+      if (!persist({ ...pack, cards: mergeOnTop(pack.cards, kept, answerKey) })) return NO_ROOM;
+      share.added(id); // never sent: "Share changes" does
       pack = marksNow('gibberish', pack);
     }
     query = '';
@@ -106,7 +112,7 @@
   /** "🧙 Fix" saved: the cards as they came back, replacements in place, saved as any edit is. */
   function fixed(list: GibberishCard[]): string | void {
     if (!pack) return;
-    persist({ ...pack, cards: list });
+    if (!persist({ ...pack, cards: list })) return NO_ROOM;
     fixing = false;
     sfx.correct();
   }
@@ -115,6 +121,7 @@
     customGibberish.restore(id);
     pack = customGibberish.original(id) ?? null;
     name = pack?.name ?? '';
+    unsaved = false;
     edited = false;
     confirm = '';
   }
@@ -168,7 +175,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions game="gibberish" {pack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as GibberishPack; name = s.name; }} />
+          <PackActions game="gibberish" {pack} {unsaved} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as GibberishPack; name = s.name; unsaved = false; }} />
 
           <label class="name">
             <span>Pack name</span>
@@ -186,6 +193,7 @@
         </ListTools>
       {/snippet}
 
+      {#if unsaved}<p class="none bad" role="alert">{NO_ROOM}</p>{/if}
       {#if query && !shown.length}<p class="none">No cards match “{query.trim()}”</p>{/if}
       <ul class="cards" bind:this={list}>
         {#each shown as { c, i } (i)}
@@ -246,6 +254,7 @@
   .count { color: var(--text-dim); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; font-family: var(--font-body); font-weight: 700; }
   .tip { margin: 0; color: var(--text-faint); font-size: 0.8rem; }
   .none { margin: 0 0 var(--s-3); color: var(--text-dim); }
+  .bad { color: var(--bad-ink); font-weight: 600; }
   .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
   .card {
     width: 100%; min-height: var(--tap-lg); text-align: left; padding: var(--s-2) var(--s-4); border-radius: var(--r-md);

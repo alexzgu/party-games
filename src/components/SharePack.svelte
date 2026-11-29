@@ -13,23 +13,27 @@
   // A save that adds to a pack (Add more, "Save to") never sends it: it offers "Share changes" here.
   // Private keeps the pack out of Community: nothing sends it until the switch is off again, and a
   // copy already in Community stays there, no longer updated. What goes is exactly what the line
-  // showed, for the content it showed it for: a pack changed in another tab since is refused, and
-  // the screen then reloads the pack so the line shows it as it is now.
+  // showed, for the content it showed it for: the pack as the editor shows it (`pack`), which must be
+  // the pack as saved. One that differs (changed in another tab since, or a save that failed) is
+  // refused, and the screen then reloads the pack so the line shows it as it is now. While the
+  // editor holds a change it could not save (`unsaved`), Share waits and says why.
   import { onDestroy, untrack } from 'svelte';
   import type { PackGameId } from '../app.config';
   import Button from './Button.svelte';
   import MagicWords from './MagicWords.svelte';
   import ShareLine from './ShareLine.svelte';
   import { hasKey } from '../lib/claude';
-  import { canShare, cleanDescription, failureWords, hasPass, packPrint, shareByHand, shareFailure, shareProblem, shareStatusNow } from '../lib/library';
+  import { canShare, cleanDescription, failureWords, hasPass, shareByHand, shareFailure, shareProblem, shareStatusNow } from '../lib/library';
   import { NO_ROOM, ownPack, packPayload, setPackPrivate, type AnyPack } from '../lib/packfile';
-  import { ShareChoice } from '../lib/shareChoice.svelte';
+  import { editorChoice } from '../lib/shareChoice.svelte';
   import { sfx } from '../lib/sound';
 
-  let { game, pack, onmarks, onreload }: {
+  let { game, pack, unsaved = false, onmarks, onreload }: {
     game: PackGameId;
-    /** The pack on screen: only its id is used, and each change of it reads the saved pack again. */
+    /** The pack as the editor shows it: a share goes only when it is the pack as saved, and each change of it reads the saved pack again. */
     pack: AnyPack;
+    /** The editor holds a change its save could not store (no room): nothing is shared until it is saved. */
+    unsaved?: boolean;
     /** The saved pack's marks or description changed (a share landed, Private switched): update the copy on screen from it (no saving). */
     onmarks?: (saved: AnyPack) => void;
     /** The saved pack changed somewhere else (a share was refused for it): show it as saved now (no saving). */
@@ -51,10 +55,11 @@
   });
   const isPrivate = $derived(saved?.private === true);
   /** What goes, in a few words, as every game says it ("143 words"; a Big Board's editor shows one category at a time). */
-  const goes = $derived(saved ? packPayload(game, saved) : '');
-  const goesBrief = $derived(saved ? packPayload(game, saved, true) : '');
+  const goes = $derived(saved ? packPayload(game, pack) : '');
+  const goesBrief = $derived(saved ? packPayload(game, pack, true) : '');
+  // The line is for the pack as saved, bound to the content on screen.
   // svelte-ignore state_referenced_locally
-  const choice = new ShareChoice(game, { target: () => saved ?? null, print: () => (saved ? packPrint(game, saved) : null) });
+  const choice = editorChoice(game, () => saved, () => pack);
   $effect.pre(() => {
     const on = isPrivate;
     untrack(() => (choice.isPrivate = on));
@@ -62,9 +67,9 @@
   /** The description on screen is not the one the library has. */
   const retyped = $derived(!!saved && saved.shared === true && choice.value.description !== cleanDescription(game, saved.blurb));
   const problem = $derived.by(() => {
-    JSON.stringify(pack);
+    if (unsaved) return NO_ROOM;
     const check = status === 'off' || status === 'sending' || (status === 'current' && !retyped) ? undefined : saved;
-    return check ? shareProblem(game, check) : null;
+    return check ? shareProblem(game, pack) : null;
   });
   /** The in-place "Anyone can see it" step before a pack's first share. */
   let confirming = $state(false);
@@ -97,7 +102,7 @@
   onDestroy(() => going?.abort());
 
   async function send() {
-    if (status === 'sending') return;
+    if (status === 'sending' || unsaved) return;
     const c = (going = new AbortController());
     const r = await shareByHand(game, pack.id, choice.value, c.signal);
     if (going === c) going = null;

@@ -14,6 +14,7 @@
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { withMarksOf } from '../../lib/library';
+  import { NO_ROOM } from '../../lib/packfile';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, MORE_RANGE, moreCards } from './generate';
   import { customSpectra, spectrumPacks, type Spectrum, type SpectrumPack } from '../../lib/content';
@@ -54,10 +55,14 @@
 
   const clean = (s: string) => s.trim().replace(/\s+/g, ' ');
 
-  /** Saves the pack; false when there was no room (nothing changed). */
+  /** The last save found no room: Share waits until one stores the pack again. */
+  let unsaved = $state(false);
+
+  /** Saves the pack and shows it as saved; false when there was no room (nothing changed: what was typed stays where it was typed). */
   function save(next: SpectrumPack): boolean {
     const { custom: _, ...plain } = next;
     const ok = customSpectra.put(plain);
+    unsaved = !ok;
     pack = find();
     edited = customSpectra.isEdited(id);
     return ok;
@@ -71,7 +76,7 @@
     const c = { left: clean(addLeft), right: clean(addRight) };
     if (!c.left || !c.right || !pack) return;
     if (clash(c) >= 0) { addError = 'That card is already in this pack.'; return; }
-    save({ ...pack, cards: [c, ...pack.cards] });
+    if (!save({ ...pack, cards: [c, ...pack.cards] })) { addError = NO_ROOM; return; }
     addLeft = addRight = addError = '';
     query = ''; // so the new card is never hidden by an old search
     fresh = cardId(c);
@@ -92,13 +97,13 @@
     const c = { left: clean(editLeft), right: clean(editRight) };
     if (!c.left || !c.right) return;
     if (clash(c, editing) >= 0) { editError = 'That card is already in this pack.'; return; }
-    save({ ...pack, cards: pack.cards.map((x, i) => (i === editing ? c : x)) });
+    if (!save({ ...pack, cards: pack.cards.map((x, i) => (i === editing ? c : x)) })) { editError = NO_ROOM; return; }
     editing = null;
   }
 
   function removeCard(i: number) {
     if (!pack) return;
-    save({ ...pack, cards: pack.cards.filter((_, j) => j !== i) });
+    if (!save({ ...pack, cards: pack.cards.filter((_, j) => j !== i) })) { editError = NO_ROOM; return; }
     editing = null;
   }
 
@@ -106,15 +111,17 @@
     const n = clean(name);
     if (!pack) return;
     if (!n) { name = pack.name; return; }
-    if (n !== pack.name) save({ ...pack, name: n });
+    if (n !== pack.name) save({ ...pack, name: n }); // no room: the field keeps the name, and says so
   }
 
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
   const otherCards = () => spectrumPacks().filter((p) => p.id !== id).flatMap((p) => p.cards);
-  function addMore(kept: Spectrum[], share: ShareChoice) {
+  function addMore(kept: Spectrum[], share: ShareChoice): string | void {
     if (pack) {
-      if (save({ ...pack, cards: mergeOnTop(pack.cards, kept, cardId) })) share.added(id); // never sent: "Share changes" does
+      // No room: the review stays open with what was kept.
+      if (!save({ ...pack, cards: mergeOnTop(pack.cards, kept, cardId) })) return NO_ROOM;
+      share.added(id); // never sent: "Share changes" does
       pack = find();
     }
     query = '';
@@ -126,7 +133,7 @@
   /** "🧙 Fix" saved: the cards as they came back, replacements in place, saved as any edit is. */
   function fixed(list: Spectrum[]): string | void {
     if (!pack) return;
-    save({ ...pack, cards: list });
+    if (!save({ ...pack, cards: list })) return NO_ROOM;
     fixing = false;
   }
 
@@ -134,6 +141,7 @@
     customSpectra.restore(id);
     pack = find();
     name = pack?.name ?? '';
+    unsaved = false;
     edited = false;
     editing = null;
     confirm = null;
@@ -170,13 +178,14 @@
           <span class="faint">Pack name</span>
           <input type="text" maxlength="40" autocomplete="off" bind:value={name} onchange={rename} />
         </label>
+        {#if unsaved && clean(name) !== pack?.name}<p class="err" role="alert">{NO_ROOM}</p>{/if}
         {#if pack}
           <p class="status">
             <span>{pack.cards.length} {pack.cards.length === 1 ? "card" : "cards"}</span>
             {#if !builtin}<span class="tag">yours</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}
             {#if !builtin && pack.cards.length}<LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}
           </p>
-          <PackActions game="dial" {pack} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} onreload={(s) => { pack = s as SpectrumPack; name = s.name; }} />
+          <PackActions game="dial" {pack} {unsaved} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} onreload={(s) => { pack = s as SpectrumPack; name = s.name; unsaved = false; }} />
         {/if}
 
         <form class="add" onsubmit={add}>

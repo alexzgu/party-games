@@ -11,6 +11,7 @@
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { marksNow, withMarksOf } from '../../lib/library';
+  import { NO_ROOM } from '../../lib/packfile';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import type { SortKey } from '../../lib/listing';
   import { customDecks, dedupe, slugify, wordDecks, type WordDeck } from '../../lib/content';
@@ -25,6 +26,8 @@
 
   // See and edit any deck. Every change saves at once; there is no Save button to forget.
   // Changing a built-in deck saves an edit of it on this phone, which "Restore original" undoes.
+  // A change that found no room stays on screen, saying it is not saved (Add more and Fix keep
+  // their review open instead), and Share waits until a later save stores the deck.
   let { id }: { id: string } = $props();
 
   const openId = untrack(() => id); // the page is re-created for another id
@@ -55,15 +58,22 @@
 
   /** A new deck is saved, and picked alone for the next round, when its first words arrive (never while empty). */
   let picked = (existing?.words.length ?? 0) > 0;
+  /** The last save found no room: the deck on screen may hold a change not saved, and Share waits until one stores it. */
+  let unsaved = $state(false);
+  /** The deck as it is saved: its name tidied, as `persist` writes it (what Share checks against the saved one). */
+  const asSaved = (d: WordDeck): WordDeck => ({ ...d, name: d.name.trim() || 'My pack' });
+  const shown = $derived(asSaved(deck));
 
-  /** Saves the deck; false when nothing was saved (an empty new deck, or no room). */
+  /** Saves the deck; false when nothing was saved (an empty new deck, or no room: `unsaved`). */
   function persist(): boolean {
     if (!deck.id && deck.words.length === 0) return false;
     if (!deck.id) {
       deck.id = 'my-' + slugify(deck.name || 'deck') + '-' + Date.now().toString(36);
       history.replaceState(history.state, '', '#/forehead/deck?id=' + encodeURIComponent(deck.id)); // keeps the router's step count
     }
-    const ok = customDecks.put({ ...$state.snapshot(deck), name: deck.name.trim() || 'My pack' });
+    const ok = customDecks.put(asSaved($state.snapshot(deck)));
+    unsaved = !ok;
+    if (!ok) return false;
     edited = builtin;
     confirmRestore = false;
     if (!picked && deck.words.length > 0) {
@@ -119,6 +129,7 @@
     customDecks.restore(deck.id);
     const original = customDecks.original(deck.id);
     if (original) deck = structuredClone(original);
+    unsaved = false;
     edited = false;
     confirmRestore = false;
     sfx.tick();
@@ -126,29 +137,33 @@
 
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
-  function addMore(kept: string[], share: ShareChoice) {
-    deck = { ...$state.snapshot(deck), words: mergeOnTop(deck.words, kept, itemKey) };
+  function addMore(kept: string[], share: ShareChoice): string | void {
+    const before = $state.snapshot(deck);
+    deck = { ...before, words: mergeOnTop(deck.words, kept, itemKey) };
+    // No room: the deck is as it was, and the review stays open with its words.
+    if (!persist()) { deck = before; return NO_ROOM; }
+    share.added(deck.id); // never sent from here: a shared pack's editor offers "Share changes"
+    deck = marksNow('forehead', deck);
     query = '';
     adding = false;
     sfx.correct();
-    // Never sent from here: a shared pack's editor offers "Share changes" (a save that found no room changes nothing).
-    if (persist()) share.added(deck.id);
-    deck = marksNow('forehead', deck);
   }
 
   /** "🧙 Fix" is open in place of the editor. */
   let fixing = $state(false);
   /** "🧙 Fix" saved: the words as they came back, replacements in place, saved as any edit is. */
   function fixed(list: string[]): string | void {
+    const before = $state.snapshot(deck);
     deck.words = list;
+    if (!persist()) { deck = before; return NO_ROOM; }
     fixing = false;
     sfx.correct();
-    persist();
   }
 
   function paste() {
     // A built-in only becomes an edit once words are actually added (MakeDeck saves it).
-    if (!builtin) persist();
+    // A deck whose save found no room stays, saying so: leaving would lose what is on screen.
+    if (!builtin && !persist() && unsaved) return;
     go('/forehead/make?tab=paste' + (deck.id ? '&into=' + encodeURIComponent(deck.id) : ''));
   }
 </script>
@@ -198,7 +213,7 @@
         </label>
       </section>
 
-      {#if deck.id}<PackActions game="forehead" pack={deck} onmarks={(s) => (deck = withMarksOf(deck, s))} onreload={(s) => (deck = s as WordDeck)} />{/if}
+      {#if deck.id}<PackActions game="forehead" pack={shown} {unsaved} onmarks={(s) => (deck = withMarksOf(deck, s))} onreload={(s) => { deck = s as WordDeck; unsaved = false; }} />{/if}
       {#if deck.id && !builtin}
         <Button variant={confirmDelete ? 'danger' : 'ghost'} onclick={remove}>{confirmDelete ? 'Really delete?' : 'Delete pack'}</Button>
       {/if}
@@ -216,6 +231,7 @@
           <input type="text" placeholder="Type a word, press Enter" bind:value={draft} bind:this={input} enterkeyhint="done" autocapitalize="words" aria-label="New word" />
           <Button type="submit" size="sm" disabled={!draft.trim()} tip="Adds what you typed; commas separate several words">Add</Button>
         </form>
+        {#if unsaved}<p class="bad" role="alert">{NO_ROOM}</p>{/if}
         {#if removed}
           <p class="undo" role="status">Removed “{removed.word}” <button class="link" onclick={undoRemove} data-tip="Puts the removed word back">Undo</button></p>
         {/if}
@@ -274,6 +290,7 @@
   .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: flex; align-items: center; gap: 2px; padding-left: var(--s-3); border-radius: var(--r-pill); background: var(--surface); min-height: 44px; }
   .chip button { width: var(--tap-min); height: var(--tap-min); border: 0; background: transparent; color: var(--text-faint); display: grid; place-items: center; border-radius: 50%; }
+  .bad { margin: 0; color: var(--bad-ink); font-weight: 600; font-size: 0.92rem; }
   .undo { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--text-dim); font-size: 0.92rem; }
   .undo .link { border: 0; background: transparent; color: var(--accent); font-weight: 700; min-height: var(--tap-min); padding: 0 var(--s-2); }
 </style>

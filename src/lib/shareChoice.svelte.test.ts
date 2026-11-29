@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settings } from './settings.svelte';
 import { viaPass } from './claude';
 import { afterRun, cleanDescription, failureWords, onLibraryNote, packPrint, publishPack, shareByHand, shareStatusNow, shareWizardPack } from './library';
-import { SHARE_CHANGES_NOTE, ShareChoice } from './shareChoice.svelte';
+import { editorChoice, SHARE_CHANGES_NOTE, ShareChoice } from './shareChoice.svelte';
 import { customBrawl, customDecks, customQuiz, type BrawlPack, type HandPack, type QuizBoard, type SketchPack, type SnarkPack, type WordDeck } from './content';
 import { lastShared } from './shareLog.svelte';
 import { listedPack, markPackShared, packPayload, partsOf, putSplit, setPackPrivate, splitNote } from './packfile';
@@ -425,6 +425,35 @@ describe('what a line showed', () => {
     a.seen(a.text, a.print);
     expect((await shareByHand('forehead', 'my-casey', a.value)).ok).toBe(true);
     expect(sent(fetch)).toMatchObject({ blurb: 'Edited in B', items: ['Confetti', 'Cake', 'Balloons'] });
+  });
+
+  it('in a pack editor is the pack that editor shows: a change whose save failed, or a stale copy, sends nothing', async () => {
+    const fetch = server();
+    customDecks.put({ ...made(), blurb: 'Our words' });
+    // The phone is full: the player replaces a word, the save fails, and the editor shows the replacement.
+    let onScreen: WordDeck = { ...saved('my-casey'), words: ['Replaced', 'Balloons'] };
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    expect(customDecks.put(onScreen)).toBe(false);
+    full.mockRestore();
+    const c = editorChoice('forehead', () => saved('my-casey'), () => onScreen);
+    c.onScreen();
+    c.seen(c.text, c.print); // the editor's line renders
+    expect(await shareByHand('forehead', 'my-casey', c.value)).toEqual({ ok: false, reason: 'changed' });
+    expect(fetch).not.toHaveBeenCalled();
+    // An editor left open over an older copy (back from Add more after an edit in another tab): its line, new, is for that copy.
+    const old = saved('my-casey');
+    customDecks.put({ ...old, words: ['From tab B', 'Cake'] });
+    onScreen = old;
+    const d = editorChoice('forehead', () => saved('my-casey'), () => onScreen);
+    d.onScreen();
+    d.seen(d.text, d.print);
+    expect(await shareByHand('forehead', 'my-casey', d.value)).toEqual({ ok: false, reason: 'changed' });
+    expect(fetch).not.toHaveBeenCalled();
+    // Reloaded, the editor shows the pack as saved, and that is what goes.
+    onScreen = saved('my-casey');
+    d.seen(d.text, d.print);
+    expect((await shareByHand('forehead', 'my-casey', d.value)).ok).toBe(true);
+    expect(sent(fetch)).toMatchObject({ items: ['From tab B', 'Cake'] });
   });
 
   it("binds a review's save to the content that review saved", async () => {

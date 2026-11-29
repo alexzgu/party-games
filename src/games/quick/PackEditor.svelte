@@ -12,6 +12,7 @@
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { marksNow, withMarksOf } from '../../lib/library';
+  import { NO_ROOM } from '../../lib/packfile';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, MORE_RANGE, morePrompts } from './generate';
   import { promptKey } from './logic';
@@ -45,28 +46,32 @@
   const shownAt = performance.now();
   const shown = $derived(pack ? findPrompts(pack.prompts, query, sort) : []);
 
-  /** Saves the pack; false when there was no room (nothing changed). */
+  /** The last save found no room: Share waits until one stores the pack again. */
+  let unsaved = $state(false);
+
+  /** Saves the pack and shows it; false when there was no room (nothing saved, the pack on screen unchanged). */
   function persist(next: QuickPack): boolean {
     const { custom: _, ...plain } = next;
-    const ok = customQuick.put($state.snapshot(plain));
+    unsaved = !customQuick.put($state.snapshot(plain));
+    if (unsaved) return false;
     pack = next;
     edited = customQuick.isEdited(id);
-    return ok;
+    return true;
   }
 
   function rename() {
     if (!pack) return;
     const n = name.trim().replace(/\s+/g, ' ');
     if (!n || n === pack.name) { name = pack.name; return; }
-    persist({ ...pack, name: n });
+    persist({ ...pack, name: n }); // no room: the field keeps the name, and the list says so
   }
 
-  function savePrompt(p: string) {
+  function savePrompt(p: string): string | void {
     if (!pack || open === null) return;
     // A new prompt goes first, where the player can see it landed.
     const prompts = open === 'new' ? [p, ...pack.prompts] : pack.prompts.map((q, i) => (i === open ? p : q));
     const at = open === 'new' ? 0 : open;
-    persist({ ...pack, prompts });
+    if (!persist({ ...pack, prompts })) return NO_ROOM; // the form stays open with it
     open = null;
     sfx.correct();
     // A prompt the search would hide clears the search, so it never vanishes on save.
@@ -81,19 +86,20 @@
     setTimeout(() => { if (fresh === i) fresh = null; }, 1600);
   }
 
-  function deletePrompt(index: number) {
+  function deletePrompt(index: number): string | void {
     if (!pack) return;
-    persist({ ...pack, prompts: pack.prompts.filter((_, i) => i !== index) });
+    if (!persist({ ...pack, prompts: pack.prompts.filter((_, i) => i !== index) })) return NO_ROOM;
     open = null;
   }
 
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
   const otherPrompts = () => quickPacks().filter((p) => p.id !== id).flatMap((p) => p.prompts);
-  function addMore(kept: string[], share: ShareChoice) {
+  function addMore(kept: string[], share: ShareChoice): string | void {
     if (pack) {
-      const ok = persist({ ...pack, prompts: mergeOnTop(pack.prompts, kept, promptKey) });
-      if (ok) share.added(id); // never sent: "Share changes" does
+      // No room: the review stays open with what was kept.
+      if (!persist({ ...pack, prompts: mergeOnTop(pack.prompts, kept, promptKey) })) return NO_ROOM;
+      share.added(id); // never sent: "Share changes" does
       pack = marksNow('quick', pack);
     }
     query = '';
@@ -106,7 +112,7 @@
   /** "🧙 Fix" saved: the prompts as they came back, replacements in place, saved as any edit is. */
   function fixed(list: string[]): string | void {
     if (!pack) return;
-    persist({ ...pack, prompts: list });
+    if (!persist({ ...pack, prompts: list })) return NO_ROOM;
     fixing = false;
     sfx.correct();
   }
@@ -115,6 +121,7 @@
     customQuick.restore(id);
     pack = customQuick.original(id) ?? null;
     name = pack?.name ?? '';
+    unsaved = false;
     edited = false;
     confirm = '';
   }
@@ -156,7 +163,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions game="quick" {pack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as QuickPack; name = s.name; }} />
+          <PackActions game="quick" {pack} {unsaved} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as QuickPack; name = s.name; unsaved = false; }} />
 
           <label class="name">
             <span>Pack name</span>
@@ -174,6 +181,7 @@
         </ListTools>
       {/snippet}
 
+      {#if unsaved}<p class="none bad" role="alert">{NO_ROOM}</p>{/if}
       {#if query && !shown.length}<p class="none">No prompts match “{query.trim()}”</p>{/if}
       <ul class="prompts" bind:this={list}>
         {#each shown as { q, i } (i)}
@@ -229,6 +237,7 @@
   .count { color: var(--text-dim); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; font-family: var(--font-body); font-weight: 700; }
   .tip { margin: 0; color: var(--text-faint); font-size: 0.8rem; }
   .none { margin: 0 0 var(--s-3); color: var(--text-dim); }
+  .bad { color: var(--bad-ink); font-weight: 600; }
   .prompts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
   .row {
     width: 100%; min-height: var(--tap-md); text-align: left; padding: var(--s-2) var(--s-4); border-radius: var(--r-md);

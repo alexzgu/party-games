@@ -20,7 +20,7 @@
   import { loadNewAsk, loadNewBoard, newBoardId, pickBoard, saveNewAsk, saveNewBoard } from './store';
   import { marksNow, packPrint, withMarksOf } from '../../lib/library';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
-  import { packPayload } from '../../lib/packfile';
+  import { NO_ROOM, packPayload } from '../../lib/packfile';
   import ShareLine from '../../components/ShareLine.svelte';
   import WizardNote from '../../components/WizardNote.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
@@ -63,15 +63,19 @@
   const gapsIn = (c: number) => gaps.filter((g) => g.category === c).length;
   const value = (r: number) => (r + 1) * 100;
 
+  /** The last save found no room: the board on screen may hold a change not saved (it says so), and Share waits until a save stores it. */
+  let unsaved = $state(false);
+
   /** A change by hand (none while Fizzwick rewrites the board). */
-  /** Shows and saves `next`; true when a saved board was saved (false: unchanged, busy, a draft, or no room). */
+  /** Shows and saves `next`; true when a saved board was saved (false: unchanged, busy, a draft, or no room: `unsaved`). */
   function update(next: QuizBoard): boolean {
     if (!board || next === board || changes?.busy) return false;
     board = next;
     if (fresh) { saveNewBoard(next); return false; }
     const { custom: _, ...plain } = next;
     const ok = customQuiz.put(plain);
-    edited = customQuiz.isEdited(next.id);
+    unsaved = !ok;
+    if (ok) edited = customQuiz.isEdited(next.id);
     return ok;
   }
 
@@ -144,7 +148,10 @@
       return 'This pack changed somewhere else. Look again.';
     }
     const at = board.categories.length;
-    if (update(addClues(board, shape, kept))) share.added(board.id);
+    const before = board;
+    // No room: the board is as it was, and the review stays open with its clues.
+    if (!update(addClues(board, shape, kept))) { board = before; return NO_ROOM; }
+    share.added(board.id);
     board = marksNow('quiz', board);
     if (shape === 'category') ci = Math.min(at, board.categories.length - 1);
     adding = false;
@@ -172,8 +179,11 @@
       if (!was || (k.clue === was.clue && k.answer === was.answer)) return;
       next = edit.setClue(next, f.at[n][0], f.at[n][1], { clue: k.clue, answer: k.answer });
     });
+    const before = board;
+    // No room (a saved board): the board is as it was, and Fix stays open with its clues.
+    if (!fresh && next !== before && !update(next)) { board = before; return NO_ROOM; }
+    if (fresh) update(next);
     fixing = null;
-    update(next);
     sfx.correct();
   }
 
@@ -209,6 +219,7 @@
     if (id === null) return;
     customQuiz.restore(id);
     board = customQuiz.original(id) ?? null;
+    unsaved = false;
     edited = false;
     ci = 0;
     confirm = '';
@@ -241,7 +252,9 @@
     if (!board) return;
     const clean = edit.tidyBoard(board);
     const saved = share.stamp({ ...clean, id: newBoardId(clean.name) });
-    customQuiz.put(saved);
+    // No room: nothing is saved or shared, and the board stays here as it is, still not saved.
+    unsaved = !customQuiz.put(saved);
+    if (unsaved) return;
     void share.saved(saved.id); // shared, and so marked, only when its line was on screen and the upload lands; a failed save shares nothing
     saveNewBoard(null);
     pickBoard(saved.id);
@@ -295,7 +308,7 @@
     <!-- Pinned: the pack's details (they fold away) and the category tabs; only the open
          category's name, tools and clues scroll. -->
     <PinnedPanel kind="editor" foldId="quiz-details" foldName="details" foldSpoken="pack details" keep="items">
-      {#snippet notice()}{#if note}<p class="faint small">{note}</p>{/if}{#if asked}<WizardNote />{/if}{/snippet}
+      {#snippet notice()}{#if note}<p class="faint small">{note}</p>{/if}{#if asked}<WizardNote />{/if}{#if unsaved}<p class="bad small" role="alert">{NO_ROOM}</p>{/if}{/snippet}
       {#snippet top()}
         {#if board}
           <!-- Read-only while Fizzwick rewrites the board: nothing typed then can be lost. -->
@@ -310,7 +323,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          {#if !fresh}<PackActions game="quiz" pack={board} onmarks={(s) => (board = board && withMarksOf(board, s))} onreload={(s) => (board = s as QuizBoard)} />{/if}
+          {#if !fresh}<PackActions game="quiz" pack={board} {unsaved} onmarks={(s) => (board = board && withMarksOf(board, s))} onreload={(s) => { board = s as QuizBoard; unsaved = false; }} />{/if}
 
           <label class="field">
             <span>Pack name</span>
@@ -421,6 +434,7 @@
   <Popup title="Save this pack?" onclose={() => (confirm = '')}>
     <div class="confirm">
       <!-- What is published, said here too: this popup shows none of the board. -->
+      {#if unsaved}<p class="bad small" role="alert">{NO_ROOM}</p>{/if}
       <p class:told>“{board.name}” is not saved yet.{#if told}<span class="names" title={names}>Categories: {names}</span>{/if}</p>
       {#if share.shows}<ShareLine choice={share} what={goes} brief={goesBrief} />{/if}
       <Button onclick={saveNew} tip={gaps.length ? 'Keeps it with its gaps; playable once every tile is filled' : 'Saves it and picks it for your next game'}>{gaps.length ? 'Save draft' : 'Save pack'}</Button>
@@ -452,6 +466,7 @@
   .about p { margin: 0; }
   .act { flex: none; white-space: nowrap; }
   .small { font-size: 0.85rem; margin: 0; }
+  .bad { color: var(--bad-ink); font-weight: 600; }
   .field { display: flex; flex-direction: column; gap: var(--s-1); font-weight: 600; color: var(--text-dim); min-width: 0; }
   .field input { color: var(--text); }
   .grow { flex: 1; }

@@ -11,7 +11,8 @@
     /** Returns why the card was refused, or '' when it was saved. */
     onsave: (c: TabooCard) => string;
     oncancel?: () => void;
-    ondelete?: () => void;
+    /** Returns why the card could not be deleted (no room), or nothing. */
+    ondelete?: () => string | void;
     /** id for the word field, so the parent can focus it after adding. */
     focusId?: string;
   } = $props();
@@ -51,7 +52,7 @@
   <div class="buttons">
     <Button type="submit" variant={card ? 'primary' : 'secondary'} size={card ? 'sm' : 'md'} disabled={!filled}>{submit}</Button>
     {#if oncancel}<Button variant="ghost" size="sm" onclick={oncancel}>Cancel</Button>{/if}
-    {#if ondelete}<span class="grow"></span><Button variant="danger" size="sm" onclick={() => (sure ? ondelete() : (sure = true))}>{sure ? 'Really delete?' : 'Delete'}</Button>{/if}
+    {#if ondelete}<span class="grow"></span><Button variant="danger" size="sm" onclick={() => (sure ? (error = ondelete() || '') : (sure = true))}>{sure ? 'Really delete?' : 'Delete'}</Button>{/if}
   </div>
 </form>
 

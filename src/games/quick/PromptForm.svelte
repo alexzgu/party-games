@@ -9,8 +9,9 @@
     prompt: string | null;
     /** The pack's other prompts, so none is in it twice. */
     others: string[];
-    onsave: (prompt: string) => void;
-    ondelete?: () => void;
+    /** Saves it; what went wrong (no room) keeps the form open and says so. */
+    onsave: (prompt: string) => string | void;
+    ondelete?: () => string | void;
     onclose: () => void;
   } = $props();
 
@@ -23,7 +24,7 @@
     e.preventDefault();
     const p = cleanPrompt(text);
     error = promptError(p, others);
-    if (!error) onsave(p);
+    if (!error) error = onsave(p) || '';
   }
 </script>
 
@@ -36,7 +37,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <Button type="submit" size="lg" guardMs={0}>{prompt ? 'Save prompt' : 'Add prompt'}</Button>
     {#if ondelete}
-      <Button variant={deleting ? 'danger' : 'ghost'} guardMs={0} onclick={() => (deleting ? ondelete() : (deleting = true))}>
+      <Button variant={deleting ? 'danger' : 'ghost'} guardMs={0} onclick={() => (deleting ? (error = ondelete() || '') : (deleting = true))}>
         {deleting ? 'Really delete?' : 'Delete prompt'}
       </Button>
     {/if}

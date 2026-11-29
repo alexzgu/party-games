@@ -12,8 +12,9 @@
     others: GibberishCard[];
     /** Categories already in use, offered while typing. */
     categories: string[];
-    onsave: (card: GibberishCard) => void;
-    ondelete?: () => void;
+    /** Saves it; what went wrong (no room) keeps the form open and says so. */
+    onsave: (card: GibberishCard) => string | void;
+    ondelete?: () => string | void;
     onclose: () => void;
   } = $props();
 
@@ -29,7 +30,7 @@
   function save(e: SubmitEvent) {
     e.preventDefault();
     const r = checkCard({ phrase, answer, hint }, others);
-    if (r.card) onsave(r.card);
+    if (r.card) error = onsave(r.card) || '';
     else error = r.error;
   }
 </script>
@@ -54,7 +55,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <Button type="submit" size="lg" guardMs={0}>{card ? 'Save card' : 'Add card'}</Button>
     {#if ondelete}
-      <Button variant={deleting ? 'danger' : 'ghost'} guardMs={0} onclick={() => (deleting ? ondelete() : (deleting = true))}>
+      <Button variant={deleting ? 'danger' : 'ghost'} guardMs={0} onclick={() => (deleting ? (error = ondelete() || '') : (deleting = true))}>
         {deleting ? 'Really delete?' : 'Delete card'}
       </Button>
     {/if}

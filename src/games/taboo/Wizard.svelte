@@ -29,7 +29,8 @@
     /** The pack this one remakes ("Remake" on another game's pack); its line and ✕ are the editor's. */
     source?: Source | null;
     /** `request`: what the player asked for, whole; `share`: what saving shares (stamp the pack with it). */
-    onsave: (name: string, request: string, cards: TabooCard[], share: ShareChoice) => void;
+    /** Saves the pack; what went wrong (no room) keeps the review open and says so. */
+    onsave: (name: string, request: string, cards: TabooCard[], share: ShareChoice) => string | void;
   } = $props();
 
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
@@ -44,6 +45,8 @@
   let items = $state<TabooCard[]>([]);
   let streaming = $state(false);
   let error = $state('');
+  /** Why Save kept nothing (no room on this phone), or ''. */
+  let unsaved = $state('');
   let ctrl: AbortController | null = null;
   onDestroy(() => ctrl?.abort());
 
@@ -122,10 +125,11 @@
       {#if !hasKey()}<MagicWords intro={WANTS} />{:else if !changes.writing}<Button variant="secondary" size="sm" onclick={() => run()}>Try again</Button>{/if}
     </div>
   {/if}
+  {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
   {#if items.length === 0 && streaming}
     <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
   {/if}
-  <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} onsave={(kept) => onsave(name.saved(), theme, kept, share)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+  <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} onsave={(kept) => { unsaved = onsave(name.saved(), theme, kept, share) || ''; }} oncancel={cancel} onmore={hasKey() ? run : undefined}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
     {#snippet below()}<WizardChanges {changes} />{/snippet}
   </Triage>

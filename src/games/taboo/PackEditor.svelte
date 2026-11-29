@@ -28,6 +28,7 @@
   import { selectPack } from './persist';
   import { FIX, MORE_RANGE, moreCards } from './generate';
   import { marksNow, withMarksOf } from '../../lib/library';
+  import { NO_ROOM } from '../../lib/packfile';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { remakeMade, remakeOpen } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
@@ -70,12 +71,16 @@
     return pid;
   }
 
-  /** Saves the pack; false when there was no room (nothing changed). */
+  /** The last save found no room: Share waits until one stores the pack again. */
+  let unsaved = $state(false);
+
+  /** Saves the pack and shows it as saved; false when there was no room (nothing changed: what was typed stays where it was typed). */
   function save(next: TabooPack): boolean {
     const { custom: _, ...plain } = next;
     const isNew = !plain.id;
     if (isNew) plain.id = newId(plain.name);
-    const ok = customTaboo.put(plain);
+    unsaved = !customTaboo.put(plain);
+    if (unsaved) return false;
     pack = find(plain.id);
     edited = customTaboo.isEdited(plain.id);
     if (isNew) {
@@ -83,7 +88,7 @@
       // Same address as a saved pack, without rebuilding the editor (its details stay shown).
       history.replaceState(history.state, '', '#/taboo/pack?id=' + encodeURIComponent(plain.id));
     }
-    return ok;
+    return true;
   }
 
   /** Index of a card with the same word, ignoring `skip`; -1 when there is none. */
@@ -92,7 +97,7 @@
   function add(c: TabooCard): string {
     if (!pack) return '';
     if (clash(c) >= 0) return `“${c.word}” is already in this pack.`;
-    save({ ...pack, cards: [c, ...pack.cards] });
+    if (!save({ ...pack, cards: [c, ...pack.cards] })) return NO_ROOM;
     query = ''; // so the new card is never hidden by an old search
     fresh = cardId(c);
     setTimeout(() => { if (fresh === cardId(c)) fresh = ''; }, 1600);
@@ -102,14 +107,14 @@
   function change(i: number, c: TabooCard): string {
     if (!pack) return '';
     if (clash(c, i) >= 0) return `“${c.word}” is already in this pack.`;
-    save({ ...pack, cards: pack.cards.map((x, j) => (j === i ? c : x)) });
+    if (!save({ ...pack, cards: pack.cards.map((x, j) => (j === i ? c : x)) })) return NO_ROOM;
     editing = null;
     return '';
   }
 
-  function removeCard(i: number) {
+  function removeCard(i: number): string | void {
     if (!pack) return;
-    save({ ...pack, cards: pack.cards.filter((_, j) => j !== i) });
+    if (!save({ ...pack, cards: pack.cards.filter((_, j) => j !== i) })) return NO_ROOM;
     editing = null;
   }
 
@@ -119,7 +124,8 @@
     const have = new Set(pack.cards.map(cardId));
     const added = cards.filter((c) => !have.has(cardId(c)) && (have.add(cardId(c)), true));
     const repeats = cards.length - added.length;
-    if (added.length) save({ ...pack, cards: [...added.reverse(), ...pack.cards] });
+    // No room: nothing is added, and the pasted text stays to try again.
+    if (added.length && !save({ ...pack, cards: [...added.reverse(), ...pack.cards] })) { pasteNote = NO_ROOM; pasteBad = []; return; }
     pasteBad = bad;
     pasteNote = `${added.length} added${repeats ? ` · ${repeats} already here` : ''}${bad.length ? ` · ${bad.length} skipped:` : ''}`;
     if (!bad.length) { pasteText = ''; if (added.length) pasting = false; }
@@ -131,7 +137,7 @@
     const n = clean(name);
     if (!pack) return;
     if (!n) { name = pack.name; return; }
-    if (n !== pack.name) save({ ...pack, name: n });
+    if (n !== pack.name) save({ ...pack, name: n }); // no room: the field keeps the name, and says so
   }
 
   function restore() {
@@ -139,6 +145,7 @@
     customTaboo.restore(id);
     pack = find(id);
     name = pack?.name ?? '';
+    unsaved = false;
     edited = false;
     editing = null;
     confirm = null;
@@ -159,19 +166,22 @@
   /** Every word on the phone except this pack's: a word is never in two packs. */
   const otherWords = () => tabooPacks().filter((p) => p.id !== pack?.id).flatMap((p) => p.cards.map((c) => c.word));
 
-  function conjured(n: string, request: string, cards: TabooCard[], share: ShareChoice) {
+  function conjured(n: string, request: string, cards: TabooCard[], share: ShareChoice): string | void {
     if (!pack) return;
-    const ok = save(share.stamp({ ...pack, name: clean(n) || 'My pack', ...remakeMade('taboo', request, source), cards: $state.snapshot(cards) }));
-    if (ok && pack) void share.saved(pack.id);
+    // No room: nothing is saved or shared, and the review stays open with its cards.
+    if (!save(share.stamp({ ...pack, name: clean(n) || 'My pack', ...remakeMade('taboo', request, source), cards: $state.snapshot(cards) }))) return NO_ROOM;
+    if (pack) void share.saved(pack.id);
     if (pack) pack = marksNow('taboo', pack);
     sfx.correct();
   }
 
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
-  function addMore(kept: TabooCard[], share: ShareChoice) {
-    const ok = !!pack && save({ ...pack, cards: mergeOnTop(pack.cards, $state.snapshot(kept), cardId) });
-    if (ok && pack) share.added(pack.id); // never sent: "Share changes" does
+  function addMore(kept: TabooCard[], share: ShareChoice): string | void {
+    if (!pack) return;
+    // No room: the review stays open with what was kept.
+    if (!save({ ...pack, cards: mergeOnTop(pack.cards, $state.snapshot(kept), cardId) })) return NO_ROOM;
+    if (pack) share.added(pack.id); // never sent: "Share changes" does
     if (pack) pack = marksNow('taboo', pack);
     query = '';
     adding = false;
@@ -183,7 +193,7 @@
   /** "🧙 Fix" saved: the cards as they came back, replacements in place, saved as any edit is. */
   function fixed(list: TabooCard[]): string | void {
     if (!pack) return;
-    save({ ...pack, cards: $state.snapshot(list) });
+    if (!save({ ...pack, cards: $state.snapshot(list) })) return NO_ROOM;
     fixing = false;
     sfx.correct();
   }
@@ -226,12 +236,13 @@
             <span class="faint">Pack name</span>
             <input type="text" maxlength="40" autocomplete="off" bind:value={name} onchange={rename} />
           </label>
+          {#if unsaved && clean(name) !== pack?.name}<p class="err" role="alert">{NO_ROOM}</p>{/if}
           <p class="status">
             <span>{pack.cards.length} {pack.cards.length === 1 ? 'card' : 'cards'}</span>
             {#if !builtin}<span class="tag">{pack.id ? 'yours' : 'new'}</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}
             {#if pack.id && !builtin && pack.cards.length}<LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}
           </p>
-          {#if pack.id}<PackActions game="taboo" {pack} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} onreload={(s) => { pack = s as TabooPack; name = s.name; }} />{/if}
+          {#if pack.id}<PackActions game="taboo" {pack} {unsaved} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} onreload={(s) => { pack = s as TabooPack; name = s.name; unsaved = false; }} />{/if}
 
           <div class="add">
             <div class="add-head">
@@ -319,6 +330,7 @@
   .link { border: 0; background: transparent; color: var(--accent); font-weight: 700; min-height: 44px; padding: 0 var(--s-2); }
   .hint { font-size: 0.88rem; }
   .note { font-weight: 700; color: var(--text-dim); }
+  .err { margin: 0; color: var(--bad-ink); font-weight: 600; font-size: 0.92rem; }
   .bad { margin: 0; padding-left: 1.2em; color: var(--bad-ink); font-size: 0.88rem; display: flex; flex-direction: column; gap: 2px; }
   .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
   .card {

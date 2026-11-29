@@ -24,11 +24,14 @@
 
   // One list pack (Doodle Brawl, Bad Hand, Sketchy), every list shown in turn: rename, add, edit,
   // delete; every change saves at once. Editing a built-in saves this device's copy under the same
-  // id; "Restore original" drops it. The player's own packs get "🧙 Add more".
+  // id; "Restore original" drops it. The player's own packs get "🧙 Add more". The list shows the
+  // pack as saved only: a change that found no room stays where it was made and says so, and the
+  // pack's Share waits until a later save stores one.
   interface Store {
     isBuiltin(id: string): boolean;
     isEdited(id: string): boolean;
-    put(p: Pack): void;
+    /** False when there was no room (nothing saved). */
+    put(p: Pack): boolean;
     original(id: string): Pack | undefined;
     restore(id: string): void;
     remove(id: string): void;
@@ -81,6 +84,8 @@
   let query = $state('');
   /** What happened to the pack, when it needs saying (items moved to another pack, changed elsewhere). */
   let notice = $state('');
+  /** The last save found no room: Share waits until one stores the pack again. */
+  let unsaved = $state(false);
   let sort = $state<SortKey>('suggested');
   let adding = $state(false);
   /** "🧙 Fix" is open in place of the editor. */
@@ -94,11 +99,14 @@
   const keyOf = $derived(itemKey(specs));
   const prefix = $derived(`${game}-items`);
 
-  function persist(next: Pack) {
+  /** Saves the pack and shows it; false when there was no room (nothing saved, the pack on screen unchanged). */
+  function persist(next: Pack): boolean {
     const { custom: _, ...plain } = next;
-    store.put($state.snapshot(plain) as Pack);
+    unsaved = !store.put($state.snapshot(plain) as Pack);
+    if (unsaved) return false;
     pack = next;
     edited = store.isEdited(id);
+    return true;
   }
 
   /**
@@ -115,6 +123,7 @@
     }
     pack = saved;
     name = saved?.name ?? '';
+    unsaved = false;
     open = null;
     confirm = '';
     notice = 'This pack was changed in another tab. Here it is as saved; make your change again.';
@@ -127,7 +136,8 @@
    */
   function saveParts(next: Pack): Pack[] {
     const saved = putSplit(game, next);
-    if (!saved.length) { notice = NO_ROOM; return saved; }
+    unsaved = !saved.length;
+    if (unsaved) { notice = NO_ROOM; return saved; }
     notice = '';
     pack = packs().find((p) => p.id === id) ?? null;
     if (saved.length > 1) notice = `Too long for one pack (${LIST_MAX} ${specs.length > 1 ? 'in each list' : specs[0].many} at most): ${restNote(saved.slice(1).map((p) => p.name), pack?.shared === true)}.`;
@@ -144,7 +154,7 @@
     if (!pack || !upToDate()) return;
     const n = name.trim().replace(/\s+/g, ' ');
     if (!n || n === pack.name) { name = pack.name; return; }
-    persist({ ...pack, name: n });
+    if (!persist({ ...pack, name: n })) notice = NO_ROOM; // the field keeps the name
   }
 
   function edit(field: string, at: number | 'new') {
@@ -160,7 +170,7 @@
     const text = spec.tidy(draft.trim().replace(/\s+/g, ' '));
     problem = editProblem(pack, spec, open.at, text);
     if (problem) return;
-    persist(setItem(pack, spec.field, open.at, text));
+    if (!persist(setItem(pack, spec.field, open.at, text))) { problem = NO_ROOM; return; }
     open = null;
     query = '';
     sfx.correct();
@@ -168,7 +178,7 @@
 
   function remove(field: string, at: number) {
     if (!pack || !upToDate()) return;
-    persist(removeItem(pack, field, at));
+    if (!persist(removeItem(pack, field, at))) { problem = NO_ROOM; return; }
     open = null;
   }
 
@@ -189,7 +199,7 @@
   function fixed(list: ListItem[]): string | void {
     if (!pack || !upToDate()) return 'This pack was changed elsewhere, so nothing was saved. Fix it again.';
     const lists = Object.fromEntries(specs.map((s) => [s.field, list.filter((i) => i.field === s.field).map((i) => i.text)]));
-    persist({ ...pack, ...lists });
+    if (!persist({ ...pack, ...lists })) return NO_ROOM;
     fixing = false;
     sfx.correct();
   }
@@ -198,6 +208,7 @@
     store.restore(id);
     pack = store.original(id) ?? null;
     name = pack?.name ?? '';
+    unsaved = false;
     edited = false;
     confirm = '';
   }
@@ -245,7 +256,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions {game} pack={pack as unknown as AnyPack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as unknown as Pack; name = pack.name; }} />
+          <PackActions {game} pack={pack as unknown as AnyPack} {unsaved} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as unknown as Pack; name = pack.name; unsaved = false; notice = ''; }} />
           <label class="name">
             <span>Pack name</span>
             <input type="text" bind:value={name} onchange={rename} maxlength="40" autocomplete="off" enterkeyhint="done" />

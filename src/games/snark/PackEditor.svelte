@@ -12,6 +12,7 @@
   import FinalForm from './FinalForm.svelte';
   import WizardItem from './WizardItem.svelte';
   import { changeFinal, changePrompt, changeSaved, type Change, type PromptText } from './edits';
+  import { NO_ROOM } from '../../lib/packfile';
   import { customSnark, snarkPacks, type SnarkFinal, type SnarkPack } from '../../lib/content';
   import type { SortKey } from '../../lib/listing';
   import { sfx } from '../../lib/sound';
@@ -45,6 +46,8 @@
   let stockDraft = $state('');
   let problem = $state('');
   let nameProblem = $state('');
+  /** The last save found no room: Share waits until one stores the pack again. */
+  let unsaved = $state(false);
   let confirm = $state<'' | 'restore' | 'delete'>('');
   let query = $state('');
   let sort = $state<SortKey>('suggested');
@@ -53,6 +56,8 @@
   /** Saves a change and shows the pack as it then stands; why it could not be saved, or ''. */
   function apply(change: Change): string {
     const r = changeSaved(id, change);
+    if (!r.problem) unsaved = false;
+    else if (r.problem === NO_ROOM) unsaved = true;
     gone = !r.pack;
     if (r.pack) pack = r.pack;
     edited = customSnark.isEdited(id);
@@ -142,6 +147,8 @@
     customSnark.restore(id);
     pack = customSnark.original(id) ?? null;
     name = pack?.name ?? '';
+    nameProblem = '';
+    unsaved = false;
     edited = false;
     confirm = '';
   }
@@ -191,7 +198,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions game="snark" {pack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as SnarkPack; name = s.name; }} />
+          <PackActions game="snark" {pack} {unsaved} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as SnarkPack; name = s.name; nameProblem = ''; unsaved = false; }} />
           {#if !builtin && missing}
             <div class="fill">
               <p class="muted">{missing} {missing === 1 ? 'prompt has' : 'prompts have'} no stock answer, so “Suggest” can't help there.</p>

@@ -135,6 +135,9 @@
     }
   }
 
+  /** The icon a new pack saves with, shown beside its name on the review: pasted lists get their own. */
+  const newIcon = $derived(mode === 'paste' ? '📝' : '✨');
+
   function save(kept: string[]) {
     let id = target;
     let saved: WordDeck;
@@ -147,7 +150,7 @@
       const name = freshName(typed, (n) => wordDecks().some((d) => d.name.toLowerCase() === n)); // never two tiles alike
       id = 'my-' + slugify(name) + '-' + Date.now().toString(36);
       const described = instant && source ? { blurb: instantBlurb(source) } : fromPaste ? { blurb: 'Pasted list' } : remakeMade('forehead', theme, source);
-      saved = share.stamp<WordDeck>({ id, name, emoji: fromPaste ? '📝' : '✨', ...described, words: dedupe(kept) });
+      saved = share.stamp<WordDeck>({ id, name, emoji: newIcon, ...described, words: dedupe(kept) });
     }
     // A new pack the wizard made goes to the Community library; one added to is never sent from
     // here (its editor offers "Share changes"); a save that found no room shares nothing.
@@ -243,7 +246,10 @@
         {:else}
           <label class="field">
             <span class="lbl">Pack name</span>
-            <input type="text" placeholder="My pack" bind:value={deckName} maxlength="40" autocomplete="off" />
+            <span class="row">
+              <span class="icon" title="The pack's icon: change it in the pack's editor">{newIcon}</span>
+              <input type="text" placeholder="My pack" bind:value={deckName} maxlength="40" autocomplete="off" />
+            </span>
           </label>
         {/if}
       {:else}
@@ -251,7 +257,7 @@
           <h3>New words</h3>
           <p class="faint">Adding to {targetDeck.name}</p>
         {:else}
-          <PackNameField name={packName} />
+          <PackNameField name={packName} icon={newIcon} />
         {/if}
       {/if}
     </div>
@@ -272,6 +278,9 @@
 <style>
   .field { display: flex; flex-direction: column; gap: var(--s-1); }
   .lbl { font-weight: 600; color: var(--text-dim); font-size: 0.92rem; }
+  .row { display: flex; align-items: center; gap: var(--s-2); }
+  .row input { flex: 1; min-width: 0; }
+  .icon { flex: none; font-size: 1.4rem; line-height: 1; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip {
     min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong);
