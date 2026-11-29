@@ -1,15 +1,16 @@
 // Pack files: packs saved to a file to keep or send to friends, and read back in on any phone.
 // A file is {"jerkBox": 1, "game": "<game id>", "packs": [...]} (the marker keeps the app's first
 // name, so files from before the rename and phones not yet updated still read), each pack in its stored shape
-// without the fields that only mean something on one phone (custom, added, the Community marks). Reading a file
+// without the fields that only mean something on one phone (custom, added, the shared mark, `about`); a private
+// pack says so (`"private": true`), so its copy imports private and is never shared by hand by mistake. Reading a file
 // checks every item with that game's own rules (the ones its pack editor or paste route uses),
 // drops the items that fail with a count, and saves each pack as the player's own under an id
-// nothing on the phone uses yet, so an import never overwrites a pack.
+// nothing on the phone uses yet, so an import never overwrites a pack and never comes in marked shared.
 import { APP, gameName, GAMES, RETIRED_GAMES, type PackGameId } from '../app.config';
 import {
   customBrawl, customDecks, customGibberish, customHand, customQuick, customQuiz, customLikely, customRather, customSketch, customSnark, customSpectra, customTaboo, customTrivia, slugify,
   type BrawlPack, type GibberishCard, type HandPack, type SketchPack, type GibberishPack, type QuickPack, type QuizBoard, type QuizCategory, type RatherPack, type SnarkPack, type TriviaPack, type LikelyPack,
-  type Spectrum, type SpectrumPack, type TabooCard, type TabooPack, type WordDeck,
+  type Spectrum, type SpectrumPack, type TabooCard, type TabooPack, type WordDeck, marksOf, type Marks,
 } from './content';
 import { MAX_ITEM_CHARS, MAX_WORDS_PER_ITEM } from '../games/forehead/words';
 import { DEFAULT_ICON, oneIcon } from './icon';
@@ -98,7 +99,9 @@ export function packParts(game: PackGameId, p: AnyPack): { items: unknown[]; ext
 }
 
 export function exportFile(game: PackGameId, packs: readonly AnyPack[]): string {
-  return JSON.stringify({ jerkBox: FORMAT, game, packs: packs.map((p) => plain(game, p)) }, null, 2);
+  // Private goes in the file beside the pack, never in `plain` (what the Community library is sent).
+  const packed = packs.map((p) => ({ ...plain(game, p), ...(p.private === true ? { private: true } : {}) }));
+  return JSON.stringify({ jerkBox: FORMAT, game, packs: packed }, null, 2);
 }
 
 /** "heads-down-movies.partybox.txt", or "…-my-packs.partybox.txt" for every pack of one phone. */
@@ -236,7 +239,8 @@ function readPack(game: PackGameId, raw: unknown): ReadPack {
   const lists = fields.map((f) => items(game, Array.isArray(raw[f]) ? raw[f] : [], f));
   const got = { usable: lists.reduce((n, l) => n + l.usable, 0), skipped: lists.reduce((n, l) => n + l.skipped, 0) };
   if (!got.usable && got.skipped) return { problem: `None of the ${UNIT[game]} in “${name}” could be used.` };
-  const base = { id: slugify(text(raw.id) || name), name, blurb: text(raw.blurb).slice(0, 80) };
+  // A private pack's file says so; older files and every other pack have no such field.
+  const base = { id: slugify(text(raw.id) || name), name, blurb: text(raw.blurb).slice(0, 80), ...(raw.private === true ? { private: true } : {}) };
   const fieldsRead = Object.fromEntries(fields.map((f, i) => [f, lists[i].items]));
   if (game === 'quiz') {
     const b = { ...base, categories: lists[0].items as QuizCategory[] };
@@ -304,7 +308,7 @@ function readData(data: unknown, game: PackGameId): ReadResult | { error: string
 
 // ---- Saving on this phone
 
-interface PackStore { saved(): AnyPack[]; putAll(p: readonly AnyPack[]): boolean; markShared(id: string, blurb?: string): boolean; setPrivate(id: string, on: boolean): boolean; isBuiltin(id: string): boolean; names(): string[]; builtins(): readonly AnyPack[] }
+interface PackStore { saved(): AnyPack[]; putAll(p: readonly AnyPack[], fresh?: (p: AnyPack) => Marks): boolean; markShared(id: string, blurb?: string): boolean; unshare(id: string): boolean; setPrivate(id: string, on: boolean): boolean; isBuiltin(id: string): boolean; names(): string[]; builtins(): readonly AnyPack[] }
 const STORES: Record<PackGameId, PackStore> = {
   forehead: customDecks, dial: customSpectra, gibberish: customGibberish, quiz: customQuiz,
   quick: customQuick, snark: customSnark, taboo: customTaboo, brawl: customBrawl, hand: customHand, sketch: customSketch, rather: customRather, trivia: customTrivia, likely: customLikely,
@@ -322,6 +326,9 @@ export const ownPacks = (game: PackGameId): AnyPack[] => STORES[game].saved().fi
 
 /** Marks the player's own saved pack as shared with the description it went with, changing nothing else; false when it is gone or private. */
 export const markPackShared = (game: PackGameId, id: string, blurb?: string): boolean => STORES[game].markShared(id, blurb);
+
+/** Takes the shared mark off the player's own saved pack (Private untouched); false when it is gone. */
+export const unsharePack = (game: PackGameId, id: string): boolean => STORES[game].unshare(id);
 
 /** Makes the player's own saved pack private (no longer marked shared) or not; false when it is gone. */
 export const setPackPrivate = (game: PackGameId, id: string, on: boolean): boolean => STORES[game].setPrivate(id, on);
@@ -372,7 +379,9 @@ export function putSplit<P extends object>(game: PackGameId, pack: P): P[] {
   const own = pack as unknown as AnyPack;
   const fresh = namer(game, own);
   const parts = splitPack(own, fieldsOf(game), SHAPE.itemsMax, () => fresh(own, true));
-  return STORES[game].putAll(parts) ? (parts as unknown as P[]) : [];
+  // A part split off takes the marks the pack has stored now, never the ones of the copy handed in.
+  const was = ownPack(game, own.id);
+  return STORES[game].putAll(parts, () => (was ? marksOf(was) : {})) ? (parts as unknown as P[]) : [];
 }
 
 /**
@@ -387,10 +396,13 @@ function asSaved(game: PackGameId, packs: readonly AnyPack[]): AnyPack[] {
 /** The names `savePacks` would save the packs under now. */
 export const savedNames = (game: PackGameId, packs: readonly AnyPack[]): string[] => asSaved(game, packs).map((p) => p.name);
 
-/** Saves the packs as the player's own (`asSaved`): all of them, or none (an empty list) when there is no room. */
+/**
+ * Saves the packs as the player's own (`asSaved`): all of them, or none (an empty list) when there
+ * is no room. A pack read private from a file (`readPack`) is saved private; none is marked shared.
+ */
 export function savePacks(game: PackGameId, packs: readonly AnyPack[]): AnyPack[] {
   const out = asSaved(game, packs);
-  return STORES[game].putAll(out) ? out : [];
+  return STORES[game].putAll(out, (p) => (p.private === true ? { private: true } : {})) ? out : [];
 }
 
 export type ImportResult = { saved: AnyPack[]; skipped: number; problems: string[] } | { error: string };

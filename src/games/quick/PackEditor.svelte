@@ -11,7 +11,7 @@
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
-  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import { marksNow, withMarksOf } from '../../lib/library';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, MORE_RANGE, morePrompts } from './generate';
   import { promptKey } from './logic';
@@ -45,11 +45,13 @@
   const shownAt = performance.now();
   const shown = $derived(pack ? findPrompts(pack.prompts, query, sort) : []);
 
-  function persist(next: QuickPack) {
+  /** Saves the pack; false when there was no room (nothing changed). */
+  function persist(next: QuickPack): boolean {
     const { custom: _, ...plain } = next;
-    customQuick.put($state.snapshot(plain));
+    const ok = customQuick.put($state.snapshot(plain));
     pack = next;
     edited = customQuick.isEdited(id);
+    return ok;
   }
 
   function rename() {
@@ -89,8 +91,11 @@
   let adding = $state(false);
   const otherPrompts = () => quickPacks().filter((p) => p.id !== id).flatMap((p) => p.prompts);
   function addMore(kept: string[], share: ShareChoice) {
-    if (pack) persist(share.stamp({ ...pack, prompts: mergeOnTop(pack.prompts, kept, promptKey) }, false));
-    if (pack) void shareWizardPack('quick', $state.snapshot(pack), share.value);
+    if (pack) {
+      const ok = persist(share.stamp({ ...pack, prompts: mergeOnTop(pack.prompts, kept, promptKey) }, false));
+      if (ok) void share.saved(id, false);
+      pack = marksNow('quick', pack);
+    }
     query = '';
     adding = false;
     sfx.correct();
@@ -129,7 +134,7 @@
   </AddMore>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack)}
-  <FixCards name={p.name} cards={p.prompts} keyOf={promptKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={otherPrompts}
+  <FixCards name={p.name} cards={p.prompts} keyOf={promptKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about })} others={otherPrompts}
     onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(q: string)}<span class="q">{q}</span>{/snippet}
   </FixCards>

@@ -8,13 +8,16 @@
 // seeded from elsewhere (a remade pack's source) counts as typed, on the first run and on changes,
 // until the player empties the field; it is seeded once for the pack on screen, so an emptied field
 // stays empty through More, Top up and changes; going back to the request lets it go, to be seeded
-// again.
+// again. What is saved is what the field shows: its text, or, emptied, the placeholder it shows
+// (`placeholder`), never words taken from the request behind the player's back.
 import { cleanName, cleanRequest, NAME_MAX, nameFrom } from './wizardAsk';
 
 export interface NameSnapshot { value: string; typed: boolean; suggested: boolean; seeded: boolean; for: string | null; typings: number }
 
 export class PackName {
   value = $state('');
+  /** What the empty field shows (PackNameField.svelte), and so the name an emptied field saves under. */
+  readonly placeholder: string;
   /** Read-only while Fizzwick rewrites the pack ("Ask for changes"). */
   locked = $state(false);
   #typed = false;
@@ -27,6 +30,10 @@ export class PackName {
   #sown = false;
   /** The way and the request of the pack on screen ("wizard\u0000pastries"). */
   #for: string | null = null;
+
+  constructor(placeholder = 'My pack') {
+    this.placeholder = placeholder;
+  }
 
   /** Whether the next run should ask Fizzwick for a name: the player has not typed one, none was seeded, and he has not given a good one. */
   get wanted(): boolean {
@@ -115,8 +122,8 @@ export class PackName {
     this.#for = s.for;
   }
 
-  /** The name to save under: what is in the field, else the request's first words, else `empty`. */
-  saved(request: string, empty: string): string {
-    return this.value.trim().slice(0, NAME_MAX) || nameFrom(request, empty);
+  /** The name to save under: what the field shows, its text or else its placeholder (the caller makes it unique). */
+  saved(): string {
+    return this.value.trim().slice(0, NAME_MAX).trim() || this.placeholder;
   }
 }

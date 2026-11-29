@@ -17,7 +17,7 @@ export const LIST_MAX = SHAPE.itemsMax;
 export interface ListItem { field: string; text: string }
 
 /** A list pack: the lists are string arrays under their fields (`ListSpec.field`). */
-export interface ListPack { id: string; name: string; blurb: string }
+export interface ListPack { id: string; name: string; blurb: string; about?: string }
 
 export function listOf(pack: ListPack, field: string): string[] {
   const list = (pack as unknown as Record<string, unknown>)[field];

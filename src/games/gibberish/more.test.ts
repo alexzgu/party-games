@@ -17,8 +17,8 @@ describe('moreCards (Inn Co Hear Ant)', () => {
     const pack = { id: 'my-a', name: 'Art', blurb: '', cards: [{ phrase: 'x', answer: 'Beyonce', hint: 'Singer' }, { phrase: 'y', answer: 'Prince', hint: 'Singer' }] };
     const got: string[] = [];
     await moreCards(pack, [{ phrase: 'z', answer: 'Santa Claus', hint: 'Holiday' }], { count: 10, amount: exactly(10), steer: '', avoid: [], onItem: (c) => got.push(`${c.answer}/${c.hint}`) });
-    expect(sent[0].prompt).toMatch(/Already in the pack \(their answers\)[^\n]*\nBeyonce\nPrince/);
-    expect(sent[0].prompt).toMatch(/other packs \(their answers\)[^\n]*\nSanta Claus/);
+    expect(sent[0].prompt).toMatch(/Already in the pack \(their answers\)[^\n]*\n<in_pack>\n- Beyonce\n- Prince/);
+    expect(sent[0].prompt).toMatch(/other packs \(their answers\)[^\n]*\n<in_use>\n- Santa Claus/);
     // Ice Cream and Harry Potter are system-prompt examples, Beyoncé is in the pack, Santa Claus in another pack.
     expect(got).toEqual(['Mona Lisa/Singer', 'Asparagus/Singer']);
   });

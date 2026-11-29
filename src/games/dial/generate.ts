@@ -1,6 +1,5 @@
 // "🧙 Ask the wizard" for Spectrum: asks for one `Left | Right` card per line and turns each
 // streamed line into a card, tolerating the list markers, quotes and odd separators models add.
-import { streamLines } from '../../lib/claude';
 import type { Spectrum, SpectrumPack } from '../../lib/content';
 import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import { cardId } from './state';
@@ -90,6 +89,8 @@ export interface GenerateOptions {
   /** How many (cap.ts `amountFor`); its `limit` is the most handed over. */
   amount: Amount;
   avoid: Spectrum[];
+  /** Keys (`cardId`) of cards never to hand over besides `avoid`'s: those already on screen. */
+  taken?: readonly string[];
   onPair: (card: Spectrum) => void;
   /** When given, Fizzwick also suggests the pack's name, handed here. */
   onName?: (name: string) => void;
@@ -100,19 +101,18 @@ export interface GenerateOptions {
   onCut?: () => void;
 }
 
-export async function generatePairs(opts: GenerateOptions): Promise<void> {
-  let n = 0;
-  await streamLines({
+/**
+ * "Make a pack": new cards for the request, each handed over once and never one in `avoid` or
+ * `taken`, so only cards that are kept count toward the limit; the stream stops there
+ * (`streamMore`). Resolves to how many came.
+ */
+export function generatePairs(opts: GenerateOptions): Promise<number> {
+  return streamMore<Spectrum>({
     system: SYSTEM,
     prompt: buildPrompt(opts.theme, opts.avoid, opts.amount, !!opts.onName, opts.source),
-    signal: opts.signal,
-    onName: opts.onName,
-    onCut: opts.onCut,
-    maxTokens: SERVER_MAX_TOKENS,
-    onLine: (line) => {
-      const card = n < opts.amount.limit ? parsePair(line) : null;
-      if (card) { n++; opts.onPair(card); }
-    },
+    count: opts.amount.limit, maxTokens: SERVER_MAX_TOKENS,
+    read: parsePair, keyOf: cardId, taken: [...opts.avoid.map(cardId), ...(opts.taken ?? [])],
+    onItem: opts.onPair, onName: opts.onName, signal: opts.signal, onCut: opts.onCut,
   });
 }
 
@@ -141,7 +141,7 @@ export function moreCards(pack: SpectrumPack, others: readonly Spectrum[], run: 
   const have = [...run.avoid, ...pack.cards];
   return streamMore({
     system: SYSTEM,
-    prompt: morePrompt({ name: pack.name, blurb: pack.blurb, have: have.map(pairLine), others: others.map(pairLine) }, run, 'cards'),
+    prompt: morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have: have.map(pairLine), others: others.map(pairLine) }, run, 'cards'),
     count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: parsePair, keyOf: cardId, taken: [...have, ...others].map(cardId), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
   });
 }

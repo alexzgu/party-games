@@ -7,7 +7,8 @@ import { fakeCtx, fakeEnv, fakeStream, FAKE_KEY } from '../../worker/src/testing
 import { LIMITS } from '../../worker/src/limits';
 import type { Env } from '../../worker/src/env';
 import { settings } from './settings.svelte';
-import { hasKey, statusMessage, streamLines } from './claude';
+import { hasKey, statusMessage, streamLines, TOO_MUCH, WIZARD_BODY_MAX } from './claude';
+import { MAX_BODY_BYTES } from '../../worker/src/validate';
 import { redeemMessage, redeemPhrase, waitWords } from './wizardServer';
 
 const SERVER = 'https://wizard.test';
@@ -66,6 +67,18 @@ describe('the magic words, phone to server to API', () => {
     expect(await lines()).toEqual(['Test item one', 'Test item two']);
     expect(phone.at(-1)!.headers.get('authorization')).toBe(`Bearer ${settings.wizardPass}`);
     expect(upstream[0].headers.get('x-api-key')).toBe(FAKE_KEY);
+  });
+
+  it('never sends a body over the server limit, and says so in plain words', async () => {
+    expect(WIZARD_BODY_MAX).toBe(MAX_BODY_BYTES);
+    const { phone } = wire(fakeEnv());
+    await passFor();
+    const before = phone.length;
+    const big = (n: number) => streamLines({ system: 'sys', prompt: '日'.repeat(n), onLine: () => {} });
+    await expect(big(22_000)).rejects.toThrow(TOO_MUCH); // 66 KB of three-byte characters
+    expect(phone.length).toBe(before);
+    expect(await big(10)).toBe('done');
+    expect(phone.length).toBe(before + 1);
   });
 
   it('sends no fallback and no beta through the server, so one request is one model run', async () => {

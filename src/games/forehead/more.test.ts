@@ -23,7 +23,7 @@ describe('moreWords', () => {
     expect(sent[0].prompt).not.toMatch(/Write \d/);
     expect(sent[0].prompt).toContain('Pack: Party Night');
     expect(sent[0].prompt).toContain('The player asks for: more 2000s');
-    expect(sent[0].prompt).toMatch(/Pizza Rat\nMoon Landing/);
+    expect(sent[0].prompt).toMatch(/- Pizza Rat\n- Moon Landing/);
     expect(got).toEqual(['Taylor Swift', 'Hot Dog', 'Karaoke']);
     expect(n).toBe(3);
   });

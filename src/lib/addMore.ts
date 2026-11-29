@@ -5,6 +5,7 @@
 import { streamLines, type Turn } from './claude';
 import { amountLine, type Amount, type Cap } from './cap';
 import { GAMES } from '../app.config';
+import { headLines, itemLines, packBlock } from './packText';
 
 /** What the player asked for: the cap, the amount sent for it (cap.ts `amountFor`), and an optional steer ("more 90s ones", "harder"). */
 export interface MoreAsk {
@@ -29,6 +30,8 @@ export interface MoreRun<T> extends MoreAsk {
 export interface MorePack {
   name: string;
   blurb: string;
+  /** What the pack was about before sharing renamed its description (content.ts `about`). */
+  about?: string;
   /** Items the wizard must not repeat (the pack's, plus any already written this time), one line each. */
   have: readonly string[];
   /** Items other packs of the game already use, for games whose items are unique across packs. */
@@ -63,12 +66,13 @@ export function within(lines: readonly string[], budget: number): string[] {
 }
 
 /**
- * A first run's avoid list: `head` and as many of `lines` as fit MAX_LISTED_CHARS, one per line;
- * none: ''. Every game's make prompt lists what is already in use this way.
+ * A first run's avoid list: `head`, then as many of `lines` as fit MAX_LISTED_CHARS in a block of
+ * pack text (`packBlock`: each line cleaned, under "- ", inside in_use tags); none: ''. Every
+ * game's make prompt lists what is already in use this way.
  */
 export function inUse(lines: readonly string[], head = 'These are already in use, so never use them again or closely rephrase them'): string {
-  const used = within(lines, MAX_LISTED_CHARS);
-  return used.length ? `${head}:\n${used.join('\n')}` : '';
+  const used = within(itemLines(lines), MAX_LISTED_CHARS);
+  return used.length ? packBlock(head, 'in_use', used) : '';
 }
 
 /** The neutral descriptions packs are shared with ("A Heads Down. pack", library.ts `neutralDescription`). */
@@ -82,18 +86,17 @@ export function aboutOf(blurb: string): string {
 
 /** The request for more `noun` on top of a pack, as many as `ask.amount` says (`tell`: a count with the other lists' share, "23 prompts and 92 answers"). */
 export function morePrompt(pack: MorePack, ask: MoreAsk, noun: string, tell?: (n: number) => string): string {
-  const parts = [`Pack: ${pack.name.trim() || 'My pack'}`];
-  const about = aboutOf(pack.blurb);
-  if (about) parts.push(`About: ${about}`);
+  // Everything from the pack sits in blocks of pack text; the player's steer for this run does not.
+  const parts = [packBlock('The pack to add to', 'pack', headLines(pack.name, aboutOf(pack.about ?? pack.blurb)))];
   const spirit = 'for this pack, on its theme and in the same spirit as the ones it already has.';
   parts.push(ask.amount === undefined ? `Write ${ask.count} more ${noun} ${spirit}` : `Write new ${noun} ${spirit} ${amountLine(ask.amount, noun, tell)}`);
   if (ask.steer.trim()) parts.push(`The player asks for: ${ask.steer.trim()}`);
   const what = pack.listed ? ` (${pack.listed})` : '';
-  const have = within(pack.have, MAX_LISTED_CHARS);
-  if (have.length) parts.push(`Already in the pack${what}, so never repeat or closely rephrase any of these:\n${have.join('\n')}`);
+  const have = within(itemLines(pack.have), MAX_LISTED_CHARS);
+  if (have.length) parts.push(packBlock(`Already in the pack${what}, so never repeat or closely rephrase any of these`, 'in_pack', have));
   const used = have.reduce((n, l) => n + l.length + 1, 0);
-  const others = within(pack.others ?? [], MAX_LISTED_CHARS - used);
-  if (others.length) parts.push(`Already used in other packs${what}, so never use these either:\n${others.join('\n')}`);
+  const others = within(itemLines(pack.others ?? []), MAX_LISTED_CHARS - used);
+  if (others.length) parts.push(packBlock(`Already used in other packs${what}, so never use these either`, 'in_use', others));
   return parts.join('\n\n');
 }
 
@@ -118,27 +121,41 @@ export interface MoreStream<T> {
   onCut?: () => void;
 }
 
-/** Streams the wizard's answer and hands over each new, unique item; resolves to how many came. */
+/**
+ * Streams the wizard's answer and hands over each new, unique item, up to `count`: once that many
+ * have come the request is stopped, so nothing past the limit is written. Resolves to how many came.
+ * Every wizard list (first runs, Add more, changes) streams through here.
+ */
 export async function streamMore<T>(o: MoreStream<T>): Promise<number> {
   const seen = new Set(o.taken);
   let n = 0;
-  await streamLines({
-    system: o.system,
-    prompt: o.prompt,
-    messages: o.messages,
-    signal: o.signal,
-    maxTokens: o.maxTokens,
-    onName: o.onName,
-    onCut: o.onCut,
-    onLine: (line) => {
-      const item = n < o.count ? o.read(line) : null;
-      const k = item ? o.keyOf(item) : '';
-      if (!item || !k || seen.has(k)) return;
-      seen.add(k);
-      n++;
-      o.onItem(item);
-    },
-  });
+  // Stopped by the caller, or here once the limit is reached.
+  const stop = new AbortController();
+  const follow = () => stop.abort();
+  if (o.signal?.aborted) stop.abort();
+  o.signal?.addEventListener('abort', follow, { once: true });
+  try {
+    await streamLines({
+      system: o.system,
+      prompt: o.prompt,
+      messages: o.messages,
+      signal: stop.signal,
+      maxTokens: o.maxTokens,
+      onName: o.onName,
+      onCut: o.onCut,
+      onLine: (line) => {
+        const item = n < o.count ? o.read(line) : null;
+        const k = item ? o.keyOf(item) : '';
+        if (!item || !k || seen.has(k)) return;
+        seen.add(k);
+        n++;
+        o.onItem(item);
+        if (n >= o.count) stop.abort();
+      },
+    });
+  } finally {
+    o.signal?.removeEventListener('abort', follow);
+  }
   return n;
 }
 

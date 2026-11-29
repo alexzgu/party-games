@@ -6,7 +6,7 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
-  import { amountFor, capRule, changeFloor, type Cap } from '../../lib/cap';
+  import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
@@ -27,7 +27,6 @@
   import { CardFix } from '../../lib/cardFix.svelte';
   import { cardId } from './state';
   import { selectPack } from './persist';
-  import { shareWizardPack } from '../../lib/library';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
   import ShareLine from '../../components/ShareLine.svelte';
 
@@ -85,7 +84,7 @@
 
   /** "Fix" on Fizzwick's cards: a scale is never in two packs. */
   const fix = new CardFix({
-    game: FIX, context: () => ({ request: ask, name: savedPack?.name ?? packName.value, blurb: savedPack?.blurb ?? '', source: block }), others: () => allCards(),
+    game: FIX, context: () => ({ request: ask, name: savedPack?.name ?? packName.value, blurb: savedPack?.blurb ?? '', about: savedPack?.about, source: block }), others: () => allCards(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
@@ -129,7 +128,6 @@
     streaming = true;
     controller = new AbortController();
     avoid = [...new Map([...avoid, ...allCards()].map((c) => [cardId(c), c])).values()];
-    const seen = new Set([...avoid, ...items].map(cardId));
     // A new pack gets a name; cards added to the pack just saved need none.
     if (!savedPack) packName.begin('wizard', ask, 'My pack');
     if (!savedPack && source) packName.seed(remakeName(source, 'dial'));
@@ -143,11 +141,8 @@
         onName,
         onCut: changes.runCut,
         signal: controller.signal,
-        onPair: (c) => {
-          if (seen.has(cardId(c))) return;
-          seen.add(cardId(c));
-          items = [...items, c];
-        },
+        taken: items.map(cardId), // what is on screen: never handed over again, never counted
+        onPair: (c) => (items = [...items, c]),
       });
     } catch (e) {
       error = (e as Error).message;
@@ -200,24 +195,27 @@
   }
 
   function saveNew() {
-    const name = packName.saved(ask, 'My pack');
+    const name = packName.saved();
     const blurb = mode === 'paste' ? 'Pasted list' : source ? remakeBlurb(theme, source) : wizardBlurb(theme || name);
     const pack = share.stamp<SpectrumPack>({ id: `my-${slugify(name)}-${Date.now().toString(36)}`, name, blurb, cards: kept, custom: true }, true);
-    customSpectra.put(pack);
-    finish(pack);
+    finish(pack, true);
   }
 
+  /**
+   * Adds the cards to `p`: the pack just saved (its own line was on the review), or one picked on
+   * the save step, whose line was never shown there, so it keeps its own marks and description
+   * and is not sent (ShareChoice `saved`); its editor offers to share the change.
+   */
   function addTo(p: SpectrumPack) {
-    const pack = share.stamp({ ...p, cards: merge(p.cards, kept) }, false);
-    customSpectra.put(pack);
-    finish(pack);
+    finish(share.stamp({ ...p, cards: merge(p.cards, kept) }, false), false);
   }
 
-  function finish(pack: SpectrumPack) {
-    // What the wizard made, or the pack it added to, goes to the Community library whole.
-    void shareWizardPack('dial', pack, share.value);
+  function finish(pack: SpectrumPack, made: boolean) {
+    // What the wizard made, or the pack it added to, goes to the Community library whole; a save
+    // that found no room shares nothing.
+    if (customSpectra.put(pack)) void share.saved(pack.id, made);
     selectPack(pack.id);
-    savedPack = pack;
+    savedPack = customSpectra.all().find((x) => x.id === pack.id) ?? pack;
     items = [];
     step = 'saved';
   }
@@ -249,7 +247,7 @@
       <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
       <WizardEffort />
       <p class="faint small">Fizzwick writes as many good ones as he can{count === null ? '' : `, up to ${count} cards`}. You keep the best.</p>
-      <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">Make {count === null ? 'cards' : `up to ${count}`}</Button>
+      <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'cards')}</Button>
     </form>
     {#if !source}<div class="chips" aria-label="Ideas">
       {#each THEME_CHIPS as c (c)}
@@ -286,7 +284,7 @@
     <div class="stack">
       <h3>Save {kept.length} cards</h3>
       <PackNameField name={packName} />
-      {#if share.shows}<ShareLine choice={share} />{/if}
+      {#if share.shows}<ShareLine choice={share} forNew={mine.length > 0} />{/if}
       <Button size="lg" onclick={saveNew}>New pack</Button>
       {#if mine.length}
         <p class="faint or">or add them to one of yours</p>

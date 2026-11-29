@@ -1,7 +1,7 @@
 // "🧙 Ask the wizard" for Don't Say It: the system prompt carries the quality bar, and each
 // streamed `Word: one, two, three, four, five` line becomes a card the moment it arrives, kept
 // only when it passes the same rules as every other card (cards.ts) and its word is new.
-import { MAX_LISTED_CHARS, morePrompt, streamMore, within, type MoreRun } from '../../lib/addMore';
+import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import type { TabooCard, TabooPack } from '../../lib/content';
 import { cardId, cardLine, key, parseCards } from './cards';
 import type { ChangeGame } from '../../lib/wizardChange';
@@ -39,8 +39,8 @@ Never repeat a word or use the examples.`;
 /** The prompt for as many cards as `amount` says from the player's `request`, never using any word in `avoid`; `named`: ask for a pack name too. */
 export function buildPrompt(request: string, amount: Amount, avoid: readonly string[], named = false, source = ''): string {
   const parts = withNameAsk([askedFor(request, 'a mix of everything', source), amountLine(amount, 'cards')], named);
-  const listed = within(avoid, MAX_LISTED_CHARS);
-  if (listed.length) parts.push(`These words are already on cards, so never use them again:\n${listed.join('\n')}`);
+  const used = inUse(avoid, 'These words are already on cards, so never use them again');
+  if (used) parts.push(used);
   return parts.join('\n\n');
 }
 
@@ -74,7 +74,7 @@ export function moreCards(pack: TabooPack, others: readonly string[], run: MoreR
   const have = [...run.avoid, ...pack.cards].map((c) => c.word);
   return streamMore({
     system: SYSTEM,
-    prompt: morePrompt({ name: pack.name, blurb: pack.blurb, have, others, listed: 'their words' }, run, 'cards'),
+    prompt: morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have, others, listed: 'their words' }, run, 'cards'),
     count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: readCard, keyOf: cardId, taken: [...have, ...others].map(key), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
   });
 }

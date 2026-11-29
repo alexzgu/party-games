@@ -20,12 +20,11 @@
   import { slugify, type PackMeta } from '../lib/content';
   import { hasKey, WANTS } from '../lib/claude';
   import { sfx } from '../lib/sound';
-  import { shareWizardPack } from '../lib/library';
   import { ShareChoice } from '../lib/shareChoice.svelte';
-  import { NO_ROOM, putSplit, type AnyPack } from '../lib/packfile';
+  import { NO_ROOM, putSplit } from '../lib/packfile';
   import { addItems, itemKey, packItems, parseLists, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
   import { askLine, changeGame, generateItems, listCapRule, type ListWizard } from '../lib/listWizard';
-  import { amountFor, changeFloor, type Cap, type CapRange } from '../lib/cap';
+  import { amountFor, changeFloor, type Cap, type CapRange, makeLabel } from '../lib/cap';
   import { CardFix } from '../lib/cardFix.svelte';
   import type { FixGame } from '../lib/fixCards';
 
@@ -76,8 +75,9 @@
   let mode = $state<'paste' | 'claude'>(hasKey() ? 'claude' : 'paste');
   /** A pasted list's name, typed on the paste screen. */
   let name = $state('');
-  /** The wizard pack's name, on the review screen. */
-  const packName = new PackName();
+  /** The wizard pack's name, on the review screen; empty, it shows and saves as `defaultName`. */
+  // svelte-ignore state_referenced_locally
+  const packName = new PackName(defaultName);
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
   let theme = $state('');
   // svelte-ignore state_referenced_locally
@@ -185,12 +185,12 @@
   }
 
   function save(kept: ListItem[]) {
-    const n = packName.saved(ask, defaultName);
+    const n = packName.saved();
     const id = newId(n);
     const pack = share.stamp(addItems(empty(id, n, remakeBlurb(theme, source)), specs, $state.snapshot(kept) as ListItem[]), true);
     const saved = putSplit(game, pack);
     if (!saved.length) { unsaved = NO_ROOM; return; }
-    for (const p of saved) void shareWizardPack(game, p as unknown as AnyPack, share.value);
+    void share.saved(saved.map((p) => p.id), true);
     sfx.correct();
     onsaved(saved.map((p) => p.id));
   }
@@ -226,10 +226,10 @@
       <CapCount bind:value={count} {range} noun={specs[0].many} />
       <WizardEffort />
       <p class="faint small">Fizzwick writes as many good ones as he can{lists ? `, up to ${lists}` : ''}. You keep the best.</p>
-      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes it; you choose what to keep">✨ Make pack</Button>
+      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes it; you choose what to keep">{makeLabel(count, specs[0].many)}</Button>
     </form>
   {:else}
-    <PackNameField name={packName} placeholder={defaultName} />
+    <PackNameField name={packName} />
     {#if error}
       <div class="error" role="alert">
         <p>{error}</p>

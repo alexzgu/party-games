@@ -20,8 +20,8 @@ describe('morePrompt', () => {
     expect(p).toContain('About: long drives');
     expect(p).toContain('Write 12 more items');
     expect(p).toContain('The player asks for: more 90s ones');
-    expect(p).toMatch(/Already in the pack, so never repeat[^\n]*\nGas Station\nRest Stop/);
-    expect(p).toMatch(/other packs, so never use these either:\nMap$/);
+    expect(p).toMatch(/Already in the pack, so never repeat[^\n]*\n<in_pack>\n- Gas Station\n- Rest Stop/);
+    expect(p).toMatch(/other packs, so never use these either\. [^\n]*\n<in_use>\n- Map\n<\/in_use>$/);
   });
 
   it('with a cap, up to the cap and its spare, strongest first, and no number to hit (an exact count stays only for Big Board)', () => {

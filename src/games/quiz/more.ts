@@ -30,7 +30,7 @@ export function buildMorePrompt(b: QuizBoard, shape: MoreShape, steer: string): 
   const len = edit.levels(b);
   const names = b.categories.map((c) => c.name.trim());
   const have = filled(b).map((k) => `${k.category} | ${k.level} | ${k.clue} | ${k.answer}`);
-  const base = morePrompt({ name: b.name, blurb: b.blurb, have }, { count: 1, steer }, shape === 'category' ? 'category' : 'level');
+  const base = morePrompt({ name: b.name, blurb: b.blurb, about: b.about, have }, { count: 1, steer }, shape === 'category' ? 'category' : 'level');
   const ask = shape === 'category'
     ? `The new category has ${len} ${len === 1 ? 'level' : 'levels'}: ${len} lines, levels numbered 1 to ${len}, all with the same new category name. It is a different angle on the topic from the categories already on the board: ${names.join('; ')}.`
     : `The new level is level ${len + 1}, harder than every clue on the board now: exactly one line for each of these categories, spelled as here: ${names.join('; ')}.`;

@@ -2,7 +2,8 @@
 // and about one in five lines is a final for three-line duels with the house's three lines.
 // Each streamed line is kept only when it meets AGENTS.md's Snark rules and lengths and is new
 // to every Snark pack on the phone; anything else is dropped before anyone sees it.
-import { aboutOf, MAX_LISTED_CHARS, morePrompt, streamMore, within, type MoreRun } from '../../lib/addMore';
+import { headLines, packBlock, packText } from '../../lib/packText';
+import { aboutOf, inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import type { SnarkPack } from '../../lib/content';
 import { ANSWER_MAX, LINE_MAX, LINES_EACH } from './logic';
 import { MAX_PROMPT_CHARS } from './prompts';
@@ -114,8 +115,8 @@ const withFinals = (n: number) => snarkAmount(n, finalsFor(n));
 /** The prompt for as many prompts (and their finals) as `amount` says from the player's `request`, never one in `avoid`; `named`: ask for a pack name too. */
 export function buildPrompt(request: string, amount: Amount, avoid: readonly string[], named = false, source = ''): string {
   const parts = withNameAsk([askedFor(request, 'a mix of everything', source), amountLine(amount, 'prompts with stock answers, and finals,', withFinals)], named);
-  const listed = within(avoid, MAX_LISTED_CHARS);
-  if (listed.length) parts.push(`These prompts are already in use, so never use them again or closely rephrase them:\n${listed.join('\n')}`);
+  const used = inUse(avoid, 'These prompts are already in use, so never use them again or closely rephrase them');
+  if (used) parts.push(used);
   return parts.join('\n\n');
 }
 
@@ -145,7 +146,7 @@ export function generateItems(o: { theme: string; amount: Amount; avoid: readonl
 /** More prompts and finals on top of `pack`, never one of its own, of those already written this time or of `others` (every other pack's). */
 export function moreItems(pack: SnarkPack, others: readonly string[], run: MoreRun<SnarkItem>): Promise<number> {
   const have = [...run.avoid.map((i) => i.prompt), ...packTexts(pack)];
-  const prompt = morePrompt({ name: pack.name, blurb: pack.blurb, have, others }, run, 'prompts with stock answers, and finals,', withFinals);
+  const prompt = morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have, others }, run, 'prompts with stock answers, and finals,', withFinals);
   return streamItems({ prompt, prompts: run.amount.limit, taken: [...have, ...others], onItem: run.onItem, signal: run.signal, onCut: run.onCut });
 }
 
@@ -156,10 +157,9 @@ export function toFill(pack: SnarkPack, done: readonly Stock[] = []): string[] {
 }
 
 export function fillPrompt(pack: SnarkPack, ask: readonly string[], steer: string): string {
-  const parts = [`Pack: ${pack.name.trim() || 'My pack'}`];
-  const about = aboutOf(pack.blurb);
-  if (about) parts.push(`About: ${about}`);
-  parts.push(`Write a stock answer for each of these ${ask.length} prompts:\n${ask.join('\n')}`);
+  // The pack's text sits in blocks of pack text; each prompt line is as the reply must quote it.
+  const parts = [packBlock('The pack', 'pack', headLines(pack.name, aboutOf(pack.about ?? pack.blurb)))];
+  parts.push(packBlock(`Write a stock answer for each of these ${ask.length} prompts`, 'prompts', ask.map((q) => packText(q))));
   if (steer.trim()) parts.push(`The player asks for: ${steer.trim()}`);
   return parts.join('\n\n');
 }

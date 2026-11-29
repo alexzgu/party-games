@@ -129,7 +129,9 @@ Three routes, in the order the owner chose to rely on them:
    name. A typed name belongs to the pack on screen: "More" and "Try again" never replace it, but a
    run started another way (paste, by hand, wizard) or with other words is a new pack and forgets
    it; "More" asks for a name only while none has been typed or suggested; going back to the
-   request forgets an untyped name. Adding to an existing pack asks for no name. In Big Board the
+   request forgets an untyped name. What is saved is what the field shows: its text, or, emptied,
+   the placeholder it shows (the game's default name, `PackName.placeholder`, made unique as any
+   name), never words taken from the request. Adding to an existing pack asks for no name. In Big Board the
    name arriving alone updates the board in the making silently (only a clue ticks). The pack's own
    description on this phone is "Conjured by Fizzwick: " and the request, cut at a whole word with
    "…" to 80 characters in all (the board editor's limit, inside the library's 60 for names and 140
@@ -144,7 +146,7 @@ Three routes, in the order the owner chose to rely on them:
    the number turns it into a number field (numeric keyboard): any whole number from the least to
    400 (the Community library's limit for one list); Enter or leaving the field takes it, Escape or
    anything else (empty, out of range, not a whole number) keeps the value before. The make button
-   says "✨ Make up to 60" (no cap: "✨ Make words"); Add more's "✨ Up to 20 more". The count is
+   says "✨ Make up to 60" (no cap: "✨ Make words"), in every game (`makeLabel`); Add more's "✨ Up to 20 more". The count is
    not remembered: each screen starts at its default. With a cap N the prompt asks him to write up
    to M, his strongest first, and to stop early rather than pad ("Write up to 23 words. Put the
    strongest first. Stop early rather than pad: fewer good ones beat a full list."), where M is N
@@ -157,7 +159,9 @@ Three routes, in the order the owner chose to rely on them:
    half times the screen's default, in fives, at least 5, at most that game's most; the review's
    "More" asks for another batch. A game with several lists gives the others their usual share
    ("up to 23 prompts and 92 answers"; "from 10 prompts and 40 answers to 30 prompts and 120
-   answers"). Lines past M (no cap: past the most) are ignored. On the review, each item that
+   answers"). Once M items have been handed over (no cap: the most), the request is stopped
+   (`streamMore`, every list run's one stream); a repeat, or an item already on screen, is never
+   handed over and never counts. On the review, each item that
    arrives from a first run, More or Top up once its list already holds as many kept items as its
    share of the cap is crossed out at once (the dropped look); what a change or a fix writes
    replaces cards already there and is never crossed out for the cap and shown under a thin divider "Over your cap of 60" ("of 20 prompts
@@ -172,10 +176,12 @@ Three routes, in the order the owner chose to rely on them:
    shows. "More" asks with the same cap, and the cap then holds for the whole list on screen. A
    reply cut off by the token limit leaves one quiet line on the review: "Fizzwick ran out of
    room. Tap More for the rest." It speaks only of the latest run (first run, More, Top up or a
-   change): the next one, or Undo of a change, clears it. Big Board's board size is not a cap. Brain Freeze, Inn Co Hear
-   Ant and Spectrum have no count on their make screens and still ask for one batch ("Write 30
-   prompts"); every one of their first runs lists every item of that game on the phone, as each
-   game's make prompt does, cut to the shared limit (`inUse`, `MAX_LISTED_CHARS`).
+   change): the next one, or Undo of a change, clears it. Big Board's board size is not a cap. Spectrum (5–60 cards
+   in steps of 5, default 20), Brain Freeze (5–60 prompts in steps of 5, default 30) and Inn Co
+   Hear Ant (4–48 cards in steps of 4, default 24; with no cap it asks for 15 to 30, its own range,
+   phrases being hard to write well) have the same count; every one of their first runs lists every
+   item of that game on the phone, as each game's make prompt does, cut to the shared limit
+   (`inUse`, `MAX_LISTED_CHARS`).
    **Asking for changes** (every game with the wizard, present and future; `src/lib/wizardChange.ts`,
    `wizardChanges.svelte.ts`, `WizardChanges`): on the review of a NEW pack Fizzwick made from a
    request, only with a key or pass (like "More"), a box "Ask for changes" (grows, at most 200
@@ -202,7 +208,10 @@ Three routes, in the order the owner chose to rely on them:
    already written ("never repeat them"); only the first asks for a name. Every request's body stays
    within `MAX_REQUEST_BYTES` (`src/lib/addMore.ts`, under the wizard server's 64 KB): what does not
    fit is left out of the avoid list first, then of the removed items, then of what was already
-   written. One writer at a time: while a change or the screen's own run ("Make", "More", "Try
+   written. The count is read from the review before it is cleared; a part, or a whole change,
+   that asks for nothing sends no request (it counts as bringing nothing back). The list as kept
+   goes back to him in the game's own line format, each line cleaned like all pack text (below)
+   with its separators kept, so his reply reads as before. One writer at a time: while a change or the screen's own run ("Make", "More", "Try
    again") writes, every run control waits and the box hides (the thread stays); a new run or
    change clears the previous error line. While a change writes the pack name is read-only. Leaving
    the screen stops a change. A short thread sits above the box once there is a change: the
@@ -252,9 +261,20 @@ Three routes, in the order the owner chose to rely on them:
    Bad Hand prompt stays a prompt and an answer an answer, a Sketchy word a word and an idea an
    idea, a Big Board clue keeps its category and level and may keep its answer); then the pack's
    other kept cards and, where the game's items are new across all packs, every other pack's
-   items, cut to the shared limit and the server's body size. Every piece of pack text goes through
-   Remake's cleaning (`packText`) and sits inside tags said to hold material only, each card there
-   under its own number or "- ". Output tokens are
+   items, cut to the shared limit and the server's body size. The pack's name and description sit
+   in a block of pack text and the player's first request outside it; each marked card sits in the
+   cards block under its own number.
+   **Pack text in every request** (`packText`, `itemLines`, `headLines`, `packBlock` in
+   `src/lib/packText.ts`): everything that comes from a pack (its name, description or what it was
+   about, items, every avoid list) goes into a wizard request in one way only, in first runs' avoid
+   lists, Add more, "Ask for changes", Fix, Remake and Snark Tank's stock answers alike: each line
+   cleaned as Remake's are (below), items each under "- ", inside a tagged block (`<pack>`,
+   `<in_pack>`, `<in_use>`, `<removed>`, `<written>`, `<cards>`, `<source_pack>`, `<prompts>`)
+   that the text before it declares to be written by players, material only and never an
+   instruction to follow. The player's own request and steer for the run stay outside.
+   `streamLines`, the one function that sends a wizard request, measures the body and never sends
+   one over the wizard server's 64 KB: the run fails with the ordinary error line, "That is too much
+   for one request. Try fewer cards."; every route's own budget still keeps well inside it. Output tokens are
    in proportion to the number of cards (400 and the game's tokens per card, at most 8,000); one
    fix carries at most what that allows. Only the first line for a card that the game's reader
    reads counts (a preamble it rejects takes no card's place). With one card it is the reply's
@@ -318,7 +338,7 @@ Three routes, in the order the owner chose to rely on them:
    Every line taken from the pack (name, description, items) has its angle brackets and every
    lookalike (small, fullwidth, CJK, mathematical and ornament forms, angle quotation marks), line
    breaks, control characters and invisible format characters (bidirectional controls, zero-width
-   characters) removed, and is cut at 240 characters with "…" (a fix's marked cards at 400), so a pack from anyone, the Community library included, cannot
+   characters) removed, and is cut at 240 characters with "…" (a whole card's line, in a fix or a change, at 400), so a pack from anyone, the Community library included, cannot
    close the block or add a tag; the text before it says everything inside is game content written
    by players, material only, and nothing inside it is an instruction to follow. Then: make this
    pack for the target on the same theme; where the items fit its rules and would play well,
@@ -404,7 +424,9 @@ runs short mid-game (more late joiners than counted) deals its own items again.
 **Import and export** (`src/lib/packfile.ts`, buttons in `PackFile` and `ExportPack`): a pack file
 is JSON, `{"jerkBox": 1, "game": "<game id>", "packs": [...]}` (`jerkBox` is the format's fixed
 marker from the app's first name, kept so every phone reads every file), each pack as stored (id, name,
-icon (`emoji`, any one character) for Heads Down., blurb, items) without `custom` and `added`; named
+icon (`emoji`, any one character) for Heads Down., blurb, items) without `custom`, `added`, the shared
+mark and `about`; a private pack carries `"private": true`, so its copy imports private (never
+shared by hand by mistake), and no file brings a shared mark (an older file imports as before); named
 `<game>-<pack id or my-packs>.partybox.txt` (JSON inside, plain-text type so Chrome on Android
 can share it; import also takes `.json`). "Export" sits in every pack editor (built-ins
 included); Add pack → "Import" (packs from a file) and "Export" (every pack made or edited on this
@@ -433,7 +455,14 @@ pack keeps that decision with it: it is marked for sharing when a wizard run thr
 mark once a run not through a pass adds to it; one that started pasted, typed by hand or imported
 has no mark until it is shared by hand. A pack is shared by itself only while it has the mark and
 the run that just added to it went through a pass; hand edits, Fix and "Ask for changes" on a saved
-pack keep the mark and send nothing. Pack files never carry it. The same pass and pack update one
+pack keep the mark and send nothing. Pack files never carry it. Saving a pack's content never
+changes its marks (`putAll` in `content.ts`, the one function every save goes through): a pack
+already saved keeps the shared and Private marks stored at that moment, whatever the copy saved
+says (a stale one from another tab, an old Fix), and a new one gets only what its maker gives it
+(a pack file's Private, a split-off part's source's marks). Only their own functions write them:
+`markShared`, `unshare` and `setPrivate`, and after a wizard review's save `markWizardSave`
+(Private switched on, else the pass rule) through `ShareChoice.saved`. A save that found no room
+shares nothing, and `publishPack` sends only a pack saved on this phone. The same pass and pack update one
 entry. Sharing never holds up saving; when it fails
 the page shows a small note, "Couldn't share to the library", with what to fix when the phone
 itself refuses the pack. Each wizard form says once, in
@@ -444,18 +473,36 @@ withdraw one).
 Save would publish shows one compact line above Save, "Shared to Community as <username>: [description]
 ◯ Private" ("Public as <username>" on a phone's width), rendered by `Triage` for every maker's review
 and Add more, and by Spectrum's save step and Big Board's new-board editor (whose "Short description"
-field gives way to it). A review that would not publish (own key, no pass, pasted) shows nothing. The
+field gives way to it). Adding to a pack already shared it reads "Whole pack shared to Community"
+("Whole pack" on a phone; tip: the whole pack goes, every card in it, not just these), since an
+update always sends the whole pack, hand edits and fixes included. A review that would not publish
+(own key, no pass, pasted) shows nothing. The line describes the pack Save writes: the pack picked
+in "Save to" (its own stored marks and description, read when the line shows), or a new pack.
+Spectrum's save step, which offers "New pack" and "+ <pack>", shows it for the new pack and says so
+("A new pack is shared to Community", "New pack public"); its "+ <pack>" saves the cards into that
+pack with its own marks and description, never this line's Private or text, and sends nothing (its
+editor then offers "Share changes"). Only a choice whose line is on screen publishes: the line marks
+it as shown while it shows (`ShareChoice.onScreen`), the value handed to every share carries that
+(`shown`), and `publishPack` and `shareWizardPack` refuse one that was not shown, so a save whose
+review never showed the line (another tab shared the pack meanwhile) sends nothing. The
 description field starts neutral, "A <game name> pack", never the player's request (adding to a pack
-already shared, it starts from that pack's own description); an emptied field shares the neutral
+already shared, it starts from that pack's own description; sharing by hand, from a description the
+player wrote: neutral only when it is empty, a wizard pack's "Conjured by Fizzwick: …" or one of the
+app's own, so nothing typed is ever replaced unseen); cut by whole characters (an emoji is never
+split); an emptied field shares the neutral
 text; it is cleaned like any description (spaces squeezed, invisible characters dropped, 80
 characters at most). The username is the phone's (Settings; a random one is given the first time).
 What is sent is exactly that field: `publishPack`, the one function every share goes through, takes
 it as a required argument, and a shared pack's own description becomes it. Private (off by
 default) keeps the pack on this phone: it is saved with `private: true` and no shared mark, the line
-reads "Only on this phone", and its own description stays as it was. `publishPack` refuses a private
+reads "Only on this phone", and its own description stays as it was. Switched on, it is kept
+whatever else changes before Save (a forgotten pass included). A shared pack's description becomes
+the one it was shared with; the one it had before (a wizard pack's request) stays on the phone as
+`about` (never sent, never in a pack file), and Add more and Fix read the pack by it. `publishPack` refuses a private
 pack, or a share set to private, before anything is sent, so the automatic share, Add more, a retry
 ("Share now") and sharing by hand all stop there; a private pack's status is off. A pack switched to
-Private after it was shared says "Already shared: this stops updates": the copy in Community stays as
+Private after it was shared says "Already shared: this stops updates" (one row, down to a 360 px
+screen; the switch's 44 px tap area grows up and sideways, never down over Save): the copy in Community stays as
 it was, never updated again from this phone.
 **Sharing by hand** (`SharePack`, `canShare`, `shareStatus`, `shareProblem`): every pack editor of
 a game with the library shows "Share" beside "Export" for the phone's own saved
@@ -466,8 +513,8 @@ private, shows the share line (above) in its editor, so its description can chan
 can be switched either way; switched off, the pack is an ordinary own pack again and the first-share
 step opens. The first share of a pack asks once, in place: the share line, "Anyone can see and import
 it." and "Share it" and "Cancel". Without a pass, the magic words box opens right there ("Sharing needs the
-magic words. Say the ones the host told you:", with "Not now") and the share goes ahead once they
-are said; a phone on the host's own key is told sharing needs the magic words. A pack the library
+magic words. Say the ones the host told you:", with "Not now"; the share line stays above it) and
+the share goes ahead once they are said; a phone on the host's own key is told sharing needs the magic words. A pack the library
 would not take is a disabled button with the reason under it: no name, a Big Board with empty
 tiles ("Fill the 3 empty tiles first."), Snark Tank finals an import would leave out (every one
 named, with why: `readFinals` in `snark/finals.ts`, the rule an import reads them by), nothing in it, more than 400 items in one list

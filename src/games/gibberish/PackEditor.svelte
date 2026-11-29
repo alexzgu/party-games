@@ -11,7 +11,7 @@
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
-  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import { marksNow, withMarksOf } from '../../lib/library';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, MORE_RANGE, moreCards } from './generate';
   import { answerKey } from './parse';
@@ -45,11 +45,13 @@
 
   const categories = [...new Set(gibberishPacks().flatMap((p) => p.cards.map((c) => c.hint)).filter(Boolean))].sort();
 
-  function persist(next: GibberishPack) {
+  /** Saves the pack; false when there was no room (nothing changed). */
+  function persist(next: GibberishPack): boolean {
     const { custom: _, ...plain } = next;
-    customGibberish.put($state.snapshot(plain));
+    const ok = customGibberish.put($state.snapshot(plain));
     pack = next;
     edited = customGibberish.isEdited(id);
+    return ok;
   }
 
   function rename() {
@@ -89,8 +91,11 @@
   let adding = $state(false);
   const otherCards = () => gibberishPacks().filter((p) => p.id !== id).flatMap((p) => p.cards);
   function addMore(kept: GibberishCard[], share: ShareChoice) {
-    if (pack) persist(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, kept, answerKey) }, false));
-    if (pack) void shareWizardPack('gibberish', $state.snapshot(pack), share.value);
+    if (pack) {
+      const ok = persist(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, kept, answerKey) }, false));
+      if (ok) void share.saved(id, false);
+      pack = marksNow('gibberish', pack);
+    }
     query = '';
     adding = false;
     sfx.correct();
@@ -135,7 +140,7 @@
   </AddMore>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack)}
-  <FixCards name={p.name} cards={p.cards} keyOf={answerKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={otherCards}
+  <FixCards name={p.name} cards={p.cards} keyOf={answerKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about })} others={otherCards}
     onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(c: GibberishCard)}
       <span class="it">

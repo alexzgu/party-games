@@ -18,7 +18,7 @@
   import { sfx } from '../../lib/sound';
   import * as edit from './board';
   import { loadNewAsk, loadNewBoard, newBoardId, pickBoard, saveNewAsk, saveNewBoard } from './store';
-  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import { marksNow, withMarksOf } from '../../lib/library';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
   import ShareLine from '../../components/ShareLine.svelte';
   import WizardNote from '../../components/WizardNote.svelte';
@@ -63,15 +63,15 @@
   const value = (r: number) => (r + 1) * 100;
 
   /** A change by hand (none while Fizzwick rewrites the board). */
-  function update(next: QuizBoard) {
-    if (!board || next === board || changes?.busy) return;
+  /** Shows and saves `next`; true when a saved board was saved (false: unchanged, busy, a draft, or no room). */
+  function update(next: QuizBoard): boolean {
+    if (!board || next === board || changes?.busy) return false;
     board = next;
-    if (fresh) saveNewBoard(next);
-    else {
-      const { custom: _, ...plain } = next;
-      customQuiz.put(plain);
-      edited = customQuiz.isEdited(next.id);
-    }
+    if (fresh) { saveNewBoard(next); return false; }
+    const { custom: _, ...plain } = next;
+    const ok = customQuiz.put(plain);
+    edited = customQuiz.isEdited(next.id);
+    return ok;
   }
 
   const field = (key: 'name' | 'blurb') => (e: Event & { currentTarget: HTMLInputElement }) => board && update({ ...board, [key]: e.currentTarget.value });
@@ -131,8 +131,8 @@
   function addMore(kept: StreamClue[], share: ShareChoice) {
     if (!board) return;
     const at = board.categories.length;
-    update(share.stamp(addClues(board, shape, kept), false));
-    void shareWizardPack('quiz', board, share.value);
+    if (update(share.stamp(addClues(board, shape, kept), false))) void share.saved(board.id, false);
+    board = marksNow('quiz', board);
     if (shape === 'category') ci = Math.min(at, board.categories.length - 1);
     adding = false;
     sfx.correct();
@@ -219,8 +219,8 @@
     if (!board) return;
     const clean = edit.tidyBoard(board);
     const saved = share.stamp({ ...clean, id: newBoardId(clean.name) }, true);
-    customQuiz.put(saved); // with the draft's share mark, for a later Add more
-    void shareWizardPack('quiz', saved, share.value);
+    customQuiz.put(saved);
+    void share.saved(saved.id, true); // the draft's share mark, for a later Add more; a failed save shares nothing
     saveNewBoard(null);
     pickBoard(saved.id);
     sfx.correct();
@@ -260,7 +260,7 @@
 {:else if fixing && board}
   {@const b = board}
   <FixCards name={b.name} cards={fixing.cards} keyOf={FIX.keyOf} game={FIX}
-    context={() => ({ request: asked?.request ?? '', name: b.name, blurb: b.blurb, source: asked?.source })} onsave={fixed} onclose={() => (fixing = null)}>
+    context={() => ({ request: asked?.request ?? '', name: b.name, blurb: b.blurb, about: b.about, source: asked?.source })} onsave={fixed} onclose={() => (fixing = null)}>
     {#snippet item(k: StreamClue)}
       <span class="more"><span class="where">{k.category} · {k.level * 100}</span><span>{k.clue}</span><b>→ {k.answer}</b></span>
     {/snippet}

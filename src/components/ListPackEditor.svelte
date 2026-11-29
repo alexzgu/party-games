@@ -15,7 +15,7 @@
   import type { SortKey } from '../lib/listing';
   import type { PackMeta } from '../lib/content';
   import { sfx } from '../lib/sound';
-  import { shareWizardPack, withMarksOf } from '../lib/library';
+  import { withMarksOf } from '../lib/library';
   import type { ShareChoice } from '../lib/shareChoice.svelte';
   import { NO_ROOM, putSplit, tooLong, type AnyPack } from '../lib/packfile';
   import { addItems, editProblem, findItems, itemKey, LIST_MAX, listOf, packItems, removeItem, setItem, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
@@ -177,7 +177,7 @@
     const marked = share.stamp(addItems($state.snapshot(now) as Pack, specs, kept), false);
     const saved = saveParts(marked);
     if (!saved.length) return NO_ROOM;
-    for (const p of saved) void shareWizardPack(game, p as unknown as AnyPack, share.value);
+    void share.saved(saved.map((p) => p.id), false);
     query = '';
     adding = false;
     sfx.correct();
@@ -222,7 +222,7 @@
   </AddMore>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack) as Pack}
-  <FixCards name={p.name} cards={packItems(specs, p)} {keyOf} game={fix} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={others}
+  <FixCards name={p.name} cards={packItems(specs, p)} {keyOf} game={fix} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about })} others={others}
     onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(i: ListItem)}{@render tagged(i)}{/snippet}
   </FixCards>

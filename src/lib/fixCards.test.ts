@@ -33,7 +33,7 @@ describe('the request', () => {
     expect(p).toContain('<cards>\n1. Question: work from home or work from a beach\n</cards>');
     expect(p).toContain('Write exactly one replacement for each numbered card, in the same order');
     expect(p).toContain('that number is the only exception to the output rules above');
-    expect(p).toMatch(/never repeat or closely rephrase them:\n<in_use>\n- Question: be the boss or be the intern\n- Question: fly or be invisible\n<\/in_use>$/);
+    expect(p).toMatch(/never repeat or closely rephrase them\. [^\n]*\n<in_use>\n- Question: be the boss or be the intern\n- Question: fly or be invisible\n<\/in_use>$/);
     expect(fixTokens(RATHER, 1)).toBeLessThan(fixTokens(RATHER, 3));
   });
 

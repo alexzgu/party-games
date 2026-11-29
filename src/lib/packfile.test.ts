@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PackGameId } from '../app.config';
-import { customDecks, wordDecks } from './content';
+import { customDecks, wordDecks, type WordDeck } from './content';
 import { exportFile, fileName, freshId, freshName, importMessage, importPacks, MAX_FILE_BYTES, readFile, type AnyPack } from './packfile';
 
 const SAMPLES: Record<PackGameId, AnyPack> = {
@@ -152,5 +152,30 @@ describe('a pack name freed for an import', () => {
     const taken = new Set(['movies', 'movies (2)']);
     expect(freshName('Beach', (x) => taken.has(x))).toBe('Beach');
     expect(freshName('Movies', (x) => taken.has(x))).toBe('Movies (3)');
+  });
+});
+
+describe('Private in a pack file', () => {
+  beforeEach(() => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, v), removeItem: (k: string) => mem.delete(k) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const deck: WordDeck = { id: 'my-secret', name: 'Secret', emoji: '✨', blurb: 'Ours', words: ['Shrek'] };
+
+  it('goes with a private pack, so its copy imports private; a file never brings the shared mark', () => {
+    customDecks.put(deck, () => ({ private: true }));
+    const file = exportFile('forehead', customDecks.all());
+    expect(JSON.parse(file).packs[0].private).toBe(true);
+    const r = importPacks('forehead', file);
+    if ('error' in r) throw new Error(r.error);
+    const copy = customDecks.all().find((d) => d.id === r.saved[0].id)!;
+    expect([copy.private, copy.shared]).toEqual([true, undefined]);
+    const marked = JSON.stringify({ jerkBox: 1, game: 'forehead', packs: [{ ...deck, shared: true }] });
+    const r2 = importPacks('forehead', marked);
+    if ('error' in r2) throw new Error(r2.error);
+    const plain = customDecks.all().find((d) => d.id === r2.saved[0].id)!;
+    expect([plain.private, plain.shared]).toEqual([undefined, undefined]); // an older file, or one marked by hand
   });
 });

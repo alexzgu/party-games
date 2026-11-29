@@ -3,7 +3,7 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
-  import { amountFor, changeFloor, type Cap } from '../../lib/cap';
+  import { amountFor, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
@@ -24,7 +24,6 @@
   import { CHANGE, FIX, generateItems, MAKE_RANGE, snarkCapRule, THEME_CHIPS } from './generate';
   import { CardFix } from '../../lib/cardFix.svelte';
   import { addItems, itemKey, packTexts, type SnarkItem } from './pack';
-  import { shareWizardPack } from '../../lib/library';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
   import WizardItem from './WizardItem.svelte';
 
@@ -46,7 +45,7 @@
   /** A pasted list's name, typed on the paste screen. */
   let name = $state('');
   /** The wizard pack's name, on the review screen. */
-  const packName = new PackName();
+  const packName = new PackName('My prompts');
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
   let theme = $state('');
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
@@ -127,11 +126,10 @@
   }
 
   function save(kept: SnarkItem[]) {
-    const n = packName.saved(ask, 'My prompts');
+    const n = packName.saved();
     const id = newId(n);
     const pack = share.stamp(addItems({ id, name: n, blurb: remakeBlurb(theme, source), prompts: [] }, $state.snapshot(kept) as SnarkItem[]), true);
-    customSnark.put(pack);
-    void shareWizardPack('snark', pack, share.value);
+    if (customSnark.put(pack)) void share.saved(pack.id, true); // a save that found no room shares nothing
     sfx.correct();
     onsaved(id);
   }
@@ -161,10 +159,10 @@
       <CapCount bind:value={count} range={MAKE_RANGE} noun="prompts" />
       <WizardEffort />
       <p class="faint small">Each prompt comes with a stock answer for “Suggest”, plus a few finals for three-line duels. You keep the good ones.</p>
-      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count === null ? 'prompts' : `up to ${count}`}</Button>
+      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'prompts')}</Button>
     </form>
   {:else}
-    <PackNameField name={packName} placeholder="My prompts" />
+    <PackNameField name={packName} />
     {#if error}
       <div class="error" role="alert">
         <p>{error}</p>

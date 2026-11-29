@@ -93,17 +93,24 @@ describe('the name on the review screen', () => {
     expect(n.value).toBe('Our Game Night');
     n.reset(); // back to the request: a typed name stays
     expect(n.value).toBe('Our Game Night');
-    expect(n.saved('board games', 'My pack')).toBe('Our Game Night');
+    expect(n.saved()).toBe('Our Game Night');
   });
 
-  it('forgets an untyped name on going back, and saves the stand-in when the field is emptied', () => {
+  it('forgets an untyped name on going back, and saves the placeholder the emptied field shows, never the request', () => {
     const n = new PackName();
     n.suggest('Game Night Classics');
     n.reset();
     expect(n.value).toBe('');
     expect(n.wanted).toBe(true);
     n.type('  ');
-    expect(n.saved('board games', 'My pack')).toBe('Board Games');
+    expect(n.saved()).toBe('My pack');
+    // Don't Say It: a name made from the request, cleared, saves what the field shows.
+    const t = new PackName();
+    t.begin('wizard', 'Dana surprise party', 'My pack');
+    expect(t.value).toBe('Dana Surprise Party');
+    t.type('');
+    expect([t.placeholder, t.saved()]).toEqual(['My pack', 'My pack']);
+    expect(new PackName('Wizard pack').saved()).toBe('Wizard pack');
   });
 
   it("holds a seeded name like a typed one, on changes too, until the field is emptied", () => {

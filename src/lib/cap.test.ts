@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountFor, amountLine, CAP_MAX, capDown, capLabel, capTyped, capUp, changeFloor, exactly, mostFor, upToFor, usualFor, type CapRange } from './cap';
+import { amountFor, amountLine, CAP_MAX, makeLabel, capDown, capLabel, capTyped, capUp, changeFloor, exactly, mostFor, upToFor, usualFor, type CapRange } from './cap';
 
 const R: CapRange = { start: 40, min: 20, max: 80, step: 10, most: 400 };
 
@@ -80,5 +80,12 @@ describe('what Fizzwick is told', () => {
     expect(changeFloor(60, 84)).toBe(60);
     expect(changeFloor(60, 40)).toBe(40);
     expect(changeFloor(null, 84)).toBe(84);
+  });
+});
+
+describe('the make button', () => {
+  it('reads the same in every game: up to the cap, or the noun with no cap', () => {
+    expect(makeLabel(60, 'words')).toBe('✨ Make up to 60');
+    expect(makeLabel(null, 'prompts')).toBe('✨ Make prompts');
   });
 });

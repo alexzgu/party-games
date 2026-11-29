@@ -1,6 +1,6 @@
 // "🧙 Ask the wizard" for Heads Down: the player's request in, recognisable party words streamed out.
 import { streamLines } from '../../lib/claude';
-import { morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
+import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import type { WordDeck } from '../../lib/content';
 import { cleanLine, itemKey, wordLine } from './words';
 import type { ChangeGame } from '../../lib/wizardChange';
@@ -27,12 +27,8 @@ Format, strictly:
 /** The prompt for as many items as `amount` says from the player's `request`, never one in `avoid`; `named`: ask for a pack name too; `source`: a pack to remake (lib/remake.ts). */
 export function buildPrompt(request: string, amount: Amount, avoid: readonly string[], named = false, source = ''): string {
   const parts = withNameAsk([askedFor(request, 'anything fun', source), amountLine(amount, 'items')], named);
-  if (avoid.length) {
-    parts.push(
-      'More in the same spirit as the items below, but none of them again (not even reworded):',
-      avoid.slice(-200).join('\n'),
-    );
-  }
+  const used = inUse(avoid.slice(-200), 'More in the same spirit as the items below, but none of them again (not even reworded)');
+  if (used) parts.push(used);
   return parts.join('\n\n');
 }
 
@@ -95,7 +91,7 @@ export function moreWords(deck: WordDeck, run: MoreRun<string>): Promise<number>
   const have = [...run.avoid, ...deck.words];
   return streamMore({
     system: SYSTEM,
-    prompt: morePrompt({ name: deck.name, blurb: deck.blurb, have }, run, 'items'),
+    prompt: morePrompt({ name: deck.name, blurb: deck.blurb, about: deck.about, have }, run, 'items'),
     count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: cleanLine, keyOf: itemKey, taken: have.map(itemKey), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
   });
 }

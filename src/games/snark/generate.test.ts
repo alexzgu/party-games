@@ -45,7 +45,7 @@ describe('Snark Tank wizard lines', () => {
     expect(p).toContain('Write up to 30 prompts with stock answers and 6 finals.');
     expect(buildPrompt('Roommates', amountFor(null, MAKE_RANGE), [])).toContain('usually from 15 prompts with stock answers and 3 finals to 45 prompts with stock answers and 9 finals.');
     expect(p).not.toMatch(/Write \d/);
-    expect(p).toMatch(/already in use[^\n]*\nA terrible name for a boat$/);
+    expect(p).toMatch(/already in use[^\n]*\n<in_use>\n- A terrible name for a boat\n<\/in_use>$/);
     expect(SYSTEM).toMatch(/3 to 14 words, sentence case, no punctuation at the end/);
     expect(SYSTEM).toMatch(/Stock answers[^\n]*1 to 8 words/);
     expect(SYSTEM).toMatch(/starts with "Three"[^\n]*1 to 6 words \(at most 40 characters\)/);
@@ -76,7 +76,7 @@ describe('Snark Tank wizard streams', () => {
     const prompt = sent.at(-1)!.prompt;
     expect(prompt).toContain('Write up to 5 prompts with stock answers and 1 final.');
     expect(prompt).not.toContain('About:');
-    expect(prompt).toMatch(/Already in the pack[^\n]*\nA rule for the group chat\nThree rules for a shared fridge/);
+    expect(prompt).toMatch(/Already in the pack[^\n]*\n<in_pack>\n- A rule for the group chat\n- Three rules for a shared fridge/);
     expect(got).toEqual(['A new house rule nobody asked for']);
   });
 
@@ -86,7 +86,7 @@ describe('Snark Tank wizard streams', () => {
     reply = ['a bad name for a dog | Sir Barksalot', 'A prompt nobody asked about | Hm', 'The worst first date idea | Splitting a single grape', 'A rule for the group chat | Ignored'];
     const got: { prompt: string; safety: string }[] = [];
     await fillStock(pack, { count: 1, amount: exactly(1), steer: 'sillier', avoid: [], onItem: (s) => got.push(s) });
-    expect(sent.at(-1)!.prompt).toMatch(/these 2 prompts:\nA bad name for a dog\?\nThe worst first date idea\n\nThe player asks for: sillier$/);
+    expect(sent.at(-1)!.prompt).toMatch(/these 2 prompts\. [^\n]*\n<prompts>\nA bad name for a dog\?\nThe worst first date idea\n<\/prompts>\n\nThe player asks for: sillier$/);
     expect(got).toEqual([{ prompt: 'A bad name for a dog?', safety: 'Sir Barksalot' }, { prompt: 'The worst first date idea', safety: 'Splitting a single grape' }]);
     expect(toFill(pack, got.slice(0, 1))).toEqual(['The worst first date idea']);
   });

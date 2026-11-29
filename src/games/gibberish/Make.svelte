@@ -3,7 +3,7 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
-  import { amountFor, capRule, changeFloor, type Cap } from '../../lib/cap';
+  import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
@@ -25,7 +25,6 @@
   import { CHANGE, FIX, generateCards, MAKE_RANGE, THEME_CHIPS } from './generate';
   import { CardFix } from '../../lib/cardFix.svelte';
   import { answerKey, parsePastedCards } from './parse';
-  import { shareWizardPack } from '../../lib/library';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
 
   // "Make a pack": paste a list, or tell Fizzwick what you want and watch his cards stream in;
@@ -90,7 +89,7 @@
 
   /** "Fix" on Fizzwick's cards: an answer is never in two packs. */
   const fix = new CardFix({
-    game: FIX, context: () => ({ request: ask, name: destPack?.name ?? packName.value, blurb: destPack?.blurb ?? '', source: block }), others: () => allCards(),
+    game: FIX, context: () => ({ request: ask, name: destPack?.name ?? packName.value, blurb: destPack?.blurb ?? '', about: destPack?.about, source: block }), others: () => allCards(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
@@ -160,24 +159,22 @@
     return id;
   }
 
-  /** What the wizard made, or the pack it added to, goes to the Community library whole. */
-  const publish = (pack: GibberishPack) => void shareWizardPack('gibberish', pack, share.value);
+  /** Saves the pack; what the wizard made, or the pack it added to, then goes to the Community library whole (a save that found no room shares nothing). */
+  const keep = (pack: GibberishPack, made: boolean) => { if (customGibberish.put(pack)) void share.saved(pack.id, made); };
 
   function save(kept: GibberishCard[]) {
     const cards = kept.map((c) => ({ ...c }));
     if (destPack) {
       const have = new Set(destPack.cards.map(answerKey));
       const pack = share.stamp({ ...destPack, cards: [...destPack.cards, ...cards.filter((c) => !have.has(answerKey(c)))] }, false);
-      customGibberish.put(pack);
-      publish(pack);
+      keep(pack, false);
       onsaved(destPack.id);
     } else {
-      const name = mode === 'paste' ? packName.value.trim() || 'My pack' : packName.saved(ask, 'My pack');
+      const name = packName.saved();
       const id = uniqueId(name);
       const blurb = mode === 'paste' ? 'Pasted list' : source ? remakeBlurb(theme, source) : wizardBlurb(theme.trim() || name);
       const pack = share.stamp<GibberishPack>({ id, name, blurb, cards }, true);
-      customGibberish.put(pack);
-      publish(pack);
+      keep(pack, true);
       onsaved(id);
     }
     sfx.correct();
@@ -217,7 +214,7 @@
       {@render saveTo()}
       <WizardEffort />
       <p class="faint small">Fizzwick writes as many good ones as he can{count === null ? '' : `, up to ${count} cards`}. You keep the best.</p>
-      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make cards</Button>
+      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'cards')}</Button>
     </form>
   {:else}
     {#if !destPack}

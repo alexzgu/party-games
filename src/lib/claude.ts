@@ -73,6 +73,12 @@ function friendly(err: unknown, pass: string): ClaudeError {
   return new ClaudeError('The spell fizzled: ' + (msg.length > 160 ? msg.slice(0, 160) + '…' : msg));
 }
 
+/** The most bytes a request body may have on its way to the wizard server (worker/src/validate.ts, MAX_BODY_BYTES). */
+export const WIZARD_BODY_MAX = 64 * 1024;
+
+/** What a request too big for the wizard server says, sending nothing. */
+export const TOO_MUCH = 'That is too much for one request. Try fewer cards.';
+
 /** One message of a conversation sent to the wizard. */
 export interface Turn { role: 'user' | 'assistant'; content: string }
 
@@ -116,22 +122,23 @@ export async function streamLines(opts: StreamOptions): Promise<Stop> {
   };
   try {
     const model = modelFor(settings.model);
-    const stream = anthropic.beta.messages.stream(
-      {
+    const params = {
         model,
         // The wizard server takes at most SERVER_MAX_TOKENS; a phone's own key is not capped.
         max_tokens: pass ? Math.min(opts.maxTokens ?? 8000, SERVER_MAX_TOKENS) : opts.maxTokens ?? 8000,
         // Lists like these need speed more than deep reasoning.
-        output_config: { effort: 'low' },
+        output_config: { effort: 'low' as const },
         // A phone's own key may fall back to another model; the wizard server allows no
         // fallback, so each request it pays for is one model run.
         // Haiku has no server-side fallback, so it never asks for one.
         ...(pass || !canFallBack(model) ? {} : { betas: [...WIZARD_BETAS], fallbacks: 'default' as const }),
         system: opts.system,
-        messages: opts.messages ? opts.messages.map((m) => ({ role: m.role, content: m.content })) : [{ role: 'user', content: opts.prompt }],
-      },
-      { signal: opts.signal },
-    );
+        messages: opts.messages ? opts.messages.map((m) => ({ role: m.role, content: m.content })) : [{ role: 'user' as const, content: opts.prompt }],
+      };
+    // The wizard server refuses a body over its limit: one that big is never sent. Every route's
+    // own budget keeps well inside it; this holds for any input those budgets let through.
+    if (pass && new TextEncoder().encode(JSON.stringify({ ...params, stream: true })).length > WIZARD_BODY_MAX) throw new ClaudeError(TOO_MUCH);
+    const stream = anthropic.beta.messages.stream(params, { signal: opts.signal });
     stream.on('text', (delta) => {
       buffer += delta;
       if (delta.includes('\n')) flush(false);

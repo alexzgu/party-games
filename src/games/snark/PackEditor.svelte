@@ -16,7 +16,7 @@
   import type { SortKey } from '../../lib/listing';
   import { sfx } from '../../lib/sound';
   import { findPrompts } from './find';
-  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import { marksNow, withMarksOf } from '../../lib/library';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, fillStock, MORE_RANGE, moreItems, snarkCapRule, toFill } from './generate';
   import { addItems, addStock, itemKey, missingStock, packTexts, type SnarkItem, type Stock } from './pack';
@@ -106,7 +106,8 @@
   function added(add: (now: SnarkPack) => SnarkPack, share: ShareChoice): string {
     const why = apply((now) => share.stamp(add(now), false));
     if (why) return why;
-    void shareWizardPack('snark', $state.snapshot(pack) as SnarkPack, share.value);
+    void share.saved(id, false);
+    if (pack) pack = marksNow('snark', pack);
     query = '';
     adding = '';
     sfx.correct();
@@ -170,7 +171,7 @@
   {/if}
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack) as SnarkPack}
-  <FixCards name={p.name} cards={fixItems(p)} keyOf={itemKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={otherTexts}
+  <FixCards name={p.name} cards={fixItems(p)} keyOf={itemKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about })} others={otherTexts}
     onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(i: SnarkItem)}<WizardItem {i} />{/snippet}
   </FixCards>

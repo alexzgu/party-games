@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
-  import { amountFor, capRule, changeFloor, type Cap } from '../../lib/cap';
+  import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
   import MagicWords from '../../components/MagicWords.svelte';
@@ -112,7 +112,7 @@
     <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
     <WizardEffort />
     <p class="faint small">Each card comes with its five banned words. You keep the good ones.</p>
-    <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count === null ? 'cards' : `up to ${count}`}</Button>
+    <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'cards')}</Button>
   </form>
 {:else}
   <PackNameField {name} />
@@ -125,7 +125,7 @@
   {#if items.length === 0 && streaming}
     <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
   {/if}
-  <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} onsave={(kept) => onsave(name.saved(ask, 'My pack'), theme, kept, share)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+  <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} onsave={(kept) => onsave(name.saved(), theme, kept, share)} oncancel={cancel} onmore={hasKey() ? run : undefined}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
     {#snippet below()}<WizardChanges {changes} />{/snippet}
   </Triage>

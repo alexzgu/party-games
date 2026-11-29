@@ -3,14 +3,13 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
-  import { amountFor, capRule, changeFloor, type Cap } from '../../lib/cap';
+  import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import SaveTo from '../../components/SaveTo.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
   import { customDecks, dedupe, slugify, wordDecks, type WordDeck } from '../../lib/content';
-  import { shareWizardPack } from '../../lib/library';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
   import { hasKey, WANTS } from '../../lib/claude';
   import MagicWords from '../../components/MagicWords.svelte';
@@ -41,7 +40,7 @@
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
   let theme = $state('');
   /** A new wizard pack's name, on the review screen. */
-  const packName = new PackName();
+  const packName = new PackName('Wizard pack');
   // The review demo is a wizard review: the name field starts with a name.
   if (start.demo) packName.begin('wizard', '', 'Wizard pack');
   let count = $state<Cap>(MAKE_RANGE.start);
@@ -89,7 +88,7 @@
 
   /** "Fix" on Fizzwick's words: words only need to be new within the pack (the one added to, when adding). */
   const fix = new CardFix({
-    game: FIX, context: () => ({ request: ask, name: targetDeck?.name ?? packName.value, blurb: targetDeck?.blurb ?? '', source: block }), others: () => targetDeck?.words ?? [],
+    game: FIX, context: () => ({ request: ask, name: targetDeck?.name ?? packName.value, blurb: targetDeck?.blurb ?? '', about: targetDeck?.about, source: block }), others: () => targetDeck?.words ?? [],
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
@@ -142,18 +141,17 @@
     if (targetDeck) {
       // On top, like words typed in the deck editor: the list reads newest first.
       saved = share.stamp({ ...targetDeck, words: dedupe([...kept, ...targetDeck.words]) }, false);
-      customDecks.put(saved);
     } else {
       const fromPaste = mode === 'paste';
-      const typed = fromPaste ? deckName.trim().slice(0, 40) || 'My pack' : packName.saved(ask, 'Wizard pack');
+      const typed = fromPaste ? deckName.trim().slice(0, 40) || 'My pack' : packName.saved();
       const name = freshName(typed, (n) => wordDecks().some((d) => d.name.toLowerCase() === n)); // never two tiles alike
       id = 'my-' + slugify(name) + '-' + Date.now().toString(36);
       const blurb = instant && source ? instantBlurb(source) : fromPaste ? 'Pasted list' : remakeBlurb(theme, source);
       saved = share.stamp<WordDeck>({ id, name, emoji: fromPaste ? '📝' : '✨', blurb, words: dedupe(kept) }, true);
-      customDecks.put(saved);
     }
-    // What the wizard made, or the pack it added to, goes to the Community library whole.
-    if (kept.length) void shareWizardPack('forehead', saved, share.value);
+    // What the wizard made, or the pack it added to, goes to the Community library whole; a save
+    // that found no room shares nothing.
+    if (customDecks.put(saved) && kept.length) void share.saved(saved.id, !targetDeck);
     // A new pack is played on its own; words added to a pack keep the packs already picked.
     if (kept.length && !targetDeck) prefs.deckIds = [id];
     else if (kept.length && !prefs.deckIds.includes(id)) prefs.deckIds = [id, ...prefs.deckIds];
@@ -230,7 +228,7 @@
         <CapCount bind:value={count} range={MAKE_RANGE} noun="words" />
         {@render saveTo()}
         <WizardEffort />
-        <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make {count === null ? 'words' : `up to ${count}`}</Button>
+        <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'words')}</Button>
       </form>
     {/if}
   {:else}
@@ -250,7 +248,7 @@
           <h3>New words</h3>
           <p class="faint">Adding to {targetDeck.name}</p>
         {:else}
-          <PackNameField name={packName} placeholder="Wizard pack" />
+          <PackNameField name={packName} />
         {/if}
       {/if}
     </div>

@@ -21,7 +21,7 @@ describe('Don\'t Say It wizard', () => {
     expect(p).toContain('Write up to 35 cards. Put the strongest first. Stop early rather than pad');
     expect(buildPrompt(' camping ', amountFor(null, MAKE_RANGE), [])).toContain('Write as many strong cards as genuinely fit the request: usually between 15 and 45.');
     expect(p).not.toMatch(/Write \d/);
-    expect(p).toMatch(/never use them again:\nTent\nCampfire$/);
+    expect(p).toMatch(/never use them again\. [^\n]*\n<in_use>\n- Tent\n- Campfire\n<\/in_use>$/);
     expect(SYSTEM).toMatch(/Exactly 5 banned words/);
     expect(SYSTEM).toMatch(/contains the word or sits inside it/);
     expect(SYSTEM).toMatch(/most of the room knows/);
@@ -59,8 +59,8 @@ describe('Don\'t Say It wizard', () => {
     await moreCards(pack, ['Compass'], { count: 5, amount: exactly(5), steer: '', avoid: [{ word: 'Lantern', banned: [] }], onItem: (c) => got.push(c.word) });
     const prompt = sent.at(-1)!.prompt;
     expect(prompt).toContain('Write up to 5 cards.');
-    expect(prompt).toMatch(/Already in the pack \(their words\)[^\n]*\nLantern\nTent/);
-    expect(prompt).toMatch(/other packs \(their words\)[^\n]*\nCompass/);
+    expect(prompt).toMatch(/Already in the pack \(their words\)[^\n]*\n<in_pack>\n- Lantern\n- Tent/);
+    expect(prompt).toMatch(/other packs \(their words\)[^\n]*\n<in_use>\n- Compass/);
     expect(got).toEqual(['Canoe']);
   });
 });

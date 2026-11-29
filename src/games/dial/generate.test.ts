@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { amountFor } from '../../lib/cap';
-import { buildPrompt, MAKE_RANGE, parsePair } from './generate';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { amountFor, exactly } from '../../lib/cap';
+import { settings } from '../../lib/settings.svelte';
+import { fakeReplies, unfinishedStream } from '../../lib/testing';
+import { buildPrompt, generatePairs, MAKE_RANGE, parsePair } from './generate';
+import { cardId } from './state';
 
 describe('parsePair', () => {
   it('reads the requested format', () => {
@@ -42,5 +45,23 @@ describe('buildPrompt', () => {
     expect(p).toContain('The player asks for: Food');
     expect(p).toContain('Bland | Spicy');
     expect(p).toContain('Write up to 23 cards.');
+  });
+});
+
+describe('generatePairs', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    settings.apiKey = '';
+  });
+
+  it('counts only the cards it hands over, never a repeat or one on screen, and stops the stream at the limit', async () => {
+    settings.apiKey = 'sk-test';
+    // The reply would go on (it never ends by itself): it is stopped once the limit is reached.
+    const seen = fakeReplies(vi.stubGlobal, (init) => unfinishedStream('Cold | Hot\nCold | Hot\nQuiet | Loud\nCheap | Expensive\nSoft | Hard\n', 'hang', init.signal));
+    const got: string[] = [];
+    const n = await generatePairs({ theme: 'x', amount: exactly(2), avoid: [], taken: [cardId({ left: 'Quiet', right: 'Loud' })], onPair: (c) => got.push(`${c.left}|${c.right}`) });
+    expect(got).toEqual(['Cold|Hot', 'Cheap|Expensive']);
+    expect(n).toBe(2);
+    expect(seen.signals[0]?.aborted).toBe(true);
   });
 });

@@ -7,14 +7,20 @@
   // pack editor's Share): where it goes, under which username, with what description, and the
   // Private switch. With Private on it says the pack stays on this phone, and, for a pack the
   // library already has, that switching stops its updates (the public copy cannot be withdrawn).
-  let { choice, onprivate }: {
+  // Adding to a pack that is shared already sends the whole pack, so the line says so. While it
+  // shows, it marks the choice as on screen: only then can a save publish (`ShareChoice.onScreen`).
+  let { choice, onprivate, forNew = false }: {
     choice: ShareChoice;
+    /** The screen can also save into one of the player's packs: the line says it is for a new pack only. */
+    forNew?: boolean;
     /** The switch was flipped; without this the choice itself takes it (a review saves it later). */
     onprivate?: (on: boolean) => void;
   } = $props();
 
   // The name the upload carries: the phone's username (a random one is given the first time).
   const username = getUsername();
+
+  $effect(() => choice.onScreen());
 
   function flip(e: Event & { currentTarget: HTMLInputElement }) {
     const on = e.currentTarget.checked;
@@ -32,7 +38,7 @@
     {/if}
   {:else}
     <label class="what">
-      <span class="as"><span class="long">Shared to Community</span><span class="short">Public</span> as <b>{username}</b>:</span>
+      <span class="as" data-tip={choice.updates ? 'The whole pack goes to Community, every card in it, not just these' : undefined}><span class="long">{forNew ? 'A new pack is shared to Community' : choice.updates ? 'Whole pack shared to Community' : 'Shared to Community'}</span><span class="short">{forNew ? 'New pack public' : choice.updates ? 'Whole pack' : 'Public'}</span> as <b>{username}</b>:</span>
       <input type="text" value={choice.text} oninput={(e) => (choice.text = e.currentTarget.value)} maxlength={DESCRIPTION_MAX}
         placeholder={neutralDescription(choice.game)} autocomplete="off" enterkeyhint="done" aria-label="Description in Community" />
     </label>
@@ -51,12 +57,14 @@
   .as { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .as b { color: var(--text-dim); font-weight: 600; }
   .short { display: none; }
-  .warn { color: var(--c-pass); }
+  .warn { color: var(--c-pass); white-space: nowrap; }
+  .what > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Compact: one line's height, never a full-size field. (16px text keeps iOS from zooming.) */
   .what input { flex: 1 0 4rem; min-width: 4rem; width: auto; min-height: 0; height: 28px; padding: 0 var(--s-2); border-radius: var(--r-sm); border-width: 1px; color: var(--text); }
   .priv { position: relative; flex: none; display: flex; align-items: center; gap: var(--s-1); cursor: pointer; color: var(--text-dim); font-weight: 600; }
-  /* The switch's tap area: 44px tall and wider than it looks, invisibly. */
-  .priv::before { content: ''; position: absolute; inset: calc((44px - 100%) / -2) calc(-1 * var(--s-2)); min-height: 44px; }
+  /* The switch's tap area: 44px tall and wider than it looks, invisibly; it grows up and to the
+     sides only, never down over Save below the line. */
+  .priv::before { content: ''; position: absolute; left: calc(-1 * var(--s-1)); right: calc(-1 * var(--s-2)); bottom: 0; height: 44px; }
   .priv input { position: absolute; opacity: 0; pointer-events: none; }
   .track { position: relative; width: 30px; height: 18px; border-radius: var(--r-pill); background: var(--bg-sunk); border: 1px solid var(--line-strong); transition: background var(--dur) ease; }
   .thumb { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-dim); transition: transform var(--dur) var(--ease-spring), background var(--dur) ease; }

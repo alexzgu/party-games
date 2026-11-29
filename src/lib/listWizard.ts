@@ -105,7 +105,7 @@ export function changeGame(w: ListWizard, max: number): ChangeGame<ListItem> {
 export function moreItems(w: ListWizard, pack: ListPack, others: readonly ListItem[], run: MoreRun<ListItem>): Promise<number> {
   const have = [...run.avoid, ...packItems(w.specs, pack)];
   const counts = w.split(run.amount.limit);
-  const prompt = morePrompt({ name: pack.name, blurb: pack.blurb, have: listed(w, have), others: listed(w, others) }, run, kinds(w, counts), w.specs.length > 1 ? (n) => askLine(w, w.split(n)) : undefined);
+  const prompt = morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have: listed(w, have), others: listed(w, others) }, run, kinds(w, counts), w.specs.length > 1 ? (n) => askLine(w, w.split(n)) : undefined);
   return stream(w, { prompt, counts, taken: [...have, ...others], onItem: run.onItem, signal: run.signal, onCut: run.onCut });
 }
 

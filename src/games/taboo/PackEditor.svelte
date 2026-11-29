@@ -27,7 +27,7 @@
   import { cardId, clean, parseCards } from './cards';
   import { selectPack } from './persist';
   import { FIX, MORE_RANGE, moreCards } from './generate';
-  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import { marksNow, withMarksOf } from '../../lib/library';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { remakeBlurb, remakeOpen } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
@@ -70,11 +70,12 @@
     return pid;
   }
 
-  function save(next: TabooPack) {
+  /** Saves the pack; false when there was no room (nothing changed). */
+  function save(next: TabooPack): boolean {
     const { custom: _, ...plain } = next;
     const isNew = !plain.id;
     if (isNew) plain.id = newId(plain.name);
-    customTaboo.put(plain);
+    const ok = customTaboo.put(plain);
     pack = find(plain.id);
     edited = customTaboo.isEdited(plain.id);
     if (isNew) {
@@ -82,6 +83,7 @@
       // Same address as a saved pack, without rebuilding the editor (its details stay shown).
       history.replaceState(history.state, '', '#/taboo/pack?id=' + encodeURIComponent(plain.id));
     }
+    return ok;
   }
 
   /** Index of a card with the same word, ignoring `skip`; -1 when there is none. */
@@ -159,16 +161,18 @@
 
   function conjured(n: string, request: string, cards: TabooCard[], share: ShareChoice) {
     if (!pack) return;
-    save(share.stamp({ ...pack, name: clean(n) || 'My pack', blurb: remakeBlurb(request, source), cards: $state.snapshot(cards) }, true));
-    if (pack) void shareWizardPack('taboo', $state.snapshot(pack), share.value);
+    const ok = save(share.stamp({ ...pack, name: clean(n) || 'My pack', blurb: remakeBlurb(request, source), cards: $state.snapshot(cards) }, true));
+    if (ok && pack) void share.saved(pack.id, true);
+    if (pack) pack = marksNow('taboo', pack);
     sfx.correct();
   }
 
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
   function addMore(kept: TabooCard[], share: ShareChoice) {
-    if (pack) save(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, $state.snapshot(kept), cardId) }, false));
-    if (pack) void shareWizardPack('taboo', $state.snapshot(pack), share.value);
+    const ok = !!pack && save(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, $state.snapshot(kept), cardId) }, false));
+    if (ok && pack) void share.saved(pack.id, false);
+    if (pack) pack = marksNow('taboo', pack);
     query = '';
     adding = false;
     sfx.correct();
@@ -199,7 +203,7 @@
   </AddMore>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack) as TabooPack}
-  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={otherWords}
+  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about })} others={otherWords}
     accent="var(--c-taboo)" onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
   </FixCards>

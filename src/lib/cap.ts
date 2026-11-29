@@ -32,6 +32,9 @@ export function capTyped(text: string, last: Cap, r: CapRange): Cap {
   return n >= r.min && n <= CAP_MAX ? n : last;
 }
 
+/** What every make screen's button says: "✨ Make up to 60", or with no cap "✨ Make words". */
+export const makeLabel = (v: Cap, noun: string): string => (v === null ? `✨ Make ${noun}` : `✨ Make up to ${v}`);
+
 /** What the control says: "Up to 60 words", or "Up to: any words". */
 export const capLabel = (v: Cap, noun: string): string => (v === null ? `Up to: any ${noun}` : `Up to ${v} ${noun}`);
 

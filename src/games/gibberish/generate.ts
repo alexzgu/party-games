@@ -1,6 +1,5 @@
 // "🧙 Ask the wizard" for Inn Co Hear Ant: the prompt carries the quality bar, and each streamed
 // line becomes a card the moment it arrives.
-import { streamLines } from '../../lib/claude';
 import type { GibberishCard, GibberishPack } from '../../lib/content';
 import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import { answerKey, cardLine, parseLine } from './parse';
@@ -70,21 +69,13 @@ export async function generateCards(opts: {
 }): Promise<void> {
   const seen = new Set([...opts.existing.map(answerKey), ...EXAMPLES.map((e) => answerKey(parseLine(e)!))]);
   const category = fallbackCategory(opts.theme);
-  let n = 0;
-  await streamLines({
+  // The stream stops once the limit is reached (`streamMore`).
+  await streamMore<GibberishCard>({
     system: SYSTEM,
     prompt: buildPrompt(opts.theme, opts.existing.map((c) => c.answer), opts.amount, !!opts.onName, opts.source),
-    signal: opts.signal,
-    onName: opts.onName,
-    onCut: opts.onCut,
-    maxTokens: SERVER_MAX_TOKENS,
-    onLine: (line) => {
-      const card = parseLine(line, category);
-      if (!card || n >= opts.amount.limit || seen.has(answerKey(card))) return;
-      seen.add(answerKey(card));
-      n++;
-      opts.onCard(card);
-    },
+    count: opts.amount.limit, maxTokens: SERVER_MAX_TOKENS,
+    read: (line) => parseLine(line, category), keyOf: answerKey, taken: seen,
+    onItem: opts.onCard, onName: opts.onName, signal: opts.signal, onCut: opts.onCut,
   });
 }
 
@@ -121,7 +112,7 @@ export function moreCards(pack: GibberishPack, others: readonly GibberishCard[],
   const hint = usualHint(pack.cards);
   return streamMore({
     system: SYSTEM,
-    prompt: morePrompt({ name: pack.name, blurb: pack.blurb, have: have.map((c) => c.answer), others: others.map((c) => c.answer), listed: 'their answers' }, run, 'cards'),
+    prompt: morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have: have.map((c) => c.answer), others: others.map((c) => c.answer), listed: 'their answers' }, run, 'cards'),
     count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: (line) => parseLine(line, hint), keyOf: answerKey, onCut: run.onCut,
     taken: [...have, ...others, ...EXAMPLES.map((e) => parseLine(e)!)].map(answerKey), onItem: run.onItem, signal: run.signal,
   });

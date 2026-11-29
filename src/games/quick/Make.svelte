@@ -3,7 +3,7 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
-  import { amountFor, capRule, changeFloor, type Cap } from '../../lib/cap';
+  import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
@@ -26,7 +26,6 @@
   import { CardFix } from '../../lib/cardFix.svelte';
   import { parsePasted } from './parse';
   import { promptKey } from './logic';
-  import { shareWizardPack } from '../../lib/library';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
 
   // "Make a pack": paste a list, or tell Fizzwick what you want and watch his prompts stream in;
@@ -90,7 +89,7 @@
 
   /** "Fix" on Fizzwick's prompts: a prompt is never in two packs. */
   const fix = new CardFix({
-    game: FIX, context: () => ({ request: ask, name: destPack?.name ?? packName.value, blurb: destPack?.blurb ?? '', source: block }), others: () => allPrompts(),
+    game: FIX, context: () => ({ request: ask, name: destPack?.name ?? packName.value, blurb: destPack?.blurb ?? '', about: destPack?.about, source: block }), others: () => allPrompts(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
@@ -160,23 +159,21 @@
     return id;
   }
 
-  /** What the wizard made, or the pack it added to, goes to the Community library whole. */
-  const publish = (pack: QuickPack) => void shareWizardPack('quick', pack, share.value);
+  /** Saves the pack; what the wizard made, or the pack it added to, then goes to the Community library whole (a save that found no room shares nothing). */
+  const keep = (pack: QuickPack, made: boolean) => { if (customQuick.put(pack)) void share.saved(pack.id, made); };
 
   function save(kept: string[]) {
     if (destPack) {
       const have = new Set(destPack.prompts.map(promptKey));
       const pack = share.stamp({ ...destPack, prompts: [...destPack.prompts, ...kept.filter((p) => !have.has(promptKey(p)))] }, false);
-      customQuick.put(pack);
-      publish(pack);
+      keep(pack, false);
       onsaved(destPack.id);
     } else {
-      const name = mode === 'paste' ? packName.value.trim() || 'My pack' : packName.saved(ask, 'My pack');
+      const name = packName.saved();
       const id = uniqueId(name);
       const blurb = mode === 'paste' ? 'Pasted list' : source ? remakeBlurb(theme, source) : wizardBlurb(theme.trim() || name);
       const pack = share.stamp<QuickPack>({ id, name, blurb, prompts: [...kept] }, true);
-      customQuick.put(pack);
-      publish(pack);
+      keep(pack, true);
       onsaved(id);
     }
     sfx.correct();
@@ -216,7 +213,7 @@
       {@render saveTo()}
       <WizardEffort />
       <p class="faint small">Fizzwick writes as many good ones as he can{count === null ? '' : `, up to ${count} prompts`}. You keep the best.</p>
-      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">✨ Make prompts</Button>
+      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'prompts')}</Button>
     </form>
   {:else}
     {#if !destPack}

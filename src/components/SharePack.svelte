@@ -111,7 +111,8 @@
 </script>
 
 {#if saved && (isPrivate || status !== 'off')}
-  {@const line = isPrivate || status !== 'new' || confirming}
+  <!-- The line stays while the magic words are asked for: a share goes only with it on screen. -->
+  {@const line = isPrivate || status !== 'new' || confirming || asking}
   <div class="share" class:wide={line}>
     {#if line}<ShareLine {choice} onprivate={flip} />{/if}
     {#if isPrivate}

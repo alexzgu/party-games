@@ -20,8 +20,8 @@ describe('moreCards', () => {
     expect(sent[0].prompt).toContain('Write new cards for this pack');
     expect(sent[0].prompt).toContain('Write up to 10 cards.');
     expect(sent[0].prompt).not.toMatch(/Write \d/);
-    expect(sent[0].prompt).toMatch(/Already in the pack[^\n]*\nCold \| Hot/);
-    expect(sent[0].prompt).toMatch(/other packs[^\n]*\nQuiet \| Loud/);
+    expect(sent[0].prompt).toMatch(/Already in the pack[^\n]*\n<in_pack>\n- Cold \| Hot/);
+    expect(sent[0].prompt).toMatch(/other packs[^\n]*\n<in_use>\n- Quiet \| Loud/);
     expect(got).toEqual(['Cheap|Expensive', 'Bad movie|Good movie']);
   });
 });

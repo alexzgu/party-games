@@ -36,7 +36,7 @@ describe('Bad Hand wizard lines', () => {
     expect(sent[0].prompt).toContain('Put the strongest first. Stop early rather than pad');
     expect(sent[0].prompt).toContain('Write up to 1 prompt and 4 answers.');
     expect(sent[0].prompt).not.toMatch(/Write \d/);
-    expect(sent[0].prompt).toMatch(/already in use[^\n]*\nPrompt: Why is ___ my problem\?$/);
+    expect(sent[0].prompt).toMatch(/already in use[^\n]*\n<in_use>\n- Prompt: Why is ___ my problem\?\n<\/in_use>$/);
     const pack = { id: 'dorms', name: 'Dorms', blurb: 'College', prompts: ['Why is ___ my problem?'], answers: ['Spite'] };
     reply = ['Answer: Spite', 'Answer: Ramen at 4am'];
     const more: unknown[] = [];

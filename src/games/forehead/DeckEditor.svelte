@@ -10,7 +10,7 @@
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
-  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import { marksNow, withMarksOf } from '../../lib/library';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import type { SortKey } from '../../lib/listing';
   import { customDecks, dedupe, slugify, wordDecks, type WordDeck } from '../../lib/content';
@@ -56,13 +56,14 @@
   /** A new deck is saved, and picked alone for the next round, when its first words arrive (never while empty). */
   let picked = (existing?.words.length ?? 0) > 0;
 
-  function persist() {
-    if (!deck.id && deck.words.length === 0) return;
+  /** Saves the deck; false when nothing was saved (an empty new deck, or no room). */
+  function persist(): boolean {
+    if (!deck.id && deck.words.length === 0) return false;
     if (!deck.id) {
       deck.id = 'my-' + slugify(deck.name || 'deck') + '-' + Date.now().toString(36);
       history.replaceState(history.state, '', '#/forehead/deck?id=' + encodeURIComponent(deck.id)); // keeps the router's step count
     }
-    customDecks.put({ ...$state.snapshot(deck), name: deck.name.trim() || 'My pack' });
+    const ok = customDecks.put({ ...$state.snapshot(deck), name: deck.name.trim() || 'My pack' });
     edited = builtin;
     confirmRestore = false;
     if (!picked && deck.words.length > 0) {
@@ -70,6 +71,7 @@
       prefs.deckIds = [deck.id];
       savePrefs();
     }
+    return ok;
   }
 
   function add(e?: SubmitEvent) {
@@ -129,8 +131,9 @@
     query = '';
     adding = false;
     sfx.correct();
-    persist();
-    void shareWizardPack('forehead', $state.snapshot(deck), share.value);
+    // A save that found no room shares nothing: the version stored before is not what was reviewed.
+    if (persist()) void share.saved(deck.id, false);
+    deck = marksNow('forehead', deck);
   }
 
   /** "🧙 Fix" is open in place of the editor. */
@@ -157,7 +160,7 @@
   </AddMore>
 {:else if fixing && deck.id}
   {@const d = $state.snapshot(deck)}
-  <FixCards name={d.name} cards={d.words} keyOf={(s: string) => s} game={FIX} context={() => ({ request: '', name: d.name, blurb: d.blurb })} others={() => []}
+  <FixCards name={d.name} cards={d.words} keyOf={(s: string) => s} game={FIX} context={() => ({ request: '', name: d.name, blurb: d.blurb, about: d.about })} others={() => []}
     accent="var(--c-forehead)" onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(s: string)}<span class="word">{s}</span>{/snippet}
   </FixCards>

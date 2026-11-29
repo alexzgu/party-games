@@ -103,6 +103,8 @@ export class Changes<T, A, S> {
     const before = t.save();
     const { kept, removed } = t.parts(before);
     const game = t.game(before);
+    // Read before the review is cleared: the count comes from what is on screen.
+    const asked = t.asked();
     t.onStart?.(before);
     const name = t.name();
     name?.askAgain();
@@ -115,7 +117,7 @@ export class Changes<T, A, S> {
     const ctrl = (this.#ctrl = new AbortController());
     try {
       const n = await streamChange(game, {
-        request: t.request(), asked: t.asked(), amount: t.amount?.(), kept, removed, earlier: this.thread.map((e) => e.ask), ask,
+        request: t.request(), asked, amount: t.amount?.(), kept, removed, earlier: this.thread.map((e) => e.ask), ask,
         avoid: t.avoid(), named, signal: ctrl.signal, onItem: t.add, onCut: () => (this.cut = true),
         onName: named ? (raw) => name!.suggest(raw) : undefined,
       });

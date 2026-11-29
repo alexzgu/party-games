@@ -1,6 +1,5 @@
 // "Ask Claude" for Brain Freeze: the system prompt carries the quality bar, and each streamed
 // line becomes a prompt the moment it arrives.
-import { streamLines } from '../../lib/claude';
 import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import type { QuickPack } from '../../lib/content';
 import { promptKey } from './logic';
@@ -45,21 +44,13 @@ export function buildPrompt(request: string, avoid: readonly string[], amount: A
  */
 export async function generatePrompts(opts: { theme: string; /** How many (cap.ts `amountFor`); its `limit` is the most handed over. */ amount: Amount; existing: string[]; onPrompt: (p: string) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void }): Promise<void> {
   const seen = new Set(opts.existing.map(promptKey));
-  let n = 0;
-  await streamLines({
+  // The stream stops once the limit is reached (`streamMore`).
+  await streamMore<string>({
     system: SYSTEM,
     prompt: buildPrompt(opts.theme, opts.existing, opts.amount, !!opts.onName, opts.source),
-    signal: opts.signal,
-    onName: opts.onName,
-    onCut: opts.onCut,
-    maxTokens: SERVER_MAX_TOKENS,
-    onLine: (line) => {
-      const p = cleanPrompt(line);
-      if (!p || n >= opts.amount.limit || promptError(p, []) || seen.has(promptKey(p))) return;
-      seen.add(promptKey(p));
-      n++;
-      opts.onPrompt(p);
-    },
+    count: opts.amount.limit, maxTokens: SERVER_MAX_TOKENS,
+    read: (line) => { const p = cleanPrompt(line); return p && !promptError(p, []) ? p : null; }, keyOf: promptKey, taken: seen,
+    onItem: opts.onPrompt, onName: opts.onName, signal: opts.signal, onCut: opts.onCut,
   });
 }
 
@@ -92,7 +83,7 @@ export function morePrompts(pack: QuickPack, others: readonly string[], run: Mor
   const have = [...run.avoid, ...pack.prompts];
   return streamMore({
     system: SYSTEM,
-    prompt: morePrompt({ name: pack.name, blurb: pack.blurb, have, others }, run, 'prompts'),
+    prompt: morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have, others }, run, 'prompts'),
     count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: readPrompt, keyOf: promptKey, taken: [...have, ...others].map(promptKey), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
   });
 }

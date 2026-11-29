@@ -13,7 +13,7 @@
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import { mergeOnTop } from '../../lib/addMore';
-  import { shareWizardPack, withMarksOf } from '../../lib/library';
+  import { withMarksOf } from '../../lib/library';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, MORE_RANGE, moreCards } from './generate';
   import { customSpectra, spectrumPacks, type Spectrum, type SpectrumPack } from '../../lib/content';
@@ -54,11 +54,13 @@
 
   const clean = (s: string) => s.trim().replace(/\s+/g, ' ');
 
-  function save(next: SpectrumPack) {
+  /** Saves the pack; false when there was no room (nothing changed). */
+  function save(next: SpectrumPack): boolean {
     const { custom: _, ...plain } = next;
-    customSpectra.put(plain);
+    const ok = customSpectra.put(plain);
     pack = find();
     edited = customSpectra.isEdited(id);
+    return ok;
   }
 
   /** Index of a card with the same two sides, ignoring `skip`; -1 when there is none. */
@@ -111,8 +113,10 @@
   let adding = $state(false);
   const otherCards = () => spectrumPacks().filter((p) => p.id !== id).flatMap((p) => p.cards);
   function addMore(kept: Spectrum[], share: ShareChoice) {
-    if (pack) save(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, kept, cardId) }, false));
-    if (pack) void shareWizardPack('dial', pack, share.value);
+    if (pack) {
+      if (save(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, kept, cardId) }, false))) void share.saved(id, false);
+      pack = find();
+    }
     query = '';
     adding = false;
   }
@@ -150,7 +154,7 @@
   </AddMore>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack) as SpectrumPack}
-  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb })} others={otherCards}
+  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about })} others={otherCards}
     accent="var(--c-dial)" onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(c: Spectrum)}<span class="scale">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
   </FixCards>

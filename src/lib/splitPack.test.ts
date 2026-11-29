@@ -15,6 +15,8 @@ const pack = (answers: number, prompts = 60, id = 'mine', name = 'Mine'): HandPa
 
 describe('a pack too long for one', () => {
   it('is saved as packs that can each be shared, nothing lost or repeated', () => {
+    // A shared pack grown too long: every part takes the marks it has stored, never the copy's.
+    customHand.put(pack(1), () => ({ shared: true }));
     const saved = putSplit('hand', { ...pack(501), shared: true });
     expect(customHand.all().map((p) => [p.name, p.prompts.length, p.answers.length, p.shared])).toEqual([['Mine', 30, 251, true], ['Mine (2)', 30, 250, true]]);
     // The first keeps its id; the other gets one nothing ever had, so sharing it replaces nothing.

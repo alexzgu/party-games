@@ -9,6 +9,7 @@
 import type { Turn } from './claude';
 import { MAX_LISTED_CHARS, MAX_REQUEST_BYTES, streamMore } from './addMore';
 import { NAME_ASK } from './wizardAsk';
+import { CARD_MAX, itemLines, packBlock, packText } from './packText';
 import { exactly, type Amount } from './cap';
 import { SERVER_MAX_TOKENS } from './wizard';
 
@@ -134,6 +135,9 @@ function fit(lines: readonly string[], budget: number, chars = Infinity): string
   return out;
 }
 
+/** What one block of pack text adds besides its lines: what it is for, the sentence that it is material, its tags. */
+const BLOCK_BYTES = 240;
+
 /** Room left for a request's whole body besides its fields: model, token cap and the like. */
 const OVERHEAD = 1024;
 
@@ -158,21 +162,24 @@ export function changeTurns<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A>, part:
   const tail = [whole];
   if (o.named && at === 0) tail.push(NAME_ASK);
   const first = g.first(o.request, o.amount ?? exactly(o.asked));
-  // An assistant message cannot be empty: a list with nothing kept says so.
-  const list = part.kept.map(g.line).join('\n') || (fresh ? '(Nothing in this part yet.)' : '(The player removed every item.)');
-  let room = MAX_REQUEST_BYTES - OVERHEAD - bytes(g.system) - bytes(first) - bytes(list) - bytes([...head, ...tail].join('\n\n')) - 300;
+  // An assistant message cannot be empty: a list with nothing kept says so. It replays the kept
+  // items in the game's own line format, each line through `packText` (separators such as " | "
+  // stay, so the format the reader takes back is the same; tags, line breaks and invisible
+  // characters go).
+  const list = part.kept.map((t) => packText(g.line(t), CARD_MAX)).filter(Boolean).join('\n') || (fresh ? '(Nothing in this part yet.)' : '(The player removed every item.)');
+  let room = MAX_REQUEST_BYTES - OVERHEAD - bytes(g.system) - bytes(first) - bytes(list) - bytes([...head, ...tail].join('\n\n')) - 300 - 3 * BLOCK_BYTES;
   const take = (lines: string[], chars?: number) => {
     const kept = fit(lines, Math.max(0, room), chars);
     room -= kept.reduce((n, l) => n + bytes(l) + 1, 0);
     return kept;
   };
-  const done = take(written.map(g.line));
-  const removed = take(o.removed.map(g.line), REMOVED_CHARS);
-  const avoid = take(o.avoid.map(g.avoidLine), MAX_LISTED_CHARS);
+  const done = take(itemLines(written.map(g.line)));
+  const removed = take(itemLines(o.removed.map(g.line)), REMOVED_CHARS);
+  const avoid = take(itemLines(o.avoid.map(g.avoidLine)), MAX_LISTED_CHARS);
   const mid: string[] = [];
-  if (done.length) mid.push(`Already written in this change, so never repeat them:\n${done.join('\n')}`);
-  if (removed.length) mid.push(`The player removed these, so never bring them back:\n${removed.join('\n')}`);
-  if (avoid.length) mid.push(`These are already in use elsewhere, so never use them either:\n${avoid.join('\n')}`);
+  if (done.length) mid.push(packBlock('Already written in this change, so never repeat them', 'written', done));
+  if (removed.length) mid.push(packBlock('The player removed these, so never bring them back', 'removed', removed));
+  if (avoid.length) mid.push(packBlock('These are already in use elsewhere, so never use them either', 'in_use', avoid));
   return [
     { role: 'user', content: first },
     { role: 'assistant', content: list },
@@ -196,7 +203,8 @@ export const resultLine = (t: { kept: number; replaced: number }): string => `Ke
  * brought nothing (the whole change then counts as failed).
  */
 export async function streamChange<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A> & { onItem: (t: T) => void; onName?: (name: string) => void; signal?: AbortSignal; onCut?: () => void }): Promise<number> {
-  const all = parts(g, o.kept, o.asked);
+  // A part that asks for nothing is never sent; a change that asks for nothing sends no request.
+  const all = parts(g, o.kept, o.asked).filter((p) => Object.values(p.counts).some((n) => n > 0));
   const written: T[] = [];
   const taken = [...o.removed.map(g.keyOf), ...o.avoid.map(g.avoidKey), ...(g.taken ?? [])];
   for (let at = 0; at < all.length; at++) {
