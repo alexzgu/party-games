@@ -5,7 +5,7 @@
   import type { TabooCard } from '../../lib/content';
   import { BANNED_COUNT, cardProblems, clean, tidy } from './cards';
 
-  let { card, submit, onsave, oncancel, ondelete, focusId }: {
+  let { card, submit, onsave, oncancel, ondelete, focusId, typed = $bindable(false) }: {
     card?: TabooCard;
     submit: string;
     /** Returns why the card was refused, or '' when it was saved. */
@@ -15,6 +15,8 @@
     ondelete?: () => string | void;
     /** id for the word field, so the parent can focus it after adding. */
     focusId?: string;
+    /** Something is typed in it (the pack's Share waits: shareWait.ts). */
+    typed?: boolean;
   } = $props();
 
   // svelte-ignore state_referenced_locally
@@ -23,6 +25,10 @@
   let banned = $state(Array.from({ length: BANNED_COUNT }, (_, i) => card?.banned[i] ?? ''));
   let error = $state('');
   const filled = $derived(!!clean(word) && banned.every((b) => clean(b)));
+  function typing() {
+    error = '';
+    typed = !!clean(word) || banned.some((b) => !!clean(b));
+  }
 
   function save(e: SubmitEvent) {
     e.preventDefault();
@@ -31,6 +37,7 @@
     if (!error && !card) {
       word = '';
       banned = banned.map(() => '');
+      typed = false;
       document.getElementById(focusId ?? '')?.focus();
     }
   }
@@ -40,11 +47,11 @@
 
 <form class="form" onsubmit={save}>
   <input id={focusId} class="word" type="text" maxlength="40" autocomplete="off" placeholder="Word to describe, e.g. Pizza" aria-label="Word to describe"
-    bind:value={word} oninput={() => (error = '')} />
+    bind:value={word} oninput={typing} />
   <div class="banned">
     {#each banned as _, i (i)}
       <input type="text" maxlength="30" autocomplete="off" placeholder="Don't say {i + 1}" aria-label="Banned word {i + 1}"
-        enterkeyhint={i === BANNED_COUNT - 1 ? 'done' : 'next'} bind:value={banned[i]} oninput={() => (error = '')} />
+        enterkeyhint={i === BANNED_COUNT - 1 ? 'done' : 'next'} bind:value={banned[i]} oninput={typing} />
     {/each}
   </div>
   {#if error}<p class="err" role="alert">{error}</p>

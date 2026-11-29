@@ -3,6 +3,7 @@
 import { gameName, type GameId } from '../app.config';
 import { load, save, trySave } from './storage';
 import { forgetShared, moveShared, stopSending } from './shareLog.svelte';
+import { packWrote } from './packWrites.svelte';
 import { freshId } from './splitPack';
 import type { Secret } from '../games/salad/words';
 
@@ -121,6 +122,12 @@ function customStore<T extends { id: string } & PackMeta>(key: string, builtin: 
     });
   };
   const stored = (): T[] => renamed(load<T[]>(key, []));
+  /** Writes the packs (false: no room), counted (packWrites.svelte.ts) so a screen comparing with them reads them again. */
+  const write = (items: T[]): boolean => {
+    const ok = trySave(key, items);
+    if (ok) packWrote();
+    return ok;
+  };
   // Runs as the app starts, before anything renders, and before each write. What the Community
   // library knows of a moved pack goes with it (shareLog.svelte.ts), so a later share updates the
   // same entry.
@@ -169,7 +176,7 @@ function customStore<T extends { id: string } & PackMeta>(key: string, builtin: 
         const marks = own ? marksOf(was ?? fresh(item)) : {};
         return { ...rest, custom: own, ...(added ? { added } : {}), ...marks, ...onPhone(game, was, item) } as unknown as T;
       });
-      return trySave(key, [...saved, ...items]);
+      return write([...saved, ...items]);
     },
     /**
      * Marks the player's own saved pack as shared to the Community library, in place, with the
@@ -180,14 +187,14 @@ function customStore<T extends { id: string } & PackMeta>(key: string, builtin: 
     markShared(id: string, blurb?: string): boolean {
       const items = settle();
       if (builtinIds.has(id) || !items.some((x) => x.id === id && x.private !== true)) return false;
-      save(key, items.map((x) => (x.id === id ? { ...x, shared: true, ...(blurb === undefined ? {} : described(x, blurb)) } : x)));
+      write(items.map((x) => (x.id === id ? { ...x, shared: true, ...(blurb === undefined ? {} : described(x, blurb)) } : x)));
       return true;
     },
     /** Takes the shared mark off the player's own saved pack, in place, Private and everything else untouched; false when there is no such pack or no room. */
     unshare(id: string): boolean {
       const items = settle();
       if (builtinIds.has(id) || !items.some((x) => x.id === id)) return false;
-      return trySave(key, items.map((x) => {
+      return write(items.map((x) => {
         if (x.id !== id) return x;
         const { shared: _s, ...rest } = x;
         return rest as T;
@@ -201,7 +208,7 @@ function customStore<T extends { id: string } & PackMeta>(key: string, builtin: 
     setPrivate(id: string, on: boolean): boolean {
       const items = settle();
       if (builtinIds.has(id) || !items.some((x) => x.id === id)) return false;
-      const ok = trySave(key, items.map((x) => {
+      const ok = write(items.map((x) => {
         if (x.id !== id) return x;
         const { shared: _s, private: _p, ...rest } = x;
         return (on ? { ...rest, private: true } : rest) as T;
@@ -211,7 +218,7 @@ function customStore<T extends { id: string } & PackMeta>(key: string, builtin: 
     },
     remove(id: string) {
       // A pack that could not be deleted (no room to write) keeps its share record.
-      if (trySave(key, settle().filter((x) => x.id !== id))) forgetShared(game, id);
+      if (write(settle().filter((x) => x.id !== id))) forgetShared(game, id);
     },
     isBuiltin: (id: string) => builtinIds.has(id),
     /** The built-in packs as shipped. */
@@ -224,7 +231,7 @@ function customStore<T extends { id: string } & PackMeta>(key: string, builtin: 
     original: (id: string): T | undefined => builtin.find((b) => b.id === id),
     /** Drops this phone's edit of a built-in pack. */
     restore(id: string) {
-      if (builtinIds.has(id)) save(key, settle().filter((x) => x.id !== id));
+      if (builtinIds.has(id)) write(settle().filter((x) => x.id !== id));
     },
   };
 }

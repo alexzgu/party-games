@@ -13,6 +13,7 @@
   import { mergeOnTop } from '../../lib/addMore';
   import { marksNow, withMarksOf } from '../../lib/library';
   import { NO_ROOM } from '../../lib/packfile';
+  import { shareWaitNow } from '../../lib/shareWait';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { FIX, MORE_RANGE, moreCards } from './generate';
   import { answerKey } from './parse';
@@ -46,8 +47,10 @@
 
   const categories = [...new Set(gibberishPacks().flatMap((p) => p.cards.map((c) => c.hint)).filter(Boolean))].sort();
 
-  /** The last save found no room: Share waits until one stores the pack again. */
+  /** The last save found no room (what a waiting Share says). */
   let unsaved = $state(false);
+  /** Share waits while a card is open in its form or the name field holds one not saved (shareWait.ts). */
+  const waiting = $derived(shareWaitNow('gibberish', { editing: open !== null, shown: pack && { ...pack, name: name.trim().replace(/\s+/g, ' ') }, failed: unsaved }));
 
   /** Saves the pack and shows it; false when there was no room (nothing saved, the pack on screen unchanged). */
   function persist(next: GibberishPack): boolean {
@@ -175,7 +178,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions game="gibberish" {pack} {unsaved} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as GibberishPack; name = s.name; unsaved = false; }} />
+          <PackActions game="gibberish" {pack} {waiting} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as GibberishPack; name = s.name; unsaved = false; }} />
 
           <label class="name">
             <span>Pack name</span>

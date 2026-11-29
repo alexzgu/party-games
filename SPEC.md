@@ -416,7 +416,9 @@ an edit under the same id that replaces it everywhere on that phone, marked "Edi
 the phone never looks saved: it stays where it was made (its form, the Add more or Fix review,
 the name field; Heads Down. words and Big Board tiles stay in the pack on screen) with "There is no
 room left on this device to save that. Nothing was changed.", and the pack's Share waits, saying
-the same, until a later save stores it.
+the same, until that change itself is saved, discarded, or the pack is shown as saved again (a later
+save of something else, such as a rename, does not end the wait). A make page's save that finds no
+room saves and shares nothing: its review (or paste) stays on screen with the same words.
 
 **Packs are called packs in every game** (a Heads Down. pack is a list of words, a Big Board
 pack is one whole board). Code, routes and storage keys keep their older names (`decks`, `board`).
@@ -579,7 +581,11 @@ the share goes ahead once they are said; a phone on the host's own key is told s
 would not take is a disabled button with the reason under it: no name, a Big Board with empty
 tiles ("Fill the 3 empty tiles first."), Snark Tank finals an import would leave out (every one
 named, with why: `readFinals` in `snark/finals.ts`, the rule an import reads them by), nothing in it, more than 400 items in one list
-(Bad Hand and Sketchy have two) or over 64 KB (the server's own limits, `libraryShape.ts`). For Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants and Most Likely To the
+(Bad Hand and Sketchy have two) or over 64 KB (the server's own limits, `libraryShape.ts`).
+Share waits while an edit is open: while any edit or add form holds something (in a popup or in
+place, until it is saved or discarded) or the name field holds a name not saved, the button is
+disabled with the tip "Finish editing first.", no line added under it; it is worked out from the
+pack on screen against the pack as saved (`shareWait.ts`), never from a flag a save sets. For Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants and Most Likely To the
 editor refuses to add a 401st item to a list, and a long paste, Fizzwick's items or a pack file that
 would make a list longer is saved as two or more packs ("Mine", "Mine (2)"), its lists shared out
 evenly. The first keeps the pack's id and marks; each part split off is a new pack of the
@@ -1166,7 +1172,7 @@ are 3–6 categories × 3–5 clues; packs made or edited on the phone may be 1�
   <topic>", which the owner's Claude Code chat makes). Every route opens the new
   pack in the editor, kept in storage (`quiz:new-board`) until "Save pack" (or "Save draft" with empty tiles), which picks it on setup.
 
-Community: a board Fizzwick wrote is shared when it is first saved from the editor; "🌍 Community" is in Add pack under the pack list; the preview lists every category's clues and answers.
+Community: a board Fizzwick wrote through a pass is shared when it is first saved from the editor (one made on the host's own key or an invite link never is, by the general rule, `sharesOnSave`); "🌍 Community" is in Add pack under the pack list; the preview lists every category's clues and answers.
 
 ## Game 5 — Don't Say It (`taboo`)
 

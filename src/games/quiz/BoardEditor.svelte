@@ -21,6 +21,7 @@
   import { marksNow, packPrint, withMarksOf } from '../../lib/library';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
   import { NO_ROOM, packPayload } from '../../lib/packfile';
+  import { shareWaitNow } from '../../lib/shareWait';
   import ShareLine from '../../components/ShareLine.svelte';
   import WizardNote from '../../components/WizardNote.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
@@ -63,8 +64,10 @@
   const gapsIn = (c: number) => gaps.filter((g) => g.category === c).length;
   const value = (r: number) => (r + 1) * 100;
 
-  /** The last save found no room: the board on screen may hold a change not saved (it says so), and Share waits until a save stores it. */
+  /** The last save found no room: the board on screen may hold a change not saved (it says so, and so does a waiting Share). */
   let unsaved = $state(false);
+  /** Share waits while the board on screen, every tile bound to it, is not the one saved (shareWait.ts). */
+  const waiting = $derived(shareWaitNow('quiz', { editing: false, shown: board, failed: unsaved }));
 
   /** A change by hand (none while Fizzwick rewrites the board). */
   /** Shows and saves `next`; true when a saved board was saved (false: unchanged, busy, a draft, or no room: `unsaved`). */
@@ -323,7 +326,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          {#if !fresh}<PackActions game="quiz" pack={board} {unsaved} onmarks={(s) => (board = board && withMarksOf(board, s))} onreload={(s) => { board = s as QuizBoard; unsaved = false; }} />{/if}
+          {#if !fresh}<PackActions game="quiz" pack={board} {waiting} onmarks={(s) => (board = board && withMarksOf(board, s))} onreload={(s) => { board = s as QuizBoard; unsaved = false; }} />{/if}
 
           <label class="field">
             <span>Pack name</span>

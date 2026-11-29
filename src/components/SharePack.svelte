@@ -16,7 +16,9 @@
   // showed, for the content it showed it for: the pack as the editor shows it (`pack`), which must be
   // the pack as saved. One that differs (changed in another tab since, or a save that failed) is
   // refused, and the screen then reloads the pack so the line shows it as it is now. While the
-  // editor holds a change it could not save (`unsaved`), Share waits and says why.
+  // editor holds anything not saved (`waiting`, shareWait.ts), Share waits: under it, a change
+  // that found no room says so; an edit still open says "Finish editing first" in its tip only,
+  // so nothing moves while the player types.
   import { onDestroy, untrack } from 'svelte';
   import type { PackGameId } from '../app.config';
   import Button from './Button.svelte';
@@ -26,14 +28,15 @@
   import { canShare, cleanDescription, failureWords, hasPass, shareByHand, shareFailure, shareProblem, shareStatusNow } from '../lib/library';
   import { NO_ROOM, ownPack, packPayload, setPackPrivate, type AnyPack } from '../lib/packfile';
   import { editorChoice } from '../lib/shareChoice.svelte';
+  import { FINISH_EDITING, type ShareWait } from '../lib/shareWait';
   import { sfx } from '../lib/sound';
 
-  let { game, pack, unsaved = false, onmarks, onreload }: {
+  let { game, pack, waiting = '', onmarks, onreload }: {
     game: PackGameId;
     /** The pack as the editor shows it: a share goes only when it is the pack as saved, and each change of it reads the saved pack again. */
     pack: AnyPack;
-    /** The editor holds a change its save could not store (no room): nothing is shared until it is saved. */
-    unsaved?: boolean;
+    /** The editor holds something not saved (`shareWait`): nothing is shared until it is. */
+    waiting?: ShareWait;
     /** The saved pack's marks or description changed (a share landed, Private switched): update the copy on screen from it (no saving). */
     onmarks?: (saved: AnyPack) => void;
     /** The saved pack changed somewhere else (a share was refused for it): show it as saved now (no saving). */
@@ -67,7 +70,7 @@
   /** The description on screen is not the one the library has. */
   const retyped = $derived(!!saved && saved.shared === true && choice.value.description !== cleanDescription(game, saved.blurb));
   const problem = $derived.by(() => {
-    if (unsaved) return NO_ROOM;
+    if (waiting === 'noRoom') return NO_ROOM;
     const check = status === 'off' || status === 'sending' || (status === 'current' && !retyped) ? undefined : saved;
     return check ? shareProblem(game, pack) : null;
   });
@@ -102,7 +105,7 @@
   onDestroy(() => going?.abort());
 
   async function send() {
-    if (status === 'sending' || unsaved) return;
+    if (status === 'sending' || waiting) return;
     const c = (going = new AbortController());
     const r = await shareByHand(game, pack.id, choice.value, c.signal);
     if (going === c) going = null;
@@ -162,14 +165,14 @@
     {:else if confirming}
       <p class="small">Anyone can see and import it.</p>
       <div class="row">
-        <Button size="sm" onclick={go} disabled={!!problem} tip="Puts the pack in Community under your username">Share it</Button>
+        <Button size="sm" onclick={go} disabled={!!problem || !!waiting} tip={waiting === 'editing' ? FINISH_EDITING : 'Puts the pack in Community under your username'}>Share it</Button>
         <Button size="sm" variant="ghost" onclick={() => (confirming = false)}>Cancel</Button>
       </div>
       {#if problem}<p class="faint small">{problem}</p>{/if}
     {:else}
       {#if status === 'changed' || retyped}<p class="done faint">Shared in Community · changed since</p>
       {:else if status === 'unsent'}<p class="done faint">This phone has no record of sharing it.</p>{/if}
-      <Button variant="secondary" size="sm" onclick={start} disabled={status === 'sending' || !!problem || asking} tip={status === 'changed' || retyped ? 'Updates the copy in Community with your changes' : 'Puts this pack in Community for anyone to import'}>{LABEL[status]}</Button>
+      <Button variant="secondary" size="sm" onclick={start} disabled={status === 'sending' || !!problem || !!waiting || asking} tip={waiting === 'editing' ? FINISH_EDITING : status === 'changed' || retyped ? 'Updates the copy in Community with your changes' : 'Puts this pack in Community for anyone to import'}>{LABEL[status]}</Button>
       {#if problem}<p class="faint small">{problem}</p>{/if}
     {/if}
     {#if asking}

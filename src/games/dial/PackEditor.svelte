@@ -16,6 +16,7 @@
   import { withMarksOf } from '../../lib/library';
   import { NO_ROOM } from '../../lib/packfile';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
+  import { shareWaitNow } from '../../lib/shareWait';
   import { FIX, MORE_RANGE, moreCards } from './generate';
   import { customSpectra, spectrumPacks, type Spectrum, type SpectrumPack } from '../../lib/content';
   import { matches, sorted, type SortKey } from '../../lib/listing';
@@ -55,8 +56,10 @@
 
   const clean = (s: string) => s.trim().replace(/\s+/g, ' ');
 
-  /** The last save found no room: Share waits until one stores the pack again. */
+  /** The last save found no room (what a waiting Share says). */
   let unsaved = $state(false);
+  /** Share waits while a card is open or being typed, or the name field holds one not saved (shareWait.ts). */
+  const waiting = $derived(shareWaitNow('dial', { editing: editing !== null || !!clean(addLeft) || !!clean(addRight), shown: pack && { ...pack, name: clean(name) }, failed: unsaved }));
 
   /** Saves the pack and shows it as saved; false when there was no room (nothing changed: what was typed stays where it was typed). */
   function save(next: SpectrumPack): boolean {
@@ -185,7 +188,7 @@
             {#if !builtin}<span class="tag">yours</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}
             {#if !builtin && pack.cards.length}<LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}
           </p>
-          <PackActions game="dial" {pack} {unsaved} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} onreload={(s) => { pack = s as SpectrumPack; name = s.name; unsaved = false; }} />
+          <PackActions game="dial" {pack} {waiting}onmarks={(s) => (pack = pack && withMarksOf(pack, s))} onreload={(s) => { pack = s as SpectrumPack; name = s.name; unsaved = false; }} />
         {/if}
 
         <form class="add" onsubmit={add}>

@@ -13,6 +13,7 @@
   import WizardItem from './WizardItem.svelte';
   import { changeFinal, changePrompt, changeSaved, type Change, type PromptText } from './edits';
   import { NO_ROOM } from '../../lib/packfile';
+  import { shareWaitNow } from '../../lib/shareWait';
   import { customSnark, snarkPacks, type SnarkFinal, type SnarkPack } from '../../lib/content';
   import type { SortKey } from '../../lib/listing';
   import { sfx } from '../../lib/sound';
@@ -46,12 +47,14 @@
   let stockDraft = $state('');
   let problem = $state('');
   let nameProblem = $state('');
-  /** The last save found no room: Share waits until one stores the pack again. */
+  /** The last save found no room (what a waiting Share says). */
   let unsaved = $state(false);
   let confirm = $state<'' | 'restore' | 'delete'>('');
   let query = $state('');
   let sort = $state<SortKey>('suggested');
   const shown = $derived(pack ? findPrompts(pack.prompts, query, sort) : []);
+  /** Share waits while a prompt or a final is open in its popup or the name field holds one not saved (shareWait.ts). */
+  const waiting = $derived(shareWaitNow('snark', { editing: open !== null || openFinal !== null, shown: pack && { ...pack, name: name.trim().replace(/\s+/g, ' ') }, failed: unsaved }));
 
   /** Saves a change and shows the pack as it then stands; why it could not be saved, or ''. */
   function apply(change: Change): string {
@@ -198,7 +201,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions game="snark" {pack} {unsaved} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as SnarkPack; name = s.name; nameProblem = ''; unsaved = false; }} />
+          <PackActions game="snark" {pack} {waiting} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as SnarkPack; name = s.name; nameProblem = ''; unsaved = false; }} />
           {#if !builtin && missing}
             <div class="fill">
               <p class="muted">{missing} {missing === 1 ? 'prompt has' : 'prompts have'} no stock answer, so “Suggest” can't help there.</p>

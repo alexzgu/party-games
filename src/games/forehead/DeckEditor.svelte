@@ -12,6 +12,7 @@
   import { mergeOnTop } from '../../lib/addMore';
   import { marksNow, withMarksOf } from '../../lib/library';
   import { NO_ROOM } from '../../lib/packfile';
+  import { shareWaitNow } from '../../lib/shareWait';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import type { SortKey } from '../../lib/listing';
   import { customDecks, dedupe, slugify, wordDecks, type WordDeck } from '../../lib/content';
@@ -58,11 +59,13 @@
 
   /** A new deck is saved, and picked alone for the next round, when its first words arrive (never while empty). */
   let picked = (existing?.words.length ?? 0) > 0;
-  /** The last save found no room: the deck on screen may hold a change not saved, and Share waits until one stores it. */
+  /** The last save found no room: the deck on screen may hold a change not saved (what a waiting Share says). */
   let unsaved = $state(false);
   /** The deck as it is saved: its name tidied, as `persist` writes it (what Share checks against the saved one). */
   const asSaved = (d: WordDeck): WordDeck => ({ ...d, name: d.name.trim() || 'My pack' });
   const shown = $derived(asSaved(deck));
+  /** Share waits while a word is being typed or the deck on screen is not the one saved (shareWait.ts). */
+  const waiting = $derived(shareWaitNow('forehead', { editing: !!draft.trim(), shown, failed: unsaved }));
 
   /** Saves the deck; false when nothing was saved (an empty new deck, or no room: `unsaved`). */
   function persist(): boolean {
@@ -213,7 +216,7 @@
         </label>
       </section>
 
-      {#if deck.id}<PackActions game="forehead" pack={shown} {unsaved} onmarks={(s) => (deck = withMarksOf(deck, s))} onreload={(s) => { deck = s as WordDeck; unsaved = false; }} />{/if}
+      {#if deck.id}<PackActions game="forehead" pack={shown} {waiting} onmarks={(s) => (deck = withMarksOf(deck, s))} onreload={(s) => { deck = s as WordDeck; unsaved = false; }} />{/if}
       {#if deck.id && !builtin}
         <Button variant={confirmDelete ? 'danger' : 'ghost'} onclick={remove}>{confirmDelete ? 'Really delete?' : 'Delete pack'}</Button>
       {/if}

@@ -21,7 +21,7 @@
   import { PackName } from '../../lib/packName.svelte';
   import { droppedNote, instantBlurb, instantWords, isInstant, remakeAsk, remakeMade, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { back, go, route } from '../../lib/router.svelte';
-  import { freshName } from '../../lib/packfile';
+  import { freshName, NO_ROOM } from '../../lib/packfile';
   import { sfx } from '../../lib/sound';
   import { prefs, savePrefs } from './state.svelte';
   import { CHANGE, FIX, generateWords, MAKE_RANGE, THEME_CHIPS } from './generate';
@@ -50,6 +50,8 @@
   let items = $state<string[]>(start.demo ? ['Moon Landing', 'Taylor Swift', 'Pizza Rat', 'Spider-Man', 'Eiffel Tower', 'Karaoke Night', 'Hot Dog Eating Contest', 'Netflix and Chill', 'Zebra Crossing'] : []);
   let streaming = $state(start.demo);
   let error = $state('');
+  /** The last save found no room: the review stays, saying so. */
+  let unsaved = $state('');
   let controller: AbortController | null = null;
   /** The pack this one remakes ("Remake" on another game's pack), until the player detaches it. */
   const opened = remakeOpen(route.params, 'forehead', !start.into && !start.isDemo);
@@ -152,9 +154,12 @@
       const described = instant && source ? { blurb: instantBlurb(source) } : fromPaste ? { blurb: 'Pasted list' } : remakeMade('forehead', theme, source);
       saved = share.stamp<WordDeck>({ id, name, emoji: newIcon, ...described, words: dedupe(kept) });
     }
+    // A save that found no room saves and shares nothing: the review stays with its words.
+    if (!customDecks.put(saved)) { unsaved = NO_ROOM; return; }
+    unsaved = '';
     // A new pack the wizard made goes to the Community library; one added to is never sent from
-    // here (its editor offers "Share changes"); a save that found no room shares nothing.
-    if (customDecks.put(saved) && kept.length) {
+    // here (its editor offers "Share changes").
+    if (kept.length) {
       if (targetDeck) share.added(saved.id);
       else void share.saved(saved.id);
     }
@@ -175,6 +180,7 @@
     }
     items = [];
     error = '';
+    unsaved = '';
     note = '';
     phase = 'form';
     // An instant pack set aside: the source stays attached, for Fizzwick to make one instead.
@@ -262,6 +268,7 @@
       {/if}
     </div>
     {#if note}<p class="faint note">{note}</p>{/if}
+    {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
     {#if error}
       <div class="error" role="alert">
         <p>{error}</p>

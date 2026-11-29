@@ -28,7 +28,7 @@
   import { selectPack } from './persist';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
   import ShareLine from '../../components/ShareLine.svelte';
-  import { listedPack, packPayload } from '../../lib/packfile';
+  import { listedPack, NO_ROOM, packPayload } from '../../lib/packfile';
 
   let { onback, onuse, initial = [] }: { onback: () => void; onuse: (packId: string) => void; initial?: Spectrum[] } = $props();
 
@@ -54,6 +54,8 @@
   let batch = $state(0); // remounts Triage so each new batch starts all-kept
   let streaming = $state(false);
   let error = $state('');
+  /** The last save found no room: the review or the save step stays, saying so. */
+  let unsaved = $state('');
   let kept = $state<Spectrum[]>([]);
   /** A new pack's name: on the review screen for Fizzwick's cards, and on the save step. */
   const packName = new PackName();
@@ -177,6 +179,7 @@
     if (changes.busy) return changes.stop();
     if (streaming) { controller?.abort(); return; }
     items = [];
+    unsaved = '';
     changes.clear();
     step = savedPack ? 'saved' : 'theme';
     packName.reset();
@@ -184,6 +187,7 @@
 
   function onsave(k: Spectrum[]) {
     kept = k;
+    unsaved = '';
     if (savedPack) { addTo(savedPack); return; }
     if (mode === 'paste') packName.begin('paste', '', 'My pack');
     step = 'save';
@@ -211,12 +215,12 @@
   }
 
   function finish(pack: SpectrumPack, made: boolean) {
-    // A new pack the wizard made goes to the Community library; one added to never does from here;
-    // a save that found no room shares nothing.
-    if (customSpectra.put(pack)) {
-      if (made) void share.saved(pack.id);
-      else share.added(pack.id);
-    }
+    // A save that found no room saves and shares nothing: this step stays with its cards.
+    if (!customSpectra.put(pack)) { unsaved = NO_ROOM; return; }
+    unsaved = '';
+    // A new pack the wizard made goes to the Community library; one added to never does from here.
+    if (made) void share.saved(pack.id);
+    else share.added(pack.id);
     selectPack(pack.id);
     savedPack = customSpectra.all().find((x) => x.id === pack.id) ?? pack;
     items = [];
@@ -270,6 +274,7 @@
       {/if}
     {/if}
     {#if error}<p class="err" role="alert">{error}</p>{/if}
+    {#if unsaved}<p class="err" role="alert">{unsaved}</p>{/if}
     {#if error && !changes.writing && items.length === 0}
       <div class="stack">
         <Button size="lg" onclick={() => void run(savedPack?.cards ?? [])}>Try again</Button>
@@ -286,6 +291,7 @@
   {:else if step === 'save'}
     <div class="stack">
       <h3>Save {kept.length} cards</h3>
+      {#if unsaved}<p class="err" role="alert">{unsaved}</p>{/if}
       <PackNameField name={packName} />
       {#if share.shows}<ShareLine choice={share} forNew={mine.length > 0} what={packPayload('dial', listedPack('dial', kept))} />{/if}
       <Button size="lg" onclick={saveNew}>New pack</Button>
@@ -295,7 +301,7 @@
           <Button variant="secondary" onclick={() => addTo(p)}>+ {p.name} ({p.cards.length})</Button>
         {/each}
       {/if}
-      <Button variant="ghost" onclick={() => (step = 'review')}>Back</Button>
+      <Button variant="ghost" onclick={() => { unsaved = ''; step = 'review'; }}>Back</Button>
     </div>
   {:else if step === 'saved' && savedPack}
     <div class="saved pop-in">

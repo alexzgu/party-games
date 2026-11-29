@@ -2,7 +2,7 @@
 // game's store (`putAll` in content.ts), which says so and stores nothing; the editor then keeps
 // the change where it was made with `NO_ROOM`, and its Share waits. Fake storage only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { customBrawl, customDecks, customGibberish, customHand, customQuick, customQuiz, customSketch, customSnark, customSpectra, customTaboo } from './content';
+import { customBrawl, customDecks, customGibberish, customHand, customLikely, customQuick, customQuiz, customRather, customSketch, customSnark, customSpectra, customTaboo, customTrivia } from './content';
 import { NO_ROOM } from './packfile';
 
 let full = false;
@@ -13,8 +13,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-// The stores behind the eight pack editors (Doodle Brawl, Bad Hand and Sketchy share ListPackEditor).
-const STORES = { customDecks, customSpectra, customGibberish, customQuick, customSnark, customTaboo, customQuiz, customBrawl, customHand, customSketch };
+// The stores behind the eight pack editors (Doodle Brawl, Bad Hand, Sketchy, Would You Rather,
+// Smarty Pants and Most Likely To share ListPackEditor).
+const STORES = { customDecks, customSpectra, customGibberish, customQuick, customSnark, customTaboo, customQuiz, customBrawl, customHand, customSketch, customRather, customTrivia, customLikely };
 
 describe('a content save with no room', () => {
   it.each(Object.entries(STORES))('in %s says so and leaves the pack as it was saved', (_, store) => {

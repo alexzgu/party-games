@@ -9,6 +9,7 @@
   import Segmented from '../../components/Segmented.svelte';
   import SaveTo from '../../components/SaveTo.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
+  import { NO_ROOM } from '../../lib/packfile';
   import { customQuick, quickPacks, slugify, type QuickPack } from '../../lib/content';
   import { hasKey, WANTS } from '../../lib/claude';
   import MagicWords from '../../components/MagicWords.svelte';
@@ -64,6 +65,8 @@
   const amount = $derived(amountFor(count, MAKE_RANGE));
   let streaming = $state(false);
   let error = $state('');
+  /** The last save found no room: the review stays, saying so. */
+  let unsaved = $state('');
   let ctrl: AbortController | null = null;
 
   const destPack = $derived(myPacks.find((p) => p.id === dest));
@@ -144,6 +147,7 @@
     if (streaming) { ctrl?.abort(); return; }
     items = [];
     error = '';
+    unsaved = '';
     note = '';
     reviewing = false;
     packName.reset();
@@ -159,27 +163,28 @@
   }
 
   /**
-   * Saves the pack (a save that found no room shares nothing); a new one the wizard made then goes to
-   * the Community library, one added to never does from here (its editor offers "Share changes").
+   * Saves the pack; false when it found no room (nothing saved or shared). A new one the wizard made
+   * then goes to the Community library, one added to never does from here (its editor offers "Share changes").
    */
-  const keep = (pack: QuickPack, made: boolean) => {
-    if (!customQuick.put(pack)) return;
+  const keep = (pack: QuickPack, made: boolean): boolean => {
+    if (!customQuick.put(pack)) return false;
     if (made) void share.saved(pack.id);
     else share.added(pack.id);
+    return true;
   };
 
   function save(kept: string[]) {
     if (destPack) {
       const have = new Set(destPack.prompts.map(promptKey));
       const pack = { ...destPack, prompts: [...destPack.prompts, ...kept.filter((p) => !have.has(promptKey(p)))] };
-      keep(pack, false);
+      if (!keep(pack, false)) { unsaved = NO_ROOM; return; }
       onsaved(destPack.id);
     } else {
       const name = packName.saved();
       const id = uniqueId(name);
       const described = mode === 'paste' ? { blurb: 'Pasted list' } : remakeMade('quick', source ? theme : theme.trim() || name, source);
       const pack = share.stamp<QuickPack>({ id, name, ...described, prompts: [...kept] });
-      keep(pack, true);
+      if (!keep(pack, true)) { unsaved = NO_ROOM; return; }
       onsaved(id);
     }
     sfx.correct();
@@ -228,6 +233,7 @@
       <p class="muted">Adding to <b>{destPack.name}</b></p>
     {/if}
     {#if note}<p class="faint small">{note}</p>{/if}
+    {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
 
     {#if error}
       <div class="error" role="alert">

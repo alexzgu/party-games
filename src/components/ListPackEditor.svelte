@@ -17,6 +17,7 @@
   import { sfx } from '../lib/sound';
   import { withMarksOf } from '../lib/library';
   import type { ShareChoice } from '../lib/shareChoice.svelte';
+  import { shareWaitNow } from '../lib/shareWait';
   import { NO_ROOM, putSplit, restNote, tooLong, type AnyPack } from '../lib/packfile';
   import { addItems, editProblem, findItems, itemKey, LIST_MAX, listOf, packItems, removeItem, setItem, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
   import { listCapRule, moreItems, type ListWizard } from '../lib/listWizard';
@@ -84,8 +85,10 @@
   let query = $state('');
   /** What happened to the pack, when it needs saying (items moved to another pack, changed elsewhere). */
   let notice = $state('');
-  /** The last save found no room: Share waits until one stores the pack again. */
+  /** The last save found no room (what a waiting Share says). */
   let unsaved = $state(false);
+  /** Share waits while an item is open in its popup or the name field holds one not saved (shareWait.ts). */
+  const waiting = $derived(shareWaitNow(game, { editing: open !== null, shown: pack && ({ ...pack, name: name.trim().replace(/\s+/g, ' ') } as unknown as AnyPack), failed: unsaved }));
   let sort = $state<SortKey>('suggested');
   let adding = $state(false);
   /** "🧙 Fix" is open in place of the editor. */
@@ -256,7 +259,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions {game} pack={pack as unknown as AnyPack} {unsaved} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as unknown as Pack; name = pack.name; unsaved = false; notice = ''; }} />
+          <PackActions {game} pack={pack as unknown as AnyPack} {waiting} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as unknown as Pack; name = pack.name; unsaved = false; notice = ''; }} />
           <label class="name">
             <span>Pack name</span>
             <input type="text" bind:value={name} onchange={rename} maxlength="40" autocomplete="off" enterkeyhint="done" />

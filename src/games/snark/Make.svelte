@@ -18,6 +18,7 @@
   import { remakeAsk, remakeMade, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { customSnark, slugify, snarkPacks } from '../../lib/content';
+  import { NO_ROOM } from '../../lib/packfile';
   import { hasKey, WANTS } from '../../lib/claude';
   import { sfx } from '../../lib/sound';
   import { parsePrompts as parse } from './prompts';
@@ -57,6 +58,8 @@
   let reviewing = $state(false);
   let streaming = $state(false);
   let error = $state('');
+  /** The last save found no room: the paste or the review stays, saying so. */
+  let unsaved = $state('');
   let ctrl: AbortController | null = null;
   onDestroy(() => ctrl?.abort());
 
@@ -85,7 +88,7 @@
   function add(prompts: string[]) {
     const n = name.trim() || 'My prompts';
     const id = newId(n);
-    customSnark.put({ id, name: n, blurb: `${prompts.length} prompts`, prompts });
+    if (!customSnark.put({ id, name: n, blurb: `${prompts.length} prompts`, prompts })) { unsaved = NO_ROOM; return; }
     onsaved(id);
   }
 
@@ -120,6 +123,7 @@
     if (streaming) { ctrl?.abort(); return; }
     items = [];
     error = '';
+    unsaved = '';
     reviewing = false;
     packName.reset();
     changes.clear();
@@ -129,7 +133,9 @@
     const n = packName.saved();
     const id = newId(n);
     const pack = share.stamp(addItems({ id, name: n, ...remakeMade('snark', theme, source), prompts: [] }, $state.snapshot(kept) as SnarkItem[]));
-    if (customSnark.put(pack)) void share.saved(pack.id); // a save that found no room shares nothing
+    // A save that found no room saves and shares nothing: the review stays with its prompts.
+    if (!customSnark.put(pack)) { unsaved = NO_ROOM; return; }
+    void share.saved(pack.id);
     sfx.correct();
     onsaved(id);
   }
@@ -145,6 +151,7 @@
       <span>Pack name</span>
       <input type="text" bind:value={name} maxlength="40" placeholder="Our friend group" autocomplete="off" />
     </label>
+    {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
     <PasteList submit="Save these" label="One prompt per line" placeholder={'The worst thing to say at brunch\nA terrible name for a group chat\nWhat Dave is really doing on his phone'} {parse} onadd={(list) => add(list)} />
   {:else if !reviewing && !hasKey()}
     <MagicWords intro={WANTS} />
@@ -163,6 +170,7 @@
     </form>
   {:else}
     <PackNameField name={packName} />
+    {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
     {#if error}
       <div class="error" role="alert">
         <p>{error}</p>
