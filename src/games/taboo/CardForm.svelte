@@ -3,9 +3,9 @@
   // built-in packs (cards.ts) when saved; `onsave` may refuse it with a reason (e.g. a repeat).
   import Button from '../../components/Button.svelte';
   import type { TabooCard } from '../../lib/content';
-  import { BANNED_COUNT, cardProblems, clean, tidy } from './cards';
+  import { BANNED_COUNT, cardProblems, clean, draftOf, tidy, type CardDraft } from './cards';
 
-  let { card, submit, onsave, oncancel, ondelete, focusId, typed = $bindable(false) }: {
+  let { card, submit, onsave, oncancel, ondelete, focusId, draft = $bindable() }: {
     card?: TabooCard;
     submit: string;
     /** Returns why the card was refused, or '' when it was saved. */
@@ -15,29 +15,22 @@
     ondelete?: () => string | void;
     /** id for the word field, so the parent can focus it after adding. */
     focusId?: string;
-    /** Something is typed in it (the pack's Share waits: shareWait.ts). */
-    typed?: boolean;
+    /** The fields as typed, kept by the parent (the pack's Share waits on them: shareWait.ts); none: kept here. */
+    draft?: CardDraft;
   } = $props();
 
   // svelte-ignore state_referenced_locally
-  let word = $state(card?.word ?? '');
-  // svelte-ignore state_referenced_locally
-  let banned = $state(Array.from({ length: BANNED_COUNT }, (_, i) => card?.banned[i] ?? ''));
+  const own = $state(draftOf(card));
+  const d = $derived(draft ?? own);
   let error = $state('');
-  const filled = $derived(!!clean(word) && banned.every((b) => clean(b)));
-  function typing() {
-    error = '';
-    typed = !!clean(word) || banned.some((b) => !!clean(b));
-  }
+  const filled = $derived(!!clean(d.word) && d.banned.every((b) => clean(b)));
 
   function save(e: SubmitEvent) {
     e.preventDefault();
-    const c = tidy({ word, banned });
+    const c = tidy({ word: d.word, banned: d.banned });
     error = cardProblems(c)[0] ?? onsave(c);
     if (!error && !card) {
-      word = '';
-      banned = banned.map(() => '');
-      typed = false;
+      Object.assign(d, draftOf());
       document.getElementById(focusId ?? '')?.focus();
     }
   }
@@ -47,11 +40,11 @@
 
 <form class="form" onsubmit={save}>
   <input id={focusId} class="word" type="text" maxlength="40" autocomplete="off" placeholder="Word to describe, e.g. Pizza" aria-label="Word to describe"
-    bind:value={word} oninput={typing} />
+    bind:value={d.word} oninput={() => (error = '')} />
   <div class="banned">
-    {#each banned as _, i (i)}
+    {#each d.banned as _, i (i)}
       <input type="text" maxlength="30" autocomplete="off" placeholder="Don't say {i + 1}" aria-label="Banned word {i + 1}"
-        enterkeyhint={i === BANNED_COUNT - 1 ? 'done' : 'next'} bind:value={banned[i]} oninput={typing} />
+        enterkeyhint={i === BANNED_COUNT - 1 ? 'done' : 'next'} bind:value={d.banned[i]} oninput={() => (error = '')} />
     {/each}
   </div>
   {#if error}<p class="err" role="alert">{error}</p>

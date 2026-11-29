@@ -17,9 +17,11 @@
   // the pack as saved. One that differs (changed in another tab since, or a save that failed) is
   // refused, and the screen then reloads the pack so the line shows it as it is now. While the
   // editor holds anything not saved (`waiting`, shareWait.ts), Share waits: under it, a change
-  // that found no room says so; an edit still open says "Finish editing first" in its tip only,
-  // so nothing moves while the player types.
-  import { onDestroy, untrack } from 'svelte';
+  // that found no room says so; an edit still open says "Finish editing first." there only once the
+  // player taps the waiting button or a share is held (`waitNote`), so nothing moves while they type.
+  // Magic words said while Share waits hold the share for this pack: it goes once the edit is
+  // saved or discarded, with the line on screen (`heldShare`); "Not now", Private or leaving drop it.
+  import { onDestroy, tick, untrack } from 'svelte';
   import type { PackGameId } from '../app.config';
   import Button from './Button.svelte';
   import MagicWords from './MagicWords.svelte';
@@ -28,7 +30,7 @@
   import { canShare, cleanDescription, failureWords, hasPass, shareByHand, shareFailure, shareProblem, shareStatusNow } from '../lib/library';
   import { NO_ROOM, ownPack, packPayload, setPackPrivate, type AnyPack } from '../lib/packfile';
   import { editorChoice } from '../lib/shareChoice.svelte';
-  import { FINISH_EDITING, type ShareWait } from '../lib/shareWait';
+  import { FINISH_EDITING, heldShare, waitNote, type ShareWait } from '../lib/shareWait';
   import { sfx } from '../lib/sound';
 
   let { game, pack, waiting = '', onmarks, onreload }: {
@@ -69,8 +71,13 @@
   });
   /** The description on screen is not the one the library has. */
   const retyped = $derived(!!saved && saved.shared === true && choice.value.description !== cleanDescription(game, saved.blurb));
+  /** A share asked for while Share waits: the id of the pack it is for, sent once nothing waits (`heldShare`). */
+  let held = $state<string | null>(null);
+  /** The player tapped Share while it waits for an open edit: the line under it says why, until the wait ends. */
+  let tapped = $state(false);
   const problem = $derived.by(() => {
-    if (waiting === 'noRoom') return NO_ROOM;
+    const why = waitNote(waiting, tapped || held !== null);
+    if (why) return why;
     const check = status === 'off' || status === 'sending' || (status === 'current' && !retyped) ? undefined : saved;
     return check ? shareProblem(game, pack) : null;
   });
@@ -92,17 +99,43 @@
     else asking = true;
   }
 
-  // Once the magic words are said here, the share carries on by itself.
+  // Once the magic words are said here, the share carries on by itself: at once, or held until
+  // the edit open in the editor is saved or discarded.
   $effect(() => {
     if (asking && hasPass()) {
       asking = false;
-      untrack(() => void send());
+      untrack(() => (waiting ? (held = pack.id) : void send()));
     }
   });
 
+  // The wait ends: a held share goes, once the line has rendered the pack as it is now (what is sent is what it showed).
+  $effect(() => {
+    const w = waiting;
+    const next = heldShare(held, pack.id, w);
+    untrack(() => {
+      if (!w) tapped = false;
+      if (next === 'drop') held = null;
+      if (next === 'send') void tick().then(release);
+    });
+  });
+
+  function release() {
+    if (left || heldShare(held, pack.id, waiting) !== 'send') return;
+    held = null;
+    // The edit left the pack one the library would not take: the reason shows under the button instead.
+    if (!problem) void send();
+  }
+
+  /** A tap on Share while it waits for an open edit: the line under it says why. */
+  function tap() {
+    if (waiting === 'editing') tapped = true;
+  }
+
   /** The share this screen started, while it is on its way: leaving the screen stops it. */
   let going: AbortController | null = null;
-  onDestroy(() => going?.abort());
+  /** The screen has gone: a held share is dropped with it. */
+  let left = false;
+  onDestroy(() => { left = true; going?.abort(); });
 
   async function send() {
     if (status === 'sending' || waiting) return;
@@ -135,6 +168,7 @@
     if (!setPackPrivate(game, pack.id, on)) { note = NO_ROOM; return; }
     choice.isPrivate = on;
     asking = false;
+    held = null;
     confirming = !on;
     marked();
   }
@@ -155,7 +189,7 @@
 
 {#if saved && (isPrivate || status !== 'off')}
   <!-- The line stays while the magic words are asked for: a share goes only with it on screen. -->
-  {@const line = isPrivate || status !== 'new' || confirming || asking}
+  {@const line = isPrivate || status !== 'new' || confirming || asking || held !== null}
   <div class="share" class:wide={line}>
     {#if line}<ShareLine {choice} onprivate={flip} what={goes} brief={goesBrief} />{/if}
     {#if isPrivate}
@@ -165,21 +199,27 @@
     {:else if confirming}
       <p class="small">Anyone can see and import it.</p>
       <div class="row">
-        <Button size="sm" onclick={go} disabled={!!problem || !!waiting} tip={waiting === 'editing' ? FINISH_EDITING : 'Puts the pack in Community under your username'}>Share it</Button>
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <span class="hold" class:waits={waiting === 'editing'} data-tip={waiting === 'editing' ? FINISH_EDITING : undefined} onclick={tap}>
+          <Button size="sm" onclick={go} disabled={!!problem || !!waiting} tip={waiting === 'editing' ? FINISH_EDITING : 'Puts the pack in Community under your username'}>Share it</Button>
+        </span>
         <Button size="sm" variant="ghost" onclick={() => (confirming = false)}>Cancel</Button>
       </div>
       {#if problem}<p class="faint small">{problem}</p>{/if}
     {:else}
       {#if status === 'changed' || retyped}<p class="done faint">Shared in Community · changed since</p>
       {:else if status === 'unsent'}<p class="done faint">This phone has no record of sharing it.</p>{/if}
-      <Button variant="secondary" size="sm" onclick={start} disabled={status === 'sending' || !!problem || !!waiting || asking} tip={waiting === 'editing' ? FINISH_EDITING : status === 'changed' || retyped ? 'Updates the copy in Community with your changes' : 'Puts this pack in Community for anyone to import'}>{LABEL[status]}</Button>
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <span class="hold" class:waits={waiting === 'editing'} data-tip={waiting === 'editing' ? FINISH_EDITING : undefined} onclick={tap}>
+        <Button variant="secondary" size="sm" onclick={start} disabled={status === 'sending' || !!problem || !!waiting || asking || held !== null} tip={waiting === 'editing' ? FINISH_EDITING : status === 'changed' || retyped ? 'Updates the copy in Community with your changes' : 'Puts this pack in Community for anyone to import'}>{LABEL[status]}</Button>
+      </span>
       {#if problem}<p class="faint small">{problem}</p>{/if}
     {/if}
     {#if asking}
       {#if hasKey()}<p class="faint small">Sharing needs the magic words; this phone uses the host's key.</p>
       {:else}<MagicWords intro="Sharing needs the magic words. Say the ones the host told you:" />{/if}
-      <Button size="sm" variant="ghost" onclick={() => (asking = false)}>Not now</Button>
     {/if}
+    {#if asking || held !== null}<Button size="sm" variant="ghost" onclick={() => { asking = false; held = null; }}>Not now</Button>{/if}
     {#if note}<p class="bad small" role="status">{note}</p>{/if}
   </div>
 {/if}
@@ -190,6 +230,9 @@
   .share.wide { flex: 1 0 100%; order: 1; }
   .share :global(.line) { align-self: stretch; }
   .row { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+  /* While Share waits for an open edit, a tap on it lands here, so the line under it can say why. */
+  .hold { display: flex; }
+  .hold.waits :global(.btn) { pointer-events: none; }
   .share p { margin: 0; }
   .small, .done { font-size: 0.9rem; }
   .bad { color: var(--bad-ink); font-weight: 600; }

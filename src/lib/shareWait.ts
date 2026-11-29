@@ -7,7 +7,7 @@
 // what is on screen and in storage, never from a flag a save sets and another clears.
 import type { PackGameId } from '../app.config';
 import { madeFromRequest, neutralDescription } from './content';
-import { ownPack, packParts, type AnyPack } from './packfile';
+import { NO_ROOM, ownPack, packParts, type AnyPack } from './packfile';
 import { packWrites } from './packWrites.svelte';
 
 /** Nothing to wait for; an edit is open or the screen differs from storage; the same after a save found no room. */
@@ -29,6 +29,27 @@ export function shareWait(game: PackGameId, o: { editing: boolean; shown: AnyPac
   if (!o.shown || !o.stored) return '';
   if (!o.editing && print(game, o.shown) === print(game, o.stored)) return '';
   return o.failed ? 'noRoom' : 'editing';
+}
+
+/**
+ * What the one line under a waiting Share says: a save that found no room, always; an open edit,
+ * only once the player asked to share (`asked`: tapped the waiting button, or a share is held), so
+ * nothing appears while they type.
+ */
+export function waitNote(waiting: ShareWait, asked: boolean): string {
+  if (waiting === 'noRoom') return NO_ROOM;
+  return waiting === 'editing' && asked ? FINISH_EDITING : '';
+}
+
+/**
+ * A share the player asked for while Share waits (the magic words said during an edit) is held
+ * for its pack (`held`: that pack's id): sent once nothing waits, dropped if the editor shows
+ * another pack. Leaving the screen drops it too (it is the screen's own state).
+ */
+export function heldShare(held: string | null, id: string, waiting: ShareWait): 'none' | 'hold' | 'send' | 'drop' {
+  if (held === null) return 'none';
+  if (held !== id) return 'drop';
+  return waiting ? 'hold' : 'send';
 }
 
 /** `shareWait` against the pack as saved now, read again after every pack write. */

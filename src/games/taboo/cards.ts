@@ -38,6 +38,20 @@ export function cardProblems(c: TabooCard): string[] {
 /** A card as the line `parseCards` reads: "Word: one, two, three, four, five". */
 export const cardLine = (c: TabooCard): string => `${c.word}: ${c.banned.join(', ')}`;
 
+/** A card's fields as typed in its form (CardForm.svelte): kept by the editor, so a form shown again shows them. */
+export interface CardDraft { word: string; banned: string[] }
+
+/** The form's fields for `c`, or empty ones for a new card. */
+export const draftOf = (c?: TabooCard): CardDraft =>
+  ({ word: c?.word ?? '', banned: Array.from({ length: BANNED_COUNT }, (_, i) => c?.banned[i] ?? '') });
+
+/**
+ * The editor's add box holds something not saved: a card typed in it, or text in the paste box,
+ * whichever of the two is shown (the other keeps its text for when it is shown again).
+ */
+export const addHolds = (card: CardDraft, pasted: string): boolean =>
+  !!clean(card.word) || card.banned.some((b) => !!clean(b)) || !!pasted.trim();
+
 /** A card with every field trimmed. */
 export const tidy = (c: TabooCard): TabooCard => ({ word: clean(c.word), banned: c.banned.map(clean) });
 

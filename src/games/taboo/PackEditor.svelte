@@ -24,7 +24,7 @@
   import { customTaboo, slugify, tabooPacks, type TabooCard, type TabooPack } from '../../lib/content';
   import { matches, sorted, type SortKey } from '../../lib/listing';
   import { reveal } from '../../lib/panel';
-  import { cardId, clean, parseCards } from './cards';
+  import { addHolds, cardId, clean, draftOf, parseCards } from './cards';
   import { selectPack } from './persist';
   import { FIX, MORE_RANGE, moreCards } from './generate';
   import { marksNow, withMarksOf } from '../../lib/library';
@@ -74,10 +74,10 @@
 
   /** The last save found no room (what a waiting Share says). */
   let unsaved = $state(false);
-  /** Something is typed in the add form (one card, or the paste box). */
-  let addTyped = $state(false);
-  /** Share waits while a card is open or being typed, or the name field holds one not saved (shareWait.ts). */
-  const waiting = $derived(shareWaitNow('taboo', { editing: editing !== null || (pasting ? !!pasteText.trim() : addTyped), shown: pack && { ...pack, name: clean(name) }, failed: unsaved }));
+  /** The card being typed in the add form, kept here: the form comes and goes (Paste many, Add more, Fix), what was typed stays. */
+  let addDraft = $state(draftOf());
+  /** Share waits while a card is open, the add form or paste box holds anything, or the name field holds one not saved (shareWait.ts). */
+  const waiting = $derived(shareWaitNow('taboo', { editing: editing !== null || addHolds(addDraft, pasteText), shown: pack && { ...pack, name: clean(name) }, failed: unsaved }));
 
   /** Saves the pack and shows it as saved; false when there was no room (nothing changed: what was typed stays where it was typed). */
   function save(next: TabooPack): boolean {
@@ -252,14 +252,14 @@
           <div class="add">
             <div class="add-head">
               <h3>{pasting ? 'Paste many' : 'Add a card'}</h3>
-              <button class="link" onclick={() => { pasting = !pasting; addTyped = false; pasteNote = ''; pasteBad = []; }} data-tip={pasting ? 'Type in one card at a time' : 'Add a whole list of cards at once'}>{pasting ? 'Type one' : 'Paste many'}</button>
+              <button class="link" onclick={() => { pasting = !pasting; pasteNote = ''; pasteBad = []; }} data-tip={pasting ? 'Type in one card at a time' : 'Add a whole list of cards at once'}>{pasting ? 'Type one' : 'Paste many'}</button>
             </div>
             {#if pasting}
               <p class="faint hint">One card per line: the word, a colon, then its five banned words split by commas. For example <i>Pizza: Cheese, Slice, Pepperoni, Italian, Delivery</i></p>
               <textarea rows="5" bind:value={pasteText} aria-label="Cards to paste, one per line" placeholder="Pizza: Cheese, Slice, Pepperoni, Italian, Delivery"></textarea>
               <Button variant="secondary" disabled={!pasteText.trim()} onclick={addPasted}>Add cards</Button>
             {:else}
-              <CardForm submit="+ Add card" onsave={add} focusId="add-word" bind:typed={addTyped} />
+              <CardForm submit="+ Add card" onsave={add} focusId="add-word" bind:draft={addDraft} />
             {/if}
             {#if pasteNote}
               <p class="note" role="status">{pasteNote}</p>
