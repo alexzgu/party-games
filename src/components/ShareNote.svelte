@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onLibraryNote } from '../lib/library';
 
-  // The small note a failed Community share leaves, on whatever page the player is by then
+  // The small note about sharing (a failed Community share, a save that sent nothing, where a
+  // split put the rest: library.ts `libraryNote`), on whatever page the player is by then
   // (a make page has usually gone back to the pack list). It fades on its own, later the more there
   // is to read; saving never waits.
   let note = $state('');

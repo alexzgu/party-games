@@ -123,4 +123,19 @@ export function tidyBoard(b: QuizBoard): QuizBoard {
 }
 
 /** How a pack reads as lines for "Remake" (lib/remake.ts). */
+/**
+ * What a board shares, in a few words: "5 categories, 25 clues" (written clues only: a draft's
+ * empty tiles go as empty); `brief`, for a phone's width, the clues only ("25 clues").
+ */
+export function boardSize(b: Pick<QuizBoard, 'categories'>, brief = false): string {
+  const n = b.categories.length;
+  const clues = b.categories.reduce((k, c) => k + c.clues.filter((q) => q.clue.trim()).length, 0);
+  const said = `${clues} ${clues === 1 ? 'clue' : 'clues'}`;
+  return brief ? said : `${n} ${n === 1 ? 'category' : 'categories'}, ${said}`;
+}
+
+/** The board's category names as saving writes them (a blank one is "Category N"), in order, for the one-line list a save shows. */
+export const categoryNames = (b: Pick<QuizBoard, 'categories'>): string =>
+  b.categories.map((c, i) => c.name.trim() || `Category ${i + 1}`).join(', ');
+
 export const remakeLines: PackLines<QuizBoard> = { what: 'quiz answers, as category: answer', lines: (b) => b.categories.flatMap((c) => c.clues.map((q) => `${c.name}: ${q.answer}`)) };

@@ -109,6 +109,8 @@ describe('asking for changes on a board', () => {
       { name: 'Snacks', clues: [{ clue: 'Sold by the bucket at the movies.', answer: 'Popcorn' }, { clue: 'Chips piled with melted cheese.', answer: 'Nachos' }] },
     ],
   };
+  /** The board's lines as the change's block of the list as kept carries them, each without its "- ". */
+  const keptIn = (turns: { content: string }[]) => (/<kept>\n([^]*?)\n<\/kept>/.exec(turns[0].content)?.[1] ?? '').split('\n').map((l) => l.replace(/^- /, ''));
   const turnsFor = (b: typeof board) => {
     const { game } = boardChange(b, () => b);
     const o = { request: 'space and snacks', asked: game.max, kept: boardClues(b), removed: [], earlier: [], ask: 'harder', avoid: [], named: true };
@@ -122,12 +124,12 @@ describe('asking for changes on a board', () => {
 
   it('sends the board as it stands, row by row, and asks for the whole board again at its size', () => {
     const { turns, part } = turnsFor(board);
-    expect(turns.map((t) => t.role)).toEqual(['user', 'assistant', 'user']);
-    expect(turns[0].content).toBe(buildPrompt('space and snacks', 2, 2).replace(`\n${NAME_ASK}`, ''));
-    expect(turns[1].content).toBe('Space | 1 | This planet is nicknamed the Red Planet. | Mars\nSnacks | 1 | Sold by the bucket at the movies. | Popcorn\nSnacks | 2 | Chips piled with melted cheese. | Nachos');
+    expect(turns.map((t) => t.role)).toEqual(['user']);
+    expect(turns[0].content.startsWith(`${buildPrompt('space and snacks', 2, 2).replace(`\n${NAME_ASK}`, '')}\n\n`)).toBe(true);
+    expect(keptIn(turns)).toEqual(['Space | 1 | This planet is nicknamed the Red Planet. | Mars', 'Snacks | 1 | Sold by the bucket at the movies. | Popcorn', 'Snacks | 2 | Chips piled with melted cheese. | Nachos']);
     expect(part.counts).toEqual({ all: 4 });
-    expect(turns[2].content).toContain('Write the whole list again: exactly 2 categories with 2 levels each: 4 lines in all');
-    expect(turns[2].content.endsWith(NAME_ASK)).toBe(true);
+    expect(turns[0].content).toContain('Write the whole list again: exactly 2 categories with 2 levels each: 4 lines in all');
+    expect(turns[0].content.endsWith(NAME_ASK)).toBe(true);
   });
 
   it('counts a clue as kept only when its clue and answer are both unchanged', () => {
@@ -148,7 +150,7 @@ describe('asking for changes on a board', () => {
       ],
     };
     const { turns } = turnsFor(own);
-    const lines = turns[1].content.split('\n');
+    const lines = keptIn(turns);
     expect(lines).toHaveLength(4);
     for (const l of lines) expect(l.split('|')).toHaveLength(4);
     let cur = { ...own, categories: own.categories.map((c) => ({ ...c, clues: c.clues.map(() => ({ clue: '', answer: '' })) })) };

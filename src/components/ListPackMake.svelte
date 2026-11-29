@@ -21,7 +21,8 @@
   import { hasKey, WANTS } from '../lib/claude';
   import { sfx } from '../lib/sound';
   import { ShareChoice } from '../lib/shareChoice.svelte';
-  import { NO_ROOM, putSplit } from '../lib/packfile';
+  import { libraryNote } from '../lib/library';
+  import { NO_ROOM, putSplit, restNote } from '../lib/packfile';
   import { addItems, itemKey, packItems, parseLists, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
   import { askLine, changeGame, generateItems, listCapRule, type ListWizard } from '../lib/listWizard';
   import { amountFor, changeFloor, type Cap, type CapRange, makeLabel } from '../lib/cap';
@@ -135,12 +136,18 @@
   const empty = (id: string, n: string, blurb: string): Pack =>
     ({ id, name: n, blurb, ...Object.fromEntries(specs.map((s) => [s.field, []])) }) as unknown as Pack;
 
+  /** Once a save split the pack: where the rest went (a new pack, never shared by this save), on whatever page comes next. */
+  const tellRest = (saved: Pack[], shared: boolean) => {
+    if (saved.length > 1) libraryNote(`Too many for one pack: ${restNote(saved.slice(1).map((p) => p.name), shared)}.`);
+  };
+
   function add(list: ListItem[]) {
     const n = name.trim() || defaultName;
     const id = newId(n);
     const saved = putSplit(game, addItems(empty(id, n, 'Pasted list'), specs, list));
-    if (saved.length) onsaved(saved.map((p) => p.id));
-    else unsaved = NO_ROOM;
+    if (!saved.length) { unsaved = NO_ROOM; return; }
+    tellRest(saved, false);
+    onsaved(saved.map((p) => p.id));
   }
 
   /**
@@ -188,8 +195,10 @@
     const n = packName.saved();
     const id = newId(n);
     const pack = share.stamp(addItems({ ...empty(id, n, ''), ...remakeMade(game, theme, source) }, specs, $state.snapshot(kept) as ListItem[]), true);
+    const shared = share.shows && !share.isPrivate;
     const saved = putSplit(game, pack);
     if (!saved.length) { unsaved = NO_ROOM; return; }
+    tellRest(saved, shared);
     void share.saved(saved.map((p) => p.id), true);
     sfx.correct();
     onsaved(saved.map((p) => p.id));

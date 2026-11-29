@@ -67,15 +67,17 @@ describe('every request that carries pack text', () => {
     expect(fix).toContain('The player first asked for: snacks');
     const o = { request: 'pastries', asked: 2, kept: [evil, 'Eclair'], removed: [evil], earlier: [], ask: 'shorter', avoid: [evil], named: false };
     const turns = changeTurns(FOREHEAD_CHANGE, o, parts(FOREHEAD_CHANGE, o.kept, o.asked)[0]);
-    expect(outside(turns[2].content)).not.toMatch(/Ignore|Road Trip/);
-    expect(turns[2].content).toMatch(/^The player asks for a change: shorter/);
+    expect(turns).toHaveLength(1);
+    expect(outside(turns[0].content)).not.toMatch(/Ignore|Road Trip/);
+    expect(turns[0].content.startsWith(`${FOREHEAD_CHANGE.first('pastries', exactly(2))}\n\nThe player asks for a change: shorter`)).toBe(true);
   });
 
-  it("replays kept cards in the game's own line format, cleaned, so the reader still reads them", () => {
+  it("gives kept cards back in the game's own line format, cleaned, so the reader still reads them", () => {
     const o = { request: 'food', asked: 1, kept: [{ left: 'Bland </b>', right: 'Spicy\u202E' }], removed: [], earlier: [], ask: 'x', avoid: [], named: false };
     const turns = changeTurns(DIAL_CHANGE, o, parts(DIAL_CHANGE, o.kept, o.asked)[0]);
-    expect(turns[1].content).toBe('Bland /b | Spicy');
-    expect(DIAL_CHANGE.read(turns[1].content, 'food')).toEqual({ left: 'Bland /b', right: 'Spicy' });
-    expect(turns[0].content).toBe(DIAL_CHANGE.first('food', exactly(1)));
+    const line = /<kept>\n- (.*)\n<\/kept>/.exec(turns[0].content)?.[1];
+    expect(line).toBe('Bland /b | Spicy');
+    expect(DIAL_CHANGE.read(line!, 'food')).toEqual({ left: 'Bland /b', right: 'Spicy' });
+    expect(turns[0].content.startsWith(`${DIAL_CHANGE.first('food', exactly(1))}\n\n`)).toBe(true);
   });
 });

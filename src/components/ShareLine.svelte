@@ -8,14 +8,21 @@
   // Private switch. With Private on it says the pack is not shared to Community (Fizzwick still
   // sees its cards when asked to work on it), and, for a pack the library already has, that
   // switching stops its updates (the public copy cannot be withdrawn). Adding to a pack that is
-  // shared already sends the whole pack, so the line says so. While it shows, it marks the choice
+  // shared already sends the whole pack, so the line says so. A screen can say what goes in a few
+  // words (`what`: a Big Board's "5 categories, 25 clues", an update's "143 words, with your edits
+  // since"; `brief` on a phone), as part of the line's text: "Public (25 clues) as Sam:", an
+  // update on a phone "All 143 words (edited) as Sam:". While it shows, it marks the choice
   // as on screen: only then can a save publish (`ShareChoice.onScreen`); each time it renders, it
   // records the description it shows and the content it shows it for (`ShareChoice.seen`), which
   // is what a share then sends.
-  let { choice, onprivate, forNew = false }: {
+  let { choice, onprivate, forNew = false, what = '', brief = '' }: {
     choice: ShareChoice;
     /** The screen can also save into one of the player's packs: the line says it is for a new pack only. */
     forNew?: boolean;
+    /** What goes, in a few words, shown after where it goes ("5 categories, 25 clues"); none: nothing more is said. */
+    what?: string;
+    /** `what` for a phone's width, shorter ("25 clues"); none: `what`. */
+    brief?: string;
     /** The switch was flipped; without this the choice itself takes it (a review saves it later). */
     onprivate?: (on: boolean) => void;
   } = $props();
@@ -29,6 +36,11 @@
 
   $effect(() => choice.onScreen());
   $effect(() => choice.seen(text, print));
+
+  /** The whole line in words, for its tip: a narrow screen may cut the username, or what goes. */
+  const tip = $derived(what
+    ? `Goes to Community as ${username}: ${what}.${choice.updates ? ' The whole pack goes, every card in it, not just these.' : ''}`
+    : choice.updates ? 'The whole pack goes to Community, every card in it, not just these' : undefined);
 
   const PRIVATE_TIP = "Stays out of Community. Fizzwick still sees this pack's cards when you ask him to work on it.";
 
@@ -48,7 +60,10 @@
     {/if}
   {:else}
     <label class="what">
-      <span class="as" data-tip={choice.updates ? 'The whole pack goes to Community, every card in it, not just these' : undefined}><span class="long">{forNew ? 'A new pack is shared to Community' : choice.updates ? 'Whole pack shared to Community' : 'Shared to Community'}</span><span class="short">{forNew ? 'New pack public' : choice.updates ? 'Whole pack' : 'Public'}</span> as <b>{username}</b>:</span>
+      <span class="as" data-tip={tip}>
+        <span class="lead"><span class="long">{forNew ? 'A new pack is shared to Community' : choice.updates ? (what ? 'Whole pack to Community' : 'Whole pack shared to Community') : 'Shared to Community'}{what ? ` (${what})` : ''}</span><span class="short">{choice.updates && !forNew && what ? `All ${brief || what}` : `${forNew ? 'New pack public' : choice.updates ? 'Whole pack' : 'Public'}${what ? ` (${brief || what})` : ''}`}</span></span>
+        <span class="who">as <b>{username}</b>:</span>
+      </span>
       <input type="text" value={text} oninput={(e) => (choice.text = e.currentTarget.value)} maxlength={DESCRIPTION_MAX}
         placeholder={neutralDescription(choice.game)} autocomplete="off" enterkeyhint="done" aria-label="Description in Community" />
     </label>
@@ -63,9 +78,13 @@
 <style>
   .line { container-type: inline-size; display: flex; align-items: center; gap: var(--s-2); min-width: 0; font-size: 0.8rem; color: var(--text-faint); line-height: 1.2; }
   .what { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--s-1); }
-  /* A long username gives way before the field does. */
-  .as { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .as b { color: var(--text-dim); font-weight: 600; }
+  /* Where it goes and what goes come first; a long username gives way before them, and they before the field does. */
+  .as { flex: 0 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 0.25em; }
+  .as > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Never shrunk by a fraction of a pixel (which would cut its end): it gives way only once it alone is too long. */
+  .lead { flex: none; max-width: 100%; }
+  .who { flex: 0 1 auto; }
+  .who b { color: var(--text-dim); font-weight: 600; }
   .short { display: none; }
   .warn { color: var(--c-pass); white-space: nowrap; }
   .what > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -82,6 +101,10 @@
   .priv input:checked + .track .thumb { transform: translateX(12px); background: var(--on-accent); }
   .priv input:focus-visible + .track { outline: 3px solid var(--accent); outline-offset: 2px; }
   /* A phone's width: the short words, so the field keeps room on one line. */
+  /* A popup's width: the field gives a little more room to the words. */
+  @container (max-width: 19rem) {
+    .what input { flex-basis: 3rem; min-width: 3rem; }
+  }
   @container (max-width: 26rem) {
     .long { display: none; }
     .short { display: inline; }

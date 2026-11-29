@@ -17,7 +17,7 @@
   import { sfx } from '../lib/sound';
   import { withMarksOf } from '../lib/library';
   import type { ShareChoice } from '../lib/shareChoice.svelte';
-  import { NO_ROOM, putSplit, tooLong, type AnyPack } from '../lib/packfile';
+  import { NO_ROOM, putSplit, restNote, tooLong, type AnyPack } from '../lib/packfile';
   import { addItems, editProblem, findItems, itemKey, LIST_MAX, listOf, packItems, removeItem, setItem, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
   import { listCapRule, moreItems, type ListWizard } from '../lib/listWizard';
   import type { CapRange } from '../lib/cap';
@@ -121,13 +121,16 @@
     return false;
   }
 
-  /** Saves the pack, as several when it is too long for one, and says where the rest went. */
+  /**
+   * Saves the pack, as several when it is too long for one, and says where the rest went: a new
+   * pack of the player's own, never shared by this save (its editor offers Share).
+   */
   function saveParts(next: Pack): Pack[] {
     const saved = putSplit(game, next);
     if (!saved.length) { notice = NO_ROOM; return saved; }
     notice = '';
     pack = packs().find((p) => p.id === id) ?? null;
-    if (saved.length > 1) notice = `Too long for one pack (${LIST_MAX} ${specs.length > 1 ? 'in each list' : specs[0].many} at most). The rest is in ${saved.slice(1).map((p) => `“${p.name}”`).join(' and ')}.`;
+    if (saved.length > 1) notice = `Too long for one pack (${LIST_MAX} ${specs.length > 1 ? 'in each list' : specs[0].many} at most): ${restNote(saved.slice(1).map((p) => p.name), pack?.shared === true)}.`;
     return saved;
   }
 

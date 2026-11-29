@@ -33,6 +33,7 @@
     title = '🧙 Add more',
     accent,
     capOf = capRule,
+    grows = (k) => k.length,
   }: {
     game: PackGameId;
     /** The pack added to, as saved: what decides whether saving shares it, and its description. */
@@ -63,6 +64,8 @@
     accent?: string;
     /** The review's rule over the cap, for a game with several lists (one list: the cap itself). */
     capOf?: (cap: Cap) => CapRule<T> | null;
+    /** How many the kept items add to the pack's size (the line of a shared pack says the whole size); none: one each. */
+    grows?: (kept: T[]) => number;
   } = $props();
 
   // svelte-ignore state_referenced_locally
@@ -147,7 +150,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring more {noun}…</p>
     {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
-    <Triage {items} {keyOf} {streaming} {cut} cap={range ? capOf(count) : null} wizard {share} onsave={(kept: T[]) => { unsaved = onadd(kept, share) || ''; }} oncancel={cancel} onmore={range && keyed ? run : undefined} {item} />
+    <Triage {items} {keyOf} {streaming} {cut} cap={range ? capOf(count) : null} wizard {share} shareAdds={grows} onsave={(kept: T[]) => { unsaved = onadd(kept, share) || ''; }} oncancel={cancel} onmore={range && keyed ? run : undefined} {item} />
   {/if}
 </Screen>
 

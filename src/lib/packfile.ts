@@ -11,7 +11,7 @@ import { APP, gameName, GAMES, RETIRED_GAMES, type PackGameId } from '../app.con
 import {
   customBrawl, customDecks, customGibberish, customHand, customQuick, customQuiz, customLikely, customRather, customSketch, customSnark, customSpectra, customTaboo, customTrivia, slugify,
   type BrawlPack, type GibberishCard, type HandPack, type SketchPack, type GibberishPack, type QuickPack, type QuizBoard, type QuizCategory, type RatherPack, type SnarkPack, type TriviaPack, type LikelyPack,
-  type Spectrum, type SpectrumPack, type TabooCard, type TabooPack, type WordDeck, madeFromRequest, marksOf, neutralDescription, type Marks,
+  type Spectrum, type SpectrumPack, type TabooCard, type TabooPack, type WordDeck, madeFromRequest, neutralDescription, type Marks,
 } from './content';
 import { MAX_ITEM_CHARS, MAX_WORDS_PER_ITEM } from '../games/forehead/words';
 import { DEFAULT_ICON, oneIcon } from './icon';
@@ -386,15 +386,24 @@ export const NO_ROOM = 'There is no room left on this device to save that. Nothi
 
 /**
  * Saves the player's own list pack under its own id, as several packs when it is too long for one:
- * all of them, or none (an empty list) when there is no room.
+ * all of them, or none (an empty list) when there is no room. A part split off is a new pack of the
+ * player's own, never marked shared (only its own upload can do that): it keeps only Private, from
+ * the pack as stored now (never the copy handed in), so a private pack's parts stay private.
  */
 export function putSplit<P extends object>(game: PackGameId, pack: P): P[] {
   const own = pack as unknown as AnyPack;
   const fresh = namer(game, own);
   const parts = splitPack(own, fieldsOf(game), SHAPE.itemsMax, () => fresh(own, true));
-  // A part split off takes the marks the pack has stored now, never the ones of the copy handed in.
   const was = ownPack(game, own.id);
-  return STORES[game].putAll(parts, () => (was ? marksOf(was) : {})) ? (parts as unknown as P[]) : [];
+  return STORES[game].putAll(parts, () => (was?.private === true ? { private: true } : {})) ? (parts as unknown as P[]) : [];
+}
+
+/**
+ * Where a split put the rest of a pack, for the note after the save: "the rest are in “Mine (2)”",
+ * and, when the pack itself is (or is being) shared, that the rest is not.
+ */
+export function restNote(names: readonly string[], shared: boolean): string {
+  return `the rest are in ${names.map((n) => `“${n}”`).join(' and ')}${shared ? ', not shared to Community' : ''}`;
 }
 
 /**

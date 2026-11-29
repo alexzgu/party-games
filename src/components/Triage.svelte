@@ -29,6 +29,7 @@
     cut = false,
     fix = null,
     share = null,
+    shareAdds = (k) => k.length,
   }: {
     items: T[];
     keyOf: (t: T) => string;
@@ -56,6 +57,8 @@
     fix?: CardFix<T, A> | null;
     /** What saving shares to Community: its line shows above Save whenever saving would publish. */
     share?: ShareChoice | null;
+    /** How many the kept items add to the pack's size, for the line of an update (`ShareChoice.whole`); none: one each. */
+    shareAdds?: (kept: T[]) => number;
   } = $props();
   // A review starts with its own share choice: nothing typed, and Private off, from an earlier one.
   untrack(() => share?.reset());
@@ -163,7 +166,7 @@
         {#if onmore}<LinkButton onclick={() => onmore(room)} tip="Asks Fizzwick for the missing ones">Top up</LinkButton>{/if}
       </p>
     {/if}
-    {#if share?.shows}<ShareLine choice={share} />{/if}
+    {#if share?.shows}<ShareLine choice={share} what={share.whole(shareAdds(kept))} brief={share.whole(shareAdds(kept), true)} />{/if}
     <Button onclick={() => onsave(kept)} disabled={kept.length === 0 || writing} size="lg" tip="Keeps these and leaves out the dropped ones">{saveLabel} {kept.length}</Button>
     <div class="row">
       {#if onmore}<Button variant="secondary" onclick={() => onmore()} disabled={writing} tip="Asks Fizzwick for another batch to add to these">More</Button>{/if}

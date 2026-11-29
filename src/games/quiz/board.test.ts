@@ -65,3 +65,19 @@ describe('board editor', () => {
     expect('custom' in b).toBe(false);
   });
 });
+
+describe('what saving a board shares', () => {
+  it('is said in a few words: its categories and written clues, a draft\'s empty tiles not counted', () => {
+    expect(e.boardSize(filled())).toBe('3 categories, 9 clues');
+    const one = e.setClue(e.blankBoard('One', 1, 2), 0, 0, { clue: 'The red planet.', answer: 'Mars' });
+    expect(e.boardSize(one)).toBe('1 category, 1 clue');
+    expect(e.boardSize(e.setClue(one, 0, 1, { clue: '   ', answer: 'x' }))).toBe('1 category, 1 clue');
+    expect(e.boardSize(filled(), true)).toBe('9 clues'); // a phone's width
+  });
+
+  it('lists the category names as saving writes them', () => {
+    const b = e.renameCategory(e.renameCategory(filled(), 0, '  Space Facts '), 1, '');
+    expect(e.categoryNames(b)).toBe(`Space Facts, Category 2, ${b.categories[2].name}`);
+    expect(e.categoryNames(b)).toBe(e.tidyBoard(b).categories.map((c) => c.name).join(', '));
+  });
+});

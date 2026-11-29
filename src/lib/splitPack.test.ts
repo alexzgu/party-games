@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { customHand, type HandPack } from './content';
-import { exportFile, importPacks, NO_ROOM, putSplit, savedNames, savePacks, tooLong } from './packfile';
+import { exportFile, importPacks, NO_ROOM, putSplit, restNote, savedNames, savePacks, tooLong } from './packfile';
 import { namesNote, shareProblem } from './library';
 
 beforeEach(() => {
@@ -15,15 +15,27 @@ const pack = (answers: number, prompts = 60, id = 'mine', name = 'Mine'): HandPa
 
 describe('a pack too long for one', () => {
   it('is saved as packs that can each be shared, nothing lost or repeated', () => {
-    // A shared pack grown too long: every part takes the marks it has stored, never the copy's.
+    // A shared pack grown too long: it keeps the marks it has stored; the part split off is a new
+    // pack, never marked shared (only its own upload marks it), whatever the copy says.
     customHand.put(pack(1), () => ({ shared: true }));
     const saved = putSplit('hand', { ...pack(501), shared: true });
-    expect(customHand.all().map((p) => [p.name, p.prompts.length, p.answers.length, p.shared])).toEqual([['Mine', 30, 251, true], ['Mine (2)', 30, 250, true]]);
+    expect(customHand.all().map((p) => [p.name, p.prompts.length, p.answers.length, p.shared])).toEqual([['Mine', 30, 251, true], ['Mine (2)', 30, 250, undefined]]);
     // The first keeps its id; the other gets one nothing ever had, so sharing it replaces nothing.
     expect(saved[0].id).toBe('mine');
     expect(saved[1].id).toMatch(/^mine-[a-z0-9]{12,}$/);
     expect(customHand.all().flatMap((p) => p.answers)).toEqual(pack(501).answers);
     expect(saved.map((p) => [shareProblem('hand', p), tooLong('hand', p)])).toEqual([[null, false], [null, false]]);
+  });
+
+  it("keeps a private pack's parts private", () => {
+    customHand.put(pack(1), () => ({ private: true }));
+    putSplit('hand', { ...pack(501), private: undefined });
+    expect(customHand.all().map((p) => [p.name, p.private, p.shared])).toEqual([['Mine', true, undefined], ['Mine (2)', true, undefined]]);
+  });
+
+  it('says where the rest went, and that it is not shared when the pack is', () => {
+    expect(restNote(['Mine (2)'], false)).toBe('the rest are in “Mine (2)”');
+    expect(restNote(['Mine (2)', 'Mine (3)'], true)).toBe('the rest are in “Mine (2)” and “Mine (3)”, not shared to Community');
   });
 
   it('is shown before saving under the names it is saved under, worked out again as packs come', () => {

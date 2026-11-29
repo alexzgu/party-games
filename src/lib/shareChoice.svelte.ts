@@ -6,12 +6,16 @@
 // description it shows and the content it shows it for (`seen`), and only a value read then can
 // publish (`value`): exactly that description, for exactly that content. The save stamps the
 // pack's content with it (`stamp`), then writes its marks and shares it (`saved`), so nothing goes
-// out that was not on screen. A choice belongs to one review of one pack: it starts afresh with a
-// new review or run (`reset`) and for another destination pack.
+// out that was not on screen. A review that adds to a saved pack is bound to that pack as it was
+// when the review first showed it: changed somewhere else since, the additions are saved but
+// nothing is sent. Adding to a pack already shared, the line says what goes (`whole`): the whole
+// pack's size, and whether it was edited since its last share. A choice belongs to one review of
+// one pack: it starts afresh with a new review or run (`reset`) and for another destination pack.
 import type { PackGameId } from '../app.config';
-import { libraryOn, markWizardSave, neutralDescription, ownDescription, passedSoFar, sharesOnSave, shareWizardPack, cleanDescription, type ShareMarks, type ShareValue, type WizardShare } from './library';
+import { failureWords, libraryNote, libraryOn, markWizardSave, neutralDescription, ownDescription, packPrint, passedSoFar, sharesOnSave, shareStatusNow, shareWizardPack, cleanDescription, type ShareMarks, type ShareValue, type WizardShare } from './library';
 import { described } from './content';
-import { ownPack } from './packfile';
+import { ownPack, packParts, unitOf } from './packfile';
+import { itemCount } from './libraryShape';
 import { lastShared } from './shareLog.svelte';
 
 /** The pack a save adds to: its marks, and its description (an already shared pack's is its public one). */
@@ -44,6 +48,10 @@ export class ShareChoice {
   #lines = 0;
   /** What the line last rendered: its description, and the content it showed it for (`seen`). */
   #seen = $state<{ text: string; print: string | null } | null>(null);
+  /** Each saved pack this review adds to, as stored when the review first showed it (`packPrint`; null: not saved here). */
+  #opened = new Map<string, string | null>();
+  /** Each pack a save of this review adds to, and whether it was still as the review first showed it (`stamp`). */
+  #unchanged = new Map<string, boolean>();
   readonly #from: ShareSource;
 
   constructor(game: PackGameId, from: ShareSource = {}) {
@@ -60,10 +68,26 @@ export class ShareChoice {
     return c.key === this.#key() ? c : null;
   }
 
-  /** A new review starts: nothing typed, Private off, nothing seen (Triage.svelte as it opens, and a fresh run). */
+  /** A new review starts: nothing typed, Private off, nothing seen, the pack added to taken as stored now (Triage.svelte as it opens, and a fresh run). */
   reset(): void {
     this.#chosen = { key: this.#key(), typed: null, private: false };
     this.#seen = null;
+    this.#opened.clear();
+    this.#unchanged.clear();
+    const id = this.#key();
+    if (id) this.#openedAs(id);
+  }
+
+  /** `packPrint` of pack `id` as stored now (null: not one of the player's packs saved here). */
+  #printNow(id: string): string | null {
+    const now = ownPack(this.game, id);
+    return now ? packPrint(this.game, now) : null;
+  }
+
+  /** Pack `id` as stored when this review first showed it: recorded the first time it is asked for (the line rendering it). */
+  #openedAs(id: string): string | null {
+    if (!this.#opened.has(id)) this.#opened.set(id, this.#printNow(id));
+    return this.#opened.get(id) ?? null;
   }
 
   /** A wizard run starts with this many items on screen (none: a fresh start, so a new review: `reset`). */
@@ -103,6 +127,7 @@ export class ShareChoice {
    */
   get target(): ShareTarget | null {
     const t = this.#from.target?.() ?? null;
+    if (t) this.#openedAs(t.id);
     return t && this.#stored(t);
   }
 
@@ -128,6 +153,22 @@ export class ShareChoice {
 
   /** The pack added to is shared already, so saving sends all of it, not only what this review adds. */
   get updates(): boolean { return this.target?.shared === true; }
+
+  /**
+   * What the line says goes when this review adds `adding` items to a pack already shared ('' for
+   * any other save): the whole pack's size as it will be sent, "143 words", and ", with your edits since"
+   * (`brief`, for a phone's width: " (edited)") when the pack as stored is not the
+   * version the library last took (`shareStatus` 'changed'): the upload carries those edits too.
+   */
+  whole(adding: number, brief = false): string {
+    const t = this.updates ? this.target : null;
+    const now = t && ownPack(this.game, t.id);
+    if (!now) return '';
+    const { items, extra } = packParts(this.game, now);
+    const n = itemCount(this.game, items, extra) + adding;
+    const edited = shareStatusNow(this.game, now.id) === 'changed' ? (brief ? ' (edited)' : ', with your edits since') : '';
+    return `${n} ${unitOf(this.game, n)}${edited}`;
+  }
 
   /**
    * The field's text: what was typed, else the pack's own description (an already shared pack's
@@ -159,11 +200,15 @@ export class ShareChoice {
    * `pack`'s content as saved after the review (`made`: a new pack, else the one added to): when
    * saving publishes it and the line is on screen, the description there becomes its own (the one
    * it had is kept as `about`, for the wizard). Its marks are never set here: the save keeps the
-   * stored ones, and `saved` writes the review's.
+   * stored ones, and `saved` writes the review's. Adding to a saved pack, this is where the save
+   * finds whether the pack is still as the review first showed it; changed since, the line's
+   * description is not applied and `saved` sends nothing.
    */
   stamp<P extends ShareTarget>(pack: P, made: boolean): P {
+    // Adding to a saved pack: is it still as this review first showed it (another tab may have changed it)?
+    if (!made) this.#unchanged.set(pack.id, this.#openedAs(pack.id) === this.#printNow(pack.id));
     const v = this.#for(pack.id, made);
-    if (v.private || !v.shown || !sharesOnSave(this.game, this.byPass, made ? null : this.#stored(pack))) return pack;
+    if (v.private || !v.shown || (!made && !this.#unchanged.get(pack.id)) || !sharesOnSave(this.game, this.byPass, made ? null : this.#stored(pack))) return pack;
     return described(pack, v.description);
   }
 
@@ -181,20 +226,27 @@ export class ShareChoice {
 
   /**
    * Right after the save of `ids` (a pack, or the parts it was split into): writes the marks the
-   * review chose (library.ts `markWizardSave`), then shares each when this save publishes it and
-   * the line on screen describes it (`shareWizardPack`, `#for`), bound to the content this save
-   * wrote (read here, before anything else can change it). A pack whose save failed is not on
-   * this phone, so it is neither marked nor sent; only an upload that lands marks one shared.
+   * review chose (library.ts `markWizardSave`) on every part, then shares the pack itself (the first
+   * part, under the id and name the review showed) when this save publishes it and the line on
+   * screen describes it (`shareWizardPack`, `#for`), bound to the content this save wrote (read
+   * here, before anything else can change it). A part split off is a new pack the player never saw
+   * on the line: it is never sent by this save (its editor offers Share). A pack added to is sent
+   * only when this save stamped it (`stamp`) and found it as the review first showed it; changed
+   * somewhere else since, nothing is sent and a note says so, so its editor's Share shows it as it
+   * is now. A pack whose save failed is not on this phone, so it is neither marked nor sent; only an
+   * upload that lands marks one shared.
    */
-  saved(ids: string | readonly string[], made: boolean): Promise<boolean[]> {
-    const list = [ids].flat();
-    // The parts a too-long pack was split into go as the pack does.
-    const v = this.#for(list[0] ?? '', made);
-    return Promise.all(list.map((id) => {
-      const pack = ownPack(this.game, id);
-      if (!pack) return false;
-      markWizardSave(this.game, id, v);
-      return shareWizardPack(this.game, pack, v, made);
-    }));
+  async saved(ids: string | readonly string[], made: boolean): Promise<boolean[]> {
+    const [first = '', ...rest] = [ids].flat();
+    const v = this.#for(first, made);
+    for (const id of [first, ...rest]) if (ownPack(this.game, id)) markWizardSave(this.game, id, v);
+    const pack = ownPack(this.game, first);
+    const unchanged = made || this.#unchanged.get(first) === true;
+    this.#unchanged.delete(first);
+    if (!pack) return [false, ...rest.map(() => false)];
+    if (unchanged) return [await shareWizardPack(this.game, pack, v, made), ...rest.map(() => false)];
+    // Changed somewhere else since: this save would have published it, so say why it did not.
+    if (v.shown && !v.private && sharesOnSave(this.game, v.byPass, this.#stored(pack))) libraryNote(failureWords('changed', 'share'));
+    return [false, ...rest.map(() => false)];
   }
 }

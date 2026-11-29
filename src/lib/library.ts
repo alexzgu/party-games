@@ -9,7 +9,7 @@ import { madeFromRequest, neutralDescription, slugify } from './content';
 import { viaPass } from './claude';
 import { cleanExtra, cleanItems, cleanPublish, itemCount, SHAPE, text } from './libraryShape';
 import { builtinPacks, FORMAT, isBuiltinPack, itemsField, listFields, markPackShared, NO_ROOM, ownPack, ownPacks, packParts, readFile, savedNames, savePacks, setPackPrivate, unitOf, unsharePack, type AnyPack, type ImportResult } from './packfile';
-import { isSending, lastShared, noteShared, setSending, type SharedRecord } from './shareLog.svelte';
+import { doneSending, isSending, lastShared, noteShared, startSending, type SharedRecord } from './shareLog.svelte';
 import { saveSettings, settings } from './settings.svelte';
 import { getUsername } from './username';
 import { cleanUsername } from './usernameShape';
@@ -154,7 +154,7 @@ export interface LibraryFull extends LibraryPack {
 }
 
 export type Sort = 'stars' | 'new';
-export type Failure = 'offline' | 'server' | 'missing' | 'pass' | 'limited' | 'big' | 'broken' | 'private' | 'unseen' | 'changed';
+export type Failure = 'offline' | 'server' | 'missing' | 'pass' | 'limited' | 'big' | 'broken' | 'private' | 'unseen' | 'changed' | 'stopped';
 export type Got<T> = ({ ok: true } & T) | { ok: false; reason: Failure };
 
 async function call(path: string, init: RequestInit = {}, withPass = false, server = WIZARD_SERVER): Promise<Got<{ body: Record<string, unknown> }>> {
@@ -238,27 +238,42 @@ function contentOf(game: PackGameId, pack: AnyPack) {
  * a share set to private, or a share whose line was not on screen (`share.shown`) never leaves
  * the phone: every share, automatic or by hand, comes through here, and this refuses it before
  * anything is sent. The same pass, game and id update the entry made before; a pack whose id
- * changed since keeps the id the library knows. While it is on its way the pack counts as sending;
- * once the server takes it, the saved pack is marked shared with that description as its own
- * (`markPackShared`: the only way a pack is marked shared, so never by a save alone), and what was
- * sent is noted (`packPrint`), so the pack's editor can tell when it has changed since.
+ * changed since keeps the id the library knows. While it is on its way the pack counts as sending,
+ * and the upload is aborted when the pack is made private (content.ts `setPrivate`) or `signal`
+ * aborts (the screen that started it went): 'stopped'. The server may have taken a stopped
+ * upload already, so the phone then keeps a record that the library may have it (the line says
+ * "Already shared" once it is private) without ever marking it shared. Once the server takes it,
+ * the saved pack is marked shared with that description as its own (`markPackShared`: the only
+ * way a pack is marked shared, so never by a save alone), and what was sent is noted
+ * (`packPrint`), so the pack's editor can tell when it has changed since.
  */
-export async function publishPack(game: PackGameId, pack: AnyPack, share: ShareValue): Promise<Got<{ id: string }>> {
+export async function publishPack(game: PackGameId, pack: AnyPack, share: ShareValue, signal?: AbortSignal): Promise<Got<{ id: string }>> {
   const saved = ownPack(game, pack.id);
   if (share.private || pack.private === true || saved?.private === true) return { ok: false, reason: 'private' };
   if (!share.shown) return { ok: false, reason: 'unseen' };
   if (unsendable(game, saved ?? pack)) return { ok: false, reason: 'broken' };
   if (!saved) return { ok: false, reason: 'missing' };
   if (share.print === null || share.print !== packPrint(game, saved)) return { ok: false, reason: 'changed' };
+  if (signal?.aborted) return { ok: false, reason: 'stopped' };
   const sent = { ...saved, blurb: cleanDescription(game, share.description) };
   const localId = lastShared(game, sent.id)?.localId ?? sent.id;
   const body = { game, ...contentOf(game, sent), localId, username: getUsername() };
-  setSending(game, sent.id, true);
+  const ctrl = startSending(game, sent.id);
+  const follow = () => ctrl.abort();
+  signal?.addEventListener('abort', follow, { once: true });
   let r: Awaited<ReturnType<typeof call>>;
   try {
-    r = await call('/library/packs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, true);
+    r = await call('/library/packs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal }, true);
   } finally {
-    setSending(game, sent.id, false);
+    signal?.removeEventListener('abort', follow);
+    doneSending(game, sent.id, ctrl);
+  }
+  if (!r.ok && ctrl.signal.aborted) {
+    // It may have reached the server: the library may have this version. Kept as a record that
+    // matches no version (so the pack never reads as shared as it is), the id the library knows kept.
+    const was = lastShared(game, sent.id)?.communityId;
+    if (ownPack(game, sent.id)) noteShared(game, sent.id, { print: '', localId, ...(was ? { communityId: was } : {}) });
+    return { ok: false, reason: 'stopped' };
   }
   if (!r.ok) return r;
   markPackShared(game, sent.id, sent.blurb);
@@ -329,10 +344,10 @@ export function shareStatusNow(game: PackGameId, id: string): ShareStatus {
  * screen, and once the library takes it marks the saved pack shared with that description, changing
  * nothing else: a pack deleted meanwhile stays deleted.
  */
-export async function shareByHand(game: PackGameId, id: string, share: ShareValue): Promise<Got<{ id: string }>> {
+export async function shareByHand(game: PackGameId, id: string, share: ShareValue, signal?: AbortSignal): Promise<Got<{ id: string }>> {
   const saved = ownPack(game, id);
   if (!saved || !canShare(game, saved)) return { ok: false, reason: 'missing' };
-  return publishPack(game, saved, share);
+  return publishPack(game, saved, share, signal);
 }
 
 /**
@@ -384,10 +399,15 @@ export function shareFailure(game: PackGameId, id: string, reason: Failure): str
 
 const listeners = new Set<(note: string) => void>();
 
-/** Calls `fn` with the note to show when a share failed; returns the way to stop. */
+/** Calls `fn` with each note about sharing to show (`libraryNote`); returns the way to stop. */
 export function onLibraryNote(fn: (note: string) => void): () => void {
   listeners.add(fn);
   return () => void listeners.delete(fn);
+}
+
+/** Shows a small note about sharing on whatever page the player is (ShareNote.svelte): a failed share, a save that sent nothing, where a split put the rest. */
+export function libraryNote(note: string): void {
+  for (const fn of listeners) fn(note);
 }
 
 /**
@@ -406,17 +426,18 @@ export async function shareWizardPack(game: PackGameId, pack: AnyPack, share: Wi
   // The marks as saved on this phone decide, never the copy handed in (it may be a stale one).
   const now = ownPack(game, pack.id) ?? pack;
   if (share.private || !share.shown || now.private === true || !sharesOnSave(game, share.byPass, made ? null : now)) return false;
-  let ok = false;
+  let r: Got<{ id: string }>;
   try {
-    ok = (await publishPack(game, now, { ...share, print: packPrint(game, pack) })).ok;
+    r = await publishPack(game, now, { ...share, print: packPrint(game, pack) });
   } catch {
-    ok = false;
+    r = { ok: false, reason: 'server' };
   }
-  if (!ok) {
+  // Stopped because the pack was made private: nothing failed.
+  if (!r.ok && r.reason !== 'stopped') {
     const why = unsendable(game, ownPack(game, pack.id) ?? pack);
-    for (const fn of listeners) fn(why ? `${SHARE_FAILED}. ${why}` : SHARE_FAILED);
+    libraryNote(why ? `${SHARE_FAILED}. ${why}` : SHARE_FAILED);
   }
-  return ok;
+  return r.ok;
 }
 
 /**
@@ -543,5 +564,6 @@ export function failureWords(reason: Failure, doing: 'star' | 'share' = 'star'):
   if (reason === 'private') return 'This pack is private: it is not shared to Community.';
   if (reason === 'unseen') return 'Nothing was shared: check the line above, then try again.';
   if (reason === 'changed') return 'This pack changed somewhere else. Look again, then share.';
+  if (reason === 'stopped') return 'Sharing stopped. It may already be in Community.';
   return 'The Community library is having trouble. Try again in a little while.';
 }

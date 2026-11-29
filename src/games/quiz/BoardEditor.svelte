@@ -214,6 +214,15 @@
    * board made on the player's own key is never shared, whatever pass the phone also has.
    */
   const share = new ShareChoice('quiz', { passed: () => fresh && board?.shared === true });
+  /**
+   * What goes, for the line: the ordinary editor shows one category at a time and the save popup
+   * none, so the line says how much of the board is published, and the popup lists its categories.
+   */
+  const goes = $derived(board ? edit.boardSize(edit.tidyBoard(board)) : '');
+  const goesBrief = $derived(board ? edit.boardSize(edit.tidyBoard(board), true) : '');
+  const names = $derived(board ? edit.categoryNames(board) : '');
+  /** The save popup's line would publish: it lists the categories too. */
+  const told = $derived(share.shows && !share.isPrivate);
 
   function saveNew() {
     if (!board) return;
@@ -369,7 +378,7 @@
     {#if changes?.busy}
       <Button size="lg" variant="secondary" onclick={() => changes.stop()} tip="Stops Fizzwick and brings back the board as it was">Stop</Button>
     {:else if board && fresh}
-      {#if share.shows}<ShareLine choice={share} />{/if}
+      {#if share.shows}<ShareLine choice={share} what={goes} brief={goesBrief} />{/if}
       <Button size="lg" onclick={saveNew} tip={gaps.length ? 'Keeps it with its gaps; playable once every tile is filled' : 'Saves it and picks it for your next game'}>{gaps.length ? 'Save draft' : 'Save pack'}</Button>
     {:else}
       {#if shapes.length}<Button size="lg" variant="secondary" onclick={openMore} tip="Fizzwick writes a new category or harder clues; you choose">🧙 Add more</Button>{/if}
@@ -398,8 +407,9 @@
 {:else if board && confirm === 'leave'}
   <Popup title="Save this pack?" onclose={() => (confirm = '')}>
     <div class="confirm">
-      <p>“{board.name}” is not saved yet.</p>
-      {#if share.shows}<ShareLine choice={share} />{/if}
+      <!-- What is published, said here too: this popup shows none of the board. -->
+      <p class:told>“{board.name}” is not saved yet.{#if told}<span class="names" title={names}>Categories: {names}</span>{/if}</p>
+      {#if share.shows}<ShareLine choice={share} what={goes} brief={goesBrief} />{/if}
       <Button onclick={saveNew} tip={gaps.length ? 'Keeps it with its gaps; playable once every tile is filled' : 'Saves it and picks it for your next game'}>{gaps.length ? 'Save draft' : 'Save pack'}</Button>
       <Button variant="danger" onclick={discard} tip="Deletes this unsaved pack for good">Discard</Button>
       <Button variant="ghost" onclick={() => (confirm = '')}>Keep editing</Button>
@@ -473,4 +483,7 @@
   .where { color: var(--text-faint); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
   .confirm { display: flex; flex-direction: column; gap: var(--s-2); }
   .confirm p { margin: 0 0 var(--s-2); }
+  /* The category names take the paragraph's own bottom space: one line, cut with "…". */
+  .confirm p.told { margin-bottom: 0; }
+  .names { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; line-height: 1.2; color: var(--text-faint); }
 </style>

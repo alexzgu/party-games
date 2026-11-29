@@ -2,7 +2,7 @@
 // make or edit on the phone (saved in localStorage). An edit of a built-in replaces it in place.
 import { gameName, type GameId } from '../app.config';
 import { load, save, trySave } from './storage';
-import { forgetShared, moveShared } from './shareLog.svelte';
+import { forgetShared, moveShared, stopSending } from './shareLog.svelte';
 import { freshId } from './splitPack';
 import type { Secret } from '../games/salad/words';
 
@@ -195,16 +195,19 @@ function customStore<T extends { id: string } & PackMeta>(key: string, builtin: 
     },
     /**
      * Makes the player's own saved pack private (its shared mark goes with it) or not, in place and
-     * with nothing else changed; false when there is no such pack or no room to write.
+     * with nothing else changed; false when there is no such pack or no room to write. Once it is
+     * saved private, any upload of it on its way is aborted (`stopSending`), whatever started it.
      */
     setPrivate(id: string, on: boolean): boolean {
       const items = settle();
       if (builtinIds.has(id) || !items.some((x) => x.id === id)) return false;
-      return trySave(key, items.map((x) => {
+      const ok = trySave(key, items.map((x) => {
         if (x.id !== id) return x;
         const { shared: _s, private: _p, ...rest } = x;
         return (on ? { ...rest, private: true } : rest) as T;
       }));
+      if (ok && on) stopSending(game, id);
+      return ok;
     },
     remove(id: string) {
       // A pack that could not be deleted (no room to write) keeps its share record.

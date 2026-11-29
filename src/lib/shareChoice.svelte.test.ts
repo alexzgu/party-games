@@ -3,10 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settings } from './settings.svelte';
 import { viaPass } from './claude';
-import { afterRun, cleanDescription, failureWords, packPrint, publishPack, shareByHand, shareStatusNow, shareWizardPack } from './library';
+import { afterRun, cleanDescription, failureWords, onLibraryNote, packPrint, publishPack, shareByHand, shareStatusNow, shareWizardPack } from './library';
 import { ShareChoice } from './shareChoice.svelte';
-import { customDecks, customQuiz, type QuizBoard, type WordDeck } from './content';
-import { markPackShared, setPackPrivate } from './packfile';
+import { customBrawl, customDecks, customQuiz, type BrawlPack, type QuizBoard, type WordDeck } from './content';
+import { lastShared } from './shareLog.svelte';
+import { markPackShared, putSplit, setPackPrivate } from './packfile';
 import { setUsername } from './username';
 import { tidyBoard } from '../games/quiz/board';
 import { morePrompt } from './addMore';
@@ -35,6 +36,15 @@ afterEach(() => {
   settings.apiKey = '';
   settings.wizardPass = '';
 });
+
+/** A server that answers nothing until the request is aborted. */
+function hanging() {
+  const fetch = vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_done, fail) => {
+    init?.signal?.addEventListener('abort', () => fail(new DOMException('Aborted', 'AbortError')));
+  }));
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+}
 
 /** The line on screen as a review renders it: only while saving would publish (`shows`). */
 function shown(c: ShareChoice): ShareChoice {
@@ -138,15 +148,14 @@ describe('a private pack', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('clears the shared mark of a pack made private, keeps it unmarked when a share lands later, and says it was shared', async () => {
-    let answer = () => {};
-    const fetch = vi.fn(() => new Promise<Response>((done) => { answer = () => done(Response.json({ id: 'AAAAAAAAAAAA' })); }));
-    vi.stubGlobal('fetch', fetch);
+  it('clears the shared mark of a pack made private, aborts a share still on its way, and says it may be in Community', async () => {
+    const fetch = hanging();
     customDecks.put(made(), () => ({ shared: true }));
     const going = shareByHand('forehead', 'my-casey', { description: 'Party', private: false, shown: true, print: printOf('my-casey') });
+    expect(shareStatusNow('forehead', 'my-casey')).toBe('sending');
     expect(setPackPrivate('forehead', 'my-casey', true)).toBe(true); // switched while the share was on its way
-    answer();
-    await going;
+    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true); // the request already sent is stopped
+    expect(await going).toEqual({ ok: false, reason: 'stopped' });
     expect([saved('my-casey').private, saved('my-casey').shared]).toEqual([true, undefined]);
     const line = new ShareChoice('forehead', { target: () => saved('my-casey') });
     expect(line.wasShared).toBe(true); // the line says the copy in Community stays
@@ -156,6 +165,145 @@ describe('a private pack', () => {
     // Off again: an ordinary pack of the player's own, never shared until they share it.
     setPackPrivate('forehead', 'my-casey', false);
     expect([saved('my-casey').private, shareStatusNow('forehead', 'my-casey')]).toEqual([undefined, 'new']);
+  });
+});
+
+describe('a share on its way', () => {
+  it('that the server took before Private was switched on is noted, never marked shared, and the line says so', async () => {
+    let answer = () => {};
+    const fetch = vi.fn(() => new Promise<Response>((done) => { answer = () => done(Response.json({ id: 'AAAAAAAAAAAA' })); }));
+    vi.stubGlobal('fetch', fetch);
+    customDecks.put(made(), () => ({ shared: true }));
+    const going = shareByHand('forehead', 'my-casey', { description: 'Party', private: false, shown: true, print: printOf('my-casey') });
+    answer(); // the server answers first
+    expect(setPackPrivate('forehead', 'my-casey', true)).toBe(true);
+    await going;
+    expect([saved('my-casey').private, saved('my-casey').shared]).toEqual([true, undefined]);
+    expect(new ShareChoice('forehead', { target: () => saved('my-casey') }).wasShared).toBe(true); // "Already shared: this stops updates"
+  });
+
+  it('stops when the screen that started it goes: never marked shared, and the pack never reads as shared as it is', async () => {
+    const fetch = hanging();
+    customDecks.put(made());
+    const left = new AbortController();
+    const going = shareByHand('forehead', 'my-casey', { description: 'Party', private: false, shown: true, print: printOf('my-casey') }, left.signal);
+    left.abort();
+    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(await going).toEqual({ ok: false, reason: 'stopped' });
+    expect(saved('my-casey').shared).toBeUndefined();
+    expect(shareStatusNow('forehead', 'my-casey')).toBe('new');
+    expect(lastShared('forehead', 'my-casey')?.print).toBe(''); // the library may have it: a later share updates the same entry
+    expect(failureWords('stopped', 'share')).toBe('Sharing stopped. It may already be in Community.');
+  });
+
+  it("of Fizzwick's is stopped by Private too, with no failure note", async () => {
+    const fetch = hanging();
+    const notes: string[] = [];
+    const stop = onLibraryNote((n) => notes.push(n));
+    const c = review();
+    customDecks.put(c.stamp(made(), true));
+    const going = c.saved('my-casey', true);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    setPackPrivate('forehead', 'my-casey', true);
+    expect(await going).toEqual([false]);
+    expect(notes).toEqual([]);
+    stop();
+  });
+});
+
+describe('a save that splits a pack too long for one', () => {
+  const titles = (n: number, what = 'Fighter') => Array.from({ length: n }, (_, i) => `${what} number ${i}`);
+  it('publishes only the pack the line showed, and never marks the part split off shared', async () => {
+    const fetch = server();
+    const c = new ShareChoice('brawl');
+    c.runStarts(0);
+    shown(c);
+    const pack: BrawlPack = { id: 'my-brawl', name: 'Brawl', blurb: 'A Doodle Brawl pack', titles: titles(450) };
+    const parts = putSplit('brawl', c.stamp(pack, true));
+    expect(parts).toHaveLength(2);
+    expect(await c.saved(parts.map((p) => p.id), true)).toEqual([true, false]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sent(fetch)).toMatchObject({ name: 'Brawl', items: parts[0].titles });
+    const [mine, rest] = customBrawl.all().filter((p) => p.custom);
+    expect([mine.shared, rest.shared]).toEqual([true, undefined]);
+    expect(shareStatusNow('brawl', rest.id)).toBe('new'); // an ordinary pack: its editor offers Share
+  });
+
+  it('marks neither shared when the upload fails, and keeps both private when Private was on', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
+    const c = new ShareChoice('brawl');
+    c.runStarts(0);
+    shown(c);
+    const parts = putSplit('brawl', c.stamp({ id: 'my-brawl', name: 'Brawl', blurb: '', titles: titles(450) } as BrawlPack, true));
+    expect(await c.saved(parts.map((p) => p.id), true)).toEqual([false, false]);
+    expect(customBrawl.all().filter((p) => p.custom).map((p) => p.shared)).toEqual([undefined, undefined]);
+    const d = new ShareChoice('brawl');
+    d.runStarts(0);
+    shown(d);
+    d.isPrivate = true;
+    const more = putSplit('brawl', d.stamp({ id: 'my-other', name: 'Other', blurb: '', titles: titles(450, 'Boxer') } as BrawlPack, true));
+    await d.saved(more.map((p) => p.id), true);
+    expect(more.map((p) => customBrawl.all().find((x) => x.id === p.id)?.private)).toEqual([true, true]);
+  });
+});
+
+describe('Add more on a pack changed somewhere else', () => {
+  it('saves the additions but sends nothing, and says so, once the pack changed after the review showed it', async () => {
+    const fetch = server();
+    await saveAndShare(review(), made()); // shared, with a record of what the library took
+    fetch.mockClear();
+    const notes: string[] = [];
+    const stop = onLibraryNote((n) => notes.push(n));
+    const c = new ShareChoice('forehead', { target: () => saved('my-casey') });
+    c.runStarts(0); // the review opens on the pack as stored now
+    shown(c);
+    expect(c.updates).toBe(true);
+    customDecks.put({ ...saved('my-casey'), words: ['Edited in B', 'Cake', 'Balloons'] }); // tab B
+    const after = await saveAndShare(c, { ...saved('my-casey'), words: ['Confetti', ...saved('my-casey').words] }, false);
+    expect(after.words).toEqual(['Confetti', 'Edited in B', 'Cake', 'Balloons']); // the additions are saved
+    expect(fetch).not.toHaveBeenCalled();
+    expect(notes).toEqual(['This pack changed somewhere else. Look again, then share.']);
+    expect(shareStatusNow('forehead', 'my-casey')).toBe('changed'); // the editor offers "Share changes"
+    stop();
+  });
+
+  it('sends the pack when nothing changed it since the review showed it', async () => {
+    const fetch = server();
+    await saveAndShare(review(), made());
+    fetch.mockClear();
+    const c = new ShareChoice('forehead', { target: () => saved('my-casey') });
+    c.runStarts(0);
+    shown(c);
+    await saveAndShare(c, { ...saved('my-casey'), words: ['Confetti', ...saved('my-casey').words] }, false);
+    expect(sent(fetch).items).toEqual(['Confetti', 'Cake', 'Balloons']);
+  });
+
+  it('never sends a save the review did not stamp', async () => {
+    const fetch = server();
+    await saveAndShare(review(), made());
+    fetch.mockClear();
+    const c = new ShareChoice('forehead', { target: () => saved('my-casey') });
+    c.runStarts(0);
+    shown(c);
+    customDecks.put({ ...saved('my-casey'), words: ['Confetti', 'Cake', 'Balloons'] });
+    expect(await c.saved('my-casey', false)).toEqual([false]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the line of an update says goes', () => {
+  it("is the whole pack's size once the kept ones are on, and says when it was edited since its last share", async () => {
+    server();
+    await saveAndShare(review(), made()); // 2 words, as the library took them
+    const c = new ShareChoice('forehead', { target: () => saved('my-casey') });
+    expect(c.whole(3)).toBe('5 words');
+    expect(c.whole(0)).toBe('2 words');
+    customDecks.put({ ...saved('my-casey'), words: ['Hats', 'Cake', 'Balloons'] }); // a hand edit since
+    expect(c.whole(1)).toBe('4 words, with your edits since');
+    expect(c.whole(1, true)).toBe('4 words (edited)'); // a phone's width
+    customDecks.put({ ...made(), id: 'my-other' }); // never shared: not an update
+    expect(new ShareChoice('forehead', { target: () => saved('my-other') }).whole(3)).toBe('');
+    expect(new ShareChoice('forehead').whole(3)).toBe(''); // a new pack
   });
 });
 

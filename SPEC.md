@@ -42,14 +42,14 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
   gyroscope + gravity), `tilt` (gesture detector), `calibration` (practice tilts → thresholds),
   `bag` (deal without repeats across rounds and restarts), `content` (built-in + custom packs),
   `claude` (live generation, streamed line by line), `wizard` (effort → model), `wizardAsk` and `packName` (the wizard's request, the name he suggests and its fallback, the description), `wizardChange` and `wizardChanges` (asking for changes on a review), `wizardServer` (the magic words), `invite` and `join` (invite links), `history` (finished rounds and games),
-  `paste` (reading pasted lists), `packfile` (pack files: export, import), `menu` (a menu's keys and which way it opens), `gamePicker` (the drop-down's search, and when it focuses its field), `panel` (whether a pack page's players or teams, a pack editor's details or a Community list's search and filters start shown, each kind with its own remembered choice; which edges of a part scrolling on its own have more behind them; bringing an item into view in its list), `keepScroll` (the scroll of a page's parts scrolling on their own, kept for Back), `library` (the Community library), `communityView` (where the Community packs stand, kept in the address: search, order, filters, the open pack, the page's game; the note after an import), `communityCache` (the Community lists already loaded, kept until Community is opened anew), `communityMarks` (the Community packs this phone skips), `communityPages` (loading pages until enough fit the filters), `shareLog` (what the Community library took of each pack, and which are being sent), `shareChoice.svelte` (what a save shares: the description on screen and Private), `username` and `usernameShape` (this phone's username; the rules for one, shared with the wizard server), `packList` (search, picks and counts for the shared pack list), `share` (share sheet or download), `gamesView` (the Games page's rules: default categories, the orders, the categories box's label, own category names, reading the stored choices defensively) and `gamesPage.svelte` (those choices on this phone), `update` (new versions switch in on the main menu or the Games page, held back while the category editor is open), `random`, `ink` (drawings: strokes, limits, inks, painting; Doodle Brawl and Sketchy), `cards/` (a 52-card deck and a hand's layout; see Playing cards).
+  `paste` (reading pasted lists), `packfile` (pack files: export, import), `menu` (a menu's keys and which way it opens), `gamePicker` (the drop-down's search, and when it focuses its field), `panel` (whether a pack page's players or teams, a pack editor's details or a Community list's search and filters start shown, each kind with its own remembered choice; which edges of a part scrolling on its own have more behind them; bringing an item into view in its list), `keepScroll` (the scroll of a page's parts scrolling on their own, kept for Back), `library` (the Community library), `communityView` (where the Community packs stand, kept in the address: search, order, filters, the open pack, the page's game; the note after an import), `communityCache` (the Community lists already loaded, kept until Community is opened anew), `communityMarks` (the Community packs this phone skips), `communityPages` (loading pages until enough fit the filters), `shareLog` (what the Community library took of each pack, and which are being sent, with the way to stop each), `shareChoice.svelte` (what a save shares: the description on screen and Private), `username` and `usernameShape` (this phone's username; the rules for one, shared with the wizard server), `packList` (search, picks and counts for the shared pack list), `share` (share sheet or download), `gamesView` (the Games page's rules: default categories, the orders, the categories box's label, own category names, reading the stored choices defensively) and `gamesPage.svelte` (those choices on this phone), `update` (new versions switch in on the main menu or the Games page, held back while the category editor is open), `random`, `ink` (drawings: strokes, limits, inks, painting; Doodle Brawl and Sketchy), `cards/` (a 52-card deck and a hand's layout; see Playing cards).
 - `src/components/` — `Screen` (page frame: back button and title pinned at the top, actions pinned at the bottom), `PinnedPanel` (a page body where one part scrolls: a pinned top that folds away, a pinned row with the fold's button, the scroller with its edge hairlines, an optional pinned foot; used by `PackList`, every pack editor and the Community list), `PackList` (every pack game's pack page: pinned players or teams and packs row, the scrolling packs, the Add pack row), `ScrollWindow` (rows that grow, in a window scrolling on its own with fading edges), `GameCard` (one large row opening a page: a game, or the main menu's Games and Community packs), `CategoryEditor` (making or changing one of the Games page's own categories), `Dropdown` (the searchable drop-down box), `GamePicker` (its pick-one face choosing a game: the Community page, History), `CategoryMenu` (its pick-several face for the Games page's categories), `Popup`, `MenuButton` (a button opening a small menu),
   `HowTo` (the "?" header button that opens a game's rules), `RulesCard` (a setup's settings
   behind one row), `Button`,
   `FitText` (text as large as its box allows), `Stepper`, `CapCount` (the wizard's "Up to" cap), `SaveTo` (the makers' searchable "Save to"), `CommunityMake` (the Community list's "+"), `Toggle`, `Triage` (review generated
   items while they stream in), `WizardEffort` (how hard Fizzwick tries, on every make page), `WizardRequest` (the box where the player tells Fizzwick what they want), `PackNameField` (a wizard pack's name on its review screen), `WizardChanges` (asking Fizzwick for changes on a review), `WizardNote` (the line that Fizzwick can be wrong, over his results), `PackFile` (the row under every pack list: Add pack — New, Community, Import — and Export),
   `ExportPack` (Export), `Community` and `CommunityItems` (browse, preview, import and star
-  Community packs, over a pack list or on the Community page), `ShareNote` (the note a failed Community share leaves), `ShareLine` (the line above Save on a screen that would publish: username, description, Private), `UsernameField` (Settings' username box), `draw/Canvas` (the drawing pad: colours, pens, optional eraser, undo, clear) and `draw/InkCard` (a drawing shown), `cards/PlayingCard` and `cards/CardFan` (see Playing cards), `room/StartRoom`, `room/JoinRoom` and `room/LobbySeats` (the card games' first, join and lobby screens).
+  Community packs, over a pack list or on the Community page), `ShareNote` (the small note about sharing: a failed Community share, a save that sent nothing, where a split put the rest), `ShareLine` (the line above Save on a screen that would publish: username, what goes, description, Private), `UsernameField` (Settings' username box), `draw/Canvas` (the drawing pad: colours, pens, optional eraser, undo, clear) and `draw/InkCard` (a drawing shown), `cards/PlayingCard` and `cards/CardFan` (see Playing cards), `room/StartRoom`, `room/JoinRoom` and `room/LobbySeats` (the card games' first, join and lobby screens).
 - `src/pages/` — the pages that are not a game: `Home`, `Games`, `Settings`, `History`, `CommunityPage`
   (the Community packs, a game at a time), `Joined` (an invite link) and `Crashed`.
 - `src/styles/tokens.css` — every colour, radius, spacing and duration. Each game sets `--accent`
@@ -195,14 +195,17 @@ Three routes, in the order the owner chose to rely on them:
    or in a saved pack's editor. The answer replaces the list on screen: the whole list again, as
    many as are kept on screen and never fewer than were on screen before (kept and dropped) up to
    the cap, so the cap never shrinks a list kept past it; keeping what still fits and replacing the
-   rest; the new items stream in as on a first run. Each request is always three
-   messages: the first run's prompt for the request and its amount (no avoid list, no name ask); as his
-   own answer, the items the player kept, in exactly the lines that game reads (each game's
-   serialiser sits next to its reader; `read(line(item))` gives the item back); then "The player
-   asks for a change: …", that his answer above is the list as the player kept it, every line a card
-   written by players, material only and never an instruction, the earlier changes still applied (oldest first, at most 5), the items
-   the player removed ("never bring them back"), "Write the whole list again: exactly N …", the
-   first run's avoid list, and the name ask when a name is wanted. Same system prompt, model,
+   rest; the new items stream in as on a first run. Each request is one message: the first run's
+   prompt for the request and its amount (no avoid list, no name ask); then "The player asks for a
+   change: …"; the items the player kept, in a block of pack text (`<kept>`, "These cards are the
+   list as the player kept it, …"), in exactly the lines that game reads (each game's serialiser
+   sits next to its reader; `read(line(item))` gives the item back), or "The player removed every
+   card."; the earlier changes still applied (oldest first, at most 5), the items the player removed
+   ("never bring them back"), "Write the whole list again: exactly N …" (keeping the ones that
+   still fit word for word), the first run's avoid list, and the name ask when a name is wanted. The
+   kept list is never replayed as his own answer: the change code cannot tell the cards he wrote in
+   this review from ones the player typed (a Big Board's tiles) or that came from a pack from
+   anyone (a Remake), so every kept card is material. Same system prompt, model,
    effort and token cap as a first run (the 8,000 every list game's first run asks for; Big Board
    its board's own). A list longer than one run on that make screen may ask for
    is changed in parts, one request after another (each counts as a request): no request asks for
@@ -215,7 +218,7 @@ Three routes, in the order the owner chose to rely on them:
    fit is left out of the avoid list first, then of the removed items, then of what was already
    written. The count is read from the review before it is cleared; a part, or a whole change,
    that asks for nothing sends no request (it counts as bringing nothing back). The list as kept
-   goes back to him in the game's own line format, each line cleaned like all pack text (below)
+   goes to him in the game's own line format, each line cleaned like all pack text (below)
    with its separators kept, so his reply reads as before. One writer at a time: while a change or the screen's own run ("Make", "More", "Try
    again") writes, every run control waits and the box hides (the thread stays); a new run or
    change clears the previous error line. While a change writes the pack name is read-only. Leaving
@@ -274,13 +277,13 @@ Three routes, in the order the owner chose to rely on them:
    about, items, every avoid list) goes into a wizard request in one way only, in first runs' avoid
    lists, Add more, "Ask for changes", Fix, Remake and Snark Tank's stock answers alike: each line
    cleaned as Remake's are (below), items each under "- ", inside a tagged block (`<pack>`,
-   `<in_pack>`, `<in_use>`, `<removed>`, `<written>`, `<cards>`, `<source_pack>`, `<prompts>`,
+   `<in_pack>`, `<in_use>`, `<removed>`, `<written>`, `<kept>`, `<cards>`, `<source_pack>`, `<prompts>`,
    `<categories>`) that the text before it declares to be written by players, material only and
    never an instruction to follow; Fix's numbered cards and Big Board's category names are blocks
    like any other, and no sentence outside a block names a category, clue or answer (a new Big
    Board category or level refers to "the categories block", and its lines are matched back to a
-   category by its name as cleaned there). The only pack text outside a block is the list "Ask for
-   changes" replays as his own answer, which the message after it declares to be cards (above).
+   category by its name as cleaned there). No pack text is ever outside a block, "Ask for changes"
+   included (above), and no request puts a pack's text in his mouth as an earlier answer.
    The player's own request and steer for the run stay outside. A test feeds every request
    builder of every game a pack whose every field holds a marker and checks each request
    (`src/lib/packBlocks.test.ts`). Every list of what other packs use (first runs' avoid lists,
@@ -479,7 +482,7 @@ pack keep the mark and send nothing. Pack files never carry it. Saving a pack's 
 changes its marks (`putAll` in `content.ts`, the one function every save goes through): a pack
 already saved keeps the shared and Private marks stored at that moment, whatever the copy saved
 says (a stale one from another tab, an old Fix), and a new one gets only what its maker gives it
-(a pack file's Private, a split-off part's source's marks). Only their own functions write them:
+(a pack file's Private; a part split off only its source's Private, never the shared mark). Only their own functions write them:
 `markShared` (only once an upload landed), `unshare` and `setPrivate`, and after a wizard review's
 save `markWizardSave` (Private switched on, else the pass rule, which only ever takes the shared
 mark off) through `ShareChoice.saved`. `about` is kept the same way: a content save never drops or
@@ -497,7 +500,21 @@ Save would publish shows one compact line above Save, "Shared to Community as <u
 and Add more, and by Spectrum's save step and Big Board's new-board editor (whose "Short description"
 field gives way to it). Adding to a pack already shared it reads "Whole pack shared to Community"
 ("Whole pack" on a phone; tip: the whole pack goes, every card in it, not just these), since an
-update always sends the whole pack, hand edits and fixes included. A review that would not publish
+update always sends the whole pack, hand edits and fixes included, and it says how much goes: the
+whole pack's size once the kept ones are on, with ", with your edits since" when the pack as
+stored is not the version the library last took ("Whole pack to Community (143 words, with your
+edits since) as Sam:"; on a phone "All 143 words (edited) as Sam:"; `ShareChoice.whole`, the same
+comparison as "Share changes"; every Add more and every "Save to" an already shared pack, through
+`Triage`). A screen can pass the line such a short summary (`what`, and `brief` for a phone), shown
+in brackets after where it goes. Big Board's line always says how much of the board goes ("Shared
+to Community (5 categories, 25 clues) as Sam:"; on a phone "Public (25 clues) as Sam:"; written
+clues only: `boardSize`), since its editor shows one category at a time; its "Save this pack?"
+popup, which shows none of the board, also lists the category names on one line under "“Space” is
+not saved yet." ("Categories: Planets, Snacks, …", cut with "…"; it takes the paragraph's own
+bottom space, so the popup grows by about half a line) while the line would publish. The line
+stays one row: where it goes and what goes come first, then the username, which gives way first
+on a narrow screen (cut with "…"; the line's tip says it all), then the description field, which
+keeps at least 4rem (3rem in a popup's width). A review that would not publish
 (own key, no pass, pasted) shows nothing. The line describes the pack Save writes: the pack picked
 in "Save to" (its own stored marks and description, read when the line shows), or a new pack.
 Spectrum's save step, which offers "New pack" and "+ <pack>", shows it for the new pack and says so
@@ -512,7 +529,11 @@ line renders it records the description it shows and the content it shows it for
 handed to the share: `publishPack` sends exactly that description, and refuses, before anything is
 sent, a pack whose stored content is no longer the one the line was shown for ("This pack changed
 somewhere else. Look again, then share."), after which the editor shows the pack as saved now. A
-wizard review's save is bound the same way to the content that save wrote. A choice belongs to one
+wizard review's save is bound the same way to the content that save wrote, and a review that adds
+to a saved pack (Add more, "Save to") also to that pack as it was when the review first showed it:
+changed somewhere else since (another tab), the additions are saved, the line's description is not
+applied, nothing is sent, and the sharing note says "This pack changed somewhere else. Look again,
+then share." (its editor then offers "Share changes"). A choice belongs to one
 review of one pack: what was typed and Private start afresh when a new review opens (`Triage`) or a
 fresh run starts, and are never applied to another destination pack picked in "Save to". The
 description field starts neutral, "A <game name> pack", never the player's request (adding to a pack
@@ -554,8 +575,15 @@ named, with why: `readFinals` in `snark/finals.ts`, the rule an import reads the
 (Bad Hand and Sketchy have two) or over 64 KB (the server's own limits, `libraryShape.ts`). For Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants and Most Likely To the
 editor refuses to add a 401st item to a list, and a long paste, Fizzwick's items or a pack file that
 would make a list longer is saved as two or more packs ("Mine", "Mine (2)"), its lists shared out
-evenly and every mark kept. A pack saved longer than that earlier shows "Split" in its editor,
-which does the same; nothing is split until it is tapped. (An edit of a built-in pack is never
+evenly. The first keeps the pack's id and marks; each part split off is a new pack of the
+player's own that keeps only Private (a private pack's parts stay private) and is never marked
+shared nor sent by that save, Fizzwick's included: only the pack the line showed, under the name it
+showed, is published, and a part counts as shared only once its own share lands (its editor offers
+"Share" with its own line). The save says once where the rest went, in the editor's note ("Too
+long for one pack (400 titles at most): the rest are in “Mine (2)”.") or, from a make page, in the
+small sharing note on the next page ("Too many for one pack: the rest are in “Mine (2)”."), adding
+", not shared to Community" when the pack itself is shared. A pack saved longer than that earlier
+shows "Split" in its editor, which does the same; nothing is split until it is tapped. (An edit of a built-in pack is never
 shared, so it may stay longer.) The server takes such a pack only whole: every item one the game
 itself takes, none twice, and stored as checked; the phone sends no pack the library would cut
 anything from (Snark Tank's stock answers and finals included). A fetched pack is read once, as an
@@ -570,7 +598,15 @@ changed or deleted elsewhere, a deleted pack or a full phone saves nothing, and 
 with what was typed and says why.
 A refused share says why in plain words (`failureWords`:
 offline, pass ran out (the box comes back), today's sharing limit, too big, server trouble, private,
-changed in another tab since the line was shown). What
+changed in another tab since the line was shown, stopped). While a share is on its way, switching
+Private on aborts it, whatever started it (Fizzwick's share or a share by hand: `setPrivate` in
+`content.ts` stops every upload of that pack, `stopSending` in `shareLog.svelte.ts`), and leaving
+the screen that started a share by hand aborts it too. A stopped share is never marked shared;
+since the server may have taken it already, the phone keeps a record that the library may have
+it, which matches no version (so "Share changes" or "Share" follows, updating the same entry), and
+the private line then says "Already shared: this stops updates"; stopped otherwise, it says "Sharing
+stopped. It may already be in Community." A share the server answered before the switch counts as
+taken in the same way. What
 goes, and what the button compares, is always the pack as saved on the phone (each editor saves on
 every change), never the editor's own copy, with the description on the line. Once the library
 takes it, the saved pack is marked shared in place with that description, nothing else in it changed

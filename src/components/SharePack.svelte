@@ -5,13 +5,15 @@
   // change its description or switch it to private later; a pack never shared shows it once
   // "Share" is tapped, with the one confirm step. Sharing needs the magic words, asked for here
   // when the phone has no pass. The library side marks the saved pack shared, with the description
-  // it went with, once the share lands, even if this editor has closed by then; the button then
-  // becomes a quiet "Shared in Community", or "Share changes" once the pack has changed since.
+  // it went with, once the share lands; the button then becomes a quiet "Shared in Community", or
+  // "Share changes" once the pack has changed since. Leaving the screen, or switching Private on,
+  // aborts a share still on its way (library.ts `publishPack`); one the server took anyway counts as
+  // in Community ("Already shared: this stops updates" once private), never as shared.
   // Private keeps the pack out of Community: nothing sends it until the switch is off again, and a
   // copy already in Community stays there, no longer updated. What goes is exactly what the line
   // showed, for the content it showed it for: a pack changed in another tab since is refused, and
   // the screen then reloads the pack so the line shows it as it is now.
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import type { PackGameId } from '../app.config';
   import Button from './Button.svelte';
   import MagicWords from './MagicWords.svelte';
@@ -21,6 +23,8 @@
   import { NO_ROOM, ownPack, setPackPrivate, type AnyPack } from '../lib/packfile';
   import { ShareChoice } from '../lib/shareChoice.svelte';
   import { sfx } from '../lib/sound';
+  import { boardSize } from '../games/quiz/board';
+  import type { QuizBoard } from '../lib/content';
 
   let { game, pack, onmarks, onreload }: {
     game: PackGameId;
@@ -46,6 +50,8 @@
     return shareStatusNow(game, pack.id);
   });
   const isPrivate = $derived(saved?.private === true);
+  /** A Big Board's editor shows one category at a time: its line says how much of the board goes. */
+  const board = $derived(game === 'quiz' && saved ? (saved as QuizBoard) : null);
   // svelte-ignore state_referenced_locally
   const choice = new ShareChoice(game, { target: () => saved ?? null, print: () => (saved ? packPrint(game, saved) : null) });
   $effect.pre(() => {
@@ -85,10 +91,18 @@
     }
   });
 
+  /** The share this screen started, while it is on its way: leaving the screen stops it. */
+  let going: AbortController | null = null;
+  onDestroy(() => going?.abort());
+
   async function send() {
     if (status === 'sending') return;
-    const r = await shareByHand(game, pack.id, choice.value);
+    const c = (going = new AbortController());
+    const r = await shareByHand(game, pack.id, choice.value, c.signal);
+    if (going === c) going = null;
     if (!r.ok) {
+      // Stopped by Private: the line says what stays in Community.
+      if (r.reason === 'stopped') { note = ownPack(game, pack.id)?.private === true ? '' : failureWords(r.reason, 'share'); return; }
       note = r.reason === 'private' || r.reason === 'changed' ? failureWords(r.reason, 'share') : shareFailure(game, pack.id, r.reason);
       // Changed in another tab: the pack as saved now comes on screen, so the line describes it.
       if (r.reason === 'changed') reload();
@@ -129,7 +143,7 @@
   <!-- The line stays while the magic words are asked for: a share goes only with it on screen. -->
   {@const line = isPrivate || status !== 'new' || confirming || asking}
   <div class="share" class:wide={line}>
-    {#if line}<ShareLine {choice} onprivate={flip} />{/if}
+    {#if line}<ShareLine {choice} onprivate={flip} what={board ? boardSize(board) : ''} brief={board ? boardSize(board, true) : ''} />{/if}
     {#if isPrivate}
       <!-- Nothing to send: the line says where it stays. -->
     {:else if status === 'current' && !retyped}
