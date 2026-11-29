@@ -22,7 +22,7 @@
   import { sfx } from '../lib/sound';
   import { ShareChoice } from '../lib/shareChoice.svelte';
   import { libraryNote } from '../lib/library';
-  import { NO_ROOM, putSplit, restNote } from '../lib/packfile';
+  import { NO_ROOM, putSplit, splitNote, type AnyPack } from '../lib/packfile';
   import { addItems, itemKey, packItems, parseLists, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
   import { askLine, changeGame, generateItems, listCapRule, type ListWizard } from '../lib/listWizard';
   import { amountFor, changeFloor, type Cap, type CapRange, makeLabel } from '../lib/cap';
@@ -136,9 +136,9 @@
   const empty = (id: string, n: string, blurb: string): Pack =>
     ({ id, name: n, blurb, ...Object.fromEntries(specs.map((s) => [s.field, []])) }) as unknown as Pack;
 
-  /** Once a save split the pack: where the rest went (a new pack, never shared by this save), on whatever page comes next. */
-  const tellRest = (saved: Pack[], shared: boolean) => {
-    if (saved.length > 1) libraryNote(`Too many for one pack: ${restNote(saved.slice(1).map((p) => p.name), shared)}.`);
+  /** Once a save split the pack: where the parts are (none shared by this save), on whatever page comes next. */
+  const tellRest = (saved: Pack[], held: boolean) => {
+    if (saved.length > 1) libraryNote(splitNote(saved.map((p) => p.name), held));
   };
 
   function add(list: ListItem[]) {
@@ -194,12 +194,13 @@
   function save(kept: ListItem[]) {
     const n = packName.saved();
     const id = newId(n);
-    const pack = share.stamp(addItems({ ...empty(id, n, ''), ...remakeMade(game, theme, source) }, specs, $state.snapshot(kept) as ListItem[]), true);
-    const shared = share.shows && !share.isPrivate;
+    const pack = share.stamp(addItems({ ...empty(id, n, ''), ...remakeMade(game, theme, source) }, specs, $state.snapshot(kept) as ListItem[]));
+    // Too long for one: it would have been published, so the note says none of it was.
+    const held = share.shows && !share.isPrivate;
     const saved = putSplit(game, pack);
     if (!saved.length) { unsaved = NO_ROOM; return; }
-    tellRest(saved, shared);
-    void share.saved(saved.map((p) => p.id), true);
+    tellRest(saved, held);
+    void share.saved(saved.map((p) => p.id));
     sfx.correct();
     onsaved(saved.map((p) => p.id));
   }
@@ -249,7 +250,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your {one}…</p>
     {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
-    <Triage {items} {keyOf} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={listCapRule(wizard, count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+    <Triage {items} {keyOf} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={listCapRule(wizard, count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} draft={(k) => addItems(empty('', '', ''), specs, k) as unknown as AnyPack} onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
       {#snippet below()}<WizardChanges {changes} />{/snippet}
       {#snippet item(i: ListItem)}
         <span class="it">

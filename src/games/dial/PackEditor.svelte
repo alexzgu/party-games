@@ -114,7 +114,7 @@
   const otherCards = () => spectrumPacks().filter((p) => p.id !== id).flatMap((p) => p.cards);
   function addMore(kept: Spectrum[], share: ShareChoice) {
     if (pack) {
-      if (save(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, kept, cardId) }, false))) void share.saved(id, false);
+      if (save({ ...pack, cards: mergeOnTop(pack.cards, kept, cardId) })) share.added(id); // never sent: "Share changes" does
       pack = find();
     }
     query = '';

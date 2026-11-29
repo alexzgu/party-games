@@ -158,21 +158,28 @@
     return id;
   }
 
-  /** Saves the pack; what the wizard made, or the pack it added to, then goes to the Community library whole (a save that found no room shares nothing). */
-  const keep = (pack: GibberishPack, made: boolean) => { if (customGibberish.put(pack)) void share.saved(pack.id, made); };
+  /**
+   * Saves the pack (a save that found no room shares nothing); a new one the wizard made then goes to
+   * the Community library, one added to never does from here (its editor offers "Share changes").
+   */
+  const keep = (pack: GibberishPack, made: boolean) => {
+    if (!customGibberish.put(pack)) return;
+    if (made) void share.saved(pack.id);
+    else share.added(pack.id);
+  };
 
   function save(kept: GibberishCard[]) {
     const cards = kept.map((c) => ({ ...c }));
     if (destPack) {
       const have = new Set(destPack.cards.map(answerKey));
-      const pack = share.stamp({ ...destPack, cards: [...destPack.cards, ...cards.filter((c) => !have.has(answerKey(c)))] }, false);
+      const pack = { ...destPack, cards: [...destPack.cards, ...cards.filter((c) => !have.has(answerKey(c)))] };
       keep(pack, false);
       onsaved(destPack.id);
     } else {
       const name = packName.saved();
       const id = uniqueId(name);
       const described = mode === 'paste' ? { blurb: 'Pasted list' } : remakeMade('gibberish', source ? theme : theme.trim() || name, source);
-      const pack = share.stamp<GibberishPack>({ id, name, ...described, cards }, true);
+      const pack = share.stamp<GibberishPack>({ id, name, ...described, cards });
       keep(pack, true);
       onsaved(id);
     }

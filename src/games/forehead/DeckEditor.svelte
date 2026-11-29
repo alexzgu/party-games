@@ -127,12 +127,12 @@
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
   function addMore(kept: string[], share: ShareChoice) {
-    deck = share.stamp({ ...$state.snapshot(deck), words: mergeOnTop(deck.words, kept, itemKey) }, false);
+    deck = { ...$state.snapshot(deck), words: mergeOnTop(deck.words, kept, itemKey) };
     query = '';
     adding = false;
     sfx.correct();
-    // A save that found no room shares nothing: the version stored before is not what was reviewed.
-    if (persist()) void share.saved(deck.id, false);
+    // Never sent from here: a shared pack's editor offers "Share changes" (a save that found no room changes nothing).
+    if (persist()) share.added(deck.id);
     deck = marksNow('forehead', deck);
   }
 

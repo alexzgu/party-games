@@ -18,8 +18,9 @@
   import { sfx } from '../../lib/sound';
   import * as edit from './board';
   import { loadNewAsk, loadNewBoard, newBoardId, pickBoard, saveNewAsk, saveNewBoard } from './store';
-  import { marksNow, withMarksOf } from '../../lib/library';
+  import { marksNow, packPrint, withMarksOf } from '../../lib/library';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
+  import { packPayload } from '../../lib/packfile';
   import ShareLine from '../../components/ShareLine.svelte';
   import WizardNote from '../../components/WizardNote.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
@@ -128,10 +129,22 @@
     if (!shapes.includes(shape)) shape = shapes[0];
     adding = true;
   }
-  function addMore(kept: StreamClue[], share: ShareChoice) {
+  /**
+   * Add more saved: the new clues go on the board as stored, and only when it is still the board
+   * the review opened on (this editor's copy). Changed in another tab meanwhile, nothing is saved:
+   * the editor takes the stored board and the review stays with its clues, to look again. Never
+   * sent from here: a shared board's editor offers "Share changes".
+   */
+  function addMore(kept: StreamClue[], share: ShareChoice): string | void {
     if (!board) return;
+    const now = quizBoards().find((b) => b.id === board!.id);
+    if (!now) return 'This pack could not be found on this device, so nothing was added. It may have been deleted in another tab.';
+    if (packPrint('quiz', now) !== packPrint('quiz', board)) {
+      board = now;
+      return 'This pack changed somewhere else. Look again.';
+    }
     const at = board.categories.length;
-    if (update(share.stamp(addClues(board, shape, kept), false))) void share.saved(board.id, false);
+    if (update(addClues(board, shape, kept))) share.added(board.id);
     board = marksNow('quiz', board);
     if (shape === 'category') ci = Math.min(at, board.categories.length - 1);
     adding = false;
@@ -218,8 +231,8 @@
    * What goes, for the line: the ordinary editor shows one category at a time and the save popup
    * none, so the line says how much of the board is published, and the popup lists its categories.
    */
-  const goes = $derived(board ? edit.boardSize(edit.tidyBoard(board)) : '');
-  const goesBrief = $derived(board ? edit.boardSize(edit.tidyBoard(board), true) : '');
+  const goes = $derived(board ? packPayload('quiz', edit.tidyBoard(board)) : '');
+  const goesBrief = $derived(board ? packPayload('quiz', edit.tidyBoard(board), true) : '');
   const names = $derived(board ? edit.categoryNames(board) : '');
   /** The save popup's line would publish: it lists the categories too. */
   const told = $derived(share.shows && !share.isPrivate);
@@ -227,9 +240,9 @@
   function saveNew() {
     if (!board) return;
     const clean = edit.tidyBoard(board);
-    const saved = share.stamp({ ...clean, id: newBoardId(clean.name) }, true);
+    const saved = share.stamp({ ...clean, id: newBoardId(clean.name) });
     customQuiz.put(saved);
-    void share.saved(saved.id, true); // shared, and so marked, only when its line was on screen and the upload lands; a failed save shares nothing
+    void share.saved(saved.id); // shared, and so marked, only when its line was on screen and the upload lands; a failed save shares nothing
     saveNewBoard(null);
     pickBoard(saved.id);
     sfx.correct();

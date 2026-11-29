@@ -1,20 +1,20 @@
 <script lang="ts">
   import type { ShareChoice } from '../lib/shareChoice.svelte';
-  import { DESCRIPTION_MAX, neutralDescription } from '../lib/library';
+  import { DESCRIPTION_MAX, neutralDescription, STOPS_UPDATES } from '../lib/library';
   import { getUsername } from '../lib/username';
 
-  // The one line every screen that would publish a pack shows above its Save (Triage.svelte, and a
-  // pack editor's Share): where it goes, under which username, with what description, and the
-  // Private switch. With Private on it says the pack is not shared to Community (Fizzwick still
-  // sees its cards when asked to work on it), and, for a pack the library already has, that
-  // switching stops its updates (the public copy cannot be withdrawn). Adding to a pack that is
-  // shared already sends the whole pack, so the line says so. A screen can say what goes in a few
-  // words (`what`: a Big Board's "5 categories, 25 clues", an update's "143 words, with your edits
-  // since"; `brief` on a phone), as part of the line's text: "Public (25 clues) as Sam:", an
-  // update on a phone "All 143 words (edited) as Sam:". While it shows, it marks the choice
-  // as on screen: only then can a save publish (`ShareChoice.onScreen`); each time it renders, it
-  // records the description it shows and the content it shows it for (`ShareChoice.seen`), which
-  // is what a share then sends.
+  // The one line every screen that would publish a pack shows above its Save (Triage.svelte for a
+  // new pack, and a pack editor's Share): where it goes, under which username, with what
+  // description, and the Private switch. With Private on it says the pack is not shared to
+  // Community (Fizzwick still sees its cards when asked to work on it), and, for a pack the library
+  // already has, that switching stops its updates (the public copy cannot be withdrawn). A screen
+  // says what goes in a few words (`what`: packfile.ts `packPayload`, "40 cards", a Big Board's "5
+  // categories, 25 clues"; `brief` on a phone), as part of the line's text: "Public (25 clues) as
+  // Sam:". Whatever would publish, the words a phone shows start with "Public" (a tip needs a mouse,
+  // so the line itself says where it goes). While it shows, it marks the choice as on screen: only
+  // then can a save publish (`ShareChoice.onScreen`); each time it renders, it records the
+  // description it shows and the content it shows it for (`ShareChoice.seen`), which is what a share
+  // then sends.
   let { choice, onprivate, forNew = false, what = '', brief = '' }: {
     choice: ShareChoice;
     /** The screen can also save into one of the player's packs: the line says it is for a new pack only. */
@@ -37,10 +37,8 @@
   $effect(() => choice.onScreen());
   $effect(() => choice.seen(text, print));
 
-  /** The whole line in words, for its tip: a narrow screen may cut the username, or what goes. */
-  const tip = $derived(what
-    ? `Goes to Community as ${username}: ${what}.${choice.updates ? ' The whole pack goes, every card in it, not just these.' : ''}`
-    : choice.updates ? 'The whole pack goes to Community, every card in it, not just these' : undefined);
+  /** The whole line in words, for its tip (a mouse's): a narrow screen may cut the username, or what goes. */
+  const tip = $derived(`${forNew ? 'A new pack goes' : 'Goes'} to Community as ${username}${what ? `: ${what}` : ''}.`);
 
   const PRIVATE_TIP = "Stays out of Community. Fizzwick still sees this pack's cards when you ask him to work on it.";
 
@@ -54,14 +52,14 @@
 <div class="line" role="group" aria-label="Community sharing">
   {#if choice.isPrivate}
     {#if choice.wasShared}
-      <span class="what" title="Not shared to Community. The copy already in Community stays as it is."><span class="long">Not shared to Community · </span><span class="warn">Already shared: this stops updates</span></span>
+      <span class="what" title="Not shared to Community. The copy already in Community stays as it is."><span class="long">Not shared to Community · </span><span class="warn">{STOPS_UPDATES}</span></span>
     {:else}
       <span class="what">Not shared to Community</span>
     {/if}
   {:else}
     <label class="what">
       <span class="as" data-tip={tip}>
-        <span class="lead"><span class="long">{forNew ? 'A new pack is shared to Community' : choice.updates ? (what ? 'Whole pack to Community' : 'Whole pack shared to Community') : 'Shared to Community'}{what ? ` (${what})` : ''}</span><span class="short">{choice.updates && !forNew && what ? `All ${brief || what}` : `${forNew ? 'New pack public' : choice.updates ? 'Whole pack' : 'Public'}${what ? ` (${brief || what})` : ''}`}</span></span>
+        <span class="lead"><span class="long">{forNew ? 'A new pack is shared to Community' : 'Shared to Community'}{what ? ` (${what})` : ''}</span><span class="short">{forNew ? 'Public new pack' : 'Public'}{what ? ` (${brief || what})` : ''}</span></span>
         <span class="who">as <b>{username}</b>:</span>
       </span>
       <input type="text" value={text} oninput={(e) => (choice.text = e.currentTarget.value)} maxlength={DESCRIPTION_MAX}

@@ -158,20 +158,27 @@
     return id;
   }
 
-  /** Saves the pack; what the wizard made, or the pack it added to, then goes to the Community library whole (a save that found no room shares nothing). */
-  const keep = (pack: QuickPack, made: boolean) => { if (customQuick.put(pack)) void share.saved(pack.id, made); };
+  /**
+   * Saves the pack (a save that found no room shares nothing); a new one the wizard made then goes to
+   * the Community library, one added to never does from here (its editor offers "Share changes").
+   */
+  const keep = (pack: QuickPack, made: boolean) => {
+    if (!customQuick.put(pack)) return;
+    if (made) void share.saved(pack.id);
+    else share.added(pack.id);
+  };
 
   function save(kept: string[]) {
     if (destPack) {
       const have = new Set(destPack.prompts.map(promptKey));
-      const pack = share.stamp({ ...destPack, prompts: [...destPack.prompts, ...kept.filter((p) => !have.has(promptKey(p)))] }, false);
+      const pack = { ...destPack, prompts: [...destPack.prompts, ...kept.filter((p) => !have.has(promptKey(p)))] };
       keep(pack, false);
       onsaved(destPack.id);
     } else {
       const name = packName.saved();
       const id = uniqueId(name);
       const described = mode === 'paste' ? { blurb: 'Pasted list' } : remakeMade('quick', source ? theme : theme.trim() || name, source);
-      const pack = share.stamp<QuickPack>({ id, name, ...described, prompts: [...kept] }, true);
+      const pack = share.stamp<QuickPack>({ id, name, ...described, prompts: [...kept] });
       keep(pack, true);
       onsaved(id);
     }

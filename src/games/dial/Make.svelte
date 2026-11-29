@@ -28,6 +28,7 @@
   import { selectPack } from './persist';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
   import ShareLine from '../../components/ShareLine.svelte';
+  import { listedPack, packPayload } from '../../lib/packfile';
 
   let { onback, onuse, initial = [] }: { onback: () => void; onuse: (packId: string) => void; initial?: Spectrum[] } = $props();
 
@@ -196,23 +197,26 @@
   function saveNew() {
     const name = packName.saved();
     const described = mode === 'paste' ? { blurb: 'Pasted list' } : remakeMade('dial', source ? theme : theme || name, source);
-    const pack = share.stamp<SpectrumPack>({ id: `my-${slugify(name)}-${Date.now().toString(36)}`, name, ...described, cards: kept, custom: true }, true);
+    const pack = share.stamp<SpectrumPack>({ id: `my-${slugify(name)}-${Date.now().toString(36)}`, name, ...described, cards: kept, custom: true });
     finish(pack, true);
   }
 
   /**
-   * Adds the cards to `p`: the pack just saved (its own line was on the review), or one picked on
-   * the save step, whose line was never shown there, so it keeps its own marks and description
-   * and is not sent (ShareChoice `saved`); its editor offers to share the change.
+   * Adds the cards to `p`: the pack just saved, or one picked on the save step. It keeps its own
+   * marks and description and is never sent from here (ShareChoice `added`); its editor offers
+   * "Share changes".
    */
   function addTo(p: SpectrumPack) {
-    finish(share.stamp({ ...p, cards: merge(p.cards, kept) }, false), false);
+    finish({ ...p, cards: merge(p.cards, kept) }, false);
   }
 
   function finish(pack: SpectrumPack, made: boolean) {
-    // What the wizard made, or the pack it added to, goes to the Community library whole; a save
-    // that found no room shares nothing.
-    if (customSpectra.put(pack)) void share.saved(pack.id, made);
+    // A new pack the wizard made goes to the Community library; one added to never does from here;
+    // a save that found no room shares nothing.
+    if (customSpectra.put(pack)) {
+      if (made) void share.saved(pack.id);
+      else share.added(pack.id);
+    }
     selectPack(pack.id);
     savedPack = customSpectra.all().find((x) => x.id === pack.id) ?? pack;
     items = [];
@@ -244,7 +248,7 @@
     <form class="stack" onsubmit={(e) => { e.preventDefault(); startFresh(theme); }}>
       <WizardRequest id="dial-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. food and cooking scales that would start arguments at a dinner party'} />
       <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
-      <WizardEffort />
+      <WizardEffort shares={!savedPack} />
       <p class="faint small">Fizzwick writes as many good ones as he can{count === null ? '' : `, up to ${count} cards`}. You keep the best.</p>
       <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'cards')}</Button>
     </form>
@@ -273,7 +277,7 @@
       </div>
     {:else}
     {#key batch}
-      <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={mode === 'claude' && hasKey() ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} share={savedPack ? share : null} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
+      <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={mode === 'claude' && hasKey() ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
         {#snippet item(c: Spectrum)}<span class="pair">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
         {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       </Triage>
@@ -283,7 +287,7 @@
     <div class="stack">
       <h3>Save {kept.length} cards</h3>
       <PackNameField name={packName} />
-      {#if share.shows}<ShareLine choice={share} forNew={mine.length > 0} />{/if}
+      {#if share.shows}<ShareLine choice={share} forNew={mine.length > 0} what={packPayload('dial', listedPack('dial', kept))} />{/if}
       <Button size="lg" onclick={saveNew}>New pack</Button>
       {#if mine.length}
         <p class="faint or">or add them to one of yours</p>

@@ -7,13 +7,16 @@
   import { libraryOn, sharesPacks, SHARED_NOTE } from '../lib/library';
   import { route } from '../lib/router.svelte';
 
+  /** False on a form that adds to a saved pack (Add more): its save never shares, so the sharing note is left out. */
+  let { shares = true }: { shares?: boolean } = $props();
+
   // "How hard Fizzwick tries": picks the model on the page where a pack is made. Three tiles
   // (emoji over a short name) like Segmented, since the names are too long for one pill row.
   const current = $derived(modelFor(settings.model));
   const hint = $derived(EFFORTS.find((e) => e.id === current)?.hint ?? '');
   // Every wizard form has this box, so it also says, once, that what Fizzwick makes is shared:
   // only for a game in the Community library (the page's first address part) on a phone with a pass.
-  const shared = $derived(sharesPacks() && libraryOn(route.path.split('/').filter(Boolean)[0] ?? ''));
+  const shared = $derived(shares && sharesPacks() && libraryOn(route.path.split('/').filter(Boolean)[0] ?? ''));
 
   function pick(id: string) {
     if (id === settings.model) return;

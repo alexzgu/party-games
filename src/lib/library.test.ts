@@ -122,14 +122,18 @@ describe('the share mark a pack keeps', () => {
     return kept(customDecks.all(), base.id);
   }
 
-  it('shares a pack made through a pass when a pass run adds to it, whole', async () => {
+  it('keeps the mark of a pack made through a pass when a pass run adds to it, and sends it, whole, only by "Share changes"', async () => {
     const fetch = server();
     settings.wizardPass = PASS;
     wizardSave<WordDeck>(customDecks, 'forehead', { id: 'my-pass-deck', name: 'Pass', emoji: '✨', blurb: '', words: ['Shrek'] }, true, true);
     expect(await shareWizardPack('forehead', kept(customDecks.all(), 'my-pass-deck'), wiz(true), true)).toBe(true); // shared as it is saved
     fetch.mockClear();
     const after = addMore(kept(customDecks.all(), 'my-pass-deck'), ['Pizza'], true);
-    expect(await shareWizardPack('forehead', after, wiz(true))).toBe(true);
+    expect(after.shared).toBe(true);
+    expect(await shareWizardPack('forehead', after, wiz(true))).toBe(false); // a pack added to is never sent by the save
+    expect(fetch).not.toHaveBeenCalled();
+    expect(shareStatusNow('forehead', after.id)).toBe('changed');
+    expect((await shareByHand('forehead', after.id, { description: after.blurb, private: false, shown: true, print: packPrint('forehead', after) })).ok).toBe(true);
     expect(sentItems(fetch)).toEqual(['Pizza', 'Shrek']);
   });
 
@@ -179,11 +183,14 @@ describe('the share mark a pack keeps', () => {
     return shareWizardPack('quiz', kept(quizBoards(), saved.id), wiz(true));
   }
 
-  it('shares a Big Board drafted through a pass when, once saved, a pass run adds to it', async () => {
+  it('shares a Big Board drafted through a pass on saving, and once a pass run adds to it only by "Share changes"', async () => {
     const fetch = server();
     settings.wizardPass = PASS;
-    expect(await boardThenAddMore(true)).toBe(true);
-    expect(fetch).toHaveBeenCalledTimes(2); // on saving, then after Add more
+    expect(await boardThenAddMore(true)).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1); // on saving only
+    const board = quizBoards().find((b) => b.name === 'Draft')!;
+    expect([board.shared, shareStatusNow('quiz', board.id)]).toEqual([true, 'changed']);
+    expect((await shareByHand('quiz', board.id, { description: board.blurb, private: false, shown: true, print: packPrint('quiz', board) })).ok).toBe(true);
     expect(JSON.parse(String(fetch.mock.calls[1][1]?.body)).items.map((c: { name: string }) => c.name)).toEqual(['Old', 'New']);
   });
 
@@ -313,7 +320,7 @@ describe('browsing and importing', () => {
     const bad = (prompt: string) => ({ prompt, house: ['a', 'b'] as unknown as [string, string, string] });
     const p: SnarkPack = { id: 'my-old-finals', name: 'Old', blurb: '', prompts: ['A bad name for a boat'], finals: ['Three old things', 'Three more things', 'Three last things'].map(bad), shared: true };
     const why = 'Fix these finals first: “Three old things” (needs 3 house lines), “Three more things” (needs 3 house lines), “Three last things” (needs 3 house lines).';
-    expect(await shareWizardPack('snark', p, wiz(true))).toBe(false);
+    expect(await shareWizardPack('snark', p, wiz(true), true)).toBe(false); // as a new pack's save: one added to is never sent
     stop();
     expect(notes).toEqual([`${SHARE_FAILED}. ${why}`]);
     expect(fetch).not.toHaveBeenCalled();

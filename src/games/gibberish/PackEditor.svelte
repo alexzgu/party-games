@@ -92,8 +92,8 @@
   const otherCards = () => gibberishPacks().filter((p) => p.id !== id).flatMap((p) => p.cards);
   function addMore(kept: GibberishCard[], share: ShareChoice) {
     if (pack) {
-      const ok = persist(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, kept, answerKey) }, false));
-      if (ok) void share.saved(id, false);
+      const ok = persist({ ...pack, cards: mergeOnTop(pack.cards, kept, answerKey) });
+      if (ok) share.added(id); // never sent: "Share changes" does
       pack = marksNow('gibberish', pack);
     }
     query = '';

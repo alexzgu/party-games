@@ -102,11 +102,11 @@
   let adding = $state<'' | 'more' | 'fill'>('');
   const missing = $derived(pack ? missingStock(pack).length : 0);
   const otherTexts = () => snarkPacks().filter((p) => p.id !== id).flatMap(packTexts);
-  /** What the wizard added (prompts, or stock answers) is saved, then the whole pack is shared (when made through a pass). */
+  /** What the wizard added (prompts, or stock answers) is saved; nothing is sent (a shared pack offers "Share changes"). */
   function added(add: (now: SnarkPack) => SnarkPack, share: ShareChoice): string {
-    const why = apply((now) => share.stamp(add(now), false));
+    const why = apply(add);
     if (why) return why;
-    void share.saved(id, false);
+    share.added(id);
     if (pack) pack = marksNow('snark', pack);
     query = '';
     adding = '';
@@ -156,13 +156,13 @@
 {#if adding && pack}
   {@const p = $state.snapshot(pack) as SnarkPack}
   {#if adding === 'more'}
-    <AddMore game="snark" pack={p} name={p.name} noun="prompts" range={MORE_RANGE} capOf={snarkCapRule} grows={(k: SnarkItem[]) => k.filter((i) => i.kind === 'prompt').length} steerHint="e.g. more about work, sillier"
+    <AddMore game="snark" pack={p} name={p.name} noun="prompts" range={MORE_RANGE} capOf={snarkCapRule} steerHint="e.g. more about work, sillier"
       ask={(o) => moreItems(p, otherTexts(), o)} keyOf={itemKey} onadd={(kept: SnarkItem[], share: ShareChoice) => added((now) => addItems(now, kept), share)} onclose={() => (adding = '')}>
       {#snippet item(i: SnarkItem)}<WizardItem {i} />{/snippet}
     </AddMore>
   {:else}
     {@const n = toFill(p).length}
-    <AddMore game="snark" pack={p} title="🧙 Stock answers" name={p.name} noun="stock answers" range={null} grows={() => 0} steerHint="e.g. sillier, shorter"
+    <AddMore game="snark" pack={p} title="🧙 Stock answers" name={p.name} noun="stock answers" range={null} steerHint="e.g. sillier, shorter"
       cta="✨ Write answers" ask={(o) => fillStock(p, o)} keyOf={itemKey}
       onadd={(kept: Stock[], share: ShareChoice) => added((now) => addStock(now, kept), share)} onclose={() => (adding = '')}>
       {#snippet size()}<p class="muted">{missing} {missing === 1 ? 'prompt has' : 'prompts have'} no stock answer for “Suggest”.{missing > n ? ` Fizzwick does ${n} at a time.` : ''}</p>{/snippet}

@@ -8,7 +8,9 @@
   // it went with, once the share lands; the button then becomes a quiet "Shared in Community", or
   // "Share changes" once the pack has changed since. Leaving the screen, or switching Private on,
   // aborts a share still on its way (library.ts `publishPack`); one the server took anyway counts as
-  // in Community ("Already shared: this stops updates" once private), never as shared.
+  // in Community ("Already shared: this stops updates" once private), never as shared, and so does one
+  // another tab made private while this tab's upload was on its way: the line here then says so.
+  // A save that adds to a pack (Add more, "Save to") never sends it: it offers "Share changes" here.
   // Private keeps the pack out of Community: nothing sends it until the switch is off again, and a
   // copy already in Community stays there, no longer updated. What goes is exactly what the line
   // showed, for the content it showed it for: a pack changed in another tab since is refused, and
@@ -20,11 +22,9 @@
   import ShareLine from './ShareLine.svelte';
   import { hasKey } from '../lib/claude';
   import { canShare, cleanDescription, failureWords, hasPass, packPrint, shareByHand, shareFailure, shareProblem, shareStatusNow } from '../lib/library';
-  import { NO_ROOM, ownPack, setPackPrivate, type AnyPack } from '../lib/packfile';
+  import { NO_ROOM, ownPack, packPayload, setPackPrivate, type AnyPack } from '../lib/packfile';
   import { ShareChoice } from '../lib/shareChoice.svelte';
   import { sfx } from '../lib/sound';
-  import { boardSize } from '../games/quiz/board';
-  import type { QuizBoard } from '../lib/content';
 
   let { game, pack, onmarks, onreload }: {
     game: PackGameId;
@@ -50,8 +50,9 @@
     return shareStatusNow(game, pack.id);
   });
   const isPrivate = $derived(saved?.private === true);
-  /** A Big Board's editor shows one category at a time: its line says how much of the board goes. */
-  const board = $derived(game === 'quiz' && saved ? (saved as QuizBoard) : null);
+  /** What goes, in a few words, as every game says it ("143 words"; a Big Board's editor shows one category at a time). */
+  const goes = $derived(saved ? packPayload(game, saved) : '');
+  const goesBrief = $derived(saved ? packPayload(game, saved, true) : '');
   // svelte-ignore state_referenced_locally
   const choice = new ShareChoice(game, { target: () => saved ?? null, print: () => (saved ? packPrint(game, saved) : null) });
   $effect.pre(() => {
@@ -101,8 +102,13 @@
     const r = await shareByHand(game, pack.id, choice.value, c.signal);
     if (going === c) going = null;
     if (!r.ok) {
-      // Stopped by Private: the line says what stays in Community.
-      if (r.reason === 'stopped') { note = ownPack(game, pack.id)?.private === true ? '' : failureWords(r.reason, 'share'); return; }
+      // Stopped by Private, or taken just as another tab made it private: the line, read again, says what stays in Community.
+      if (r.reason === 'stopped' || r.reason === 'madePrivate') {
+        const now = ownPack(game, pack.id)?.private === true;
+        note = now ? '' : failureWords(r.reason, 'share');
+        if (now) reload();
+        return;
+      }
       note = r.reason === 'private' || r.reason === 'changed' ? failureWords(r.reason, 'share') : shareFailure(game, pack.id, r.reason);
       // Changed in another tab: the pack as saved now comes on screen, so the line describes it.
       if (r.reason === 'changed') reload();
@@ -143,7 +149,7 @@
   <!-- The line stays while the magic words are asked for: a share goes only with it on screen. -->
   {@const line = isPrivate || status !== 'new' || confirming || asking}
   <div class="share" class:wide={line}>
-    {#if line}<ShareLine {choice} onprivate={flip} what={board ? boardSize(board) : ''} brief={board ? boardSize(board, true) : ''} />{/if}
+    {#if line}<ShareLine {choice} onprivate={flip} what={goes} brief={goesBrief} />{/if}
     {#if isPrivate}
       <!-- Nothing to send: the line says where it stays. -->
     {:else if status === 'current' && !retyped}

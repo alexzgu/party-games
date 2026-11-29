@@ -49,7 +49,7 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
   `FitText` (text as large as its box allows), `Stepper`, `CapCount` (the wizard's "Up to" cap), `SaveTo` (the makers' searchable "Save to"), `CommunityMake` (the Community list's "+"), `Toggle`, `Triage` (review generated
   items while they stream in), `WizardEffort` (how hard Fizzwick tries, on every make page), `WizardRequest` (the box where the player tells Fizzwick what they want), `PackNameField` (a wizard pack's name on its review screen), `WizardChanges` (asking Fizzwick for changes on a review), `WizardNote` (the line that Fizzwick can be wrong, over his results), `PackFile` (the row under every pack list: Add pack — New, Community, Import — and Export),
   `ExportPack` (Export), `Community` and `CommunityItems` (browse, preview, import and star
-  Community packs, over a pack list or on the Community page), `ShareNote` (the small note about sharing: a failed Community share, a save that sent nothing, where a split put the rest), `ShareLine` (the line above Save on a screen that would publish: username, what goes, description, Private), `UsernameField` (Settings' username box), `draw/Canvas` (the drawing pad: colours, pens, optional eraser, undo, clear) and `draw/InkCard` (a drawing shown), `cards/PlayingCard` and `cards/CardFan` (see Playing cards), `room/StartRoom`, `room/JoinRoom` and `room/LobbySeats` (the card games' first, join and lobby screens).
+  Community packs, over a pack list or on the Community page), `ShareNote` (the small note about sharing: a failed Community share, a save that sent nothing, a shared pack's additions waiting for Share changes, where a split put the rest), `ShareLine` (the line above Save on a screen that would publish: username, what goes, description, Private), `UsernameField` (Settings' username box), `draw/Canvas` (the drawing pad: colours, pens, optional eraser, undo, clear) and `draw/InkCard` (a drawing shown), `cards/PlayingCard` and `cards/CardFan` (see Playing cards), `room/StartRoom`, `room/JoinRoom` and `room/LobbySeats` (the card games' first, join and lobby screens).
 - `src/pages/` — the pages that are not a game: `Home`, `Games`, `Settings`, `History`, `CommunityPage`
   (the Community packs, a game at a time), `Joined` (an invite link) and `Crashed`.
 - `src/styles/tokens.css` — every colour, radius, spacing and duration. Each game sets `--accent`
@@ -466,9 +466,13 @@ another game says which game to open; one of a game taken out of the app (`RETIR
 Party Box."); anything else says it isn't a pack file.
 
 **Community library** (`src/lib/library.ts`; server routes `/library/…` in `worker/`, see
-`worker/README.md`): packs Fizzwick makes on any phone with a magic-words pass are shared
-automatically, whole, the moment they are saved, and again after "🧙 Add more" (Snark Tank: also
-"Stock answers"), so friends need not remember to. Only what the wizard wrote through a
+`worker/README.md`): a new pack Fizzwick makes on any phone with a magic-words pass is shared
+automatically, whole, the moment it is saved, so friends need not remember to. A save that adds
+to, fixes or changes a saved pack never sends anything, in any game ("🧙 Add more", a pack picked
+in "Save to", Spectrum's "+ <pack>", Snark Tank's "Stock answers", hand edits): a pack already
+shared keeps its mark and reads "changed since", Fizzwick's additions say once, in the small
+sharing note, "Saved. Share changes to update Community.", and its editor's "Share changes" sends
+the whole pack as the editor shows it, with its line (`ShareChoice.added`). Only what the wizard wrote through a
 pass is shared by itself (decided as each run starts): anything made with the host's own key or an
 invite link never is, even once the phone has a pass, nor is a built-in pack or its edit. One rule
 decides it for every game (`sharesOnSave`), Big Board's saved draft included. Each own
@@ -476,51 +480,50 @@ pack keeps that decision with it: it is marked shared only once an upload of it 
 the share as a wizard pack is saved, or by hand, below), never by a save alone, so a pack whose save
 sent nothing (no line on screen, a pass forgotten meanwhile, a failed upload) stays unmarked; it
 loses the mark once a run not through a pass adds to it; one that started pasted, typed by hand or
-imported has no mark until it is shared by hand. A pack is shared by itself only while it has the mark and
-the run that just added to it went through a pass; hand edits, Fix and "Ask for changes" on a saved
-pack keep the mark and send nothing. Pack files never carry it. Saving a pack's content never
+imported has no mark until it is shared by hand. Hand edits, Fix, "Ask for changes" and Add more
+through a pass on a saved pack keep the mark and send nothing. Pack files never carry it. Saving a pack's content never
 changes its marks (`putAll` in `content.ts`, the one function every save goes through): a pack
 already saved keeps the shared and Private marks stored at that moment, whatever the copy saved
 says (a stale one from another tab, an old Fix), and a new one gets only what its maker gives it
 (a pack file's Private; a part split off only its source's Private, never the shared mark). Only their own functions write them:
 `markShared` (only once an upload landed), `unshare` and `setPrivate`, and after a wizard review's
 save `markWizardSave` (Private switched on, else the pass rule, which only ever takes the shared
-mark off) through `ShareChoice.saved`. `about` is kept the same way: a content save never drops or
+mark off) through `ShareChoice.saved` (a new pack) or `ShareChoice.added` (a pack added to: the
+pass rule only). `about` is kept the same way: a content save never drops or
 changes it. A save that found no room
 shares nothing, and `publishPack` sends only a pack saved on this phone. The same pass and pack update one
 entry. Sharing never holds up saving; when it fails
 the page shows a small note, "Couldn't share to the library", with what to fix when the phone
-itself refuses the pack. Each wizard form says once, in
+itself refuses the pack. Each wizard form that makes a pack says once, in
 small text, "Packs Fizzwick makes are shared in the Community library unless you switch on Private
-before saving." Shared packs stay for good (the owner can hide one; the server has no way to
+before saving." (Add more's form does not: its save shares nothing.) Shared packs stay for good (the owner can hide one; the server has no way to
 withdraw one).
 **What a share sends** (`ShareChoice` in `shareChoice.svelte.ts`, `ShareLine`): every screen whose
-Save would publish shows one compact line above Save, "Shared to Community as <username>: [description]
-◯ Private" ("Public as <username>" on a phone's width), rendered by `Triage` for every maker's review
-and Add more, and by Spectrum's save step and Big Board's new-board editor (whose "Short description"
-field gives way to it). Adding to a pack already shared it reads "Whole pack shared to Community"
-("Whole pack" on a phone; tip: the whole pack goes, every card in it, not just these), since an
-update always sends the whole pack, hand edits and fixes included, and it says how much goes: the
-whole pack's size once the kept ones are on, with ", with your edits since" when the pack as
-stored is not the version the library last took ("Whole pack to Community (143 words, with your
-edits since) as Sam:"; on a phone "All 143 words (edited) as Sam:"; `ShareChoice.whole`, the same
-comparison as "Share changes"; every Add more and every "Save to" an already shared pack, through
-`Triage`). A screen can pass the line such a short summary (`what`, and `brief` for a phone), shown
-in brackets after where it goes. Big Board's line always says how much of the board goes ("Shared
-to Community (5 categories, 25 clues) as Sam:"; on a phone "Public (25 clues) as Sam:"; written
-clues only: `boardSize`), since its editor shows one category at a time; its "Save this pack?"
+Save would publish shows one compact line above Save, "Shared to Community (40 cards) as <username>:
+[description] ◯ Private" ("Public (40 cards) as <username>" on a phone's width), rendered by `Triage`
+for every maker's review of a new pack, and by Spectrum's save step, Big Board's new-board editor
+(whose "Short description" field gives way to it) and every pack editor's Share (below). No review
+that adds to a saved pack shows it (Add more, a pack picked in "Save to"): nothing there is
+published. The line always says what goes, in brackets after where it goes, the same way in every
+game and counted from what is sent (`packPayload` in `packfile.ts`): "40 cards", Bad Hand's "30
+prompts, 120 answers", Snark Tank's "80 prompts, 80 stock answers, 16 finals" ("80 prompts, 80
+answers, 16 finals" on a phone), a Big Board's "5 categories, 25 clues" ("25 clues" on a phone;
+written clues only: `boardSize`); a pack editor's line says it of the pack as saved. Whatever would
+publish, the words a phone shows start with "Public" (a tip needs a mouse, so the line itself says
+where it goes). A new pack too long for one pack (the split's own rule: `partsOf`) shows "Too many
+for one pack: saved as 2 packs on this phone, not shared" in place of the line, and its save
+publishes none of it (below). Big Board's editor shows one category at a time; its "Save this pack?"
 popup, which shows none of the board, also lists the category names on one line under "“Space” is
 not saved yet." ("Categories: Planets, Snacks, …", cut with "…"; it takes the paragraph's own
 bottom space, so the popup grows by about half a line) while the line would publish. The line
 stays one row: where it goes and what goes come first, then the username, which gives way first
 on a narrow screen (cut with "…"; the line's tip says it all), then the description field, which
 keeps at least 4rem (3rem in a popup's width). A review that would not publish
-(own key, no pass, pasted) shows nothing. The line describes the pack Save writes: the pack picked
-in "Save to" (its own stored marks and description, read when the line shows), or a new pack.
-Spectrum's save step, which offers "New pack" and "+ <pack>", shows it for the new pack and says so
-("A new pack is shared to Community", "New pack public"); its "+ <pack>" saves the cards into that
-pack with its own marks and description, never this line's Private or text, and sends nothing (its
-editor then offers "Share changes"). Only a choice whose line is on screen publishes: the line marks
+(own key, no pass, pasted) shows nothing. The line describes the new pack Save writes; once a pack
+is picked in "Save to" it goes. Spectrum's save step, which offers "New pack" and "+ <pack>", shows
+it for the new pack and says so ("A new pack is shared to Community", "Public new pack"); its
+"+ <pack>" saves the cards into that pack with its own marks and description, never this line's
+Private or text, and sends nothing (its editor then offers "Share changes"). Only a choice whose line is on screen publishes: the line marks
 it as shown while it shows (`ShareChoice.onScreen`), the value handed to every share carries that
 (`shown`), and `publishPack` and `shareWizardPack` refuse one that was not shown, so a save whose
 review never showed the line (another tab shared the pack meanwhile) sends nothing. Each time the
@@ -529,16 +532,15 @@ line renders it records the description it shows and the content it shows it for
 handed to the share: `publishPack` sends exactly that description, and refuses, before anything is
 sent, a pack whose stored content is no longer the one the line was shown for ("This pack changed
 somewhere else. Look again, then share."), after which the editor shows the pack as saved now. A
-wizard review's save is bound the same way to the content that save wrote, and a review that adds
-to a saved pack (Add more, "Save to") also to that pack as it was when the review first showed it:
-changed somewhere else since (another tab), the additions are saved, the line's description is not
-applied, nothing is sent, and the sharing note says "This pack changed somewhere else. Look again,
-then share." (its editor then offers "Share changes"). A choice belongs to one
+wizard review's save is bound the same way to the content that save wrote. Big Board's Add more
+puts the new clues on the board as stored, and only while it is still the board the review opened
+on: changed in another tab meanwhile, nothing is saved, the review keeps its clues and says "This
+pack changed somewhere else. Look again.", and the editor takes the board as stored. A choice belongs to one
 review of one pack: what was typed and Private start afresh when a new review opens (`Triage`) or a
 fresh run starts, and are never applied to another destination pack picked in "Save to". The
-description field starts neutral, "A <game name> pack", never the player's request (adding to a pack
-already shared, it starts from that pack's own description; sharing by hand, from a description the
-player wrote: neutral only when it is empty, the neutral one, an older version's "Conjured by Fizzwick: …" or one of the
+description field starts neutral, "A <game name> pack", never the player's request (a pack editor's
+line, for a pack already shared, starts from that pack's own description; for one not shared yet,
+from a description the player wrote: neutral only when it is empty, the neutral one, an older version's "Conjured by Fizzwick: …" or one of the
 app's own, so nothing typed is ever replaced unseen); cut by whole characters (an emoji is never
 split); an emptied field shares the neutral
 text; it is cleaned like any description (spaces squeezed, invisible characters dropped, 80
@@ -553,7 +555,7 @@ whatever else changes before Save (a forgotten pass included). A shared pack's d
 the one it was shared with; the one it had before stays on the phone as `about` when the pack has
 none yet (a wizard pack's is its request; never sent, never in a pack file), and Add more and Fix
 read the pack by it. `publishPack` refuses a private
-pack, or a share set to private, before anything is sent, so the automatic share, Add more, a retry
+pack, or a share set to private, before anything is sent, so the automatic share, a retry
 ("Share now") and sharing by hand all stop there; a private pack's status is off. A pack switched to
 Private after it was shared says "Already shared: this stops updates" (one row, down to a 360 px
 screen; the switch's 44 px tap area grows up and sideways, never down over Save): the copy in Community stays as
@@ -577,12 +579,14 @@ editor refuses to add a 401st item to a list, and a long paste, Fizzwick's items
 would make a list longer is saved as two or more packs ("Mine", "Mine (2)"), its lists shared out
 evenly. The first keeps the pack's id and marks; each part split off is a new pack of the
 player's own that keeps only Private (a private pack's parts stay private) and is never marked
-shared nor sent by that save, Fizzwick's included: only the pack the line showed, under the name it
-showed, is published, and a part counts as shared only once its own share lands (its editor offers
-"Share" with its own line). The save says once where the rest went, in the editor's note ("Too
-long for one pack (400 titles at most): the rest are in “Mine (2)”.") or, from a make page, in the
-small sharing note on the next page ("Too many for one pack: the rest are in “Mine (2)”."), adding
-", not shared to Community" when the pack itself is shared. A pack saved longer than that earlier
+shared nor sent by that save. A new pack Fizzwick made that is too long for one is not published
+at all, no part of it (its review says so in place of the line, above); a part counts as shared
+only once its own share lands (its editor offers "Share" with its own line). The save says once
+where the parts went, in the editor's note ("Too long for one pack (400 titles at most): the rest
+are in “Mine (2)”.", adding ", not shared to Community" when the pack itself is shared) or, from a
+make page, in the small sharing note on the next page ("Too many for one pack: the rest are in
+“Mine (2)”."; for a pack that would have been published, "Too many for one pack: “Mine” and “Mine
+(2)” are on this phone, not shared. Share each from its editor."). A pack saved longer than that earlier
 shows "Split" in its editor, which does the same; nothing is split until it is tapped. (An edit of a built-in pack is never
 shared, so it may stay longer.) The server takes such a pack only whole: every item one the game
 itself takes, none twice, and stored as checked; the phone sends no pack the library would cut
@@ -606,7 +610,11 @@ since the server may have taken it already, the phone keeps a record that the li
 it, which matches no version (so "Share changes" or "Share" follows, updating the same entry), and
 the private line then says "Already shared: this stops updates"; stopped otherwise, it says "Sharing
 stopped. It may already be in Community." A share the server answered before the switch counts as
-taken in the same way. What
+taken in the same way, and so does one taken just as another tab made the pack private (that tab
+cannot stop this tab's upload): `publishPack` reads the pack from storage again before marking it,
+never marks a private one, and its result says so ("Already shared: this stops updates."): the
+editor's line then shows the pack as private with those words, and Fizzwick's share the small note
+"“<name>” is private now. Already shared: this stops updates." What
 goes, and what the button compares, is always the pack as saved on the phone (each editor saves on
 every change), never the editor's own copy, with the description on the line. Once the library
 takes it, the saved pack is marked shared in place with that description, nothing else in it changed
@@ -619,8 +627,8 @@ by (`shareLog.svelte.ts`, noted on every share that lands, Fizzwick's included; 
 new built-in's id keeps both, so its next share updates the same entry; a deleted pack's record goes). A pack marked for
 sharing with no such record (shared before records were kept) says "This phone has no record of sharing it." over "Share now", asking nothing
 first; while any share of the pack is on its way the button reads "Sharing…" and waits. The
-editor's status line says "shared in the Community library: edits go out when you tap Share
-changes or Fizzwick adds to it".
+editor's shared mark's tip says "Shared in the Community library. Edits, Fizzwick's included, go
+out when you tap Share changes."
 Each share (and each update) carries the phone's username at that moment; the server keeps it only
 when it is a username by the same rules as the phone's (tidied, 1–24 characters) and otherwise
 stores the pack without one. Packs shared before usernames have none.

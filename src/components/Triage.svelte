@@ -9,6 +9,7 @@
   import type { ShareChoice } from '../lib/shareChoice.svelte';
   import type { CardFix } from '../lib/cardFix.svelte';
   import { CapArrivals, gotLine, overLine, roomLeft, topLabel, type CapRule } from '../lib/overCap';
+  import { listedPack, packPayload, partsOf, type AnyPack } from '../lib/packfile';
 
   // Review loop for generated items: everything starts kept; tap to drop the duds.
   // Items stream in while the model is still writing.
@@ -29,7 +30,7 @@
     cut = false,
     fix = null,
     share = null,
-    shareAdds = (k) => k.length,
+    draft,
   }: {
     items: T[];
     keyOf: (t: T) => string;
@@ -55,10 +56,10 @@
     cut?: boolean;
     /** "Fix": mark cards and have Fizzwick rewrite just those (a wizard review only). */
     fix?: CardFix<T, A> | null;
-    /** What saving shares to Community: its line shows above Save whenever saving would publish. */
+    /** What saving a new pack shares to Community: its line shows above Save whenever saving would publish. */
     share?: ShareChoice | null;
-    /** How many the kept items add to the pack's size, for the line of an update (`ShareChoice.whole`); none: one each. */
-    shareAdds?: (kept: T[]) => number;
+    /** The new pack the kept items save as, for what the line says goes; none: the kept items as the game's one list. */
+    draft?: (kept: T[]) => AnyPack;
   } = $props();
   // A review starts with its own share choice: nothing typed, and Private off, from an earlier one.
   untrack(() => share?.reset());
@@ -78,6 +79,10 @@
     fix?.toggleMode();
   }
   const kept = $derived(items.filter((t) => !dropped.has(keyOf(t))));
+  /** The new pack Save would write, while saving would publish it: what the line says goes (`packPayload`). */
+  const goes = $derived(share?.shows ? (draft ? draft(kept) : listedPack(share.game, kept)) : null);
+  /** Too long for one pack: the save splits it into this many and publishes none of them (`ShareChoice.saved`). */
+  const parts = $derived(share && goes ? partsOf(share.game, goes) : 1);
 
   /** Keys crossed out on arrival for being past the cap; they show under the divider. */
   let overflow = $state(new Set<string>());
@@ -166,7 +171,8 @@
         {#if onmore}<LinkButton onclick={() => onmore(room)} tip="Asks Fizzwick for the missing ones">Top up</LinkButton>{/if}
       </p>
     {/if}
-    {#if share?.shows}<ShareLine choice={share} what={share.whole(shareAdds(kept))} brief={share.whole(shareAdds(kept), true)} />{/if}
+    {#if share && goes && parts > 1}<p class="quiet">Too many for one pack: saved as {parts} packs on this phone, not shared</p>
+    {:else if share && goes}<ShareLine choice={share} what={packPayload(share.game, goes)} brief={packPayload(share.game, goes, true)} />{/if}
     <Button onclick={() => onsave(kept)} disabled={kept.length === 0 || writing} size="lg" tip="Keeps these and leaves out the dropped ones">{saveLabel} {kept.length}</Button>
     <div class="row">
       {#if onmore}<Button variant="secondary" onclick={() => onmore()} disabled={writing} tip="Asks Fizzwick for another batch to add to these">More</Button>{/if}

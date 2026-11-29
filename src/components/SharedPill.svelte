@@ -42,7 +42,7 @@
   oncontextmenu={(event) => event.preventDefault()} onblur={hide}
   onclick={(event) => { if (event.detail === 0) show(); }} data-tip="In Community; use Share changes to send later edits">Shared</button>
 
-<div {id} bind:this={tooltip} popover="manual" role="tooltip">Shared in the Community library. Edits go out when you tap Share changes or Fizzwick adds to it.</div>
+<div {id} bind:this={tooltip} popover="manual" role="tooltip">Shared in the Community library. Edits, Fizzwick's included, go out when you tap Share changes.</div>
 
 <style>
   .pill {

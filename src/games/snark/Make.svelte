@@ -128,8 +128,8 @@
   function save(kept: SnarkItem[]) {
     const n = packName.saved();
     const id = newId(n);
-    const pack = share.stamp(addItems({ id, name: n, ...remakeMade('snark', theme, source), prompts: [] }, $state.snapshot(kept) as SnarkItem[]), true);
-    if (customSnark.put(pack)) void share.saved(pack.id, true); // a save that found no room shares nothing
+    const pack = share.stamp(addItems({ id, name: n, ...remakeMade('snark', theme, source), prompts: [] }, $state.snapshot(kept) as SnarkItem[]));
+    if (customSnark.put(pack)) void share.saved(pack.id); // a save that found no room shares nothing
     sfx.correct();
     onsaved(id);
   }
@@ -172,7 +172,7 @@
     {#if items.length === 0 && streaming}
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your prompts…</p>
     {/if}
-    <Triage {items} keyOf={itemKey} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={snarkCapRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+    <Triage {items} keyOf={itemKey} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={snarkCapRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} draft={(k) => addItems({ id: '', name: '', blurb: '', prompts: [] }, k)} onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
       {#snippet below()}<WizardChanges {changes} />{/snippet}
       {#snippet item(i: SnarkItem)}<WizardItem {i} />{/snippet}
     </Triage>

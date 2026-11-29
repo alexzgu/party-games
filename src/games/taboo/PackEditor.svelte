@@ -161,8 +161,8 @@
 
   function conjured(n: string, request: string, cards: TabooCard[], share: ShareChoice) {
     if (!pack) return;
-    const ok = save(share.stamp({ ...pack, name: clean(n) || 'My pack', ...remakeMade('taboo', request, source), cards: $state.snapshot(cards) }, true));
-    if (ok && pack) void share.saved(pack.id, true);
+    const ok = save(share.stamp({ ...pack, name: clean(n) || 'My pack', ...remakeMade('taboo', request, source), cards: $state.snapshot(cards) }));
+    if (ok && pack) void share.saved(pack.id);
     if (pack) pack = marksNow('taboo', pack);
     sfx.correct();
   }
@@ -170,8 +170,8 @@
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
   function addMore(kept: TabooCard[], share: ShareChoice) {
-    const ok = !!pack && save(share.stamp({ ...pack, cards: mergeOnTop(pack.cards, $state.snapshot(kept), cardId) }, false));
-    if (ok && pack) void share.saved(pack.id, false);
+    const ok = !!pack && save({ ...pack, cards: mergeOnTop(pack.cards, $state.snapshot(kept), cardId) });
+    if (ok && pack) share.added(pack.id); // never sent: "Share changes" does
     if (pack) pack = marksNow('taboo', pack);
     query = '';
     adding = false;

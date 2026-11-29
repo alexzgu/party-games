@@ -140,18 +140,21 @@
     let saved: WordDeck;
     if (targetDeck) {
       // On top, like words typed in the deck editor: the list reads newest first.
-      saved = share.stamp({ ...targetDeck, words: dedupe([...kept, ...targetDeck.words]) }, false);
+      saved = { ...targetDeck, words: dedupe([...kept, ...targetDeck.words]) };
     } else {
       const fromPaste = mode === 'paste';
       const typed = fromPaste ? deckName.trim().slice(0, 40) || 'My pack' : packName.saved();
       const name = freshName(typed, (n) => wordDecks().some((d) => d.name.toLowerCase() === n)); // never two tiles alike
       id = 'my-' + slugify(name) + '-' + Date.now().toString(36);
       const described = instant && source ? { blurb: instantBlurb(source) } : fromPaste ? { blurb: 'Pasted list' } : remakeMade('forehead', theme, source);
-      saved = share.stamp<WordDeck>({ id, name, emoji: fromPaste ? '📝' : '✨', ...described, words: dedupe(kept) }, true);
+      saved = share.stamp<WordDeck>({ id, name, emoji: fromPaste ? '📝' : '✨', ...described, words: dedupe(kept) });
     }
-    // What the wizard made, or the pack it added to, goes to the Community library whole; a save
-    // that found no room shares nothing.
-    if (customDecks.put(saved) && kept.length) void share.saved(saved.id, !targetDeck);
+    // A new pack the wizard made goes to the Community library; one added to is never sent from
+    // here (its editor offers "Share changes"); a save that found no room shares nothing.
+    if (customDecks.put(saved) && kept.length) {
+      if (targetDeck) share.added(saved.id);
+      else void share.saved(saved.id);
+    }
     // A new pack is played on its own; words added to a pack keep the packs already picked.
     if (kept.length && !targetDeck) prefs.deckIds = [id];
     else if (kept.length && !prefs.deckIds.includes(id)) prefs.deckIds = [id, ...prefs.deckIds];

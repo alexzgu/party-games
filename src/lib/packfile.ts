@@ -18,7 +18,7 @@ import { DEFAULT_ICON, oneIcon } from './icon';
 import { parsePair } from '../games/dial/generate';
 import { cardId as spectrumId } from '../games/dial/state';
 import { checkCard } from '../games/gibberish/parse';
-import { MAX_CATEGORIES, MAX_LEVELS, sizeProblem, tidyBoard } from '../games/quiz/board';
+import { boardSize, MAX_CATEGORIES, MAX_LEVELS, sizeProblem, tidyBoard } from '../games/quiz/board';
 import { cleanPrompt, promptError } from '../games/quick/parse';
 import { promptProblem } from '../games/snark/prompts';
 import { readFinals } from '../games/snark/finals';
@@ -100,6 +100,34 @@ export function packParts(game: PackGameId, p: AnyPack): { items: unknown[]; ext
   const { [FIELD(game)]: items, id: _id, name: _name, blurb: _blurb, ...extra } = plain(game, p);
   return { items: items as unknown[], extra };
 }
+
+/** `n` of a list called `many` (plural): "1 word", "16 finals", "1 category". */
+const counted = (n: number, many: string): string => `${n} ${n !== 1 ? many : many === 'categories' ? 'category' : many.slice(0, -1)}`;
+
+/**
+ * What a pack carries to the Community library, in a few words, the same way in every game and
+ * counted from what is sent (`packParts`): "60 words"; Bad Hand's and Sketchy's two lists ("30
+ * prompts, 120 answers"); Snark Tank's stock answers and finals beside its prompts ("80 prompts,
+ * 80 stock answers, 16 finals"); a Big Board's "5 categories, 25 clues" (`boardSize`). A list
+ * beside the main one is named only when it has something. `brief`, for a phone's width: Snark
+ * Tank's "answers", a Big Board's clues only.
+ */
+export function packPayload(game: PackGameId, pack: AnyPack, brief = false): string {
+  if (game === 'quiz') return boardSize(pack as QuizBoard, brief);
+  const { items, extra } = packParts(game, pack);
+  const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+  const [main, ...rest] = LISTS[game];
+  const lists: [unknown[], string][] = [[items, rest.length ? main : UNIT[game]], ...rest.map((f): [unknown[], string] => [list(extra[f]), f])];
+  if (game === 'snark') {
+    const safety = extra.safety && typeof extra.safety === 'object' ? Object.keys(extra.safety) : [];
+    lists.push([safety, brief ? 'answers' : 'stock answers'], [list(extra.finals), 'finals']);
+  }
+  return lists.filter(([l], i) => i === 0 || l.length > 0).map(([l, many]) => counted(l.length, many)).join(', ');
+}
+
+/** A pack of `game` holding only `items`, as its main list: what a review's kept items save as when nothing else goes with them. */
+export const listedPack = (game: PackGameId, items: readonly unknown[]): AnyPack =>
+  ({ id: '', name: '', blurb: '', [FIELD(game)]: [...items] }) as unknown as AnyPack;
 
 export function exportFile(game: PackGameId, packs: readonly AnyPack[]): string {
   // Private goes in the file beside the pack, never in `plain` (what the Community library is sent).
@@ -378,8 +406,11 @@ function namer(game: PackGameId, own?: AnyPack) {
 
 const fieldsOf = (game: PackGameId): readonly string[] => (LIST_SPECS[game] ?? []).map((s) => s.field);
 
+/** How many packs saving `pack` makes (`putSplit`: more than one when a list is too long for one, the Community library's limit). */
+export const partsOf = (game: PackGameId, pack: object): number => partCount(pack, fieldsOf(game), SHAPE.itemsMax);
+
 /** True when a list pack has a list too long for one pack (the Community library's limit). */
-export const tooLong = (game: PackGameId, pack: object): boolean => partCount(pack, fieldsOf(game), SHAPE.itemsMax) > 1;
+export const tooLong = (game: PackGameId, pack: object): boolean => partsOf(game, pack) > 1;
 
 /** What a save that found no room says. */
 export const NO_ROOM = 'There is no room left on this device to save that. Nothing was changed.';
@@ -404,6 +435,17 @@ export function putSplit<P extends object>(game: PackGameId, pack: P): P[] {
  */
 export function restNote(names: readonly string[], shared: boolean): string {
   return `the rest are in ${names.map((n) => `“${n}”`).join(' and ')}${shared ? ', not shared to Community' : ''}`;
+}
+
+/**
+ * What a make page says once a new pack was too long for one (`names`: every part, the first
+ * first). `held`: the save would have published it had it fitted, so it says that none of it went
+ * and how to share it ("Too many for one pack: “Mine” and “Mine (2)” are on this phone, not shared.
+ * Share each from its editor."); else only where the rest went.
+ */
+export function splitNote(names: readonly string[], held: boolean): string {
+  if (!held) return `Too many for one pack: ${restNote(names.slice(1), false)}.`;
+  return `Too many for one pack: ${names.map((n) => `“${n}”`).join(' and ')} are on this phone, not shared. Share each from its editor.`;
 }
 
 /**

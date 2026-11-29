@@ -15,7 +15,8 @@
 
   // "🧙 Add more", opened from a pack editor in place of it: how many and an optional steer, then
   // the wizard's new items stream into Triage for review; the kept ones go on top of the pack.
-  // The game's `ask` builds the request from the pack and what this screen already holds.
+  // The game's `ask` builds the request from the pack and what this screen already holds. Saving
+  // never publishes (no share line here): the editor's "Share changes" sends the pack, whole.
   let {
     game,
     pack,
@@ -33,10 +34,9 @@
     title = '🧙 Add more',
     accent,
     capOf = capRule,
-    grows = (k) => k.length,
   }: {
     game: PackGameId;
-    /** The pack added to, as saved: what decides whether saving shares it, and its description. */
+    /** The pack added to, as saved. */
     pack: ShareTarget;
     /** The pack's name, shown on the screen. */
     name: string;
@@ -50,8 +50,8 @@
     keyOf: (t: T) => string;
     item: Snippet<[T]>;
     /**
-     * `share`: what saving shares (stamp the pack with it, then hand its value to the share). Why
-     * they could not be saved, when they could not: the review stays as it is.
+     * Saves the kept items into the pack; once saved, it calls `share.added` (which sends nothing).
+     * Why they could not be saved, when they could not: the review stays as it is.
      */
     onadd: (kept: T[], share: ShareChoice) => string | void;
     onclose: () => void;
@@ -64,8 +64,6 @@
     accent?: string;
     /** The review's rule over the cap, for a game with several lists (one list: the cap itself). */
     capOf?: (cap: Cap) => CapRule<T> | null;
-    /** How many the kept items add to the pack's size (the line of a shared pack says the whole size); none: one each. */
-    grows?: (kept: T[]) => number;
   } = $props();
 
   // svelte-ignore state_referenced_locally
@@ -84,7 +82,7 @@
   const keyed = $derived(hasKey());
   onDestroy(() => ctrl?.abort());
 
-  /** What saving shares, and whether every run behind the items on screen went through a pass. */
+  /** Whether every run behind the items on screen went through a pass (the pass rule `share.added` applies). */
   // svelte-ignore state_referenced_locally
   const share = new ShareChoice(game, { target: () => pack });
 
@@ -135,7 +133,7 @@
         <span class="lbl">Anything to steer him? (optional)</span>
         <input type="text" placeholder={steerHint} bind:value={steer} maxlength="120" autocomplete="off" enterkeyhint="go" />
       </label>
-      <WizardEffort />
+      <WizardEffort shares={false} />
       <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">{cta || (count === null ? `✨ More ${noun}` : `✨ Up to ${count} more`)}</Button>
     </form>
   {:else}
@@ -150,7 +148,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring more {noun}…</p>
     {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
-    <Triage {items} {keyOf} {streaming} {cut} cap={range ? capOf(count) : null} wizard {share} shareAdds={grows} onsave={(kept: T[]) => { unsaved = onadd(kept, share) || ''; }} oncancel={cancel} onmore={range && keyed ? run : undefined} {item} />
+    <Triage {items} {keyOf} {streaming} {cut} cap={range ? capOf(count) : null} wizard onsave={(kept: T[]) => { unsaved = onadd(kept, share) || ''; }} oncancel={cancel} onmore={range && keyed ? run : undefined} {item} />
   {/if}
 </Screen>
 

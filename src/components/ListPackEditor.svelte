@@ -177,10 +177,9 @@
     // On top of the pack as saved now: Fizzwick takes a while, and another tab may have changed it.
     const now = packs().find((p) => p.id === id);
     if (!now) return 'This pack could not be found on this device, so nothing was added. It may have been deleted in another tab.';
-    const marked = share.stamp(addItems($state.snapshot(now) as Pack, specs, kept), false);
-    const saved = saveParts(marked);
+    const saved = saveParts(addItems($state.snapshot(now) as Pack, specs, kept));
     if (!saved.length) return NO_ROOM;
-    void share.saved(saved.map((p) => p.id), false);
+    share.added(id); // never sent: "Share changes" does (a part split off is a new pack of its own)
     query = '';
     adding = false;
     sfx.correct();

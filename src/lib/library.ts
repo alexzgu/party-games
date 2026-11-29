@@ -53,14 +53,14 @@ export const passedSoFar = (before: boolean, onScreen: number): boolean => (onSc
 export interface ShareMarks { id: string; shared?: boolean; private?: boolean }
 
 /**
- * The one rule for whether saving what Fizzwick wrote publishes the pack, in every game: the game
- * has the library, every run behind the items on screen went through a pass (`byPass`,
- * `passedSoFar`), the phone has a pass now, and the pack is a new one (`target` null) or one of
- * the player's own already shared (never a built-in, a private one, or one made on a key).
+ * The one rule for whether saving what Fizzwick wrote publishes it, in every game: only a new pack
+ * does (the caller says so: a save that adds to, fixes or changes a saved pack never publishes; its
+ * editor's "Share changes" does, with the whole pack on screen), the game has the library, every
+ * run behind the items on screen went through a pass (`byPass`, `passedSoFar`), and the phone has
+ * a pass now.
  */
-export function sharesOnSave(game: string, byPass: boolean, target: ShareMarks | null): boolean {
-  if (!libraryOn(game) || !byPass || !hasPass()) return false;
-  return !target || (target.shared === true && target.private !== true && !isBuiltinPack(game, target.id));
+export function sharesOnSave(game: string, byPass: boolean): boolean {
+  return libraryOn(game) && byPass && hasPass();
 }
 
 /**
@@ -126,6 +126,8 @@ export function ownDescription(blurb: string): string {
 /** What a make page says, once, while it shares. */
 export const SHARED_NOTE = 'Packs Fizzwick makes are shared in the Community library unless you switch on Private before saving.';
 export const SHARE_FAILED = "Couldn't share to the library";
+/** What a private pack the library already has says: its copy there stays, never updated again. */
+export const STOPS_UPDATES = 'Already shared: this stops updates';
 
 export interface LibraryPack {
   id: string;
@@ -154,7 +156,7 @@ export interface LibraryFull extends LibraryPack {
 }
 
 export type Sort = 'stars' | 'new';
-export type Failure = 'offline' | 'server' | 'missing' | 'pass' | 'limited' | 'big' | 'broken' | 'private' | 'unseen' | 'changed' | 'stopped';
+export type Failure = 'offline' | 'server' | 'missing' | 'pass' | 'limited' | 'big' | 'broken' | 'private' | 'unseen' | 'changed' | 'stopped' | 'madePrivate';
 export type Got<T> = ({ ok: true } & T) | { ok: false; reason: Failure };
 
 async function call(path: string, init: RequestInit = {}, withPass = false, server = WIZARD_SERVER): Promise<Got<{ body: Record<string, unknown> }>> {
@@ -245,7 +247,9 @@ function contentOf(game: PackGameId, pack: AnyPack) {
  * "Already shared" once it is private) without ever marking it shared. Once the server takes it,
  * the saved pack is marked shared with that description as its own (`markPackShared`: the only
  * way a pack is marked shared, so never by a save alone), and what was sent is noted
- * (`packPrint`), so the pack's editor can tell when it has changed since.
+ * (`packPrint`), so the pack's editor can tell when it has changed since. A pack made private
+ * while the upload was on its way in a tab that could not abort it (another tab's) is read from
+ * storage again here: noted as taken, never marked shared, and the result is 'madePrivate'.
  */
 export async function publishPack(game: PackGameId, pack: AnyPack, share: ShareValue, signal?: AbortSignal): Promise<Got<{ id: string }>> {
   const saved = ownPack(game, pack.id);
@@ -276,10 +280,13 @@ export async function publishPack(game: PackGameId, pack: AnyPack, share: ShareV
     return { ok: false, reason: 'stopped' };
   }
   if (!r.ok) return r;
-  markPackShared(game, sent.id, sent.blurb);
+  // Read from storage again: made private meanwhile (another tab), it is never marked shared.
+  const marked = markPackShared(game, sent.id, sent.blurb);
   const communityId = typeof r.body.id === 'string' ? r.body.id : lastShared(game, sent.id)?.communityId;
   // Deleted meanwhile: nothing is kept of it, so a new pack under its id was never shared.
   if (ownPack(game, sent.id)) noteShared(game, sent.id, { print: packPrint(game, sent), localId, ...(communityId ? { communityId } : {}) });
+  // The library took it, but the pack is private now: the screen says "Already shared: this stops updates".
+  if (!marked && ownPack(game, sent.id)?.private === true) return { ok: false, reason: 'madePrivate' };
   return { ok: true, id: String(r.body.id) };
 }
 
@@ -405,35 +412,37 @@ export function onLibraryNote(fn: (note: string) => void): () => void {
   return () => void listeners.delete(fn);
 }
 
-/** Shows a small note about sharing on whatever page the player is (ShareNote.svelte): a failed share, a save that sent nothing, where a split put the rest. */
+/** Shows a small note about sharing on whatever page the player is (ShareNote.svelte): a failed share, a save that sent nothing, a shared pack's additions waiting for Share changes, where a split put the rest. */
 export function libraryNote(note: string): void {
   for (const fn of listeners) fn(note);
 }
 
 /**
- * Shares a pack the wizard made (`made`), or one it just added to, whole, with the description on
- * the review screen, when `sharesOnSave` says so: for a pack it made, a new one; for one it added
- * to, the pack as saved on this phone now (its marks, never the copy handed in's), which must be
- * shared already. Every run behind it went through a magic-words pass (`share.byPass`), and the
- * review's line was on screen (`share.shown`). Anything made with the host's own key or an
- * invite link, now or in an earlier run, keeps it unshared even once the phone has a pass; a
- * private pack is never sent. `pack` is the content the review saved: what goes must still be
- * that (`publishPack`'s print check). Call it after saving and don't wait for it: it never throws;
- * a failure only shows a small note (with what to fix, when that is why), and the pack's editor
- * then offers to share it. Only an upload that landed marks the pack shared (`publishPack`).
+ * Shares a new pack the wizard made (`made`), whole, with the description on the review screen,
+ * when `sharesOnSave` says so; a pack added to (`made` false) is never sent from here: its editor's
+ * "Share changes" sends it, with the whole pack on screen. Every run behind it went through a
+ * magic-words pass (`share.byPass`), and the review's line was on screen (`share.shown`). Anything
+ * made with the host's own key or an invite link, now or in an earlier run, keeps it unshared even
+ * once the phone has a pass; a private pack is never sent. `pack` is the content the review saved:
+ * what goes must still be that (`publishPack`'s print check). Call it after saving and don't wait
+ * for it: it never throws; a failure only shows a small note (with what to fix, when that is why),
+ * and the pack's editor then offers to share it. Only an upload that landed marks the pack shared
+ * (`publishPack`). Taken by the library just as another tab made it private, the note says so.
  */
 export async function shareWizardPack(game: PackGameId, pack: AnyPack, share: WizardShare, made = false): Promise<boolean> {
   // The marks as saved on this phone decide, never the copy handed in (it may be a stale one).
   const now = ownPack(game, pack.id) ?? pack;
-  if (share.private || !share.shown || now.private === true || !sharesOnSave(game, share.byPass, made ? null : now)) return false;
+  if (!made || share.private || !share.shown || now.private === true || !sharesOnSave(game, share.byPass)) return false;
   let r: Got<{ id: string }>;
   try {
     r = await publishPack(game, now, { ...share, print: packPrint(game, pack) });
   } catch {
     r = { ok: false, reason: 'server' };
   }
-  // Stopped because the pack was made private: nothing failed.
-  if (!r.ok && r.reason !== 'stopped') {
+  // Stopped because the pack was made private: nothing failed. Taken before another tab made it
+  // private (that tab could not stop this upload): the copy in Community stays, and the note says so.
+  if (!r.ok && r.reason === 'madePrivate') libraryNote(`“${now.name}” is private now. ${STOPS_UPDATES}.`);
+  else if (!r.ok && r.reason !== 'stopped') {
     const why = unsendable(game, ownPack(game, pack.id) ?? pack);
     libraryNote(why ? `${SHARE_FAILED}. ${why}` : SHARE_FAILED);
   }
@@ -565,5 +574,6 @@ export function failureWords(reason: Failure, doing: 'star' | 'share' = 'star'):
   if (reason === 'unseen') return 'Nothing was shared: check the line above, then try again.';
   if (reason === 'changed') return 'This pack changed somewhere else. Look again, then share.';
   if (reason === 'stopped') return 'Sharing stopped. It may already be in Community.';
+  if (reason === 'madePrivate') return `${STOPS_UPDATES}.`;
   return 'The Community library is having trouble. Try again in a little while.';
 }

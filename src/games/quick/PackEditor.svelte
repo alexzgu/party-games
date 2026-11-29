@@ -92,8 +92,8 @@
   const otherPrompts = () => quickPacks().filter((p) => p.id !== id).flatMap((p) => p.prompts);
   function addMore(kept: string[], share: ShareChoice) {
     if (pack) {
-      const ok = persist(share.stamp({ ...pack, prompts: mergeOnTop(pack.prompts, kept, promptKey) }, false));
-      if (ok) void share.saved(id, false);
+      const ok = persist({ ...pack, prompts: mergeOnTop(pack.prompts, kept, promptKey) });
+      if (ok) share.added(id); // never sent: "Share changes" does
       pack = marksNow('quick', pack);
     }
     query = '';
