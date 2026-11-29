@@ -255,7 +255,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
       if (this.conn !== conn || !this.me) return;
       this.heard = Date.now();
       this.trouble = '';
-      this.write({ t: 'hello', pid: this.me.pid, name: this.me.name, keys: 1, ...(this.ticket ? { held: 1 } : {}) });
+      this.write({ t: 'hello', pid: this.me.pid, name: this.me.name, keys: 1, tickets: 1, ...(this.ticket ? { held: 1 } : {}) });
     });
     conn.on('data', (raw) => {
       if (this.conn !== conn) return;

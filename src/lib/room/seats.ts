@@ -2,7 +2,7 @@
 // a phone coming back proves it has the key (an HMAC over a one-time value and the connection's
 // own certificates, so it is no use on any other connection) and never sends it again. A phone
 // that cannot prove a seat gets it only through recovery, which the host starts for that one seat;
-// a phone partway through it that redials proves the ticket it was sent the same way.
+// a phone partway through it that says it can (`tickets`) is sent a ticket, which it proves the same way after a redial.
 // The room link (host-link, phone-link) carries the messages; everything about seats is decided here.
 import { load, remove, save, trySave } from '../storage';
 
@@ -217,10 +217,15 @@ export interface Recovery {
   away: boolean;
 }
 
+/** What a hello says of its page: it can do keys, it can prove a ticket, and it holds one. */
+export interface Hello { keys: boolean; tickets: boolean; held: boolean }
+
 interface Call<C> extends Claim {
   conn: C;
   /** Its page can do keys. */
   modern: boolean;
+  /** Its page proves a ticket after a redial (never sends it), so it may be sent one. */
+  tickets: boolean;
   /** The player id its hello said (`pid` becomes the seat's on the host's Yes). */
   said: string;
   pid: string;
@@ -231,14 +236,18 @@ interface Call<C> extends Claim {
   stage: '' | 'prove' | 'back' | 'check' | 'enrol' | 'ask';
   /** The one-time value its proof is for. */
   nonce: string;
-  /** Sent with its sign to it alone: what proves, after a drop, that a new connection is this phone (never sent again). */
+  /** Sent with its sign to it alone, if it can prove one: what proves, after a drop, that a new connection is this phone (never sent again). */
   ticket: string;
-  /** The ticket of the place its hello said it holds, which it is asked to prove (kept here, never sent). */
+  /** The ticket of the place its hello said it holds, which it is asked to prove (kept here, never sent); a throwaway where no place waits. */
   claim: string;
 }
 
 /** A phone asking for the open seat, or holding the host's Yes, whose connection dropped: its place waits for proof of its ticket. */
-interface Held { ticket: string; said: string; seat: string; name: string; sign: number; yes: boolean; timer: ReturnType<typeof setTimeout> }
+interface Held {
+  ticket: string; said: string; seat: string; name: string; sign: number; yes: boolean; timer: ReturnType<typeof setTimeout>;
+  /** When the place stops waiting (`Date.now()`): never taken back after it, whether or not its timer has run. */
+  until: number;
+}
 
 interface Open<C> {
   pid: string; name: string; asker: Call<C> | null;
@@ -276,14 +285,16 @@ export class Desk<C> {
 
   /**
    * A phone says hello: the game says whose seat it would get, and the steps for that seat begin;
-   * `held`: it says it holds a ticket (sent with its sign), so where a place waits for the phone
-   * that asked with this id it is first asked to prove the ticket, as a key is proved.
+   * `held`: it says it holds a ticket (sent with its sign), so it is first asked to prove it, as a key
+   * is proved. Where no place waits for the phone that asked with this id it is asked just the same,
+   * against a throwaway, so the question never tells whether one does.
    */
-  hello(conn: C, pid: string, name: string, modern: boolean, held = false): void {
+  hello(conn: C, pid: string, name: string, page: Hello): void {
     if (this.calls.has(conn)) return;
-    const call: Call<C> = { conn, said: pid, pid, name, modern, proof: 'none', approved: false, seat: '', stage: '', nonce: '', ticket: '', claim: '' };
+    const { keys: modern, tickets } = page;
+    const call: Call<C> = { conn, said: pid, pid, name, modern, tickets, proof: 'none', approved: false, seat: '', stage: '', nonce: '', ticket: '', claim: '' };
     this.calls.set(conn, call);
-    call.claim = held && globalThis.crypto?.subtle ? this.place(pid) : '';
+    call.claim = page.held && tickets && globalThis.crypto?.subtle ? this.place(pid) || newKey() : '';
     if (call.claim) this.prove(call, 'back');
     else this.advance(call);
   }
@@ -300,7 +311,7 @@ export class Desk<C> {
     if (this.calls.get(conn) !== call) return; // meanwhile it closed, or the room moved
     const right = want !== '' && macs.includes(want);
     if (back) {
-      // A wrong proof, or a place that ended meanwhile: a phone like any other, as with no ticket.
+      // A wrong proof, a place that ended meanwhile, or none at all: a phone like any other, as with no ticket.
       call.stage = '';
       if (!right || !this.resume(call)) this.advance(call);
       return;
@@ -358,7 +369,8 @@ export class Desk<C> {
   /**
    * The connection is gone, or may not go on; whatever the host said to it is gone too. `lost`: it
    * dropped by itself, so a phone asking for the open seat, or holding the host's Yes, keeps its place
-   * for `HOLD_MS` (no: it cancelled, or was turned away, and recovery ends).
+   * for `HOLD_MS` if it was sent a ticket (no: it cancelled, was turned away, or cannot prove a ticket,
+   * and recovery ends).
    */
   drop(conn: C, lost = false): void {
     const call = this.calls.get(conn);
@@ -388,7 +400,7 @@ export class Desk<C> {
     }, HOLD_MS);
     // The seat it asked for (the open one); after the Yes the call names that seat's player too.
     const name = yes || !open ? call.name : open.name;
-    const held: Held = { ticket: call.ticket, said: call.said, seat: call.seat, name, sign: open?.sign ?? -1, yes, timer };
+    const held: Held = { ticket: call.ticket, said: call.said, seat: call.seat, name, sign: open?.sign ?? -1, yes, timer, until: Date.now() + HOLD_MS };
     this.release();
     this.held = held;
     this.show();
@@ -400,10 +412,16 @@ export class Desk<C> {
     this.held = null;
   }
 
-  /** The ticket of the place waiting for the phone that asked with this player id, connected or held; '' for none. */
+  /** The ticket of the place waiting for the phone that asked with this player id, connected or held (not past its 90 s); '' for none. */
   private place(said: string): string {
     const live = [this.open?.asker, this.approved].find((c) => c?.said === said);
-    return live ? live.ticket : this.held?.said === said ? this.held.ticket : '';
+    const held = this.waiting();
+    return live ? live.ticket : held?.said === said ? held.ticket : '';
+  }
+
+  /** The dropped phone's place, unless its 90 s are up (its timer may not have run yet). */
+  private waiting(): Held | null {
+    return this.held && Date.now() < this.held.until ? this.held : null;
   }
 
   /**
@@ -419,7 +437,7 @@ export class Desk<C> {
       this.drop(old.conn, true);
       this.hooks.refuse(old.conn, CHANGED);
     }
-    const held = this.held;
+    const held = this.waiting();
     if (held?.ticket !== ticket || held.said !== call.said) return false;
     this.release();
     call.ticket = held.ticket;
@@ -506,7 +524,7 @@ export class Desk<C> {
 
   /**
    * Only the seat the host opened may be asked for, by one connection, which alone is sent its sign
-   * and a new ticket: a sign new for each request, never the last one's (`again`: the sign of the
+   * and, if it can prove one, a new ticket: a sign new for each request, never the last one's (`again`: the sign of the
    * request a returning phone resumes). A second asker, also while the first is away, closes the seat for both.
    */
   private ask(call: Call<C>, seat: string, again = -1): void {
@@ -520,8 +538,8 @@ export class Desk<C> {
     open.asker = call;
     open.sign = again >= 0 ? again : (this.last = drawSign(this.last));
     call.stage = 'ask';
-    call.ticket = newKey();
-    this.hooks.send(call.conn, { t: 'sign', i: open.sign, ticket: call.ticket });
+    call.ticket = call.tickets ? newKey() : '';
+    this.hooks.send(call.conn, { t: 'sign', i: open.sign, ...(call.ticket ? { ticket: call.ticket } : {}) });
     this.show();
   }
 

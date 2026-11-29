@@ -1459,7 +1459,8 @@ matched to the first of them.
 **Seat keys** (`seats.ts`; nobody can take another player's seat). Each seat has a secret key its
 phone made for that room; the player id and the name never prove anything. The room has a random
 id of its own (not its code) that lasts through a host reload, a broker change and Play again, and
-ends when the room closes. A phone's `hello` says it can do keys (`keys: 1`); the game's join rules
+ends when the room closes. A phone's `hello` says it can do keys (`keys: 1`) and prove a ticket
+(`tickets: 1`, below); the game's join rules
 then say which seat it would get, and until the steps below are done the phone is sent nothing
 about the game, replaces nobody and changes nothing.
 
@@ -1515,7 +1516,8 @@ about the game, replaces nobody and changes nothing.
   of at least 40 pictures, each an emoji and its plain word (`SIGNS`, e.g. 🐙 Octopus), at random
   (crypto where there is one) for that request, never the one the room's previous request got, and
   sends `{t: 'sign', i, ticket}` (its place in the list, and a new random 128-bit ticket) to that
-  connection alone. The phone keeps the ticket in memory only, never on screen or in storage, never
+  connection alone; a phone whose hello did not say `tickets: 1` gets `{t: 'sign', i}` with no ticket
+  (the host never reads a `ticket` in a hello, so a page that would send one gets nothing to send). The phone keeps the ticket in memory only, never on screen or in storage, never
   sends it anywhere, and forgets it once welcomed or stopped (a refusal, Cancel, another join). The phone shows a sign
   only from that list (anything else is ignored), filling its whole screen with the emoji, large
   (its word as its accessible label), the word under it, "Show this screen to the host" and Cancel,
@@ -1532,12 +1534,16 @@ about the game, replaces nobody and changes nothing.
   the Yes is gone, the phone is refused, and a key it sends later changes nothing.
 - **A dropped asker keeps its place for 90 s** (`HOLD_MS`). When the asking phone's connection drops
   by itself (closed or silent, as the host sees it), before or after the Yes, its place waits 90 s from
-  then. Only the same phone gets it back. Its redial's hello says only that it holds a ticket
-  (`held: 1`), from the player id it asked with; where a place waits for that id, the host asks it to
+  then, if it was sent a ticket (a phone without one: its drop ends recovery, or the Yes, as when it
+  cancels). The 90 s are a deadline kept with the place: past it the place is never given back, even
+  if its timer has not yet run. Only the same phone gets it back. Its redial's hello says only that it holds a ticket
+  (`held: 1`, counted only with `tickets: 1`), from the player id it asked with; the host asks it to
   prove the ticket exactly as a key is proved (`{t: 'prove', room, nonce, held: 1}`, answered by
   `{t: 'proof', macs}` with an HMAC-SHA256 under the ticket of the room, a new one-time value and the
   connection's two certificate fingerprints), so the ticket never travels again, a hello or proof
   replayed on another connection is no use, and a proof passed along by a guest in between is wrong.
+  It is asked the same way where no place waits for that id (a new one-time value, the proof checked
+  against a throwaway ticket, so it fails), so the question never tells whether a place waits.
   Only a right proof takes the place back, and only then is a connection still holding it (a redial
   the host has not seen drop) cut off; a wrong or missing one leaves the phone a phone like any other.
   Before the Yes the phone is asked about
@@ -1552,10 +1558,11 @@ about the game, replaces nobody and changes nothing.
   while the seat is open it is a second asker, so the seat closes for both; otherwise as with no seat
   open. Opening New phone again, Close, removing the player or a new code ends the wait, and so does a
   second asker, or (after the Yes) anything that ends the Yes; game clocks run on as for any player who
-  dropped. Cancel on a phone that is connected tells the host and gives the place up at once; Cancel on
-  a phone that has lost its connection cannot tell the host: it forgets the ticket, so that phone can
-  never take the place back (joining again it is another phone), and the host's wait ends at its 90 s
-  or on Close.
+  dropped. Cancel gives the place up at once only on a connection the host has recognised as that
+  phone's: the one it asked on, or a redial whose ticket proof the host has accepted. Any other Cancel
+  (a phone that has lost its connection and cannot tell the host, or a redial still being checked,
+  whose word proves nothing) leaves the host's wait as it is, ending at its 90 s or on Close; the
+  phone forgets the ticket, so it can never take the place back (joining again it is another phone).
 - Recovery closes without giving the seat to anyone, with a note on the host screen
   (OK puts it away), when a second connection asks for the seat while it is open (both are refused:
   "Another phone asked for that seat too. Ask the host to try again."), when the asking phone

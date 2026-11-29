@@ -71,9 +71,10 @@ const settle = (p: Phone) => until(() => (p.got.length > 0 && p.types().at(-1) !
 interface Phone { got: { t: string; [k: string]: unknown }[]; conn: End; key?: string; say(m: object): void; types(): string[] }
 /**
  * A phone's page: says hello and answers the handshake as the app does (`modern`), with the key it
- * has; `ticket`: one from a sign, which its hello says it holds and which it proves when asked.
+ * has; `ticket`: one from a sign, which its hello says it holds and which it proves when asked;
+ * `old`: a page that does keys but not ticket proofs; `hello`: more for its hello to say.
  */
-function phone(link: HostLink, pid: string, name: string, key?: string, modern = true, opts: { near?: Sdp; far?: Sdp; mute?: boolean; ticket?: string } = {}): Phone {
+function phone(link: HostLink, pid: string, name: string, key?: string, modern = true, opts: { near?: Sdp; far?: Sdp; mute?: boolean; ticket?: string; old?: boolean; hello?: object } = {}): Phone {
   const [near, far] = [end(), end()];
   near.other = far;
   far.other = near;
@@ -93,7 +94,7 @@ function phone(link: HostLink, pid: string, name: string, key?: string, modern =
     }
   });
   (link as unknown as { accept(c: unknown): void }).accept(far);
-  p.say({ t: 'hello', pid, name, ...(modern ? { keys: 1 } : {}), ...(opts.ticket ? { held: 1 } : {}) });
+  p.say({ t: 'hello', pid, name, ...(modern ? { keys: 1 } : {}), ...(modern && !opts.old ? { tickets: 1 } : {}), ...(opts.ticket ? { held: 1 } : {}), ...opts.hello });
   return p;
 }
 const why = (p: Phone) => p.got.find((m) => m.t === 'reject')?.why;
@@ -757,9 +758,10 @@ describe('a seat opened for a new phone', () => {
       const back = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(first) });
       await settle(back);
       // Today's rules: removed, Sam's name is free to a new player in the lobby; reopened, a new request; closed, sent to the host.
+      // Asked to prove its ticket all the same (no place waits, but the question does not say so), then a phone like any other.
       expect(back.got.find((m) => m.t === 'welcome')?.pid, end).not.toBe('p1');
       expect(book(host).key('p1'), end).toBe(key);
-      if (end === 'reopen') expect([back.types(), signOf(back) !== signOf(first)]).toEqual([['sign'], true]);
+      if (end === 'reopen') expect([back.types(), signOf(back) !== signOf(first)]).toEqual([['prove', 'sign'], true]);
       if (end === 'close' || end === 'revoke') expect(sentAway(back)).toBe(true);
       close(host);
     }
@@ -829,6 +831,91 @@ describe('a seat opened for a new phone', () => {
     expect(heard.types()).toEqual(['prove', 'enrol', 'welcome', 'view']);
     expect(book(host).key('p1')).not.toBe(key);
     expect([replay.conn.open, eve.conn.open, host.link.recovery]).toEqual([true, true, null]); // the strangers wait on their key proofs
+    close(host);
+  });
+
+  it('sends no ticket to a page that cannot prove one: its drop ends recovery as before, and a ticket in a hello counts for nothing', async () => {
+    const { host } = await room();
+    const old = phone(host.link, 'p9', 'Sam', undefined, true, { old: true });
+    await settle(old);
+    expect(old.got).toEqual([{ t: 'sign', i: expect.any(Number) }]);
+    old.conn.close();
+    expect(host.link.recovery).toMatchObject({ sign: null, note: expect.stringMatching(/went away/), away: false });
+    // After its Yes too: the drop ends the Yes, and nothing waits for it.
+    host.link.recoverSeat('p1', 'Sam');
+    const slow = phone(host.link, 'p9', 'Sam', undefined, true, { old: true, mute: true });
+    await until(() => slow.types().includes('sign'));
+    host.link.answer(true);
+    slow.conn.close();
+    expect([host.link.recovery, pending(host)]).toEqual([null, 0]);
+    const back = phone(host.link, 'p9', 'Sam', undefined, true, { old: true });
+    await settle(back);
+    expect([sentAway(back), back.types().includes('prove')]).toEqual([true, true]); // asked for Sam's key, as any phone
+    close(host);
+    // The ticket itself in a hello, from a page that can prove one or one that cannot (whatever else it says): never read.
+    for (const hello of [{}, { held: 1 }]) {
+      const { host } = await room();
+      const first = await ask(host);
+      first.conn.close();
+      const sends = phone(host.link, 'p9', 'Sam', undefined, true, { old: 'held' in hello, hello: { ...hello, ticket: ticketOf(first) } });
+      await settle(sends);
+      expect([sends.types(), why(sends)]).toEqual([['reject'], expect.stringMatching(/^Another phone/)]);
+      expect(host.link.recovery).toMatchObject({ note: expect.stringMatching(/^Two phones/), away: false });
+      close(host);
+    }
+  });
+
+  it('asks a hello that says it holds a ticket the same question whether a place waits for its id or not', async () => {
+    const { host } = await room();
+    const first = await ask(host);
+    first.conn.close();
+    const real = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true, ticket: ticketOf(first) });
+    const stray = phone(host.link, 'p7', 'Sam', undefined, true, { mute: true, ticket: newKey() });
+    const shape = (p: Phone) => p.got.map((m) => Object.entries(m).map(([k, v]) => [k, k === 'nonce' ? isKey(v) : v]));
+    expect(shape(stray)).toEqual(shape(real));
+    expect(shape(stray)).toEqual([[['t', 'prove'], ['room', expect.any(String)], ['nonce', true], ['held', 1]]]);
+    expect(stray.got[0].nonce).not.toBe(real.got[0].nonce);
+    // Its answer is checked as the other's would be, against a throwaway, and fails into the ordinary path: a second asker.
+    const sign = vi.spyOn(crypto.subtle, 'sign');
+    const asked = stray.got[0];
+    stray.say({ t: 'proof', macs: [await proofOf(newKey(), { room: asked.room as string, nonce: asked.nonce as string, host: '', phone: '' })] });
+    await until(() => stray.types().length > 1);
+    expect(sign).toHaveBeenCalledTimes(2); // the phone's above, and the host's check
+    expect([stray.types(), why(stray), host.link.recovery?.note]).toEqual([['prove', 'reject'], expect.stringMatching(/^Another phone/), expect.stringMatching(/^Two phones/)]);
+    close(host);
+  });
+
+  it('never gives a place back past its 90 s, even before its timer has run', async () => {
+    for (const yes of [false, true]) {
+      const { host } = await room();
+      const first = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true });
+      await until(() => first.types().includes('sign'));
+      if (yes) host.link.answer(true);
+      first.conn.close();
+      const key = book(host).key('p1');
+      vi.setSystemTime(Date.now() + HOLD_MS + 1); // the clock moves on; no timer runs
+      expect(host.link.recovery?.away).toBe(true);
+      const back = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(first) });
+      await settle(back);
+      expect([back.types().includes('enrol'), book(host).key('p1')]).toEqual([false, key]);
+      if (yes) expect(sentAway(back)).toBe(true);
+      else expect(why(back)).toMatch(/^Another phone/);
+      close(host);
+    }
+  });
+
+  it('keeps its place when a redial still being checked says Cancel: only a phone the host has recognised gives it up', async () => {
+    const { host } = await room();
+    const first = await ask(host);
+    first.conn.close();
+    const unproved = phone(host.link, 'p9', 'Sam', undefined, true, { mute: true, ticket: 'any' });
+    unproved.say({ t: 'leave' });
+    expect(host.link.recovery).toMatchObject({ away: true });
+    const back = phone(host.link, 'p9', 'Sam', undefined, true, { ticket: ticketOf(first) });
+    await settle(back);
+    expect(back.types()).toEqual(['prove', 'sign']);
+    back.say({ t: 'leave' });
+    expect(host.link.recovery).toMatchObject({ note: expect.stringMatching(/went away/), away: false });
     close(host);
   });
 
@@ -923,7 +1010,7 @@ describe('the app\'s phone', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await until(() => p.link === 'live');
     expect(p.link).toBe('live');
-    expect(sent).toMatchObject([{ t: 'hello', keys: 1 }, { t: 'proof', macs: [expect.stringMatching(/^[0-9a-f]{64}$/)] }]);
+    expect(sent).toMatchObject([{ t: 'hello', keys: 1, tickets: 1 }, { t: 'proof', macs: [expect.stringMatching(/^[0-9a-f]{64}$/)] }]);
     // The other end asks for keys: it gets one, and the seat's own key still proves.
     const room = (host.link as unknown as { book: { room: string } }).book.room;
     for (let i = 0; i < 3; i++) (p as unknown as { receive(m: object): void }).receive({ t: 'enrol', room });
@@ -1025,7 +1112,7 @@ describe('the app\'s phone', () => {
     await until(() => !!p.sign);
     expect([p.sign, host.link.recovery]).toEqual([shown, expect.objectContaining({ sign: shown, away: false })]);
     // It said it holds a ticket and proved it: the ticket itself went nowhere.
-    expect(sent).toMatchObject([{ t: 'hello', keys: 1, held: 1 }, { t: 'proof', macs: [expect.stringMatching(/^[0-9a-f]{64}$/)] }]);
+    expect(sent).toMatchObject([{ t: 'hello', keys: 1, tickets: 1, held: 1 }, { t: 'proof', macs: [expect.stringMatching(/^[0-9a-f]{64}$/)] }]);
     expect([isKey(ticket), JSON.stringify(sent).includes(ticket)]).toEqual([true, false]);
     host.link.answer(true);
     await until(() => !!p.view);

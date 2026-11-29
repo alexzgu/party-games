@@ -9,7 +9,7 @@ import { BROKER_TROUBLE, LINK_TIMEOUT, PING_MS, backoff, classify, makePeer } fr
 import { currentBroker } from './broker';
 import { hostPeerId, newCode, newPid } from './code';
 import { Assembler, toWire } from './parts';
-import { ASK_HOST, Desk, REMOVED, SeatBook, ends, type Recovery, type Seat } from './seats';
+import { ASK_HOST, Desk, REMOVED, SeatBook, ends, type Hello, type Recovery, type Seat } from './seats';
 import { own, release } from './owner';
 
 export type HostStatus = 'connecting' | 'open' | 'trouble';
@@ -331,7 +331,7 @@ export class HostLink {
   }
 
   private receive(conn: DataConnection, raw: unknown): void {
-    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; pid?: unknown; name?: unknown; keys?: unknown; macs?: unknown; key?: unknown; held?: unknown } | null | undefined;
+    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; pid?: unknown; name?: unknown; keys?: unknown; tickets?: unknown; macs?: unknown; key?: unknown; held?: unknown } | null | undefined;
     if (!msg || typeof msg !== 'object') return;
     this.heard.set(conn, Date.now());
     if (msg.t === 'pong') return;
@@ -340,7 +340,8 @@ export class HostLink {
       if (pid || this.moving) return; // seated already; or moving to a new code, where the phone asks again
       if (msg.t === 'proof') void this.desk.proof(conn, msg.macs);
       else if (msg.t === 'key') this.desk.key(conn, msg.key);
-      else if (str(msg.pid, 64) && str(msg.name, 200)) this.hello(conn, msg.pid, msg.name, msg.keys === 1, msg.held === 1);
+      // Never a ticket itself: a page that would send one is not sent one (it does not say `tickets`).
+      else if (str(msg.pid, 64) && str(msg.name, 200)) this.hello(conn, msg.pid, msg.name, { keys: msg.keys === 1, tickets: msg.tickets === 1, held: msg.held === 1 });
       return;
     }
     if (!pid) {
@@ -355,13 +356,13 @@ export class HostLink {
     } else this.hooks.message(pid, msg);
   }
 
-  /** `held`: the phone says it holds a ticket from New phone (it proves it; the ticket is never sent). */
-  private hello(conn: DataConnection, pid: string, raw: string, modern: boolean, held: boolean): void {
+  /** `page`: what the phone says it can do, and whether it holds a ticket from New phone (it proves it; the ticket is never sent). */
+  private hello(conn: DataConnection, pid: string, raw: string, page: Hello): void {
     const name = unmarked(raw);
     if (!name.trim() && raw.trim()) return this.refuse(conn, MARK_ONLY);
     if (!goodPid(pid)) return this.refuse(conn, BAD_PID);
     if (pid.startsWith(BOT_PID)) return this.refuse(conn, BOT_SEAT); // a phone may not take a seat run here
-    this.desk.hello(conn, pid, name, modern, held);
+    this.desk.hello(conn, pid, name, page);
   }
 
   /** The seat the game gives a phone now, unless it is run here or its player was removed. */
