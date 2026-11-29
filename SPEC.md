@@ -578,22 +578,25 @@ packs (pasted, typed by hand, imported from a file or made by Fizzwick), never f
 or its edit, nor for a pack imported from the Community library (marked `fromLibrary` when
 imported; packs imported before the mark existed cannot be told apart). A pack that is shared, or
 private, shows the share line (above) in its editor, so its description can change and Private
-can be switched either way; switched off, the pack is an ordinary own pack again and the first-share
+can be switched either way (saved at once: a switch that finds no room to save goes back and the
+no-room message shows); switched off, the pack is an ordinary own pack again and the first-share
 step opens. The first share of a pack asks once, in place: the share line, "Anyone can see and import
 it." and "Share it" and "Cancel". Without a pass, the magic words box opens right there ("Sharing needs the
 magic words. Say the ones the host told you:", with "Not now"; the share line stays above it) and
-the share goes ahead once they are said (said while Share waits, below, it goes as soon as the edit is
-saved or discarded, with "Finish editing first." under the button and "Not now" to drop it; leaving
-the screen, Private, another pack or an edit that leaves it one the library would not take drops it too); a phone on the host's own key is told sharing needs the magic words. A pack the library
+the share goes ahead once they are said; said while Share waits (below), the pass is kept but nothing
+goes: the line under the button says "Finish editing first, then tap Share." and the share goes only
+when the player taps Share again once the edit is saved or discarded, so nothing is ever uploaded
+except by a tap on Share with the share line in view; a phone on the host's own key is told sharing needs the magic words. A pack the library
 would not take is a disabled button with the reason under it: no name, a Big Board with empty
 tiles ("Fill the 3 empty tiles first."), Snark Tank finals an import would leave out (every one
 named, with why: `readFinals` in `snark/finals.ts`, the rule an import reads them by), nothing in it, more than 400 items in one list
 (Bad Hand and Sketchy have two) or over 64 KB (the server's own limits, `libraryShape.ts`).
 Share waits while an edit is open: while any edit or add form holds something (in a popup or in
 place, until it is saved or discarded) or the name field holds a name not saved, the button is
-disabled with the tip "Finish editing first."; the same words show in the one line under it (where a
-change that found no room says so) only once the player taps the waiting button or a share is held,
-never while they just type. It is worked out from the pack on screen and what the forms hold against
+disabled with the tip "Finish editing first."; the one line under it (where a change that found no
+room says so) says "Finish editing first, then tap Share." only once the player taps the waiting
+button or says the magic words during the edit, never while they just type, and clears when the wait
+ends. It is worked out from the pack on screen and what the forms hold against
 the pack as saved (`shareWait.ts`), never from a flag a save sets; a form that closes and opens again
 (Don't Say It's add form behind "Paste many", Add more or Fix) shows what was typed, and Share waits on
 the add form and the paste box alike, whichever is shown. For Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants and Most Likely To the

@@ -43,9 +43,11 @@
   const PRIVATE_TIP = "Stays out of Community. Fizzwick still sees this pack's cards when you ask him to work on it.";
 
   function flip(e: Event & { currentTarget: HTMLInputElement }) {
-    const on = e.currentTarget.checked;
-    if (onprivate) onprivate(on);
-    else choice.isPrivate = on;
+    const box = e.currentTarget;
+    if (onprivate) onprivate(box.checked);
+    else choice.isPrivate = box.checked;
+    // The switch shows the choice, never just the tap: one that could not be saved (no room) goes back.
+    box.checked = choice.isPrivate;
   }
 </script>
 

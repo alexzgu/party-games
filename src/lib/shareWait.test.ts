@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { customDecks, customSpectra, type SpectrumPack, type WordDeck } from './content';
 import { packWrites } from './packWrites.svelte';
 import { NO_ROOM } from './packfile';
-import { FINISH_EDITING, heldShare, shareWait, shareWaitNow, waitNote } from './shareWait';
+import { FINISH_THEN_SHARE, shareWait, shareWaitNow, waitNote } from './shareWait';
 
 let full = false;
 beforeEach(() => {
@@ -66,16 +66,8 @@ describe('Share in a pack editor', () => {
 describe('A share asked for while Share waits', () => {
   it('says why under the button only once the player asked; no room always', () => {
     expect(waitNote('editing', false)).toBe('');
-    expect(waitNote('editing', true)).toBe(FINISH_EDITING);
+    expect(waitNote('editing', true)).toBe(FINISH_THEN_SHARE);
     expect(waitNote('noRoom', false)).toBe(NO_ROOM);
     expect(waitNote('', true)).toBe('');
-  });
-
-  it('is held while the edit is open, sent once it ends, dropped for another pack', () => {
-    expect(heldShare(null, 'my-deck', 'editing')).toBe('none');
-    expect(heldShare('my-deck', 'my-deck', 'editing')).toBe('hold');
-    expect(heldShare('my-deck', 'my-deck', 'noRoom')).toBe('hold');
-    expect(heldShare('my-deck', 'my-deck', '')).toBe('send');
-    expect(heldShare('my-deck', 'my-other', '')).toBe('drop');
   });
 });

@@ -13,8 +13,11 @@ import { packWrites } from './packWrites.svelte';
 /** Nothing to wait for; an edit is open or the screen differs from storage; the same after a save found no room. */
 export type ShareWait = '' | 'editing' | 'noRoom';
 
-/** What a disabled Share says while an edit is open. */
+/** What a disabled Share says in its tip while an edit is open. */
 export const FINISH_EDITING = 'Finish editing first.';
+
+/** What the line under a waiting Share says once the player asked to share during an edit. */
+export const FINISH_THEN_SHARE = 'Finish editing first, then tap Share.';
 
 /** What of a pack the editor shows and storage keeps (a description made from the request is stored as the neutral one). */
 const print = (game: PackGameId, p: AnyPack): string =>
@@ -33,23 +36,13 @@ export function shareWait(game: PackGameId, o: { editing: boolean; shown: AnyPac
 
 /**
  * What the one line under a waiting Share says: a save that found no room, always; an open edit,
- * only once the player asked to share (`asked`: tapped the waiting button, or a share is held), so
- * nothing appears while they type.
+ * only once the player asked to share (`asked`: tapped the waiting button, or said the magic words
+ * during the edit), so nothing appears while they type. Nothing is ever sent by itself once the
+ * wait ends: the player taps Share again, with the line in view.
  */
 export function waitNote(waiting: ShareWait, asked: boolean): string {
   if (waiting === 'noRoom') return NO_ROOM;
-  return waiting === 'editing' && asked ? FINISH_EDITING : '';
-}
-
-/**
- * A share the player asked for while Share waits (the magic words said during an edit) is held
- * for its pack (`held`: that pack's id): sent once nothing waits, dropped if the editor shows
- * another pack. Leaving the screen drops it too (it is the screen's own state).
- */
-export function heldShare(held: string | null, id: string, waiting: ShareWait): 'none' | 'hold' | 'send' | 'drop' {
-  if (held === null) return 'none';
-  if (held !== id) return 'drop';
-  return waiting ? 'hold' : 'send';
+  return waiting === 'editing' && asked ? FINISH_THEN_SHARE : '';
 }
 
 /** `shareWait` against the pack as saved now, read again after every pack write. */
