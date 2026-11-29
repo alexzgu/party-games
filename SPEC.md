@@ -585,8 +585,8 @@ it." and "Share it" and "Cancel". Without a pass, the magic words box opens righ
 magic words. Say the ones the host told you:", with "Not now"; the share line stays above it) and
 the share goes ahead once they are said; said while Share waits (below), the pass is kept but nothing
 goes: the line under the button says "Finish editing first, then tap Share." and the share goes only
-when the player taps Share again once the edit is saved or discarded, so nothing is ever uploaded
-except by a tap on Share with the share line in view; a phone on the host's own key is told sharing needs the magic words. A pack the library
+when the player taps Share again once the edit is saved or discarded, so an upload always follows a tap
+on Share made with the share line in view, and ending an edit never starts one; a phone on the host's own key is told sharing needs the magic words. A pack the library
 would not take is a disabled button with the reason under it: no name, a Big Board with empty
 tiles ("Fill the 3 empty tiles first."), Snark Tank finals an import would leave out (every one
 named, with why: `readFinals` in `snark/finals.ts`, the rule an import reads them by), nothing in it, more than 400 items in one list
