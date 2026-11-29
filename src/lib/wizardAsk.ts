@@ -2,6 +2,10 @@
 // carried whole into the prompt, and the short name he suggests for the pack in the same reply,
 // on a marked first line ("Name: …") that is lifted out of the stream and never shown as an item.
 // When he sends no name, or a bad one, the pack is named from the request's first few words.
+// The request never becomes the pack's description: that is the neutral one until the player
+// writes their own, and the request is kept on this phone only, as what the pack is about.
+import type { GameId } from '../app.config';
+import { neutralDescription } from './content';
 
 /** The most characters a request may have. */
 export const REQUEST_MAX = 300;
@@ -9,9 +13,8 @@ export const REQUEST_MAX = 300;
 export const NAME_MAX = 40;
 /** The most words a suggested name may have. */
 export const NAME_WORDS = 4;
-/** The most characters a wizard pack's description may have (the board editor's limit). */
+/** The most characters a pack's description may have (the board editor's limit). */
 export const BLURB_MAX = 80;
-const BLURB_START = 'Conjured by Fizzwick';
 
 /** A request as sent: trimmed, at most `REQUEST_MAX` characters. */
 export const cleanRequest = (request: string): string => request.trim().slice(0, REQUEST_MAX).trim();
@@ -113,11 +116,13 @@ export function nameFrom(request: string, empty: string): string {
   return titled(words.trim()) || empty;
 }
 
-/** A wizard pack's description: "Conjured by Fizzwick: " and as much of the request as fits, cut at a word. */
-export function wizardBlurb(request: string): string {
-  const text = squeeze(cleanRequest(request));
-  if (!text) return BLURB_START;
-  const room = BLURB_MAX - BLURB_START.length - 2;
-  if (text.length <= room) return `${BLURB_START}: ${text}`;
-  return `${BLURB_START}: ${wholeWords(text, room - 1).replace(/[\s,;:.!?—–-]+$/, '')}…`;
+/**
+ * A new wizard pack's description and what it is about: the neutral description ("A Heads Down.
+ * pack"; the player may write their own), never words from the request; the request, spaces
+ * squeezed, is kept as `about`, on this phone only (never exported, never uploaded), for Add more
+ * and Fix to read the pack by.
+ */
+export function wizardMade(game: GameId, request: string): { blurb: string; about?: string } {
+  const about = squeeze(cleanRequest(request));
+  return { blurb: neutralDescription(game), ...(about ? { about } : {}) };
 }

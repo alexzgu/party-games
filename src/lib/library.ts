@@ -4,8 +4,8 @@
 // hand and starring need a pass. Everything fetched is rebuilt field by field
 // (libraryShape.ts) before it is shown or kept; an imported pack then goes through the pack-file
 // checks (packfile.ts), so it is saved exactly like a pack file.
-import { gameName, type PackGameId } from '../app.config';
-import { slugify } from './content';
+import type { PackGameId } from '../app.config';
+import { madeFromRequest, neutralDescription, slugify } from './content';
 import { viaPass } from './claude';
 import { cleanExtra, cleanItems, cleanPublish, itemCount, SHAPE, text } from './libraryShape';
 import { builtinPacks, FORMAT, isBuiltinPack, itemsField, listFields, markPackShared, NO_ROOM, ownPack, ownPacks, packParts, readFile, savedNames, savePacks, setPackPrivate, unitOf, unsharePack, type AnyPack, type ImportResult } from './packfile';
@@ -77,16 +77,21 @@ export function afterRun<P extends { shared?: boolean; private?: boolean }>(pack
 }
 
 /**
- * What a share sends besides the pack's content: exactly the description on screen, and whether
- * the pack stays on this phone. `shown`: the line that says all this (ShareLine.svelte) was on
- * screen when it was read (`ShareChoice.value`); nothing is published without it.
+ * What a share sends besides the pack's content: exactly the description the line on screen
+ * rendered, and whether the pack stays out of Community. `shown`: the line that says all this
+ * (ShareLine.svelte) was on screen when it was read (`ShareChoice.value`); nothing is published
+ * without it. `print`: the content that line was shown for (`packPrint`), so what goes is what it
+ * described; a pack changed since (another tab) is refused, and none is published without one.
  */
-export interface ShareValue { readonly description: string; readonly private: boolean; readonly shown: boolean }
-/** A wizard review's share: also whether every run behind the items went through a pass. */
-export interface WizardShare extends ShareValue { readonly byPass: boolean }
+export interface ShareValue { readonly description: string; readonly private: boolean; readonly shown: boolean; readonly print: string | null }
+/**
+ * A wizard review's share: also whether every run behind the items went through a pass. Its
+ * print is the content the review saved (`shareWizardPack`), not one the line was shown for.
+ */
+export interface WizardShare extends Omit<ShareValue, 'print'> { readonly byPass: boolean }
 
 /** The description a pack is shared with until the player writes one: the game's name only. */
-export const neutralDescription = (game: PackGameId): string => `A ${gameName(game)} pack`;
+export { neutralDescription };
 
 /** The most characters a shared description may have (the pack editors' limit). */
 export const DESCRIPTION_MAX = BLURB_MAX;
@@ -115,7 +120,7 @@ export function cleanDescription(game: PackGameId, typed: string): string {
  */
 export function ownDescription(blurb: string): string {
   const b = blurb.trim();
-  return !b || /^conjured by fizzwick\b/i.test(b) || !aboutOf(b) ? '' : b;
+  return !b || madeFromRequest(b) || !aboutOf(b) ? '' : b;
 }
 
 /** What a make page says, once, while it shares. */
@@ -149,7 +154,7 @@ export interface LibraryFull extends LibraryPack {
 }
 
 export type Sort = 'stars' | 'new';
-export type Failure = 'offline' | 'server' | 'missing' | 'pass' | 'limited' | 'big' | 'broken' | 'private' | 'unseen';
+export type Failure = 'offline' | 'server' | 'missing' | 'pass' | 'limited' | 'big' | 'broken' | 'private' | 'unseen' | 'changed';
 export type Got<T> = ({ ok: true } & T) | { ok: false; reason: Failure };
 
 async function call(path: string, init: RequestInit = {}, withPass = false, server = WIZARD_SERVER): Promise<Got<{ body: Record<string, unknown> }>> {
@@ -220,22 +225,23 @@ export async function starPack(id: string, on: boolean): Promise<Got<{ stars: nu
   return r.ok ? { ok: true, stars: num(r.body.stars), starred: r.body.starred === true } : r;
 }
 
-/** What of a pack goes to the library: its name, description, items and the fields beside them. */
+/** What of a pack goes to the library, or into a pack file: its name, description, items and the fields beside them. */
 function contentOf(game: PackGameId, pack: AnyPack) {
   return { name: pack.name.slice(0, 60), blurb: pack.blurb.slice(0, 140), ...packParts(game, pack) };
 }
 
 /**
  * Publishes the whole pack with this phone's username and exactly the description of `share` (what
- * was on screen): the version saved on this phone (what an editor shows may not be saved as it is
- * yet); a pack that is not saved here (its save failed, or it was deleted) is never sent. A
- * private pack, a share set to private, or a share whose line was not on screen (`share.shown`)
- * never leaves the phone: every share, automatic or by hand, comes through here, and this refuses
- * it before anything is sent. The same pass, game and id update the entry made before; a pack whose id
+ * the line on screen rendered): the version saved on this phone, and only when it is the content
+ * that line was shown for (`share.print`; another tab may have changed it since: 'changed'); a
+ * pack that is not saved here (its save failed, or it was deleted) is never sent. A private pack,
+ * a share set to private, or a share whose line was not on screen (`share.shown`) never leaves
+ * the phone: every share, automatic or by hand, comes through here, and this refuses it before
+ * anything is sent. The same pass, game and id update the entry made before; a pack whose id
  * changed since keeps the id the library knows. While it is on its way the pack counts as sending;
  * once the server takes it, the saved pack is marked shared with that description as its own
- * (`markPackShared`), and what was sent is noted (`packPrint`), so the pack's editor can tell when
- * it has changed since.
+ * (`markPackShared`: the only way a pack is marked shared, so never by a save alone), and what was
+ * sent is noted (`packPrint`), so the pack's editor can tell when it has changed since.
  */
 export async function publishPack(game: PackGameId, pack: AnyPack, share: ShareValue): Promise<Got<{ id: string }>> {
   const saved = ownPack(game, pack.id);
@@ -243,6 +249,7 @@ export async function publishPack(game: PackGameId, pack: AnyPack, share: ShareV
   if (!share.shown) return { ok: false, reason: 'unseen' };
   if (unsendable(game, saved ?? pack)) return { ok: false, reason: 'broken' };
   if (!saved) return { ok: false, reason: 'missing' };
+  if (share.print === null || share.print !== packPrint(game, saved)) return { ok: false, reason: 'changed' };
   const sent = { ...saved, blurb: cleanDescription(game, share.description) };
   const localId = lastShared(game, sent.id)?.localId ?? sent.id;
   const body = { game, ...contentOf(game, sent), localId, username: getUsername() };
@@ -384,22 +391,24 @@ export function onLibraryNote(fn: (note: string) => void): () => void {
 }
 
 /**
- * Shares a pack the wizard made, or one it just added to, whole, with the description on the review
- * screen, when `sharesOnSave` says so for the pack as saved on this phone now (its marks written by
- * `markWizardSave`, never taken from the copy handed in): it is marked shared, every run behind it
- * went through a magic-words pass (`share.byPass`), and the review's line was on screen (`share.shown`). Anything made
- * with the host's own key or an invite link, now or in an earlier run, keeps it unshared even once
- * the phone has a pass; a private pack is never sent. Call it after saving (the saved version is
- * what goes) and don't wait for it: it never throws; a failure only shows a small note (with what to
- * fix, when that is why), and the pack's editor then offers to share it.
+ * Shares a pack the wizard made (`made`), or one it just added to, whole, with the description on
+ * the review screen, when `sharesOnSave` says so: for a pack it made, a new one; for one it added
+ * to, the pack as saved on this phone now (its marks, never the copy handed in's), which must be
+ * shared already. Every run behind it went through a magic-words pass (`share.byPass`), and the
+ * review's line was on screen (`share.shown`). Anything made with the host's own key or an
+ * invite link, now or in an earlier run, keeps it unshared even once the phone has a pass; a
+ * private pack is never sent. `pack` is the content the review saved: what goes must still be
+ * that (`publishPack`'s print check). Call it after saving and don't wait for it: it never throws;
+ * a failure only shows a small note (with what to fix, when that is why), and the pack's editor
+ * then offers to share it. Only an upload that landed marks the pack shared (`publishPack`).
  */
-export async function shareWizardPack(game: PackGameId, pack: AnyPack, share: WizardShare): Promise<boolean> {
+export async function shareWizardPack(game: PackGameId, pack: AnyPack, share: WizardShare, made = false): Promise<boolean> {
   // The marks as saved on this phone decide, never the copy handed in (it may be a stale one).
   const now = ownPack(game, pack.id) ?? pack;
-  if (share.private || !share.shown || now.shared !== true || !sharesOnSave(game, share.byPass, now)) return false;
+  if (share.private || !share.shown || now.private === true || !sharesOnSave(game, share.byPass, made ? null : now)) return false;
   let ok = false;
   try {
-    ok = (await publishPack(game, now, share)).ok;
+    ok = (await publishPack(game, now, { ...share, print: packPrint(game, pack) })).ok;
   } catch {
     ok = false;
   }
@@ -411,17 +420,17 @@ export async function shareWizardPack(game: PackGameId, pack: AnyPack, share: Wi
 }
 
 /**
- * Writes a pack's Community marks once a wizard review has saved it (`made`: a new pack, else the
- * one added to), with the marks' own functions and against what is stored at that moment (a save
- * of the content never changes them: content.ts `putAll`). Private switched on in the review
- * makes it private, whatever else holds; otherwise a run not through a pass takes the shared mark
- * off for good, and a new pack made through a pass is marked shared. A pack added to through a
- * pass keeps the marks it has stored.
+ * Writes a pack's Community marks once a wizard review has saved it, with the marks' own functions
+ * and against what is stored at that moment (a save of the content never changes them: content.ts
+ * `putAll`). Private switched on in the review makes it private, whatever else holds; otherwise a
+ * run not through a pass takes the shared mark off for good. Nothing here marks a pack shared: only
+ * an upload that landed does (`publishPack`), so a save that sent nothing (no line on screen, a
+ * pass forgotten meanwhile) leaves a new pack unmarked. A pack added to through a pass keeps the
+ * marks it has stored.
  */
-export function markWizardSave(game: PackGameId, id: string, made: boolean, share: WizardShare): void {
+export function markWizardSave(game: PackGameId, id: string, share: WizardShare): void {
   if (share.private) setPackPrivate(game, id, true);
   else if (!share.byPass) unsharePack(game, id);
-  else if (made) markPackShared(game, id);
 }
 
 // ---- Importing
@@ -531,7 +540,8 @@ export function failureWords(reason: Failure, doing: 'star' | 'share' = 'star'):
   if (reason === 'limited') return doing === 'share' ? "That's all the sharing the library takes for today. Try again tomorrow." : 'The library is busy. Try again later.';
   if (reason === 'big') return `This pack is too big for the Community library: ${SHAPE.bytesMax / 1024} KB at most.`;
   if (reason === 'broken' && doing === 'share') return "The Community library couldn't take this pack as it is.";
-  if (reason === 'private') return 'This pack is private: it stays on this phone.';
+  if (reason === 'private') return 'This pack is private: it is not shared to Community.';
   if (reason === 'unseen') return 'Nothing was shared: check the line above, then try again.';
+  if (reason === 'changed') return 'This pack changed somewhere else. Look again, then share.';
   return 'The Community library is having trouble. Try again in a little while.';
 }

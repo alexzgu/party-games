@@ -9,7 +9,7 @@ import { aboutOf, within } from './addMore';
 import type { PickOption } from './gamePicker';
 import type { PackLines } from './packLines';
 import { builtinPacks, freshPackName, savedPacks, type AnyPack } from './packfile';
-import { askedFor, BLURB_MAX, cleanRequest, NAME_MAX, wizardBlurb } from './wizardAsk';
+import { askedFor, BLURB_MAX, cleanRequest, NAME_MAX, wizardMade } from './wizardAsk';
 import type { ChangeGame } from './wizardChange';
 import { cleanLine, itemKey, remakeLines as forehead, titleCase } from '../games/forehead/words';
 import { remakeLines as dial } from '../games/dial/generate';
@@ -142,9 +142,9 @@ export function sourceBlock(s: RemakeSource, to: PackGameId): string {
 export const remakeAsk = (request: string, s: RemakeSource | null, to: PackGameId): string =>
   request.trim() || !s ? request : `a ${gameName(to)} version of the source pack below`;
 
-/** The new pack's description: from the player's request, or from the source when nothing was typed. */
-export const remakeBlurb = (request: string, s: RemakeSource | null): string =>
-  wizardBlurb(request.trim() || !s ? request : `${s.pack.name.trim()}, from ${gameName(s.game)}`);
+/** The new pack's description and what it is about (`wizardMade`): the player's request, or the source when nothing was typed. */
+export const remakeMade = (game: PackGameId, request: string, s: RemakeSource | null): { blurb: string; about?: string } =>
+  wizardMade(game, request.trim() || !s ? request : `${s.pack.name.trim()}, from ${gameName(s.game)}`);
 
 /** An instant pack's description: where its words came from (no wizard made it). */
 export const instantBlurb = (s: RemakeSource): string => `From ${gameName(s.game)}: ${s.pack.name.trim()}`.slice(0, BLURB_MAX);

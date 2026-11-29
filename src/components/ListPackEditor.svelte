@@ -243,7 +243,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions {game} pack={pack as unknown as AnyPack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} />
+          <PackActions {game} pack={pack as unknown as AnyPack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as unknown as Pack; name = pack.name; }} />
           <label class="name">
             <span>Pack name</span>
             <input type="text" bind:value={name} onchange={rename} maxlength="40" autocomplete="off" enterkeyhint="done" />

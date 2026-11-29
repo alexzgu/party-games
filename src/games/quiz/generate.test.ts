@@ -59,7 +59,8 @@ describe('Ask Claude for a board', () => {
     expect(board.name).toBe('Out of This World');
     expect(board.categories.map((c) => c.name)).toEqual(['Space', 'Snacks']);
     expect(board.blurb.length).toBeLessThanOrEqual(80);
-    expect(board.blurb).toMatch(/^Conjured by Fizzwick: space and snacks .*…$/);
+    // The request is never its description: it is kept on this phone as what the board is about.
+    expect([board.blurb, board.about]).toEqual(['A Big Board pack', request]);
   });
   it('keeps a category whose name starts with "Name-", and makes no sound for the name alone', async () => {
     settings.apiKey = 'sk-test';

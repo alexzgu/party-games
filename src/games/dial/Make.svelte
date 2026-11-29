@@ -19,8 +19,7 @@
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
-  import { wizardBlurb } from '../../lib/wizardAsk';
-  import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
+  import { remakeAsk, remakeMade, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { customSpectra, slugify, spectrumPacks, type Spectrum, type SpectrumPack } from '../../lib/content';
   import { CHANGE, FIX, generatePairs, MAKE_RANGE, parsePastedPairs, THEME_CHIPS } from './generate';
@@ -196,8 +195,8 @@
 
   function saveNew() {
     const name = packName.saved();
-    const blurb = mode === 'paste' ? 'Pasted list' : source ? remakeBlurb(theme, source) : wizardBlurb(theme || name);
-    const pack = share.stamp<SpectrumPack>({ id: `my-${slugify(name)}-${Date.now().toString(36)}`, name, blurb, cards: kept, custom: true }, true);
+    const described = mode === 'paste' ? { blurb: 'Pasted list' } : remakeMade('dial', source ? theme : theme || name, source);
+    const pack = share.stamp<SpectrumPack>({ id: `my-${slugify(name)}-${Date.now().toString(36)}`, name, ...described, cards: kept, custom: true }, true);
     finish(pack, true);
   }
 

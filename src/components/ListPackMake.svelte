@@ -15,7 +15,7 @@
   import RemakeSource from './RemakeSource.svelte';
   import { WizardChanges as Changes } from '../lib/wizardChanges.svelte';
   import { PackName } from '../lib/packName.svelte';
-  import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../lib/remake';
+  import { remakeAsk, remakeMade, remakeChange, remakeName, remakeOpen, sourceBlock } from '../lib/remake';
   import { route as here } from '../lib/router.svelte';
   import { slugify, type PackMeta } from '../lib/content';
   import { hasKey, WANTS } from '../lib/claude';
@@ -187,7 +187,7 @@
   function save(kept: ListItem[]) {
     const n = packName.saved();
     const id = newId(n);
-    const pack = share.stamp(addItems(empty(id, n, remakeBlurb(theme, source)), specs, $state.snapshot(kept) as ListItem[]), true);
+    const pack = share.stamp(addItems({ ...empty(id, n, ''), ...remakeMade(game, theme, source) }, specs, $state.snapshot(kept) as ListItem[]), true);
     const saved = putSplit(game, pack);
     if (!saved.length) { unsaved = NO_ROOM; return; }
     void share.saved(saved.map((p) => p.id), true);

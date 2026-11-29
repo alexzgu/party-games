@@ -198,7 +198,7 @@
         </label>
       </section>
 
-      {#if deck.id}<PackActions game="forehead" pack={deck} onmarks={(s) => (deck = withMarksOf(deck, s))} />{/if}
+      {#if deck.id}<PackActions game="forehead" pack={deck} onmarks={(s) => (deck = withMarksOf(deck, s))} onreload={(s) => (deck = s as WordDeck)} />{/if}
       {#if deck.id && !builtin}
         <Button variant={confirmDelete ? 'danger' : 'ghost'} onclick={remove}>{confirmDelete ? 'Really delete?' : 'Delete pack'}</Button>
       {/if}

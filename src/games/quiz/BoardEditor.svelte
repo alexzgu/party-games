@@ -220,7 +220,7 @@
     const clean = edit.tidyBoard(board);
     const saved = share.stamp({ ...clean, id: newBoardId(clean.name) }, true);
     customQuiz.put(saved);
-    void share.saved(saved.id, true); // the draft's share mark, for a later Add more; a failed save shares nothing
+    void share.saved(saved.id, true); // shared, and so marked, only when its line was on screen and the upload lands; a failed save shares nothing
     saveNewBoard(null);
     pickBoard(saved.id);
     sfx.correct();
@@ -288,7 +288,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          {#if !fresh}<PackActions game="quiz" pack={board} onmarks={(s) => (board = board && withMarksOf(board, s))} />{/if}
+          {#if !fresh}<PackActions game="quiz" pack={board} onmarks={(s) => (board = board && withMarksOf(board, s))} onreload={(s) => (board = s as QuizBoard)} />{/if}
 
           <label class="field">
             <span>Pack name</span>

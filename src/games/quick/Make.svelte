@@ -18,8 +18,7 @@
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
-  import { wizardBlurb } from '../../lib/wizardAsk';
-  import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
+  import { remakeAsk, remakeMade, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
   import { CHANGE, FIX, generatePrompts, MAKE_RANGE, THEME_CHIPS } from './generate';
@@ -171,8 +170,8 @@
     } else {
       const name = packName.saved();
       const id = uniqueId(name);
-      const blurb = mode === 'paste' ? 'Pasted list' : source ? remakeBlurb(theme, source) : wizardBlurb(theme.trim() || name);
-      const pack = share.stamp<QuickPack>({ id, name, blurb, prompts: [...kept] }, true);
+      const described = mode === 'paste' ? { blurb: 'Pasted list' } : remakeMade('quick', source ? theme : theme.trim() || name, source);
+      const pack = share.stamp<QuickPack>({ id, name, ...described, prompts: [...kept] }, true);
       keep(pack, true);
       onsaved(id);
     }

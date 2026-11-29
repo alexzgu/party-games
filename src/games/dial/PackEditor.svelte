@@ -176,7 +176,7 @@
             {#if !builtin}<span class="tag">yours</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}
             {#if !builtin && pack.cards.length}<LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}
           </p>
-          <PackActions game="dial" {pack} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} />
+          <PackActions game="dial" {pack} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} onreload={(s) => { pack = s as SpectrumPack; name = s.name; }} />
         {/if}
 
         <form class="add" onsubmit={add}>

@@ -6,6 +6,7 @@ import { streamLines, type Turn } from './claude';
 import { amountLine, type Amount, type Cap } from './cap';
 import { GAMES } from '../app.config';
 import { headLines, itemLines, packBlock } from './packText';
+import { holdsPrivate, privateTexts } from './privateText';
 
 /** What the player asked for: the cap, the amount sent for it (cap.ts `amountFor`), and an optional steer ("more 90s ones", "harder"). */
 export interface MoreAsk {
@@ -66,12 +67,24 @@ export function within(lines: readonly string[], budget: number): string[] {
 }
 
 /**
- * A first run's avoid list: `head`, then as many of `lines` as fit MAX_LISTED_CHARS in a block of
- * pack text (`packBlock`: each line cleaned, under "- ", inside in_use tags); none: ''. Every
- * game's make prompt lists what is already in use this way.
+ * A list of what other packs already use, as a request may carry it: never a line that holds the
+ * text of a card in one of the player's private packs (privateText.ts), so a private pack's cards
+ * reach Fizzwick only in requests about that pack itself. Every such list (first runs' avoid
+ * lists, Add more's, a change's, a fix's) goes through here; the game's own duplicate check on the
+ * phone still reads every pack, so repeats of private cards are dropped after the reply.
+ */
+export function sendable(lines: readonly string[]): string[] {
+  const texts = privateTexts();
+  return texts.length ? lines.filter((l) => !holdsPrivate(l, texts)) : [...lines];
+}
+
+/**
+ * A first run's avoid list: `head`, then as many of `lines` (`sendable`) as fit MAX_LISTED_CHARS
+ * in a block of pack text (`packBlock`: each line cleaned, under "- ", inside in_use tags); none:
+ * ''. Every game's make prompt lists what is already in use this way.
  */
 export function inUse(lines: readonly string[], head = 'These are already in use, so never use them again or closely rephrase them'): string {
-  const used = within(itemLines(lines), MAX_LISTED_CHARS);
+  const used = within(itemLines(sendable(lines)), MAX_LISTED_CHARS);
   return used.length ? packBlock(head, 'in_use', used) : '';
 }
 
@@ -95,7 +108,7 @@ export function morePrompt(pack: MorePack, ask: MoreAsk, noun: string, tell?: (n
   const have = within(itemLines(pack.have), MAX_LISTED_CHARS);
   if (have.length) parts.push(packBlock(`Already in the pack${what}, so never repeat or closely rephrase any of these`, 'in_pack', have));
   const used = have.reduce((n, l) => n + l.length + 1, 0);
-  const others = within(itemLines(pack.others ?? []), MAX_LISTED_CHARS - used);
+  const others = within(itemLines(sendable(pack.others ?? [])), MAX_LISTED_CHARS - used);
   if (others.length) parts.push(packBlock(`Already used in other packs${what}, so never use these either`, 'in_use', others));
   return parts.join('\n\n');
 }

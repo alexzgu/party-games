@@ -1,5 +1,6 @@
 // Built-in packs (bundled JSON, precached for offline play) merged with packs players
 // make or edit on the phone (saved in localStorage). An edit of a built-in replaces it in place.
+import { gameName, type GameId } from '../app.config';
 import { load, save, trySave } from './storage';
 import { forgetShared, moveShared } from './shareLog.svelte';
 import { freshId } from './splitPack';
@@ -20,11 +21,37 @@ export interface PackMeta {
   /** The Community pack it was imported from (packs imported before this was kept have none). */
   communityId?: string;
   /**
-   * What the pack is about, kept on this phone for the wizard (Add more, Fix) once sharing put
-   * another description in `blurb`: the description it had before (a wizard pack's "Conjured by
-   * Fizzwick: <request>"). Never shared and never in a pack file.
+   * What the pack is about, kept on this phone for the wizard (Add more, Fix): what the player
+   * asked Fizzwick for when he made it, or the description it had before sharing put another in
+   * `blurb`. Never shared and never in a pack file; a content save never drops or changes it
+   * (`putAll`).
    */
   about?: string;
+}
+
+/** The description a pack has until the player writes one: the game's name only ("A Heads Down. pack"). */
+export const neutralDescription = (game: GameId): string => `A ${gameName(game)} pack`;
+
+/**
+ * A description an older version made from the player's request ("Conjured by Fizzwick: …"):
+ * never the player's own, so it is never written to a file or shared; the next save moves it to
+ * `about` (`putAll`).
+ */
+export const madeFromRequest = (blurb: string): boolean => /^\s*conjured by fizzwick\b/i.test(blurb);
+
+/** What such a description says the pack is about: the request after "Conjured by Fizzwick:". */
+const requestIn = (blurb: string): string => blurb.trim().replace(/^conjured by fizzwick:?\s*/i, '').trim();
+
+/**
+ * The description and `about` a content save writes: `about` as stored (a save never drops or
+ * changes it; a pack not saved yet brings its own), and a description made from the request
+ * (`madeFromRequest`) moved into `about`, the neutral description in its place.
+ */
+function onPhone(game: string, was: PackMeta | undefined, item: PackMeta & { blurb?: unknown }): { blurb?: string; about?: string } {
+  const about = was?.about ?? item.about;
+  if (typeof item.blurb !== 'string' || !madeFromRequest(item.blurb)) return about ? { about } : {};
+  const moved = about ?? (requestIn(item.blurb) || undefined);
+  return { blurb: neutralDescription(game as GameId), ...(moved ? { about: moved } : {}) };
 }
 
 /** A pack's Community marks: Private, or shared, or neither. */
@@ -120,12 +147,14 @@ function customStore<T extends { id: string } & PackMeta>(key: string, builtin: 
     },
     /**
      * Saves the packs on top, in this order, in one write: all of them, or (no room: false) none.
-     * Every content save goes through here, and it never changes a pack's Community marks: a pack
-     * already saved keeps the `shared` and `private` marks stored at this moment, whatever the copy
-     * handed in says (it may be a stale one from another tab); a pack not saved yet gets only what
-     * `fresh` gives it (a pack file's Private, a split-off part's source's marks). The marks change
-     * only through `markShared`, `unshare` and `setPrivate`. Only the player's own pack can carry
-     * them, never an edit of a built-in, and a private pack is never marked shared.
+     * Every content save goes through here, and it never changes what only this phone keeps of a
+     * pack: a pack already saved keeps the `shared` and `private` marks and the `about` stored at
+     * this moment, whatever the copy handed in says (it may be a stale one from another tab, or an
+     * editor's copy from before a share wrote `about`); a pack not saved yet gets only the marks
+     * `fresh` gives it (a pack file's Private, a split-off part's source's marks) and its own
+     * `about`. The marks change only through `markShared`, `unshare` and `setPrivate`. Only the
+     * player's own pack can carry them, never an edit of a built-in, and a private pack is never
+     * marked shared. A description made from the request (`madeFromRequest`) is moved to `about`.
      */
     putAll(packs: readonly T[], fresh: (p: T) => Marks = () => ({})): boolean {
       const ids = new Set(packs.map((p) => p.id));
@@ -135,10 +164,10 @@ function customStore<T extends { id: string } & PackMeta>(key: string, builtin: 
       const saved = packs.map((item) => {
         const own = !builtinIds.has(item.id);
         const added = item.added ?? (own ? new Date().toISOString() : undefined);
-        const { shared: _s, private: _p, ...rest } = item;
+        const { shared: _s, private: _p, about: _a, ...rest } = item;
         const was = stored.get(item.id);
         const marks = own ? marksOf(was ?? fresh(item)) : {};
-        return { ...rest, custom: own, ...(added ? { added } : {}), ...marks } as unknown as T;
+        return { ...rest, custom: own, ...(added ? { added } : {}), ...marks, ...onPhone(game, was, item) } as unknown as T;
       });
       return trySave(key, [...saved, ...items]);
     },

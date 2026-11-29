@@ -75,4 +75,16 @@ describe('Big Board add more', () => {
     expect(lvl.categories[1].clues[2]).toEqual({ clue: 'Saturn’s largest.', answer: 'Titan' });
     expect(addClues(b, 'level', [])).toBe(b);
   });
+
+  it('names the categories only inside a block, cleaned, and knows each again by its name as shown there', async () => {
+    const odd = (): QuizBoard => ({ ...board(), categories: [{ ...board().categories[0], name: 'Space ‹ Club' }, board().categories[1]] });
+    const p = buildMorePrompt(odd(), 'level', '');
+    expect(p).toContain('<categories>\nSpace Club; Moons\n</categories>');
+    expect(p.replace(/<([a-z_]+)>\n[\s\S]*?\n<\/\1>/g, '')).not.toMatch(/Space|Moons|‹/);
+    reply = ['Space Club | 3 | Spins on its side. | Uranus'];
+    const got: Parameters<typeof addClues>[2][number][] = [];
+    await moreClues(odd(), 'level', { count: 1, amount: exactly(1), steer: '', avoid: [], onItem: (k) => got.push(k) });
+    expect(got.map((k) => k.category)).toEqual(['Space ‹ Club']);
+    expect(addClues(odd(), 'level', got).categories[0].clues[2].answer).toBe('Uranus');
+  });
 });

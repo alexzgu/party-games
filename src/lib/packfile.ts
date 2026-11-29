@@ -1,7 +1,8 @@
 // Pack files: packs saved to a file to keep or send to friends, and read back in on any phone.
 // A file is {"jerkBox": 1, "game": "<game id>", "packs": [...]} (the marker keeps the app's first
-// name, so files from before the rename and phones not yet updated still read), each pack in its stored shape
-// without the fields that only mean something on one phone (custom, added, the shared mark, `about`); a private
+// name, so files from before the rename and phones not yet updated still read), each pack in its stored shape, as
+// stored at that moment, without the fields that only mean something on one phone (custom, added, the shared mark,
+// `about`; a description an older version made from the request is the neutral one instead); a private
 // pack says so (`"private": true`), so its copy imports private and is never shared by hand by mistake. Reading a file
 // checks every item with that game's own rules (the ones its pack editor or paste route uses),
 // drops the items that fail with a count, and saves each pack as the player's own under an id
@@ -10,7 +11,7 @@ import { APP, gameName, GAMES, RETIRED_GAMES, type PackGameId } from '../app.con
 import {
   customBrawl, customDecks, customGibberish, customHand, customQuick, customQuiz, customLikely, customRather, customSketch, customSnark, customSpectra, customTaboo, customTrivia, slugify,
   type BrawlPack, type GibberishCard, type HandPack, type SketchPack, type GibberishPack, type QuickPack, type QuizBoard, type QuizCategory, type RatherPack, type SnarkPack, type TriviaPack, type LikelyPack,
-  type Spectrum, type SpectrumPack, type TabooCard, type TabooPack, type WordDeck, marksOf, type Marks,
+  type Spectrum, type SpectrumPack, type TabooCard, type TabooPack, type WordDeck, madeFromRequest, marksOf, neutralDescription, type Marks,
 } from './content';
 import { MAX_ITEM_CHARS, MAX_WORDS_PER_ITEM } from '../games/forehead/words';
 import { DEFAULT_ICON, oneIcon } from './icon';
@@ -71,14 +72,16 @@ const NOT_A_PACK_FILE = `This isn't a ${APP.name} pack file.`;
 // ---- Writing
 
 /**
- * The pack as it goes in a file: id, name, emoji (Heads Down. only), blurb and items (Snark Tank:
- * stock answers and finals too, when it has them; Bad Hand and Sketchy: both their lists).
+ * The pack as it goes in a file or to the library: id, name, emoji (Heads Down. only), blurb and
+ * items (Snark Tank: stock answers and finals too, when it has them; Bad Hand and Sketchy: both
+ * their lists). A description made from the request (`madeFromRequest`) never goes: the neutral
+ * one does instead.
  */
 function plain(game: PackGameId, p: AnyPack): Record<string, unknown> {
   const { safety, finals } = game === 'snark' ? (p as SnarkPack) : {};
   const lists = Object.fromEntries(LISTS[game].map((f) => [f, (p as unknown as Record<Field, unknown>)[f] ?? []]));
   return {
-    id: p.id, name: p.name, ...(game === 'forehead' ? { emoji: (p as WordDeck).emoji } : {}), blurb: p.blurb,
+    id: p.id, name: p.name, ...(game === 'forehead' ? { emoji: (p as WordDeck).emoji } : {}), blurb: madeFromRequest(p.blurb) ? neutralDescription(game) : p.blurb,
     ...lists, ...(safety ? { safety } : {}), ...(finals ? { finals } : {}),
   };
 }
@@ -114,6 +117,16 @@ export const fileName = (game: PackGameId, packId?: string): string =>
  */
 export const packFile = (game: PackGameId, packs: readonly AnyPack[], packId?: string): File =>
   new File([exportFile(game, packs)], fileName(game, packId), { type: 'text/plain' });
+
+/**
+ * One pack's file ("Export" in a pack editor): the pack as stored at this moment, with its stored
+ * marks (a built-in not edited here: as shipped), never an editor's copy, which may be stale (made
+ * private in another tab since); null when it is no longer on this phone.
+ */
+export function exportPack(game: PackGameId, id: string): File | null {
+  const now = STORES[game].saved().find((p) => p.id === id) ?? STORES[game].builtins().find((p) => p.id === id);
+  return now ? packFile(game, [now], now.id) : null;
+}
 
 /** What the import button accepts: these files, and JSON ones saved by hand. */
 export const PACK_FILE_ACCEPT = '.txt,.json,text/plain,application/json';

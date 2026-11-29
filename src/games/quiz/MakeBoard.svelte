@@ -14,7 +14,7 @@
   import WizardRequest from '../../components/WizardRequest.svelte';
   import WizardNote from '../../components/WizardNote.svelte';
   import RemakeSource from '../../components/RemakeSource.svelte';
-  import { remakeAsk, remakeBlurb, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
+  import { remakeAsk, remakeMade, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
   import { blankBoard, DEFAULT_CATEGORIES, DEFAULT_LEVELS, emptyTiles, MAX_CATEGORIES, MAX_LEVELS } from './board';
@@ -86,7 +86,7 @@
     streaming = true;
     byPass = viaPass();
     // A remade board keeps its source's name (Fizzwick is not asked for one) and says where it came from.
-    const start = source ? { name: remakeName(source, 'quiz'), blurb: remakeBlurb(topic, source) } : undefined;
+    const start = source ? { name: remakeName(source, 'quiz'), ...remakeMade('quiz', topic, source) } : undefined;
     live = { ...emptyBoardFor(request, cats, len), ...start };
     ctrl = new AbortController();
     const signal = ctrl.signal;

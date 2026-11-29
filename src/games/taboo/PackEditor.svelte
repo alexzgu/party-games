@@ -29,7 +29,7 @@
   import { FIX, MORE_RANGE, moreCards } from './generate';
   import { marksNow, withMarksOf } from '../../lib/library';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
-  import { remakeBlurb, remakeOpen } from '../../lib/remake';
+  import { remakeMade, remakeOpen } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
 
   let { id, onback }: { id: string | null; onback: () => void } = $props();
@@ -161,7 +161,7 @@
 
   function conjured(n: string, request: string, cards: TabooCard[], share: ShareChoice) {
     if (!pack) return;
-    const ok = save(share.stamp({ ...pack, name: clean(n) || 'My pack', blurb: remakeBlurb(request, source), cards: $state.snapshot(cards) }, true));
+    const ok = save(share.stamp({ ...pack, name: clean(n) || 'My pack', ...remakeMade('taboo', request, source), cards: $state.snapshot(cards) }, true));
     if (ok && pack) void share.saved(pack.id, true);
     if (pack) pack = marksNow('taboo', pack);
     sfx.correct();
@@ -231,7 +231,7 @@
             {#if !builtin}<span class="tag">{pack.id ? 'yours' : 'new'}</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}
             {#if pack.id && !builtin && pack.cards.length}<LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}
           </p>
-          {#if pack.id}<PackActions game="taboo" {pack} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} />{/if}
+          {#if pack.id}<PackActions game="taboo" {pack} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} onreload={(s) => { pack = s as TabooPack; name = s.name; }} />{/if}
 
           <div class="add">
             <div class="add-head">

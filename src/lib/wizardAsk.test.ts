@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { exactly } from './cap';
 import { settings } from './settings.svelte';
 import { fakeStream } from './testing';
-import { askedFor, BLURB_MAX, cleanName, cleanRequest, liftName, NAME_MAX, nameFrom, nameIn, REQUEST_MAX, wizardBlurb } from './wizardAsk';
+import { askedFor, BLURB_MAX, cleanName, cleanRequest, liftName, NAME_MAX, nameFrom, nameIn, REQUEST_MAX, wizardMade } from './wizardAsk';
 import { PackName } from './packName.svelte';
 import { generateItems } from './listWizard';
 import { WIZARD } from '../games/brawl/generate';
@@ -173,12 +173,13 @@ describe('the name on the review screen', () => {
 });
 
 describe('the description', () => {
-  it('keeps "Conjured by Fizzwick" with the request cut at a whole word, inside every limit', () => {
-    const b = wizardBlurb(LONG);
+  it('is the neutral one, never words from the request, which is kept on this phone as what the pack is about, inside every limit', () => {
+    const { blurb: b, about } = wizardMade('forehead', LONG);
     expect(b.length).toBeLessThanOrEqual(BLURB_MAX);
-    expect(b).toBe("Conjured by Fizzwick: French pastries you'd find in a Paris bakery, nothing too…");
-    expect(wizardBlurb('Disney villains')).toBe('Conjured by Fizzwick: Disney villains');
-    expect(wizardBlurb('')).toBe('Conjured by Fizzwick');
+    expect(b).toBe('A Heads Down. pack');
+    expect(about).toBe(cleanRequest(LONG));
+    expect(wizardMade('forehead', ' Disney   villains ')).toEqual({ blurb: 'A Heads Down. pack', about: 'Disney villains' });
+    expect(wizardMade('quiz', '')).toEqual({ blurb: 'A Big Board pack' });
     const name = nameFrom(LONG, 'x');
     const shared = checkPublish(JSON.stringify({ game: 'forehead', name, blurb: b, localId: 'my-pastries', items: ['Croissant'], extra: { emoji: '✨' } }));
     expect(shared.ok).toBe(true);

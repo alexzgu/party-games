@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PackGameId } from '../app.config';
 import { customDecks, wordDecks, type WordDeck } from './content';
-import { exportFile, fileName, freshId, freshName, importMessage, importPacks, MAX_FILE_BYTES, readFile, type AnyPack } from './packfile';
+import { exportFile, exportPack, fileName, freshId, freshName, importMessage, importPacks, MAX_FILE_BYTES, readFile, setPackPrivate, type AnyPack } from './packfile';
 
 const SAMPLES: Record<PackGameId, AnyPack> = {
   forehead: { id: 'our-trip', name: 'Our Trip', emoji: '🚗', blurb: 'Summer 2026', words: ['Road Trip', 'Gas Station', 'Taylor Swift'] },
@@ -177,5 +177,33 @@ describe('Private in a pack file', () => {
     if ('error' in r2) throw new Error(r2.error);
     const plain = customDecks.all().find((d) => d.id === r2.saved[0].id)!;
     expect([plain.private, plain.shared]).toEqual([undefined, undefined]); // an older file, or one marked by hand
+  });
+});
+
+describe("one pack's Export", () => {
+  beforeEach(() => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, v), removeItem: (k: string) => mem.delete(k) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const packOf = async (f: File | null) => JSON.parse(await f!.text()).packs[0];
+
+  it('writes the pack as stored at that moment, with its stored marks, never an editor\'s copy', async () => {
+    customDecks.put({ id: 'my-dana', name: 'Dana', emoji: '🎉', blurb: 'A Heads Down. pack', about: "Dana's surprise party", words: ['Cake'] });
+    const editor = customDecks.all()[0]; // open in an editor
+    expect(setPackPrivate('forehead', 'my-dana', true)).toBe(true); // made private in another tab
+    expect(await packOf(exportPack('forehead', editor.id))).toEqual({ id: 'my-dana', name: 'Dana', emoji: '🎉', blurb: 'A Heads Down. pack', words: ['Cake'], private: true });
+    expect(await packOf(exportPack('forehead', 'movies'))).toMatchObject({ id: 'movies' }); // a built-in as shipped
+    expect(exportPack('forehead', 'my-gone')).toBeNull();
+  });
+
+  it('never writes a description an older version made from the request; the next save moves it to what the pack is about', async () => {
+    localStorage.setItem('hr:custom:decks', JSON.stringify([{ id: 'my-old', name: 'Old', emoji: '✨', blurb: "Conjured by Fizzwick: Dana's surprise party", words: ['Cake'], custom: true }]));
+    const file = await exportPack('forehead', 'my-old')!.text();
+    expect(file).not.toMatch(/Conjured|Dana/);
+    expect(JSON.parse(file).packs[0].blurb).toBe('A Heads Down. pack');
+    expect(exportFile('forehead', customDecks.all())).not.toMatch(/Conjured|Dana/);
+    customDecks.put({ ...customDecks.all()[0], words: ['Cake', 'Hats'] });
+    expect(customDecks.all()[0]).toMatchObject({ blurb: 'A Heads Down. pack', about: "Dana's surprise party", words: ['Cake', 'Hats'] });
   });
 });

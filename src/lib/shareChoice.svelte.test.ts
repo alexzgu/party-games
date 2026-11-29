@@ -3,10 +3,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settings } from './settings.svelte';
 import { viaPass } from './claude';
-import { afterRun, cleanDescription, publishPack, shareByHand, shareStatusNow, shareWizardPack } from './library';
+import { afterRun, cleanDescription, failureWords, packPrint, publishPack, shareByHand, shareStatusNow, shareWizardPack } from './library';
 import { ShareChoice } from './shareChoice.svelte';
 import { customDecks, customQuiz, type QuizBoard, type WordDeck } from './content';
-import { setPackPrivate } from './packfile';
+import { markPackShared, setPackPrivate } from './packfile';
 import { setUsername } from './username';
 import { tidyBoard } from '../games/quiz/board';
 import { morePrompt } from './addMore';
@@ -21,6 +21,8 @@ function server() {
 }
 const sent = (fetch: ReturnType<typeof server>, n = 0) => JSON.parse(String(fetch.mock.calls[n][1]?.body));
 const saved = (id: string) => customDecks.all().find((d) => d.id === id)!;
+/** The content an editor's line is shown for: the pack as saved now (SharePack's `print`). */
+const printOf = (id: string) => packPrint('forehead', saved(id));
 
 beforeEach(() => {
   const mem = new Map<string, string>();
@@ -45,8 +47,8 @@ function review(): ShareChoice {
   c.runStarts(0);
   return shown(c);
 }
-/** The pack the request "words for Casey's surprise party" made, before the review stamps it. */
-const made = (): WordDeck => ({ id: 'my-casey', name: 'Surprise Party', emoji: '✨', blurb: "Conjured by Fizzwick: words for Casey's surprise party", words: ['Cake', 'Balloons'] });
+/** The pack the request "words for Casey's surprise party" made, before the review stamps it (wizardAsk.ts `wizardMade`). */
+const made = (): WordDeck => ({ id: 'my-casey', name: 'Surprise Party', emoji: '✨', blurb: 'A Heads Down. pack', about: "words for Casey's surprise party", words: ['Cake', 'Balloons'] });
 
 /** Saves `pack` as stamped by `c`, then writes its marks and shares it, as every make page and Add more does. */
 async function saveAndShare(c: ShareChoice, pack: WordDeck, isNew = true): Promise<WordDeck> {
@@ -97,7 +99,7 @@ describe('the description a pack is shared with', () => {
   it('goes by hand only as the field says', async () => {
     const fetch = server();
     customDecks.put(made());
-    expect((await shareByHand('forehead', 'my-casey', { description: 'A party pack', private: false, shown: true })).ok).toBe(true);
+    expect((await shareByHand('forehead', 'my-casey', { description: 'A party pack', private: false, shown: true, print: printOf('my-casey') })).ok).toBe(true);
     expect(sent(fetch).blurb).toBe('A party pack');
     expect(saved('my-casey')).toMatchObject({ blurb: 'A party pack', shared: true });
     expect(shareStatusNow('forehead', 'my-casey')).toBe('current');
@@ -114,7 +116,7 @@ describe('a private pack', () => {
     expect(after.shared).toBeUndefined();
     expect(after.blurb).toBe(made().blurb); // kept on this phone as it was
     // Sharing by hand, a later Add more, a retry with the pack as given: all refused before any call.
-    const asShown = { description: 'Anything', private: false, shown: true };
+    const asShown = { description: 'Anything', private: false, shown: true, print: printOf('my-casey') };
     expect(await shareByHand('forehead', 'my-casey', asShown)).toEqual({ ok: false, reason: 'private' });
     expect(await publishPack('forehead', after, asShown)).toEqual({ ok: false, reason: 'private' });
     expect(await publishPack('forehead', { ...after, private: undefined }, asShown)).toEqual({ ok: false, reason: 'private' }); // the saved one is private
@@ -131,7 +133,7 @@ describe('a private pack', () => {
   it('refuses a share set to private, whatever the pack says', async () => {
     const fetch = server();
     customDecks.put(made(), () => ({ shared: true }));
-    expect(await publishPack('forehead', saved('my-casey'), { description: 'x', private: true, shown: true })).toEqual({ ok: false, reason: 'private' });
+    expect(await publishPack('forehead', saved('my-casey'), { description: 'x', private: true, shown: true, print: printOf('my-casey') })).toEqual({ ok: false, reason: 'private' });
     expect(await shareWizardPack('forehead', saved('my-casey'), { description: 'x', private: true, byPass: true, shown: true })).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -141,7 +143,7 @@ describe('a private pack', () => {
     const fetch = vi.fn(() => new Promise<Response>((done) => { answer = () => done(Response.json({ id: 'AAAAAAAAAAAA' })); }));
     vi.stubGlobal('fetch', fetch);
     customDecks.put(made(), () => ({ shared: true }));
-    const going = shareByHand('forehead', 'my-casey', { description: 'Party', private: false, shown: true });
+    const going = shareByHand('forehead', 'my-casey', { description: 'Party', private: false, shown: true, print: printOf('my-casey') });
     expect(setPackPrivate('forehead', 'my-casey', true)).toBe(true); // switched while the share was on its way
     answer();
     await going;
@@ -183,6 +185,76 @@ describe('a Big Board', () => {
     expect(c.shows).toBe(true);
     expect(sent(fetch).blurb).toBe('A Big Board pack');
   });
+
+  it('drafted through a pass and saved once the pass was forgotten is neither sent nor marked shared', async () => {
+    const fetch = server();
+    const board: QuizBoard = { id: '', name: 'Space', blurb: 'A Big Board pack', categories: [{ name: 'Planets', clues: [{ clue: 'The red one.', answer: 'Mars' }] }] };
+    const draft = afterRun(board, viaPass(), true);
+    settings.wizardPass = ''; // forgotten before the board is saved: no line by Save
+    const c = shown(new ShareChoice('quiz', { passed: () => draft.shared === true }));
+    expect(c.shows).toBe(false);
+    const out = c.stamp({ ...tidyBoard(draft), id: 'my-space' }, true);
+    customQuiz.put(out);
+    expect(await c.saved(out.id, true)).toEqual([false]);
+    expect(customQuiz.all()[0].shared).toBeUndefined();
+    expect(shareStatusNow('quiz', 'my-space')).toBe('new');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('what a line showed', () => {
+  const editorLine = () => new ShareChoice('forehead', { target: () => saved('my-casey'), print: () => printOf('my-casey') });
+
+  it('is exactly what a share sends: a pack changed in another tab since is refused before anything is sent', async () => {
+    const fetch = server();
+    customDecks.put({ ...made(), blurb: 'Our words' });
+    const a = editorLine();
+    a.onScreen();
+    a.seen(a.text, a.print); // tab A's line renders, then "Share it" waits
+    customDecks.put({ ...saved('my-casey'), blurb: 'Edited in B', words: ['Confetti', 'Cake', 'Balloons'] }); // tab B
+    expect(a.value.description).toBe('Our words'); // what A's line showed, never read again
+    expect(await shareByHand('forehead', 'my-casey', a.value)).toEqual({ ok: false, reason: 'changed' });
+    expect(failureWords('changed', 'share')).toBe('This pack changed somewhere else. Look again, then share.');
+    expect(fetch).not.toHaveBeenCalled();
+    // Reloaded, the line renders for the pack as it is now, and that is what goes.
+    a.seen(a.text, a.print);
+    expect((await shareByHand('forehead', 'my-casey', a.value)).ok).toBe(true);
+    expect(sent(fetch)).toMatchObject({ blurb: 'Edited in B', items: ['Confetti', 'Cake', 'Balloons'] });
+  });
+
+  it("binds a review's save to the content that review saved", async () => {
+    const fetch = server();
+    const c = review();
+    customDecks.put(c.stamp(made(), true));
+    const ours = saved('my-casey');
+    customDecks.put({ ...ours, words: ['Not from this review'] }); // written over before the share went
+    expect(await shareWizardPack('forehead', ours, c.value, true)).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(saved('my-casey').shared).toBeUndefined();
+  });
+});
+
+describe('a choice belongs to one review of one pack', () => {
+  it('starts afresh with a new run or review, and never follows the player to another pack', () => {
+    customDecks.put({ ...made(), id: 'my-old', blurb: 'Our own words' }, () => ({ shared: true }));
+    let dest: string | null = null;
+    const c = new ShareChoice('forehead', { target: () => (dest ? saved(dest) : null) });
+    c.runStarts(0);
+    c.text = 'For Dana only';
+    c.isPrivate = true;
+    c.runStarts(5); // "More" on the same review keeps them
+    expect([c.text, c.isPrivate]).toEqual(['For Dana only', true]);
+    c.runStarts(0); // the review was thrown away and a new run starts
+    expect([c.text, c.isPrivate]).toEqual(['A Heads Down. pack', false]);
+    c.text = 'Typed again';
+    c.isPrivate = true;
+    c.reset(); // a new review opens (Triage.svelte)
+    expect([c.text, c.isPrivate]).toEqual(['A Heads Down. pack', false]);
+    c.text = 'For the new pack';
+    c.isPrivate = true;
+    dest = 'my-old'; // "Save to" picks another pack
+    expect([c.text, c.isPrivate, c.value.private]).toEqual(['Our own words', false, false]);
+  });
 });
 
 describe('the marks a save cannot change', () => {
@@ -217,12 +289,12 @@ describe('the marks a save cannot change', () => {
     a.runStarts(0);
     shown(a);
     expect(a.shows).toBe(false); // not shared: no line on A's review
-    expect((await shareByHand('forehead', 'my-casey', { description: 'Party', private: false, shown: true })).ok).toBe(true); // tab B
+    expect((await shareByHand('forehead', 'my-casey', { description: 'Party', private: false, shown: true, print: printOf('my-casey') })).ok).toBe(true); // tab B
     fetch.mockClear();
     customDecks.put(a.stamp({ ...saved('my-casey'), words: ['Confetti', 'Cake', 'Balloons'] }, false));
     await a.saved('my-casey', false);
     expect(fetch).not.toHaveBeenCalled();
-    expect(await publishPack('forehead', saved('my-casey'), { description: 'Party', private: false, shown: false })).toEqual({ ok: false, reason: 'unseen' });
+    expect(await publishPack('forehead', saved('my-casey'), { description: 'Party', private: false, shown: false, print: printOf('my-casey') })).toEqual({ ok: false, reason: 'unseen' });
     expect(await shareWizardPack('forehead', saved('my-casey'), { description: 'Party', private: false, shown: false, byPass: true })).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -251,10 +323,10 @@ describe('the marks a save cannot change', () => {
   it('keeps what the pack was about once sharing renamed its description', async () => {
     const fetch = server();
     const p = await sharedPack(fetch);
-    expect([p.blurb, p.about]).toEqual(['A Heads Down. pack', made().blurb]);
+    expect([p.blurb, p.about]).toEqual(['A Heads Down. pack', made().about]);
     // Add more reads it; an update to the library never carries it.
     expect(morePrompt({ name: p.name, blurb: p.blurb, about: p.about, have: [] }, { count: 5, steer: '' }, 'words')).toContain("About: words for Casey's surprise party");
-    expect((await shareByHand('forehead', p.id, { description: p.blurb, private: false, shown: true })).ok).toBe(true);
+    expect((await shareByHand('forehead', p.id, { description: p.blurb, private: false, shown: true, print: printOf(p.id) })).ok).toBe(true);
     expect(JSON.stringify(sent(fetch))).not.toContain('Casey');
   });
 });
@@ -283,16 +355,29 @@ describe('sharing by hand', () => {
     customDecks.put({ ...made(), blurb: '90s trivia night' });
     const own = new ShareChoice('forehead', { target: () => saved('my-casey') });
     expect(own.text).toBe('90s trivia night');
-    customDecks.put(made()); // "Conjured by Fizzwick: words for Casey's surprise party"
+    customDecks.put(made()); // neutral, the request kept as `about`
+    expect(own.text).toBe('A Heads Down. pack');
+    customDecks.put({ ...made(), blurb: "Conjured by Fizzwick: words for Casey's surprise party" }); // an older version's
     expect(own.text).toBe('A Heads Down. pack');
     customDecks.put({ ...made(), blurb: '' });
     expect(own.text).toBe('A Heads Down. pack');
   });
 
+  it("keeps what the pack was about when an editor's copy without it is saved after a share", async () => {
+    customDecks.put({ ...made(), blurb: '90s trivia night', about: undefined });
+    const editor = saved('my-casey'); // open in an editor
+    expect(markPackShared('forehead', 'my-casey', 'Shared words')).toBe(true); // a share by hand landed
+    expect([saved('my-casey').blurb, saved('my-casey').about]).toEqual(['Shared words', '90s trivia night']);
+    customDecks.put({ ...editor, blurb: 'Shared words', words: ['Hats', ...editor.words] }); // the editor's next save
+    expect(saved('my-casey').about).toBe('90s trivia night');
+    customDecks.put({ ...editor, about: 'Something else' }); // nor changed by a stale copy's
+    expect(saved('my-casey').about).toBe('90s trivia night');
+  });
+
   it("keeps the player's description through a share, and through Private on then off", async () => {
     const fetch = server();
     customDecks.put({ ...made(), blurb: '90s trivia night' });
-    const own = new ShareChoice('forehead', { target: () => saved('my-casey') });
+    const own = new ShareChoice('forehead', { target: () => saved('my-casey'), print: () => printOf('my-casey') });
     own.onScreen(); // the editor's line, with its Share button
     expect((await shareByHand('forehead', 'my-casey', own.value)).ok).toBe(true);
     expect(sent(fetch).blurb).toBe('90s trivia night');

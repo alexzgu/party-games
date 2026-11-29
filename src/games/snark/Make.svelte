@@ -15,7 +15,7 @@
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
-  import { remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
+  import { remakeAsk, remakeMade, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
   import { customSnark, slugify, snarkPacks } from '../../lib/content';
   import { hasKey, WANTS } from '../../lib/claude';
@@ -128,7 +128,7 @@
   function save(kept: SnarkItem[]) {
     const n = packName.saved();
     const id = newId(n);
-    const pack = share.stamp(addItems({ id, name: n, blurb: remakeBlurb(theme, source), prompts: [] }, $state.snapshot(kept) as SnarkItem[]), true);
+    const pack = share.stamp(addItems({ id, name: n, ...remakeMade('snark', theme, source), prompts: [] }, $state.snapshot(kept) as SnarkItem[]), true);
     if (customSnark.put(pack)) void share.saved(pack.id, true); // a save that found no room shares nothing
     sfx.correct();
     onsaved(id);

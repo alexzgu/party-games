@@ -5,17 +5,19 @@
   import SharePack from './SharePack.svelte';
   import RemakeButton from './RemakeButton.svelte';
 
-  let { game, pack, onmarks }: {
+  let { game, pack, onmarks, onreload }: {
     game: PackGameId;
     pack: AnyPack;
     /** The saved pack's share marks or description changed: update the copy on screen from it (`withMarksOf`). */
     onmarks?: (saved: AnyPack) => void;
+    /** The saved pack changed somewhere else (another tab): show it as saved now, whole. */
+    onreload?: (saved: AnyPack) => void;
   } = $props();
 </script>
 
 <div class="actions">
   <ExportPack {game} {pack} />
-  <SharePack {game} {pack} {onmarks} />
+  <SharePack {game} {pack} {onmarks} {onreload} />
   <RemakeButton {game} id={pack.id} name={pack.name} />
 </div>
 

@@ -191,7 +191,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions game="snark" {pack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} />
+          <PackActions game="snark" {pack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as SnarkPack; name = s.name; }} />
           {#if !builtin && missing}
             <div class="fill">
               <p class="muted">{missing} {missing === 1 ? 'prompt has' : 'prompts have'} no stock answer, so “Suggest” can't help there.</p>

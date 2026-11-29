@@ -7,31 +7,38 @@
   // when the phone has no pass. The library side marks the saved pack shared, with the description
   // it went with, once the share lands, even if this editor has closed by then; the button then
   // becomes a quiet "Shared in Community", or "Share changes" once the pack has changed since.
-  // Private keeps the pack on this phone: nothing sends it until the switch is off again, and a copy
-  // already in Community stays there, no longer updated.
+  // Private keeps the pack out of Community: nothing sends it until the switch is off again, and a
+  // copy already in Community stays there, no longer updated. What goes is exactly what the line
+  // showed, for the content it showed it for: a pack changed in another tab since is refused, and
+  // the screen then reloads the pack so the line shows it as it is now.
   import { untrack } from 'svelte';
   import type { PackGameId } from '../app.config';
   import Button from './Button.svelte';
   import MagicWords from './MagicWords.svelte';
   import ShareLine from './ShareLine.svelte';
   import { hasKey } from '../lib/claude';
-  import { canShare, cleanDescription, failureWords, hasPass, shareByHand, shareFailure, shareProblem, shareStatusNow } from '../lib/library';
+  import { canShare, cleanDescription, failureWords, hasPass, packPrint, shareByHand, shareFailure, shareProblem, shareStatusNow } from '../lib/library';
   import { NO_ROOM, ownPack, setPackPrivate, type AnyPack } from '../lib/packfile';
   import { ShareChoice } from '../lib/shareChoice.svelte';
   import { sfx } from '../lib/sound';
 
-  let { game, pack, onmarks }: {
+  let { game, pack, onmarks, onreload }: {
     game: PackGameId;
     /** The pack on screen: only its id is used, and each change of it reads the saved pack again. */
     pack: AnyPack;
     /** The saved pack's marks or description changed (a share landed, Private switched): update the copy on screen from it (no saving). */
     onmarks?: (saved: AnyPack) => void;
+    /** The saved pack changed somewhere else (a share was refused for it): show it as saved now (no saving). */
+    onreload?: (saved: AnyPack) => void;
   } = $props();
 
+  /** Bumped to read the saved pack again when nothing on screen changed (another tab changed it). */
+  let reread = $state(0);
   // Every editor saves on each change, so reading the saved pack whenever the one on screen
   // changes keeps this in step; the share records (shareLog.svelte.ts) are reactive themselves.
   const saved = $derived.by(() => {
     JSON.stringify(pack);
+    void reread;
     return canShare(game, pack) ? ownPack(game, pack.id) : undefined;
   });
   const status = $derived.by(() => {
@@ -40,7 +47,7 @@
   });
   const isPrivate = $derived(saved?.private === true);
   // svelte-ignore state_referenced_locally
-  const choice = new ShareChoice(game, { target: () => saved ?? null });
+  const choice = new ShareChoice(game, { target: () => saved ?? null, print: () => (saved ? packPrint(game, saved) : null) });
   $effect.pre(() => {
     const on = isPrivate;
     untrack(() => (choice.isPrivate = on));
@@ -82,7 +89,9 @@
     if (status === 'sending') return;
     const r = await shareByHand(game, pack.id, choice.value);
     if (!r.ok) {
-      note = r.reason === 'private' ? failureWords('private', 'share') : shareFailure(game, pack.id, r.reason);
+      note = r.reason === 'private' || r.reason === 'changed' ? failureWords(r.reason, 'share') : shareFailure(game, pack.id, r.reason);
+      // Changed in another tab: the pack as saved now comes on screen, so the line describes it.
+      if (r.reason === 'changed') reload();
       // An expired or refused pass was forgotten (library.ts): the words box comes back here.
       if (r.reason === 'pass') asking = true;
       return;
@@ -105,6 +114,12 @@
   function marked() {
     const now = ownPack(game, pack.id);
     if (now) onmarks?.(now);
+  }
+
+  function reload() {
+    reread++;
+    const now = ownPack(game, pack.id);
+    if (now) (onreload ?? onmarks)?.(now);
   }
 
   const LABEL: Record<string, string> = { new: 'Share', unsent: 'Share now', changed: 'Share changes', current: 'Share changes', sending: 'Sharing…' };

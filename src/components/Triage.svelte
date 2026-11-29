@@ -57,6 +57,8 @@
     /** What saving shares to Community: its line shows above Save whenever saving would publish. */
     share?: ShareChoice | null;
   } = $props();
+  // A review starts with its own share choice: nothing typed, and Private off, from an earlier one.
+  untrack(() => share?.reset());
   /** Fizzwick is writing here: the screen's run, a change, or a fix. */
   const writing = $derived(streaming || !!fix?.busy);
   /**

@@ -5,7 +5,7 @@ import { streamLines } from '../../lib/claude';
 import type { QuizBoard } from '../../lib/content';
 import { parseStreamLine, streamCell, streamCells, streamLine, type StreamClue } from './parse';
 import { MAX_CATEGORIES, MAX_LEVELS } from './board';
-import { askedFor, cleanName, nameFrom, NAME_ASK, wizardBlurb } from '../../lib/wizardAsk';
+import { askedFor, cleanName, nameFrom, NAME_ASK, wizardMade } from '../../lib/wizardAsk';
 import type { ChangeGame } from '../../lib/wizardChange';
 import type { FixGame } from '../../lib/fixCards';
 
@@ -87,7 +87,7 @@ export function placeClue(b: QuizBoard, s: StreamClue, cats: number, levels: num
 /** An empty board of the asked size, for the stream to fill: named from the request's first words until Fizzwick names it. */
 export function emptyBoardFor(request: string, cats: number, levels: number): QuizBoard {
   return {
-    id: '', name: nameFrom(request, 'My pack'), blurb: wizardBlurb(request),
+    id: '', name: nameFrom(request, 'My pack'), ...wizardMade('quiz', request),
     categories: Array.from({ length: cats }, (_, i) => ({ name: `Category ${i + 1}`, clues: Array.from({ length: levels }, () => ({ clue: '', answer: '' })) })),
   };
 }
@@ -108,7 +108,7 @@ export async function generateBoard(opts: {
    * The name and description to start with, in place of the request's: a remade board's, from its
    * source. That name stays: Fizzwick is not asked for one.
    */
-  start?: Pick<QuizBoard, 'name' | 'blurb'>;
+  start?: Pick<QuizBoard, 'name' | 'blurb' | 'about'>;
 }): Promise<QuizBoard> {
   const cats = Math.min(MAX_CATEGORIES, Math.max(1, opts.cats));
   const levels = Math.min(MAX_LEVELS, Math.max(1, opts.levels));

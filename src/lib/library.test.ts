@@ -6,15 +6,20 @@ import { lastShared, noteShared } from './shareLog.svelte';
 import { WIZARD_SERVER } from './wizardServer';
 import { setUsername } from './username';
 import { customDecks, customHand, customQuick, customQuiz, customSnark, customTrivia, quizBoards, type HandPack, type QuickPack, type QuizBoard, type SnarkPack, type SpectrumPack, type WordDeck } from './content';
-import { exportFile, importPacks } from './packfile';
+import { exportFile, importPacks, ownPack } from './packfile';
 import { addClues } from '../games/quiz/more';
 import { tidyBoard } from '../games/quiz/board';
 import { loadNewBoard, newBoardId, saveNewBoard } from '../games/quiz/store';
 
 const PASS = 'fake.pass';
 const KEY = 'sk-ant-test-not-a-real-key-000000';
-/** The description on the screen that shares (a review's or an editor's line). */
-const SHOWN = { description: 'Typed in', private: false, shown: true };
+/** The description on the screen that shares (a review's or an editor's line), shown for no pack yet. */
+const SHOWN = { description: 'Typed in', private: false, shown: true, print: null };
+/** An editor's line, shown for its pack as saved now (SharePack's `print`). */
+const shownFor = (game: Parameters<typeof ownPack>[0], id: string) => {
+  const now = ownPack(game, id);
+  return { ...SHOWN, print: now ? packPrint(game, now) : null };
+};
 /** A wizard review's share, its line untouched but for the description. */
 const wiz = (byPass: boolean, description = 'Typed in') => ({ byPass, description, private: false, shown: true });
 const deck: WordDeck = { id: 'my-cartoons-abc', name: 'Cartoons', emoji: '📺', blurb: 'Conjured by Fizzwick: cartoons', words: ['Shrek', 'SpongeBob'], custom: true, added: '2026-11-20T10:00', shared: true };
@@ -34,7 +39,8 @@ afterEach(() => {
 /** A wizard review's save, as the make pages and editors do it: the content saved, then the marks the review chose (`markWizardSave`). */
 function wizardSave<P extends { id: string }>(store: { put(p: P): boolean }, game: Parameters<typeof markWizardSave>[0], pack: P, made: boolean, byPass: boolean): void {
   store.put(pack);
-  markWizardSave(game, pack.id, made, wiz(byPass));
+  void made; // a save marks nothing shared: only an upload that lands does
+  markWizardSave(game, pack.id, wiz(byPass));
 }
 
 describe('sharing what the wizard made', () => {
@@ -48,7 +54,8 @@ describe('sharing what the wizard made', () => {
     settings.wizardPass = PASS;
     setUsername('Sneaky Otter');
     wizardSave(customDecks, 'forehead', deck, true, true);
-    expect(await shareWizardPack('forehead', deck, wiz(true, 'Saturday morning cartoons'))).toBe(true);
+    // As ShareChoice.saved hands it over: the content the save wrote (its old description moved to `about`).
+    expect(await shareWizardPack('forehead', ownPack('forehead', deck.id)!, wiz(true, 'Saturday morning cartoons'), true)).toBe(true);
     const [url, init] = fetch.mock.calls[0];
     expect(url).toBe(`${WIZARD_SERVER}/library/packs`);
     expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${PASS}`);
@@ -82,7 +89,7 @@ describe('sharing what the wizard made', () => {
     const finals = [{ prompt: 'Three things to never say on a boat', house: ['Iceberg', 'Oops', 'Swim?'] as [string, string, string] }];
     const boats: SnarkPack = { id: 'my-boats', name: 'Boats', blurb: '', prompts: ['A bad name for a boat'], safety: { 'A bad name for a boat': 'Floaty' }, finals, shared: true };
     wizardSave(customSnark, 'snark', boats, true, true);
-    await shareWizardPack('snark', boats, wiz(true));
+    await shareWizardPack('snark', boats, wiz(true), true);
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toMatchObject({ game: 'snark', items: ['A bad name for a boat'], extra: { safety: { 'A bad name for a boat': 'Floaty' }, finals } });
   });
 
@@ -91,10 +98,11 @@ describe('sharing what the wizard made', () => {
     const notes: string[] = [];
     const stop = onLibraryNote((n) => notes.push(n));
     wizardSave(customDecks, 'forehead', deck, true, true);
-    server(() => new Response('nope', { status: 500 }));
-    expect(await shareWizardPack('forehead', deck, wiz(true))).toBe(false);
+    const fetch = server(() => new Response('nope', { status: 500 }));
+    expect(await shareWizardPack('forehead', ownPack('forehead', deck.id)!, wiz(true), true)).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1); // it went, and the server refused it
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
-    expect(await shareWizardPack('forehead', deck, wiz(true))).toBe(false);
+    expect(await shareWizardPack('forehead', ownPack('forehead', deck.id)!, wiz(true), true)).toBe(false);
     stop();
     expect(notes).toEqual([SHARE_FAILED, SHARE_FAILED]);
   });
@@ -118,6 +126,8 @@ describe('the share mark a pack keeps', () => {
     const fetch = server();
     settings.wizardPass = PASS;
     wizardSave<WordDeck>(customDecks, 'forehead', { id: 'my-pass-deck', name: 'Pass', emoji: '✨', blurb: '', words: ['Shrek'] }, true, true);
+    expect(await shareWizardPack('forehead', kept(customDecks.all(), 'my-pass-deck'), wiz(true), true)).toBe(true); // shared as it is saved
+    fetch.mockClear();
     const after = addMore(kept(customDecks.all(), 'my-pass-deck'), ['Pizza'], true);
     expect(await shareWizardPack('forehead', after, wiz(true))).toBe(true);
     expect(sentItems(fetch)).toEqual(['Pizza', 'Shrek']);
@@ -137,6 +147,8 @@ describe('the share mark a pack keeps', () => {
     const fetch = server();
     settings.wizardPass = PASS;
     wizardSave<WordDeck>(customDecks, 'forehead', { id: 'my-mixed-deck', name: 'Mixed', emoji: '✨', blurb: '', words: ['Shrek'] }, true, true);
+    await shareWizardPack('forehead', kept(customDecks.all(), 'my-mixed-deck'), wiz(true), true); // shared as it is saved
+    fetch.mockClear();
     addMore(kept(customDecks.all(), 'my-mixed-deck'), ['Private'], false);
     const after = addMore(kept(customDecks.all(), 'my-mixed-deck'), ['Pizza'], true);
     expect(await shareWizardPack('forehead', after, wiz(true))).toBe(false);
@@ -161,7 +173,7 @@ describe('the share mark a pack keeps', () => {
     const clean = tidyBoard(loadNewBoard()!); // as BoardEditor saves it
     const saved = { ...clean, id: newBoardId(clean.name) };
     wizardSave(customQuiz, 'quiz', saved, true, clean.shared === true); // the draft's mark says whether it all went through a pass
-    await shareWizardPack('quiz', saved, wiz(true));
+    await shareWizardPack('quiz', saved, wiz(clean.shared === true), true); // as ShareChoice.saved: the same pass rule as the marks
     saveNewBoard(null);
     wizardSave(customQuiz, 'quiz', addClues(kept(quizBoards(), saved.id), 'category', [{ category: 'New', level: 1, clue: 'Pass clue', answer: 'Pass' }]), false, true);
     return shareWizardPack('quiz', kept(quizBoards(), saved.id), wiz(true));
@@ -306,7 +318,7 @@ describe('browsing and importing', () => {
     expect(notes).toEqual([`${SHARE_FAILED}. ${why}`]);
     expect(fetch).not.toHaveBeenCalled();
     customSnark.put(p);
-    expect(await shareByHand('snark', p.id, SHOWN)).toEqual({ ok: false, reason: 'broken' });
+    expect(await shareByHand('snark', p.id, shownFor('snark', p.id))).toEqual({ ok: false, reason: 'broken' });
     expect(shareFailure('snark', p.id, 'broken')).toBe(why);
     expect(shareFailure('snark', p.id, 'offline')).toBe(failureWords('offline', 'share'));
   });
@@ -427,9 +439,9 @@ describe('sharing a pack by hand', () => {
     customDecks.put({ ...own, id: 'my-other-deck', name: 'Other' }); // on top, so the order shows
     const onScreen = { ...own, id: 'my-saved-deck', name: 'Hand made  ', words: ['Not saved yet'] };
     expect(shareStatusNow('forehead', onScreen.id)).toBe('new');
-    expect((await publishPack('forehead', onScreen, SHOWN)).ok).toBe(true);
+    expect((await publishPack('forehead', onScreen, shownFor('forehead', onScreen.id))).ok).toBe(true);
     expect(sentBody(fetch)).toMatchObject({ name: 'Hand made', items: ['Shrek', 'Pizza'], localId: 'my-saved-deck' });
-    expect((await shareByHand('forehead', 'my-saved-deck', SHOWN)).ok).toBe(true);
+    expect((await shareByHand('forehead', 'my-saved-deck', shownFor('forehead', 'my-saved-deck'))).ok).toBe(true);
     expect([...ownedIds('forehead')]).toEqual(['AAAAAAAAAAAA']);
     expect(customDecks.all().map((d) => [d.id, d.shared])).toEqual([['my-other-deck', undefined], ['my-saved-deck', true]]);
     expect(saved('my-saved-deck')).toMatchObject({ name: 'Hand made', words: ['Shrek', 'Pizza'] });
@@ -442,7 +454,7 @@ describe('sharing a pack by hand', () => {
     settings.wizardPass = PASS;
     customDecks.put({ ...own, id: 'my-gone-deck' });
     let slow = slowServer();
-    const gone = shareByHand('forehead', 'my-gone-deck', SHOWN);
+    const gone = shareByHand('forehead', 'my-gone-deck', shownFor('forehead', 'my-gone-deck'));
     expect(shareStatusNow('forehead', 'my-gone-deck')).toBe('sending');
     customDecks.remove('my-gone-deck');
     slow.answer();
@@ -451,7 +463,7 @@ describe('sharing a pack by hand', () => {
 
     customDecks.put({ ...own, id: 'my-busy-deck' });
     slow = slowServer();
-    const busy = shareByHand('forehead', 'my-busy-deck', SHOWN);
+    const busy = shareByHand('forehead', 'my-busy-deck', shownFor('forehead', 'my-busy-deck'));
     customDecks.put({ ...own, id: 'my-busy-deck', words: ['Edited meanwhile'] });
     slow.answer();
     await busy;
@@ -464,7 +476,7 @@ describe('sharing a pack by hand', () => {
     const wizard: WordDeck = { id: 'my-wizard-deck', name: 'Wizard', emoji: '✨', blurb: '', words: ['Shrek'] };
     wizardSave(customDecks, 'forehead', wizard, true, true);
     const slow = slowServer();
-    const going = shareWizardPack('forehead', wizard, wiz(true));
+    const going = shareWizardPack('forehead', wizard, wiz(true), true);
     expect(shareStatusNow('forehead', wizard.id)).toBe('sending');
     slow.answer();
     expect(await going).toBe(true);
@@ -473,8 +485,9 @@ describe('sharing a pack by hand', () => {
     const offline = { ...wizard, id: 'my-offline-deck' };
     wizardSave(customDecks, 'forehead', offline, true, true);
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
-    expect(await shareWizardPack('forehead', offline, wiz(true))).toBe(false);
-    expect(shareStatusNow('forehead', offline.id)).toBe('unsent');
+    expect(await shareWizardPack('forehead', offline, wiz(true), true)).toBe(false);
+    // Never marked shared by the save alone: only an upload that landed marks it.
+    expect(shareStatusNow('forehead', offline.id)).toBe('new');
   });
 
   it("keeps the library's id for a pack moved off a new built-in's id, so a share updates the same entry", async () => {
@@ -488,7 +501,7 @@ describe('sharing a pack by hand', () => {
     expect(customDecks.all().map((d) => d.id)).toEqual(['my-movies']);
     expect([lastShared('forehead', 'movies'), lastShared('forehead', 'my-movies')?.localId]).toEqual([undefined, 'movies']);
     expect(shareStatusNow('forehead', 'my-movies')).toBe('current');
-    expect((await shareByHand('forehead', 'my-movies', SHOWN)).ok).toBe(true);
+    expect((await shareByHand('forehead', 'my-movies', shownFor('forehead', 'my-movies'))).ok).toBe(true);
     expect(sentBody(fetch).localId).toBe('movies');
   });
 
@@ -525,13 +538,13 @@ describe('sharing a pack by hand', () => {
     const deck2 = { ...own, id: 'my-reused-deck' };
     server();
     customDecks.put(deck2);
-    await shareByHand('forehead', deck2.id, SHOWN);
+    await shareByHand('forehead', deck2.id, shownFor('forehead', deck2.id));
     expect([...ownedIds('forehead')]).toEqual(['AAAAAAAAAAAA']);
     customDecks.remove(deck2.id);
     customDecks.put(deck2);
     expect([lastShared('forehead', deck2.id), [...ownedIds('forehead')]]).toEqual([undefined, []]);
     // Deleting it with no room to write leaves the pack and its record.
-    await shareByHand('forehead', deck2.id, SHOWN);
+    await shareByHand('forehead', deck2.id, shownFor('forehead', deck2.id));
     const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
     customDecks.remove(deck2.id);
     full.mockRestore();
@@ -539,7 +552,7 @@ describe('sharing a pack by hand', () => {
     expect(lastShared('forehead', deck2.id)).toBeDefined();
     // Deleted while its share was on its way, too.
     const slow = slowServer();
-    const going = shareByHand('forehead', deck2.id, SHOWN);
+    const going = shareByHand('forehead', deck2.id, shownFor('forehead', deck2.id));
     customDecks.remove(deck2.id);
     slow.answer();
     await going;
@@ -573,15 +586,15 @@ describe('sharing a pack by hand', () => {
     settings.wizardPass = PASS;
     customDecks.put({ ...own, id: 'my-refused-deck' });
     server(() => new Response('', { status: 429 }));
-    expect(await shareByHand('forehead', 'my-refused-deck', SHOWN)).toEqual({ ok: false, reason: 'limited' });
+    expect(await shareByHand('forehead', 'my-refused-deck', shownFor('forehead', 'my-refused-deck'))).toEqual({ ok: false, reason: 'limited' });
     expect(shareStatusNow('forehead', 'my-refused-deck')).toBe('new');
     expect(saved('my-refused-deck')?.shared).toBeUndefined();
     expect(failureWords('limited', 'share')).toMatch(/today/);
     server(() => new Response('', { status: 413 }));
-    expect(await shareByHand('forehead', 'my-refused-deck', SHOWN)).toEqual({ ok: false, reason: 'big' });
+    expect(await shareByHand('forehead', 'my-refused-deck', shownFor('forehead', 'my-refused-deck'))).toEqual({ ok: false, reason: 'big' });
     expect(failureWords('big', 'share')).toMatch(/too big.*64 KB/);
     expect(failureWords('pass', 'share')).toBe("Fizzwick's pass ran out. Say the magic words again to share packs.");
-    expect(await shareByHand('forehead', 'my-no-such-deck', SHOWN)).toEqual({ ok: false, reason: 'missing' });
+    expect(await shareByHand('forehead', 'my-no-such-deck', shownFor('forehead', 'my-no-such-deck'))).toEqual({ ok: false, reason: 'missing' });
     expect(failureWords('missing', 'share')).toBe('This pack is no longer on this phone.');
   });
 });

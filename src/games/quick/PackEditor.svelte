@@ -156,7 +156,7 @@
               <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
             {/if}
           </div>
-          <PackActions game="quick" {pack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} />
+          <PackActions game="quick" {pack} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as QuickPack; name = s.name; }} />
 
           <label class="name">
             <span>Pack name</span>

@@ -19,7 +19,7 @@
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
   import { PackName } from '../../lib/packName.svelte';
-  import { droppedNote, instantBlurb, instantWords, isInstant, remakeAsk, remakeBlurb, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
+  import { droppedNote, instantBlurb, instantWords, isInstant, remakeAsk, remakeMade, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { back, go, route } from '../../lib/router.svelte';
   import { freshName } from '../../lib/packfile';
   import { sfx } from '../../lib/sound';
@@ -146,8 +146,8 @@
       const typed = fromPaste ? deckName.trim().slice(0, 40) || 'My pack' : packName.saved();
       const name = freshName(typed, (n) => wordDecks().some((d) => d.name.toLowerCase() === n)); // never two tiles alike
       id = 'my-' + slugify(name) + '-' + Date.now().toString(36);
-      const blurb = instant && source ? instantBlurb(source) : fromPaste ? 'Pasted list' : remakeBlurb(theme, source);
-      saved = share.stamp<WordDeck>({ id, name, emoji: fromPaste ? '📝' : '✨', blurb, words: dedupe(kept) }, true);
+      const described = instant && source ? { blurb: instantBlurb(source) } : fromPaste ? { blurb: 'Pasted list' } : remakeMade('forehead', theme, source);
+      saved = share.stamp<WordDeck>({ id, name, emoji: fromPaste ? '📝' : '✨', ...described, words: dedupe(kept) }, true);
     }
     // What the wizard made, or the pack it added to, goes to the Community library whole; a save
     // that found no room shares nothing.
