@@ -1006,7 +1006,11 @@ shout clues; the holder tilts down for "got it", up for "pass".
   `screen.orientation.angle`) assumed the motion axes and the angle share one frame and the axis
   sign fix was already learned; a freshly installed app (its own storage, sign not yet learned)
   or a foldable whose inner screen's natural orientation is not its motion frame broke that and
-  showed the word upside down or sideways. Phone sideways (the turned screen wider than tall)
+  showed the word upside down or sideways. The learned offset and axis sign are saved per physical
+  display size (`displayKey` in `motion.ts`) and switch on fold or unfold, so a foldable's inner
+  screen never carries its offset onto the cover screen; the Start reading samples quickly (~160 ms)
+  before the phone is lifted, ignores a mid-sample landscape lock, and `SteadyDetector` checks the
+  screen's true sideways axis (`sidewaysAxis`). Phone sideways (the turned screen wider than tall)
   mirrors the tap zones to the holder's hands. Tilt down → correct (✓, chime, double buzz); tilt
   up → pass (buzz).
   Feedback (Settings): by default the screen edge on the side of the matching tap zone glows

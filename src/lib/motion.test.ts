@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  offsetAfterTurn, offsetFromReading, rotationFor, screenAngle, stageTurn, UprightTracker,
+  displayKey, offsetAfterTurn, offsetFromReading, rotationFor, screenAngle, sidewaysAxis, stageTurn, UprightTracker,
   type Gravity, type UpEdge,
 } from './motion';
 
@@ -121,5 +121,27 @@ describe('page offset', () => {
     expect(offsetAfterTurn(180, 90, READING)).toBe(180); // gravity on the other axis
     expect(offsetAfterTurn(180, 90, null)).toBe(180); // no fresh reading
     expect(offsetAfterTurn(90, 0, [0.5, 1, 9.7])).toBe(90); // too flat
+  });
+});
+
+describe('displayKey and sidewaysAxis', () => {
+  it('keeps the same key across rotations of one screen and separates foldable screens', () => {
+    expect(displayKey(344, 882)).toBe('344x882');
+    expect(displayKey(882, 344)).toBe('344x882');
+    expect(displayKey(716, 832)).toBe('716x832');
+    expect(displayKey(716, 832)).not.toBe(displayKey(344, 882));
+    expect(displayKey(0, 0)).toBe('default');
+  });
+
+  it('picks the sensor axis that points up when each display is held wide', () => {
+    // Ordinary portrait phone (portrait or rotated to landscape): wide puts gravity on x.
+    expect(sidewaysAxis(390, 844, 0, 0)).toBe('x');
+    expect(sidewaysAxis(844, 390, 90, 0)).toBe('x');
+    // Natural-landscape foldable (wide at angle 0, offset 0): wide puts gravity on y.
+    expect(sidewaysAxis(832, 716, 0, 0)).toBe('y');
+    // Portrait display with 90°-rotated sensor (offset 90): wide puts gravity on y.
+    expect(sidewaysAxis(344, 882, 0, 90)).toBe('y');
+    // Near-square clamshell cover screen: either axis counts as sideways.
+    expect(sidewaysAxis(360, 374, 0, 0)).toBe('either');
   });
 });

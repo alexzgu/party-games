@@ -11,7 +11,7 @@
   import { GestureCatcher, thresholdsFrom, tooSmall, type Direction, type Gesture } from '../../lib/calibration';
   import { keepAwake } from '../../lib/wakelock';
   import { calibration, saveCalibration, clearCalibration } from './calibration.svelte';
-  import { motion, onGravity, claimMotion, enterPlayMode, exitPlayMode, type MotionClaim } from './sensors.svelte';
+  import { foreheadAxis, motion, onGravity, claimMotion, enterPlayMode, exitPlayMode, type MotionClaim } from './sensors.svelte';
   import { unlockVoice, say, hush, tone } from './voice';
 
   /** Practice tilts of each kind needed to save, and before the phone suggests stopping (more are welcome). */
@@ -66,7 +66,7 @@
     unhook = onGravity((g, t, p) => {
       clearTimeout(silence);
       if (!onHead) {
-        if (steady.update(g, t)) { onHead = true; say(`Ready. ${WORD[ask]}.`); }
+        if (steady.update(g, t, p.pitch, foreheadAxis())) { onHead = true; say(`Ready. ${WORD[ask]}.`); }
         return;
       }
       const got = catcher.update(p.pitch, p.rate, t);

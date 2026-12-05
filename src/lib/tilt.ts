@@ -276,8 +276,12 @@ export class SteadyDetector {
   private thetaSum = 0;
   private thetaN = 0;
 
-  /** `pitch`: the scoring pitch for this reading (PitchTracker), so the resting pose matches it. */
-  update(g: readonly [number, number, number], nowMs: number, pitch?: number): boolean {
+  /**
+   * `pitch`: the scoring pitch for this reading (PitchTracker), so the resting pose matches it.
+   * `axis`: which sensor axis points up when the screen is held wide ('x' on portrait phones,
+   * 'y' on natural-landscape or 90°-offset screens, 'either' on near-square cover screens).
+   */
+  update(g: readonly [number, number, number], nowMs: number, pitch?: number, axis: 'x' | 'y' | 'either' = 'x'): boolean {
     const mag = Math.hypot(g[0], g[1], g[2]);
     if (!(mag > 1)) {
       this.reset(); // a broken reading breaks the hold
@@ -285,7 +289,9 @@ export class SteadyDetector {
     }
     const u: [number, number, number] = [g[0] / mag, g[1] / mag, g[2] / mag];
     const theta = pitchDeg(u[2]);
-    const sideways = Math.abs(u[0]) > Math.abs(u[1]) * 1.2;
+    const ax = Math.abs(u[0]);
+    const ay = Math.abs(u[1]);
+    const sideways = axis === 'x' ? ax > ay * 1.2 : axis === 'y' ? ay > ax * 1.2 : Math.max(ax, ay) > Math.min(ax, ay) * 1.2;
     if (Math.abs(theta) > READY_UPRIGHT_DEG || !sideways) {
       this.reset();
       return false;

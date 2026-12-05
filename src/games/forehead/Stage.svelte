@@ -13,7 +13,14 @@
     const size = () => { w = innerWidth; h = innerHeight; };
     addEventListener('resize', size);
     addEventListener('orientationchange', size);
-    return () => { removeEventListener('resize', size); removeEventListener('orientationchange', size); };
+    screen.orientation?.addEventListener?.('change', size);
+    visualViewport?.addEventListener?.('resize', size);
+    return () => {
+      removeEventListener('resize', size);
+      removeEventListener('orientationchange', size);
+      screen.orientation?.removeEventListener?.('change', size);
+      visualViewport?.removeEventListener?.('resize', size);
+    };
   });
 </script>
 

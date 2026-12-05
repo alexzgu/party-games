@@ -232,6 +232,17 @@ describe('SteadyDetector', () => {
     const d = new SteadyDetector();
     expect(d.update([0, G, 1], 0) || d.update([0, G, 1], 2000)).toBe(false);
   });
+
+  it('respects the sideways axis for natural-landscape and near-square screens', () => {
+    const onY = new SteadyDetector();
+    expect(onY.update([0, G, 1], 0, undefined, 'y')).toBe(false);
+    expect(onY.update([0, G, 1], 700, undefined, 'y')).toBe(true);
+    expect(onY.update([G, 0, 1], 1500, undefined, 'y')).toBe(false);
+
+    const square = new SteadyDetector();
+    expect(square.update([0, G, 1], 0, undefined, 'either')).toBe(false);
+    expect(square.update([0, G, 1], 700, undefined, 'either')).toBe(true);
+  });
 });
 
 describe('upright rotation', () => {

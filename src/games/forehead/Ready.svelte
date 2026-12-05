@@ -4,7 +4,7 @@
   import { SteadyDetector } from '../../lib/tilt';
   import { sfx } from '../../lib/sound';
   import { haptic } from '../../lib/haptics';
-  import { motion, onGravity, pinUpright, setRestPitch, stageRotation } from './sensors.svelte';
+  import { foreheadAxis, motion, onGravity, pinUpright, setRestPitch, stageRotation } from './sensors.svelte';
   import { wakeDevice } from './flow';
   import type { Round } from './round';
 
@@ -40,7 +40,7 @@
 
   $effect(() =>
     onGravity((g, t, p) => {
-      if (count == null && steady.update(g, t, p.pitch) && performance.now() - shownAt > MIN_SHOWN_MS) {
+      if (count == null && steady.update(g, t, p.pitch, foreheadAxis()) && performance.now() - shownAt > MIN_SHOWN_MS) {
         pinUpright();
         setRestPitch(steady.baseline());
         begin();

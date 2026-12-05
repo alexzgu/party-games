@@ -125,6 +125,34 @@ export function upEdge(g: Gravity, minRatio = 1): UpEdge | null {
 /** A whole number of quarter turns, 0 to 270. */
 export const quarterTurn = (deg: number): UpEdge => ((((Math.round(deg / 90) * 90) % 360) + 360) % 360) as UpEdge;
 
+/**
+ * Orientation-independent key for the physical display (`short x long` in CSS pixels).
+ * Rotating the same screen swaps width and height and keeps the same key; folding or
+ * unfolding a foldable changes the display dimensions and switches to its own key.
+ */
+export function displayKey(
+  width = globalThis.screen?.width ?? 0,
+  height = globalThis.screen?.height ?? 0,
+): string {
+  const w = Math.round(width);
+  const h = Math.round(height);
+  if (!(w > 0 && h > 0)) return 'default';
+  return w <= h ? `${w}x${h}` : `${h}x${w}`;
+}
+
+/**
+ * Which sensor axis gravity lies along when the phone is held sideways (wide) on a forehead:
+ * 'x' on standard portrait phones, 'y' on natural-landscape foldables or 90°-offset displays,
+ * and 'either' on near-square displays (e.g. clamshell cover screens) where both edges are
+ * practically the same length.
+ */
+export function sidewaysAxis(w: number, h: number, angle: number, offset: number): 'x' | 'y' | 'either' {
+  if (!(w > 0 && h > 0)) return 'x';
+  if (Math.abs(w - h) / Math.max(w, h) < 0.08) return 'either';
+  const pageTopIsY = quarterTurn(angle + offset) % 180 === 0;
+  return (w > h) === pageTopIsY ? 'y' : 'x';
+}
+
 /** CSS rotation (clockwise degrees) that puts the content's top on the device edge `edge`, for a page turned `angle`. */
 export function rotationFor(edge: UpEdge, angle: number): 0 | 90 | -90 | 180 {
   const r = quarterTurn(edge - angle);
