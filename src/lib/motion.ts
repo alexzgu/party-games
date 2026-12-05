@@ -145,7 +145,7 @@ export function displayKey(
   if (!(w > 0 && h > 0)) return 'default';
   const short = Math.min(w, h);
   const long = Math.max(w, h);
-  return `${short >= 540 ? 'wide' : 'narrow'}-${long >= 510 ? 'tall' : 'short'}`;
+  return `${short >= 480 ? 'wide' : 'narrow'}-${long >= 500 ? 'tall' : 'short'}`;
 }
 
 /**

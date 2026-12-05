@@ -41,7 +41,7 @@
 
   function again() {
     const last = game.round!;
-    startRound(last.deckIds, last.seconds, prefs.input, true);
+    startRound(last.deckIds, prefs.seconds, prefs.input, true);
   }
 
   const demoPlay = $derived.by(() => {

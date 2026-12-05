@@ -155,8 +155,8 @@ Three routes, in the order the owner chose to rely on them:
    the number turns it into a number field (numeric keyboard): any whole number from the least to
    400 (the Community library's limit for one list); Enter or leaving the field takes it, Escape or
    anything else (empty, out of range, not a whole number) keeps the value before. The make button
-   says "✨ Make up to 60" (no cap: "✨ Make words"), in every game (`makeLabel`); Add more's "✨ Up to 20 more". The count is
-   not remembered: each screen starts at its default. With a cap N the prompt asks him to write up
+   says "✨ Make up to 60" (no cap: "✨ Make words"), in every game (`makeLabel`); Add more's "✨ Up to 20 more" (no cap: "✨ More words"). The count is
+   not remembered: each screen starts at no cap ("any"), letting the player tap − or type a cap when wanted. With a cap N the prompt asks him to write up
    to M, his strongest first, and to stop early rather than pad ("Write up to 23 words. Put the
    strongest first. Stop early rather than pad: fewer good ones beat a full list."), where M is N
    and a spare for lines that fail the game's rules: the smaller of N × 1.15 rounded up and N + 8,
@@ -982,19 +982,22 @@ shout clues; the holder tilts down for "got it", up for "pass".
 
 - **Setup**: the shared pack list (packs with their icon, word count); tap to select one or several (mixed); the pencil opens a pack to see, edit or restore its words (`#/forehead/deck?id=…`; its "Paste" opens Make a pack on the Paste tab; the old pack screen `#/forehead/decks` now opens setup). Add pack → New ("Make a pack") offers Paste, By hand (opens an empty pack in the editor) and 🧙 Wizard.
   A "Round" card (summary like "60 s rounds · tilt or tap") holds round length 30/60/90/120 s
-  (default 60), Controls and, unless Controls is Tap, Calibrate tilt. Controls: Tilt, Tap or Both (default Both on phones
+  (default 60), Controls, Score flash (Edge vs Screen), Sound, Vibration, and (unless Controls is Tap) Calibrate tilt (`RoundSettings.svelte`). Controls: Tilt, Tap or Both (default Both on phones
   and tablets, Tap on a laptop; the old saved "Tilt", which always took taps, carries over as
   Both). Only the chosen input scores: in a Tilt round the tap zones are gone and the arrow keys
   do nothing; in a Tap round tilting does nothing. A Tilt round on a phone that cannot feel
   motion takes taps instead, so it can always be played (`accepts` in `round.ts`).
-  Between its name and its words, a pack's icon is a box that takes one character, typed or pasted ("Type or paste one emoji or letter"), shown large beside it: anything longer is cut to its first character as a person sees it (`oneIcon` in `src/lib/icon.ts`: a flag, a skin-toned or joined emoji like 👩‍🚀, or an accented letter is one), and an empty box means the default 🃏. Pack files and the Community library carry the icon (the library keeps it only when it is exactly one character); older packs keep theirs. No other game's packs have an icon.
-  On the player's own packs (not built-ins), "🧙 Add more" (`AddMore`, `src/lib/addMore.ts`) asks for a cap (see "How many"; steps 10–80, default 20) and for an optional steer, then the wizard writes more in the pack's spirit (the request carries its name, description and every word, so none repeats); they stream into `Triage` for review and the kept ones go on top. No wizard: the magic-words box in place of the form.
+  Between its name and its words, a pack's icon is a box that takes one character, typed or pasted ("Type or paste one emoji or letter"), shown large beside it: anything longer is cut to its first character as a person sees it (`oneIcon` in `src/lib/icon.ts`: a flag, a skin-toned or joined emoji like 👩‍🚀, or an accented letter is one), and an empty box means the default 🃏. Pack files and the Community library carry the icon (the library keeps it only when it is exactly one character); older packs keep theirs. A pack may also have a local thumbnail picture (`PackThumbPicker`, stored resized to ≤256 px square in IndexedDB via `src/lib/packThumbs.svelte.ts`, shown in `PackList` tiles and rows, never uploaded to Community).
+  On the player's own packs (not built-ins), "🧙 Add more" (`AddMore`, `src/lib/addMore.ts`) defaults to no cap ("any") with an optional cap (see "How many"; steps 10–80) and an optional steer, then the wizard writes more in the pack's spirit (the request carries its name, description and every word, so none repeats); they stream into `Triage` for review and the kept ones go on top. No wizard: the magic-words box in place of the form.
 - **Start tap**: `unlockAudio()`, `requestMotion()` (iOS prompt), sample gravity for the sign fix
   (`axisSignFromLookingAt`) and for where the page's top is (below), `keepAwake(true)`, and on
   Android try fullscreen + landscape lock (guarded; iOS has neither). Both samples are read
   against the page as it was at the tap, before the lock can turn it.
 - **Get ready**: "Put it on your forehead". The countdown starts by itself once the phone has
-  been held upright and steady for ~0.7 s (or on tap). 3-2-1 beeps, then the first word.
+  been held upright and steady for ~0.7 s (or on tap). A top-right settings pill opens the same
+  `RoundSettings` popup (pausing auto-countdown while open and updating the pending round live) so
+  players can tweak length, controls, flash, sound or vibration right before starting, including
+  after tapping "Next player". 3-2-1 beeps, then the first word.
 - **Play**: the word as large as possible (`FitText`), timer, score. The screen content is rotated
   so text reads upright for the people facing the phone, even when the phone's rotation lock
   keeps the page in portrait: its top goes to the device edge gravity says is up (fixed at
@@ -1002,15 +1005,15 @@ shout clues; the holder tilts down for "got it", up for "pass".
   assumed from the browser's angle (`offsetFromReading`, `offsetAfterTurn` in `motion.ts`): at
   the Start tap the player is reading, so the page's top is the edge pointing up; when the system
   turns the page it turns it toward gravity, so the browser's angle gives only the new axis and
-  gravity says which end. The browser's angle alone (`window.orientation`, else
-  `screen.orientation.angle` (falling back to `window.orientation` on older iOS) alone assumed the
-  motion axes and the angle share one frame and the axis sign fix was already learned; a freshly
-  installed app (its own storage, sign not yet learned) or a foldable whose inner screen's natural
-  orientation is not its motion frame broke that and showed the word upside down or sideways. The
-  learned offset and axis sign are saved per display form factor (`displayKey` in `motion.ts`, read
-  from the live viewport so iOS PWAs switch cleanly on unfold) and re-learned on an unseen screen
-  after folding or unfolding, keeping `motion.edge` synced on Start, unfold, and OS auto-rotate so
-  switching screens never overcorrects by 90°; `SteadyDetector` checks the screen's true sideways
+  gravity says which end. The browser's angle alone (`screen.orientation.angle`, falling back to
+  `window.orientation` on older iOS) assumed the motion axes and the angle share one frame and the
+  axis sign fix was already learned; a freshly installed app (its own storage, sign not yet learned)
+  or a foldable whose inner screen's natural orientation is not its motion frame broke that and
+  showed the word upside down or sideways. The learned offset and axis sign are saved per display
+  form factor (`displayKey` in `motion.ts`, read from the live viewport so iOS PWAs switch cleanly
+  on unfold) and re-learned on an unseen screen after folding or unfolding, keeping `motion.edge`
+  synced on Start, unfold, and OS auto-rotate; an already-landscape viewport (`motion.wide`) allows
+  180° flips but never twists sideways by ±90°; `SteadyDetector` checks the screen's true sideways
   axis (`sidewaysAxis`). Phone sideways (the turned screen wider than tall)
   mirrors the tap zones to the holder's hands. Tilt down → correct (✓, chime, double buzz); tilt
   up → pass (buzz).

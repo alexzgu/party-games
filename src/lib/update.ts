@@ -6,9 +6,30 @@ import { registerSW } from 'virtual:pwa-register';
 import { route } from './router.svelte';
 
 const CHECK_EVERY_MS = 60_000;
+const CHUNK_RELOAD_KEY = 'hr:chunkReloadAt';
+const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
+const CHUNK_ERR_RE = /importing a module script failed|failed to fetch dynamically imported module|error loading dynamically imported module/i;
 let pending = false;
 /** How many open things hold an update back. */
 let holds = 0;
+
+/** True when `err` looks like a stale lazy-chunk import after a background deploy replaced hashed files. */
+export function isChunkError(err: unknown): boolean {
+  const msg = typeof err === 'string' ? err : (err as { message?: unknown })?.message;
+  return typeof msg === 'string' && CHUNK_ERR_RE.test(msg);
+}
+
+/** Reloads once (with a short session cooldown so an offline failure can never loop). */
+export function reloadForChunk(): boolean {
+  const now = Date.now();
+  try {
+    const last = Number(globalThis.sessionStorage?.getItem(CHUNK_RELOAD_KEY) ?? 0);
+    if (Number.isFinite(last) && now - last < CHUNK_RELOAD_COOLDOWN_MS) return false;
+    globalThis.sessionStorage?.setItem(CHUNK_RELOAD_KEY, String(now));
+  } catch { /* private mode or unavailable sessionStorage */ }
+  location.reload();
+  return true;
+}
 
 /** The main menu or the Games page. */
 export function onMenu(path: string): boolean {
@@ -95,4 +116,7 @@ export function startUpdates(): void {
     },
   });
   addEventListener('hashchange', reloadIfIdle);
+  addEventListener('vite:preloadError', (e) => {
+    if (navigator.onLine && reloadForChunk()) (e as Event).preventDefault?.();
+  });
 }

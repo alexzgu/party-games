@@ -51,7 +51,7 @@
   let theme = $state('');
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
   const ask = $derived(remakeAsk(theme, source, 'snark'));
-  let count = $state<Cap>(MAKE_RANGE.start);
+  let count = $state<Cap>(null);
   /** What Fizzwick is told for the cap. */
   const amount = $derived(amountFor(count, MAKE_RANGE));
   let items = $state<SnarkItem[]>([]);

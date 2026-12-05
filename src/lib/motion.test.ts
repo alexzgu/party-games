@@ -131,11 +131,14 @@ describe('displayKey and sidewaysAxis', () => {
     expect(displayKey(524, 360)).toBe('narrow-tall');
     expect(displayKey(393, 730)).toBe('narrow-tall');
     expect(displayKey(393, 852)).toBe('narrow-tall');
-    // Unfolded inner screen is wide-tall, distinct from cover screen.
+    // Unfolded inner screen (including 720x524 iPhone Duo landscape) is wide-tall, distinct from cover.
+    expect(displayKey(720, 524)).toBe('wide-tall');
+    expect(displayKey(524, 720)).toBe('wide-tall');
     expect(displayKey(720, 1048)).toBe('wide-tall');
     expect(displayKey(1048, 720)).toBe('wide-tall');
     expect(displayKey(716, 832)).toBe('wide-tall');
     expect(displayKey(716, 832)).not.toBe(displayKey(344, 882));
+    expect(displayKey(720, 524)).not.toBe(displayKey(360, 524));
     // Clamshell cover screen is narrow-short, distinct from unfolded inner screen.
     expect(displayKey(360, 374)).toBe('narrow-short');
     expect(displayKey(360, 424)).toBe('narrow-short');

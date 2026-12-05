@@ -1,11 +1,16 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import Stage from './Stage.svelte';
+  import Popup from '../../components/Popup.svelte';
+  import RoundSettings from './RoundSettings.svelte';
   import { SteadyDetector } from '../../lib/tilt';
   import { sfx } from '../../lib/sound';
   import { haptic } from '../../lib/haptics';
+  import { go } from '../../lib/router.svelte';
   import { foreheadAxis, motion, onGravity, pinUpright, setRestPitch, stageRotation } from './sensors.svelte';
-  import { wakeDevice } from './flow';
+  import { releaseDevice, wakeDevice } from './flow';
+  import { prefs, setRound } from './state.svelte';
+  import { roundSummary } from './roundSummary';
   import type { Round } from './round';
 
   // "Put it on your forehead": the countdown starts by itself once the phone is held
@@ -24,6 +29,7 @@
   const MIN_SHOWN_MS = 900;
 
   let count = $state<number | null>(untrack(() => demoCount));
+  let tuning = $state(false);
   let timer: ReturnType<typeof setInterval> | undefined;
   let shownAt = performance.now();
   const steady = new SteadyDetector();
@@ -40,7 +46,7 @@
 
   $effect(() =>
     onGravity((g, t, p) => {
-      if (count == null && steady.update(g, t, p.pitch, foreheadAxis()) && performance.now() - shownAt > MIN_SHOWN_MS) {
+      if (count == null && !tuning && steady.update(g, t, p.pitch, foreheadAxis()) && performance.now() - shownAt > MIN_SHOWN_MS) {
         pinUpright();
         setRestPitch(steady.baseline());
         begin();
@@ -82,8 +88,37 @@
   });
 
   function tap() {
+    if (tuning) return;
     wakeDevice();
     begin();
+  }
+
+  function openTuning() {
+    tuning = true;
+    steady.reset();
+  }
+
+  function closeTuning() {
+    tuning = false;
+    steady.reset();
+    shownAt = performance.now();
+  }
+
+  function syncRound() {
+    setRound({
+      ...round,
+      seconds: prefs.seconds,
+      remainingMs: prefs.seconds * 1000,
+      tilt: prefs.input !== 'tap',
+      tap: prefs.input !== 'tilt',
+    });
+  }
+
+  function calibrate() {
+    tuning = false;
+    setRound(null);
+    releaseDevice();
+    go('/forehead/calibrate');
   }
 
   onDestroy(() => clearInterval(timer));
@@ -103,6 +138,10 @@
     <button class="start-area" aria-label="Start the countdown" onclick={tap}></button>
     <button class="close" aria-label="Cancel round" onclick={oncancel}>
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>
+    </button>
+    <button class="tune" aria-label="Round settings" onclick={openTuning} data-tip="Change round length, controls, flash, sound or vibration">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 0)"/></svg>
+      <span>{roundSummary(prefs.seconds, prefs.input)}</span>
     </button>
 
     <div class="main">
@@ -135,6 +174,11 @@
       </p>
     {/if}
   </div>
+  {#if tuning}
+    <Popup title="Round settings" onclose={closeTuning}>
+      <RoundSettings onchange={syncRound} oncalibrate={calibrate} />
+    </Popup>
+  {/if}
 {/if}
 
 <style>
@@ -150,11 +194,17 @@
   .start-area:focus-visible { outline-offset: -8px; border-radius: var(--r-lg); }
   /* Everything drawn over the start area lets taps fall through to it. */
   .ready > :not(.start-area) { position: relative; pointer-events: none; }
-  .ready > .close { position: absolute; pointer-events: auto; }
+  .ready > .close, .ready > .tune { position: absolute; pointer-events: auto; }
   .close {
     position: absolute; top: calc(var(--safe-top) + 12px); left: calc(var(--safe-left) + 12px);
     width: 48px; height: 48px; border-radius: 50%; border: 0; display: grid; place-items: center;
     background: var(--overlay-strong); color: var(--text);
+  }
+  .tune {
+    position: absolute; top: calc(var(--safe-top) + 12px); right: calc(var(--safe-right) + 12px);
+    min-height: 48px; padding: 0 var(--s-3); border-radius: var(--r-pill); border: 0;
+    display: inline-flex; align-items: center; gap: var(--s-2);
+    background: var(--overlay-strong); color: var(--text); font-weight: 600; font-size: 0.9rem;
   }
   .main { display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 3vmin, 24px); }
   .phone {

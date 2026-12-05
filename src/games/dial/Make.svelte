@@ -48,7 +48,7 @@
   const ask = $derived(remakeAsk(theme, source, 'dial'));
   // svelte-ignore state_referenced_locally
   let items = $state<Spectrum[]>(initial.slice());
-  let count = $state<Cap>(MAKE_RANGE.start);
+  let count = $state<Cap>(null);
   /** What Fizzwick is told for the cap. */
   const amount = $derived(amountFor(count, MAKE_RANGE));
   let batch = $state(0); // remounts Triage so each new batch starts all-kept

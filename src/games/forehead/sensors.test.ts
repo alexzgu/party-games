@@ -274,4 +274,27 @@ describe('Heads Down. foldable display frames', () => {
     expect(sensors.stageRotation()).toBe(0);
     sensors.stopMotion();
   });
+
+  it('never twists an already-landscape large screen by 90° even if Start sampling misses', async () => {
+    // Small cover screen (360x524) -> unfolded wide landscape large screen (720x524).
+    const phone = makePhone({ sw: 360, sh: 524, angle: 0 });
+    const sensors = await phone.load();
+    expect(await sensors.startMotion(true)).toBe(true);
+    phone.burst(READING, 1000);
+    sensors.stopMotion();
+
+    // Unfold to 720x524 landscape, tap Start while flat (learnOffset returns null), then hold upright.
+    phone.setScreen(720, 524, 0);
+    expect(await sensors.startMotion(true)).toBe(true);
+    phone.burst([0, 0, G], 2000); // flat: cannot measure offset
+    // UprightTracker sees sensor +x up (90° offset from angle 0): landscape viewport must stay 0°, never twist ±90°.
+    phone.motionSample([G, 0, 0], 2500);
+    phone.motionSample([G, 0, 0], 3100);
+    expect(sensors.stageRotation()).toBe(0);
+    // Upside-down (180°) in locked landscape still flips cleanly when offset is known.
+    phone.motionSample([0, -G, 0], 3700);
+    phone.motionSample([0, -G, 0], 4300);
+    expect(sensors.stageRotation()).toBe(180);
+    sensors.stopMotion();
+  });
 });

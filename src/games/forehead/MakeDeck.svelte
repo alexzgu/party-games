@@ -43,7 +43,7 @@
   const packName = new PackName('Wizard pack');
   // The review demo is a wizard review: the name field starts with a name.
   if (start.demo) packName.begin('wizard', '', 'Wizard pack');
-  let count = $state<Cap>(MAKE_RANGE.start);
+  let count = $state<Cap>(null);
   /** What Fizzwick is told for the cap. */
   const amount = $derived(amountFor(count, MAKE_RANGE));
   let phase = $state<'form' | 'triage'>(start.demo ? 'triage' : 'form');

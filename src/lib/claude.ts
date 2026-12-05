@@ -1,7 +1,9 @@
 // Live generation with Claude ("Fizzwick the Wizard" to players), straight from the phone. Two
 // ways in: the key an invite link stored on the phone (called directly), or the session token
 // the magic words earned, sent to the wizard server (wizardServer.ts), which holds its own key.
-// The SDK is imported lazily so it costs nothing until someone actually generates.
+// The SDK is imported statically so a background PWA deploy never breaks Generate with a missing
+// lazy chunk ("Importing a module script failed").
+import Anthropic from '@anthropic-ai/sdk';
 import { settings, saveSettings } from './settings.svelte';
 import { canFallBack, modelFor, SERVER_MAX_TOKENS, WIZARD_BETAS } from './wizard';
 import { SERVER_TROUBLE, WIZARD_SERVER } from './wizardServer';
@@ -27,9 +29,8 @@ export const NOT_HERE = WIZARD_SERVER
   : "Fizzwick isn't on this phone yet. Ask the host.";
 
 /** `pass` is the magic-words pass to send to the wizard server, or '' for the phone's own key. */
-async function client(pass: string) {
+function client(pass: string) {
   if (!hasKey()) throw new ClaudeError(NOT_HERE);
-  const { default: Anthropic } = await import('@anthropic-ai/sdk');
   if (!pass) return new Anthropic({ apiKey: settings.apiKey.trim(), dangerouslyAllowBrowser: true, maxRetries: 1 });
   return new Anthropic({ apiKey: pass, baseURL: WIZARD_SERVER, dangerouslyAllowBrowser: true, maxRetries: 1 });
 }
@@ -109,7 +110,7 @@ export type Stop = 'done' | 'cut';
  */
 export async function streamLines(opts: StreamOptions): Promise<Stop> {
   const pass = viaPass() ? settings.wizardPass.trim() : '';
-  const anthropic = await client(pass);
+  const anthropic = client(pass);
   let buffer = '';
   const onLine = opts.onName ? liftName(opts.onLine, opts.onName) : opts.onLine;
   const flush = (final: boolean) => {

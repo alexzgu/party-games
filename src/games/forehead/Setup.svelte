@@ -2,17 +2,15 @@
   import { gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
-  import Segmented from '../../components/Segmented.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import PackList from '../../components/PackList.svelte';
   import RulesCard from '../../components/RulesCard.svelte';
+  import RoundSettings from './RoundSettings.svelte';
   import { wordDecks } from '../../lib/content';
   import { back, go } from '../../lib/router.svelte';
-  import { DEFAULT_DECKS, prefs, savePrefs, selectedDecks, type Input } from './state.svelte';
+  import { DEFAULT_DECKS, prefs, savePrefs, selectedDecks } from './state.svelte';
   import { keptPicks } from '../../lib/lend';
-  import { ROUND_LENGTHS } from './round';
   import { startRound } from './flow';
-  import { calibration } from './calibration.svelte';
   import { deckEntry } from './find';
   import { roundSummary } from './roundSummary';
 
@@ -29,18 +27,6 @@
 
   const chosen = $derived(selectedDecks(prefs.deckIds));
   const wordCount = $derived(chosen.reduce((n, d) => n + d.words.length, 0));
-
-  const lengths = ROUND_LENGTHS.map((s) => ({ value: s as number, label: s < 120 ? `${s}s` : '2 min' }));
-  const inputs: { value: Input; label: string }[] = [
-    { value: 'tilt', label: '📱 Tilt' },
-    { value: 'tap', label: '👆 Tap' },
-    { value: 'both', label: 'Both' },
-  ];
-  const inputHelp: Record<Input, string> = {
-    tilt: 'Tilt only: down for got it, up to pass. Taps do nothing (unless this phone cannot feel tilts).',
-    tap: 'Tap only: right hand got it, left hand pass. Tilting does nothing.',
-    both: 'Tilt or tap, whichever is handy: down or right hand for got it, up or left hand to pass.',
-  };
 
   function start() {
     startRound($state.snapshot(prefs.deckIds), prefs.seconds, prefs.input);
@@ -72,27 +58,8 @@
 
   {#snippet actions()}
     <RulesCard compact title="Round" summary={roundSummary(prefs.seconds, prefs.input)}>
-      <div class="field">
-        <span class="lbl">Round length</span>
-        <Segmented label="Round length" options={lengths} bind:value={prefs.seconds} onchange={savePrefs} />
-      </div>
-      <div class="field">
-        <span class="lbl">Controls</span>
-        <Segmented label="Controls" options={inputs} bind:value={prefs.input} onchange={savePrefs} />
-        <p class="faint small">{inputHelp[prefs.input]}</p>
-      </div>
-      {#if prefs.input !== 'tap'}
-        <Button variant="secondary" onclick={() => go('/forehead/calibrate')} tip="Teaches this phone how you tilt, for reliable scoring">
-          {calibration.th ? 'Recalibrate tilt' : 'Calibrate tilt'}
-        </Button>
-      {/if}
+      <RoundSettings oncalibrate={() => go('/forehead/calibrate')} />
     </RulesCard>
     <Button size="lg" disabled={wordCount === 0} onclick={start}>{startLabel}</Button>
   {/snippet}
 </Screen>
-
-<style>
-  .small { font-size: 0.9rem; padding: 0 var(--s-1); }
-  .field { display: flex; flex-direction: column; gap: var(--s-1); }
-  .lbl { font-weight: 600; font-size: 0.92rem; color: var(--text-dim); padding-left: var(--s-1); }
-</style>

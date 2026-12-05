@@ -34,12 +34,13 @@
 <div class="stepper" role="group" aria-label={label}>
   <span class="label">Up to</span>
   <div class="ctrl">
-    <button type="button" class="step" onclick={() => set(capDown(value, range))} disabled={value !== null && value <= range.min} aria-label="Fewer">−</button>
+    <button type="button" class="step" onclick={() => set(capDown(value, range))} disabled={value !== null && value <= range.min}
+      aria-label={value === null ? 'Set a cap' : 'Fewer'} data-tip={value === null ? 'Set a maximum cap' : undefined}>−</button>
     {#if typing}
       <input bind:this={input} bind:value={text} class="num" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" maxlength="3"
         aria-label="Most {noun}, {range.min} or more" onblur={commit} onkeydown={key} />
     {:else}
-      <button type="button" class="num" onclick={edit} aria-label="{label}. Type a number" data-tip="Type any number">
+      <button type="button" class="num" onclick={edit} aria-label="{label}. Type a number" data-tip="Tap to type a cap">
         <b aria-live="polite">{value ?? 'any'}</b><small>{noun}</small>
       </button>
     {/if}

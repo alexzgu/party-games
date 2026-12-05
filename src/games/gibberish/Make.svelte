@@ -60,7 +60,7 @@
   // svelte-ignore state_referenced_locally
   if (demoItems) packName.begin('wizard', theme, 'My pack');
   let dest = $state('new');
-  let count = $state<Cap>(MAKE_RANGE.start);
+  let count = $state<Cap>(null);
   /** What Fizzwick is told for the cap. */
   const amount = $derived(amountFor(count, MAKE_RANGE));
   let streaming = $state(false);

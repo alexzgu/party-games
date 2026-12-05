@@ -81,8 +81,7 @@
   const packName = new PackName(defaultName);
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
   let theme = $state('');
-  // svelte-ignore state_referenced_locally
-  let count = $state<Cap>(range.start);
+  let count = $state<Cap>(null);
   // svelte-ignore state_referenced_locally
   let pasteField = $state(specs[0].field);
   let items = $state<ListItem[]>([]);

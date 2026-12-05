@@ -67,7 +67,7 @@
   } = $props();
 
   // svelte-ignore state_referenced_locally
-  let count = $state<Cap>(range?.start ?? 1);
+  let count = $state<Cap>(range ? null : 1);
   /** What Fizzwick is told for the cap (no cap control: exactly the count, which the game's own ask sets). */
   const amount = $derived(range ? amountFor(count, range) : exactly(count ?? 1));
   let steer = $state('');

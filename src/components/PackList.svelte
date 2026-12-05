@@ -9,6 +9,7 @@
   import { sfx } from '../lib/sound';
   import { haptic } from '../lib/haptics';
   import { TAP_GUARD_MS, tapGuard } from '../lib/tapGuard';
+  import { thumbFor } from '../lib/packThumbs.svelte';
   import type { Snippet } from 'svelte';
 
   // Every pack game's pack page body (in a Screen with `fill`). Tapping a pack ticks it (Big Board:
@@ -137,12 +138,13 @@
   <ul class="items" class:rows role={single ? 'radiogroup' : 'list'} aria-labelledby={headId}>
     {#each shown as { entry: e, hit } (e.id)}
       {@const on = selected.includes(e.id)}
+      {@const thumb = thumbFor(game, e.id)}
       <li class="item">
         <button class="pack" class:on role={single ? 'radio' : undefined} aria-checked={single ? on : undefined} aria-pressed={single ? undefined : on} onclick={() => tap(e.id)}>
           <span class="mark" class:round={single} aria-hidden="true">
             {#if single}<span class="dot"></span>{:else}<svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>{/if}
           </span>
-          {#if e.icon}<span class="icon" aria-hidden="true">{e.icon}</span>{/if}
+          {#if thumb}<img class="thumb" src={thumb} alt="" />{:else if e.icon}<span class="icon" aria-hidden="true">{e.icon}</span>{/if}
           <span class="txt">
             <span class="name">{e.name}{#if rows && e.tag}<span class="tag">{e.tag}</span>{/if}</span>
             {#if e.blurb}<span class="blurb">{e.blurb}</span>{/if}
@@ -195,6 +197,7 @@
   .pack.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
   .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .icon { font-size: 1.7rem; line-height: 1.1; margin-bottom: var(--s-1); }
+  .thumb { width: 52px; height: 52px; border-radius: var(--r-sm); object-fit: cover; margin-bottom: var(--s-2); flex: none; display: block; background: var(--bg-sunk); }
   .name { font-family: var(--font-display); font-weight: 800; font-size: 1.12rem; line-height: 1.15; letter-spacing: -0.01em; padding-right: 30px; overflow-wrap: anywhere; }
   .blurb { color: var(--text-dim); font-size: 0.86rem; line-height: 1.28; }
   .hit { color: var(--text-faint); font-size: 0.8rem; font-style: italic; line-height: 1.25; overflow-wrap: anywhere; }
@@ -222,6 +225,7 @@
   .rows .mark { position: static; flex: none; }
   .rows .txt { gap: 1px; }
   .rows .icon { flex: none; margin: 0; font-size: 1.5rem; }
+  .rows .thumb { width: 42px; height: 42px; margin: 0; }
   .rows .name { padding-right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s-2); }
   .rows .meta { margin-top: 2px; padding: 0; min-height: 0; }
   .details { color: var(--text-faint); font-size: max(min(var(--text-floor), calc(0.78rem / var(--text-scale))), 0.78rem); line-height: 1.3; margin-top: 2px; }

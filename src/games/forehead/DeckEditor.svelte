@@ -9,6 +9,8 @@
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
+  import PackThumbPicker from '../../components/PackThumbPicker.svelte';
+  import { clearThumb, setThumb, thumbFor } from '../../lib/packThumbs.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { marksNow, withMarksOf } from '../../lib/library';
   import { NO_ROOM } from '../../lib/packfile';
@@ -36,6 +38,8 @@
   const builtin = customDecks.isBuiltin(openId);
   let deck = $state<WordDeck>(existing ?? { id: '', name: '', emoji: DEFAULT_ICON, blurb: '', words: [] });
   let edited = $state(customDecks.isEdited(openId));
+  let pendingThumb = $state<string | null>(null);
+  const thumb = $derived(deck.id ? thumbFor('forehead', deck.id) : (pendingThumb ?? undefined));
   /**
    * The pack's icon: one character (an emoji, a flag or a letter). What is typed or pasted is cut
    * to its first character, and replaces the icon already there (`nextIcon`); an empty box means
@@ -77,6 +81,11 @@
     const ok = customDecks.put(asSaved($state.snapshot(deck)));
     unsaved = !ok;
     if (!ok) return false;
+    if (pendingThumb && deck.id) {
+      const pic = pendingThumb;
+      pendingThumb = null;
+      void setThumb('forehead', deck.id, pic);
+    }
     edited = builtin;
     confirmRestore = false;
     if (!picked && deck.words.length > 0) {
@@ -121,6 +130,7 @@
     if (!confirmDelete) { confirmDelete = true; return; }
     if (deck.id) {
       customDecks.remove(deck.id);
+      void clearThumb('forehead', deck.id);
       prefs.deckIds = prefs.deckIds.filter((x) => x !== deck.id);
       savePrefs();
     }
@@ -130,6 +140,7 @@
   function restore() {
     if (!confirmRestore) { confirmRestore = true; return; }
     customDecks.restore(deck.id);
+    void clearThumb('forehead', deck.id);
     const original = customDecks.original(deck.id);
     if (original) deck = structuredClone(original);
     unsaved = false;
@@ -205,15 +216,18 @@
           <span class="lbl">Name</span>
           <input type="text" placeholder="e.g. Our Friend Group" bind:value={deck.name} oninput={persist} maxlength="40" />
         </label>
-        <label class="field">
-          <span class="lbl">Icon</span>
+        <div class="field">
+          <label class="lbl" for="forehead-icon-in">Icon or picture</label>
           <span class="icon">
-            <span class="preview" aria-hidden="true">{deck.emoji || DEFAULT_ICON}</span>
-            <input type="text" inputmode="text" value={deck.emoji} oninput={iconTyped} onfocus={(e) => e.currentTarget.select()}
+            <span class="preview" aria-hidden="true">
+              {#if thumb}<img src={thumb} alt="" />{:else}{deck.emoji || DEFAULT_ICON}{/if}
+            </span>
+            <input id="forehead-icon-in" type="text" inputmode="text" value={deck.emoji} oninput={iconTyped} onfocus={(e) => e.currentTarget.select()}
               placeholder={DEFAULT_ICON} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Pack icon" />
           </span>
-          <span class="faint hint">Type or paste one emoji or letter</span>
-        </label>
+          <span class="faint hint">Type or paste one emoji or letter, or pick a thumbnail picture below</span>
+          <PackThumbPicker game="forehead" packId={deck.id} showPreview={false} pending={pendingThumb} onpending={(u) => (pendingThumb = u)} />
+        </div>
       </section>
 
       {#if deck.id}<PackActions game="forehead" pack={shown} {waiting} onmarks={(s) => (deck = withMarksOf(deck, s))} onreload={(s) => { deck = s as WordDeck; unsaved = false; }} />{/if}
@@ -281,6 +295,7 @@
     flex: none; width: 64px; height: 64px; display: grid; place-items: center; border-radius: var(--r-md);
     background: var(--surface); font-size: 2.4rem; line-height: 1; overflow: hidden;
   }
+  .preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .icon input { flex: 1; min-width: 0; font-size: 1.4rem; }
   .hint { font-size: 0.88rem; }
   .n { font-family: var(--font-body); font-weight: 500; font-size: 0.95rem; }

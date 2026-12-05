@@ -11,6 +11,8 @@
   import AddMore from './AddMore.svelte';
   import FixCards from './FixCards.svelte';
   import LinkButton from './LinkButton.svelte';
+  import PackThumbPicker from './PackThumbPicker.svelte';
+  import { clearThumb } from '../lib/packThumbs.svelte';
   import type { FixGame } from '../lib/fixCards';
   import type { SortKey } from '../lib/listing';
   import type { PackMeta } from '../lib/content';
@@ -209,6 +211,7 @@
 
   function restore() {
     store.restore(id);
+    void clearThumb(game, id);
     pack = store.original(id) ?? null;
     name = pack?.name ?? '';
     unsaved = false;
@@ -218,6 +221,7 @@
 
   function deletePack() {
     store.remove(id);
+    void clearThumb(game, id);
     confirm = '';
     onback();
   }
@@ -264,6 +268,10 @@
             <span>Pack name</span>
             <input type="text" bind:value={name} onchange={rename} maxlength="40" autocomplete="off" enterkeyhint="done" />
           </label>
+          <div class="thumb-field">
+            <span class="thumb-lbl">Picture</span>
+            <PackThumbPicker {game} packId={id} />
+          </div>
         {/if}
       {/snippet}
       {#snippet row(toggle)}
@@ -342,6 +350,8 @@
   .about { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 44px; }
   .act { flex: none; white-space: nowrap; }
   .name, .field { display: flex; flex-direction: column; gap: var(--s-1); font-weight: 600; color: var(--text-dim); }
+  .thumb-field { display: flex; flex-direction: column; gap: var(--s-1); }
+  .thumb-lbl { font-weight: 600; color: var(--text-dim); }
   .count { color: var(--text-dim); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; font-family: var(--font-body); font-weight: 700; }
   .list { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-5); }
   .list.first { margin-top: 0; }

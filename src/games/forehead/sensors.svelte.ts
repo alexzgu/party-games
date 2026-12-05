@@ -49,17 +49,24 @@ const initialFrame = frameFor(activeDisplay);
 const initialAngle = screenAngle();
 const initialEdge = quarterTurn(initialAngle + initialFrame.offset);
 
+const isWide = () => (globalThis.innerWidth ?? 0) > (globalThis.innerHeight ?? 0);
+
 export const motion = $state({
   live: false, denied: false, angle: initialAngle as number, edge: initialEdge as UpEdge,
   /** Where the page's top sits against the browser's angle for the current display (see offsetFromReading). */
   offset: initialFrame.offset as number,
+  /** True when the live viewport is already landscape (wider than tall). */
+  wide: isWide(),
   /** The rotation sensor: absent, present but its layout not yet learned, or in use. */
   gyro: 'none' as 'none' | 'learning' | 'learned',
 });
 
 /** CSS rotation for the play screen so it reads upright for the viewers. */
 export function stageRotation(): 0 | 90 | -90 | 180 {
-  return motion.live ? stageTurn(motion.edge, motion.angle, motion.offset) : 0;
+  if (!motion.live) return 0;
+  const r = stageTurn(motion.edge, motion.angle, motion.offset);
+  // A viewport already in landscape is already wide for Heads Down.: allow 180° flips, never ±90° twists.
+  return motion.wide && Math.abs(r) === 90 ? 0 : r;
 }
 
 /** Which sensor axis points up when this display is held sideways (wide) on a forehead. */
@@ -231,6 +238,7 @@ export function axisSign(): 1 | -1 {
 
 /** Switches to the active physical display's saved orientation frame (e.g. after folding or unfolding). */
 function syncDisplay(): boolean {
+  motion.wide = isWide();
   const key = displayKey();
   if (key === activeDisplay) return false;
   activeDisplay = key;
