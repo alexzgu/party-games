@@ -65,9 +65,11 @@ function makePhone(initial: { sw: number; sh: number; angle?: number; storage?: 
     for (let i = 0; i < count; i++) motionSample(g, from + i * step);
   }
 
-  function setScreen(nextW: number, nextH: number, nextAngle = 0) {
-    sw = nextW;
-    sh = nextH;
+  function setScreen(nextW: number, nextH: number, nextAngle = 0, freezeScreenObj = false) {
+    if (!freezeScreenObj) {
+      sw = nextW;
+      sh = nextH;
+    }
     angle = nextAngle;
     vi.stubGlobal('innerWidth', nextW);
     vi.stubGlobal('innerHeight', nextH);
@@ -216,6 +218,60 @@ describe('Heads Down. foldable display frames', () => {
     expect(await sensors.startMotion(false)).toBe(true);
     expect(sensors.axisSign()).toBe(1);
     expect(sensors.motion.offset).toBe(180);
+    sensors.stopMotion();
+  });
+
+  it('does not overcorrect by 90° when going from small screen to large screen (iPhone Duo)', async () => {
+    // Start on small outer screen (portrait, offset 0).
+    const phone = makePhone({ sw: 360, sh: 524, angle: 0 });
+    const sensors = await phone.load();
+    expect(await sensors.startMotion(true)).toBe(true);
+    phone.burst(READING, 1000);
+    expect(sensors.motion.offset).toBe(0);
+    expect(sensors.stageRotation()).toBe(0);
+
+    // Unfold to large inner screen while live, even if iOS WebKit keeps screen.width/height stale
+    // at the small screen size and the hinge wobbles briefly before settling on offset-90 gravity.
+    phone.setScreen(720, 1048, 0, /* freezeScreenObj */ true);
+    expect(sensors.stageRotation()).toBe(0);
+
+    // First 160 ms has hinge opening jolt -> must NOT jump 90°, retries once settled.
+    phone.motionSample([2, 6, 7], 2000);
+    phone.motionSample([7, 2, 6], 2080);
+    phone.motionSample([9, 0, 3], 2160);
+    expect(sensors.stageRotation()).toBe(0);
+
+    // Now held steady on large screen (tilted back ~45° past UprightTracker's vertical band!).
+    const tiltedLarge: Gravity = [6.9, 0, 6.9];
+    phone.burst(tiltedLarge, 2240, 40, 6);
+    expect(sensors.motion.offset).toBe(90);
+    expect(sensors.motion.edge).toBe(90);
+    expect(sensors.stageRotation()).toBe(0);
+
+    // Even 600 ms later (past UprightTracker's 450 ms hold), large screen stays at 0° upright!
+    phone.motionSample([G, 0, 0], 2900);
+    phone.motionSample([G, 0, 0], 3500);
+    expect(sensors.stageRotation()).toBe(0);
+    sensors.stopMotion();
+  });
+
+  it('does not jump 90° when Start learns offset 90 on a tilted-back large screen or when OS auto-rotates', async () => {
+    const phone = makePhone({ sw: 720, sh: 1048, angle: 0 });
+    const sensors = await phone.load();
+
+    // Tapped Start while holding the large screen tilted back ~45° (|g[2]/g| > 0.6).
+    expect(await sensors.startMotion(true)).toBe(true);
+    const tiltedLarge: Gravity = [6.9, 0, 6.9];
+    phone.motionSample(tiltedLarge, 1000);
+    expect(sensors.stageRotation()).toBe(0); // initially upright
+    phone.burst(tiltedLarge, 1040, 40, 5); // finishes 160 ms SignWindow -> learns offset 90
+    expect(sensors.motion.offset).toBe(90);
+    expect(sensors.stageRotation()).toBe(0); // stays upright, does NOT jump to -90°
+
+    // Rotating the large screen 90° while tilted back and OS auto-rotating stays at 0° immediately.
+    phone.motionSample([0, -6.9, 6.9], 1600);
+    phone.turn(90, 1048, 720);
+    expect(sensors.stageRotation()).toBe(0);
     sensors.stopMotion();
   });
 });

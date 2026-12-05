@@ -14,12 +14,12 @@
     addEventListener('resize', size);
     addEventListener('orientationchange', size);
     screen.orientation?.addEventListener?.('change', size);
-    visualViewport?.addEventListener?.('resize', size);
+    globalThis.visualViewport?.addEventListener?.('resize', size);
     return () => {
       removeEventListener('resize', size);
       removeEventListener('orientationchange', size);
       screen.orientation?.removeEventListener?.('change', size);
-      visualViewport?.removeEventListener?.('resize', size);
+      globalThis.visualViewport?.removeEventListener?.('resize', size);
     };
   });
 </script>

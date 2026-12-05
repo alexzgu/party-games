@@ -1003,14 +1003,15 @@ shout clues; the holder tilts down for "got it", up for "pass".
   the Start tap the player is reading, so the page's top is the edge pointing up; when the system
   turns the page it turns it toward gravity, so the browser's angle gives only the new axis and
   gravity says which end. The browser's angle alone (`window.orientation`, else
-  `screen.orientation.angle`) assumed the motion axes and the angle share one frame and the axis
-  sign fix was already learned; a freshly installed app (its own storage, sign not yet learned)
-  or a foldable whose inner screen's natural orientation is not its motion frame broke that and
-  showed the word upside down or sideways. The learned offset and axis sign are saved per physical
-  display size (`displayKey` in `motion.ts`) and switch on fold or unfold, so a foldable's inner
-  screen never carries its offset onto the cover screen; the Start reading samples quickly (~160 ms)
-  before the phone is lifted, ignores a mid-sample landscape lock, and `SteadyDetector` checks the
-  screen's true sideways axis (`sidewaysAxis`). Phone sideways (the turned screen wider than tall)
+  `screen.orientation.angle` (falling back to `window.orientation` on older iOS) alone assumed the
+  motion axes and the angle share one frame and the axis sign fix was already learned; a freshly
+  installed app (its own storage, sign not yet learned) or a foldable whose inner screen's natural
+  orientation is not its motion frame broke that and showed the word upside down or sideways. The
+  learned offset and axis sign are saved per display form factor (`displayKey` in `motion.ts`, read
+  from the live viewport so iOS PWAs switch cleanly on unfold) and re-learned on an unseen screen
+  after folding or unfolding, keeping `motion.edge` synced on Start, unfold, and OS auto-rotate so
+  switching screens never overcorrects by 90°; `SteadyDetector` checks the screen's true sideways
+  axis (`sidewaysAxis`). Phone sideways (the turned screen wider than tall)
   mirrors the tap zones to the holder's hands. Tilt down → correct (✓, chime, double buzz); tilt
   up → pass (buzz).
   Feedback (Settings): by default the screen edge on the side of the matching tap zone glows

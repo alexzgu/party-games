@@ -3,14 +3,14 @@
 // people facing the phone, and Android's fullscreen + landscape lock.
 import {
   requestMotion, watchMotion, screenAngle, toScreen, axisSignFromLookingAt, stageTurn,
-  upEdge, UprightTracker, offsetFromReading, offsetAfterTurn, quarterTurn, displayKey, sidewaysAxis,
-  type Gravity, type UpEdge,
+  upEdge, clearUpEdge, UprightTracker, offsetFromReading, offsetAfterTurn, quarterTurn,
+  displayKey, sidewaysAxis, TURN_IN_PLANE, type Gravity, type UpEdge,
 } from '../../lib/motion';
 import { load, save } from '../../lib/storage';
 import { PitchTracker, GYRO_LAYOUTS, likelyLayout, type GyroLayout, type MotionSample } from '../../lib/pitch';
 
 type DisplayFrame = { offset: UpEdge; sign: 1 | -1 };
-const FRAMES_KEY = 'forehead:displayFrames';
+const FRAMES_KEY = 'forehead:screenFrames';
 const MAX_FRAMES = 8;
 
 function loadFrames(): Record<string, DisplayFrame> {
@@ -24,6 +24,10 @@ function loadFrames(): Record<string, DisplayFrame> {
     out[k] = { offset: quarterTurn(f.offset), sign: f.sign === -1 ? -1 : 1 };
   }
   return out;
+}
+
+function hasFrame(key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(loadFrames(), key);
 }
 
 function frameFor(key: string): DisplayFrame {
@@ -40,10 +44,13 @@ function saveFrame(key: string, frame: DisplayFrame): void {
 }
 
 let activeDisplay = displayKey();
+let frameKnown = hasFrame(activeDisplay);
 const initialFrame = frameFor(activeDisplay);
+const initialAngle = screenAngle();
+const initialEdge = quarterTurn(initialAngle + initialFrame.offset);
 
 export const motion = $state({
-  live: false, denied: false, angle: screenAngle() as number, edge: 0 as UpEdge,
+  live: false, denied: false, angle: initialAngle as number, edge: initialEdge as UpEdge,
   /** Where the page's top sits against the browser's angle for the current display (see offsetFromReading). */
   offset: initialFrame.offset as number,
   /** The rotation sensor: absent, present but its layout not yet learned, or in use. */
@@ -60,11 +67,18 @@ export function foreheadAxis(): 'x' | 'y' | 'either' {
   return sidewaysAxis(globalThis.innerWidth ?? 0, globalThis.innerHeight ?? 0, motion.angle, motion.offset);
 }
 
-function setOffset(o: number): void {
+function setOffset(o: number, persistAlways = false): void {
   const q = quarterTurn(o);
-  if (q === motion.offset) return;
+  if (q === motion.offset && !persistAlways) return;
   motion.offset = q;
   saveFrame(activeDisplay, { offset: q, sign });
+  frameKnown = true;
+}
+
+/** Pins both UprightTracker and reactive motion.edge to `edge`, dropping any pending flip. */
+function setEdge(edge: UpEdge): void {
+  upright = new UprightTracker(edge);
+  motion.edge = edge;
 }
 
 /** The phone's pitch, read once per motion sample by every listener (see src/lib/pitch.ts). */
@@ -72,7 +86,7 @@ export type Pitch = { pitch: number; rate: number };
 type Listener = (g: Gravity, t: number, p: Pitch) => void;
 const listeners = new Set<Listener>();
 let detach: (() => void) | null = null;
-let upright = new UprightTracker();
+let upright = new UprightTracker(initialEdge);
 let last: Gravity | null = null;
 /** Bumped by every start and stop, so a start still waiting on the iOS prompt can tell it was cancelled. */
 let generation = 0;
@@ -89,6 +103,8 @@ let signWindow: SignWindow | null = null;
 const SIGN_SAMPLE_MS = 160;
 const SIGN_MIN_SAMPLES = 3;
 const SIGN_MAX_MS = 400;
+/** How long after unfolding onto an unseen screen we wait for the hinge motion to settle. */
+const UNFOLD_SETTLE_MS = 700;
 /**
  * m/s²: how much gravity may wander over the sign window (its standard deviation, all axes
  * together): a hand or the tap's jolt stays under it, a swing toward the forehead does not.
@@ -128,22 +144,36 @@ function readingSign(mean: Gravity, spread: number): 1 | -1 | null {
  */
 class SignWindow {
   private from: number | null = null;
+  private firstSeen: number | null = null;
   private n = 0;
   private sum: Gravity = [0, 0, 0];
   private rawSum: Gravity = [0, 0, 0];
   private squares = 0;
 
-  constructor(readonly angle: number) {}
+  constructor(public angle: number, readonly retryUntilMs = 0) {}
 
   /** Adds a reading as read; true once the window is full. */
   add(raw: Gravity, t: number): boolean {
     this.from ??= t;
+    this.firstSeen ??= t;
     this.n++;
     const p = toScreen(raw, this.angle);
     for (let i = 0; i < 3; i++) { this.sum[i] += p[i]; this.rawSum[i] += raw[i]; }
     this.squares += p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
     const elapsed = t - this.from;
     return (elapsed >= SIGN_SAMPLE_MS && this.n >= SIGN_MIN_SAMPLES) || elapsed >= SIGN_MAX_MS;
+  }
+
+  /** Resets the current burst if we are still within the post-unfold settle window. */
+  retry(t: number, angle: number): boolean {
+    if (this.retryUntilMs <= 0 || this.firstSeen == null || t - this.firstSeen >= this.retryUntilMs) return false;
+    this.angle = angle;
+    this.from = null;
+    this.n = 0;
+    this.sum = [0, 0, 0];
+    this.rawSum = [0, 0, 0];
+    this.squares = 0;
+    return true;
   }
 
   private spread(mean: Gravity): number {
@@ -170,14 +200,21 @@ function learnSign(w: SignWindow): void {
     const flipped = quarterTurn(motion.offset + 180);
     motion.offset = flipped; // every edge reads the other way round now
     saveFrame(activeDisplay, { offset: flipped, sign });
+    frameKnown = true;
   }
 }
 
 /** The player is reading the screen: the edge pointing up is the page's top (see offsetFromReading). */
-function learnOffset(w: SignWindow): void {
+function learnOffset(w: SignWindow): boolean {
   const raw = w.steadyRaw();
-  const o = raw && offsetFromReading([raw[0] * sign, raw[1] * sign, raw[2] * sign], w.angle);
-  if (o != null) setOffset(o);
+  if (!raw) return false;
+  const g: Gravity = [raw[0] * sign, raw[1] * sign, raw[2] * sign];
+  const o = offsetFromReading(g, w.angle);
+  if (o == null) return false;
+  setOffset(o, true);
+  // Keep edge in step with the pose we just measured, so learning offset never triggers a 90° jump.
+  setEdge(quarterTurn(w.angle + o));
+  return true;
 }
 
 /** The gyroscope layout this phone's browser was found to use; it survives reloads. */
@@ -197,11 +234,15 @@ function syncDisplay(): boolean {
   const key = displayKey();
   if (key === activeDisplay) return false;
   activeDisplay = key;
+  frameKnown = hasFrame(key);
   const frame = frameFor(key);
   sign = frame.sign;
   motion.offset = frame.offset;
   motion.angle = screenAngle();
-  signWindow = null;
+  setEdge(quarterTurn(motion.angle + motion.offset));
+  // If we switched onto an unseen screen while live (e.g. unfolding small -> large), learn its
+  // offset as soon as the hinge settles so UprightTracker doesn't overcorrect by 90°.
+  signWindow = detach && !frameKnown ? new SignWindow(motion.angle, UNFOLD_SETTLE_MS) : null;
   return true;
 }
 
@@ -210,8 +251,13 @@ function onAngle() {
   if (syncDisplay()) return;
   const a = screenAngle();
   if (a === motion.angle) return;
-  if (!signWindow) setOffset(offsetAfterTurn(motion.offset, a, motionFresh(300) ? last : null));
+  const g = motionFresh(300) ? last : null;
+  if (!signWindow) setOffset(offsetAfterTurn(motion.offset, a, g));
   motion.angle = a;
+  // When the OS auto-rotates toward gravity, keep motion.edge in step immediately (even when
+  // held tilted back past UprightTracker's vertical band) instead of overcorrecting by 90°.
+  const up = g ? clearUpEdge(g, TURN_IN_PLANE) : null;
+  if (up != null && up === quarterTurn(a + motion.offset)) setEdge(up);
 }
 
 function unhook(): void {
@@ -221,6 +267,7 @@ function unhook(): void {
   removeEventListener('orientationchange', onAngle);
   removeEventListener('resize', onAngle);
   screen.orientation?.removeEventListener?.('change', onAngle);
+  globalThis.visualViewport?.removeEventListener?.('resize', onAngle);
 }
 
 /**
@@ -244,25 +291,29 @@ export async function startMotion(learnAxis = false): Promise<boolean> {
   addEventListener('orientationchange', onAngle);
   addEventListener('resize', onAngle);
   screen.orientation?.addEventListener?.('change', onAngle);
-  upright = new UprightTracker();
+  globalThis.visualViewport?.addEventListener?.('resize', onAngle);
+  setEdge(quarterTurn(motion.angle + motion.offset));
   tracker = new PitchTracker(tracker.layout);
-  signWindow = learnAxis && !switched ? new SignWindow(tapAngle) : null;
+  signWindow = learnAxis ? new SignWindow(switched ? motion.angle : tapAngle, switched && !frameKnown ? UNFOLD_SETTLE_MS : 0) : null;
   detach = watchMotion((s) => {
     const raw = s.g;
     const t = s.t;
     lastSampleAt = performance.now();
+    const awaitingUnseen = signWindow != null && !frameKnown;
     if (signWindow?.add(raw, t)) {
       const w = signWindow;
-      signWindow = null;
       learnSign(w);
-      learnOffset(w);
+      if (learnOffset(w) || !w.retry(t, motion.angle)) signWindow = null;
     }
     const g: Gravity = [raw[0] * sign, raw[1] * sign, raw[2] * sign];
     const lin = s.lin && ([s.lin[0] * sign, s.lin[1] * sign, s.lin[2] * sign] as Gravity);
     last = g;
     if (!motion.live) motion.live = true;
-    const edge = upright.update(g, t);
-    if (edge !== motion.edge) motion.edge = edge;
+    // Wait for an unseen display's initial orientation sample before UprightTracker rotates it.
+    if (!awaitingUnseen) {
+      const edge = upright.update(g, t);
+      if (edge !== motion.edge) motion.edge = edge;
+    }
     const known = tracker.layout;
     tracker.update({ ...s, g, lin } satisfies MotionSample);
     if (tracker.layout !== known) save('forehead:gyroLayout', tracker.layout);

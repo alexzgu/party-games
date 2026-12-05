@@ -125,11 +125,20 @@ describe('page offset', () => {
 });
 
 describe('displayKey and sidewaysAxis', () => {
-  it('keeps the same key across rotations of one screen and separates foldable screens', () => {
-    expect(displayKey(344, 882)).toBe('344x882');
-    expect(displayKey(882, 344)).toBe('344x882');
-    expect(displayKey(716, 832)).toBe('716x832');
+  it('keeps the same key across rotations and browser bars, and separates foldable screens', () => {
+    // Book-style cover screen (portrait, landscape, and with browser bar) stays narrow-tall.
+    expect(displayKey(360, 524)).toBe('narrow-tall');
+    expect(displayKey(524, 360)).toBe('narrow-tall');
+    expect(displayKey(393, 730)).toBe('narrow-tall');
+    expect(displayKey(393, 852)).toBe('narrow-tall');
+    // Unfolded inner screen is wide-tall, distinct from cover screen.
+    expect(displayKey(720, 1048)).toBe('wide-tall');
+    expect(displayKey(1048, 720)).toBe('wide-tall');
+    expect(displayKey(716, 832)).toBe('wide-tall');
     expect(displayKey(716, 832)).not.toBe(displayKey(344, 882));
+    // Clamshell cover screen is narrow-short, distinct from unfolded inner screen.
+    expect(displayKey(360, 374)).toBe('narrow-short');
+    expect(displayKey(360, 424)).toBe('narrow-short');
     expect(displayKey(0, 0)).toBe('default');
   });
 

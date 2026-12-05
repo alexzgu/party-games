@@ -28,13 +28,18 @@ export async function requestMotion(): Promise<boolean> {
  * The page's rotation from the device's natural orientation (portrait on phones; landscape on
  * some foldables and tablets), in degrees counter-clockwise device turn: 90 = phone turned so
  * its top points left. Only how far the page turned is used from it (see offsetAfterTurn).
- * `window.orientation` is preferred because its convention is documented and identical on
- * iOS Safari and Android Chrome (90 = turned counter-clockwise, -90 = clockwise);
- * `screen.orientation.angle` is the fallback.
+ * `screen.orientation.angle` is preferred on modern browsers (including iOS 16.4+ foldables,
+ * where deprecated `window.orientation` can lag or disagree across displays); `window.orientation`
+ * is the fallback for older iOS (e.g. iPhone 7 Plus on iOS 15).
  */
 export function screenAngle(): 0 | 90 | 180 | 270 {
+  const modern = globalThis.screen?.orientation?.angle;
   const legacy = (globalThis as unknown as { orientation?: unknown }).orientation;
-  const raw = typeof legacy === 'number' ? legacy : (globalThis.screen?.orientation?.angle ?? 0);
+  const raw = typeof modern === 'number' && Number.isFinite(modern)
+    ? modern
+    : typeof legacy === 'number' && Number.isFinite(legacy)
+      ? legacy
+      : 0;
   return ((((Math.round(raw / 90) * 90) % 360) + 360) % 360) as 0 | 90 | 180 | 270;
 }
 
@@ -126,18 +131,21 @@ export function upEdge(g: Gravity, minRatio = 1): UpEdge | null {
 export const quarterTurn = (deg: number): UpEdge => ((((Math.round(deg / 90) * 90) % 360) + 360) % 360) as UpEdge;
 
 /**
- * Orientation-independent key for the physical display (`short x long` in CSS pixels).
- * Rotating the same screen swaps width and height and keeps the same key; folding or
- * unfolding a foldable changes the display dimensions and switches to its own key.
+ * Orientation- and chrome-independent form-factor key for the active display.
+ * Uses the live viewport (`innerWidth`/`innerHeight`, falling back to `screen.width`/`screen.height`)
+ * so unfolding a foldable switches keys even in iOS PWAs where `screen.*` can stay cached from
+ * launch, while coarse short/long thresholds stay stable across browser bars and fullscreen.
  */
 export function displayKey(
-  width = globalThis.screen?.width ?? 0,
-  height = globalThis.screen?.height ?? 0,
+  width = globalThis.innerWidth || globalThis.screen?.width || 0,
+  height = globalThis.innerHeight || globalThis.screen?.height || 0,
 ): string {
   const w = Math.round(width);
   const h = Math.round(height);
   if (!(w > 0 && h > 0)) return 'default';
-  return w <= h ? `${w}x${h}` : `${h}x${w}`;
+  const short = Math.min(w, h);
+  const long = Math.max(w, h);
+  return `${short >= 540 ? 'wide' : 'narrow'}-${long >= 510 ? 'tall' : 'short'}`;
 }
 
 /**
