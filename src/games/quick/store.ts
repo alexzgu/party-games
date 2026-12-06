@@ -1,7 +1,8 @@
 // What Brain Freeze remembers on this phone: the game in progress, the player list and the
 // last setup. Everything goes through the guarded storage helpers.
 import { load, remove, save } from '../../lib/storage';
-import { validGame, validSetup, type GameState, type SetupPrefs } from './logic';
+import { learnedDefault } from '../../lib/prefLearn';
+import { SECONDS_CHOICES, validGame, validSetup, type GameState, type SetupPrefs } from './logic';
 
 const GAME = 'quick:game';
 const PLAYERS = 'quick:players';
@@ -18,5 +19,12 @@ const names = (x: unknown): string[] | null =>
 export const loadPlayers = (): string[] => names(load<unknown>(PLAYERS, null)) ?? names(load<unknown>(OTHER_PLAYERS, null)) ?? [];
 export const savePlayers = (list: string[]) => save(PLAYERS, list);
 
-export const loadSetup = (): SetupPrefs => validSetup(load<unknown>(SETUP, null));
+export function loadSetup(): SetupPrefs {
+  const raw = load<unknown>(SETUP, null);
+  const setup = validSetup(raw);
+  if (raw === null) {
+    return { ...setup, seconds: learnedDefault('quick', 'seconds', SECONDS_CHOICES as readonly number[], setup.seconds, 'turnSecs') };
+  }
+  return setup;
+}
 export const saveSetup = (p: SetupPrefs) => save(SETUP, p);

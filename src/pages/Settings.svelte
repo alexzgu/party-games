@@ -15,8 +15,11 @@
   import UsernameField from '../components/UsernameField.svelte';
   import { device, soundHint, vibrationHint } from '../lib/device';
   import { canRefreshApp, refreshApp } from '../lib/update';
+  import { clearLearnedPrefs, hasLearnedPrefs } from '../lib/prefLearn';
 
   let cleared = $state(false);
+  let learnedCleared = $state(false);
+  let hasLearned = $state(hasLearnedPrefs());
   let refreshing = $state(false);
   let refreshNote = $state('');
 
@@ -61,6 +64,12 @@
       for (const k of Object.keys(localStorage)) if (k.startsWith('hr:seen:')) localStorage.removeItem(k);
     } catch { /* ignore */ }
     cleared = true;
+  }
+
+  function forgetLearned() {
+    clearLearnedPrefs();
+    hasLearned = false;
+    learnedCleared = true;
   }
 </script>
 
@@ -130,6 +139,20 @@
       <button type="button" class="remove" onclick={forgetWords} data-tip="Removes the wizard from this device; he comes back only with the magic words">{sureForget ? 'Confirm removal' : 'Remove wizard'}</button>
     {/if}
     <MagicWords />
+  </section>
+
+  <section class="stack">
+    <h3>Smart defaults</h3>
+    <Toggle
+      label="Learn my usual settings"
+      bind:checked={settings.learnPrefs}
+      onchange={saveSettings}
+      hint="Locally remembers the timers and options you play with most, and defaults to them (or the closest match in other games)."
+    />
+    {#if hasLearned}
+      <Button variant="secondary" onclick={forgetLearned} tip="Clears locally learned setting habits on this device">Forget learned defaults</Button>
+    {/if}
+    {#if learnedCleared}<p class="status ok" role="status">Learned defaults cleared.</p>{/if}
   </section>
 
   <section class="stack">

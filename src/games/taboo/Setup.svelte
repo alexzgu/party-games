@@ -16,6 +16,7 @@
   import { keptPicks } from '../../lib/lend';
   import { SECONDS, type Config, type EndMode } from './state';
   import { rulesSummary } from './rulesSummary';
+  import { recordPrefs, suggestPref } from '../../lib/prefLearn';
 
   let { config, onstart }: { config: Config; onstart: (c: Config) => void } = $props();
 
@@ -31,11 +32,14 @@
 
   function start() {
     cfg.names = cfg.names.map((n, i) => n.trim() || ['Team 1', 'Team 2'][i]) as [string, string];
+    recordPrefs('taboo', { seconds: cfg.seconds, mode: cfg.mode }, { seconds: 'roundSecs' });
     onstart($state.snapshot(cfg) as Config);
   }
 
   const secondsOptions = SECONDS.map((s) => ({ value: s as number, label: `${s} s` }));
   const modeOptions: { value: EndMode; label: string; tip: string }[] = [{ value: 'score', label: 'Points', tip: 'First team to a set score wins' }, { value: 'rounds', label: 'Rounds', tip: 'The team ahead after a set number of rounds wins' }];
+  const sugSec = suggestPref('taboo', 'seconds', SECONDS as readonly number[], 'roundSecs')?.value;
+  const sugMode = suggestPref<EndMode>('taboo', 'mode', ['score', 'rounds'])?.value;
 </script>
 
 <Screen fill title={gameName('taboo')} accent="var(--c-taboo)" onback={() => back('/games')} backLabel="Games">
@@ -61,8 +65,8 @@
 
   {#snippet actions()}
     <RulesCard compact summary={rulesSummary(cfg)}>
-      <div class="field"><span class="lbl">Turn length</span><Segmented label="Turn length" bind:value={cfg.seconds} options={secondsOptions} /></div>
-      <div class="field"><span class="lbl">Play until</span><Segmented label="Play until" bind:value={cfg.mode} options={modeOptions} /></div>
+      <div class="field"><span class="lbl">Turn length</span><Segmented label="Turn length" bind:value={cfg.seconds} suggested={sugSec} options={secondsOptions} /></div>
+      <div class="field"><span class="lbl">Play until</span><Segmented label="Play until" bind:value={cfg.mode} suggested={sugMode} options={modeOptions} /></div>
       {#if cfg.mode === 'score'}
         <Stepper label="Points to win" bind:value={cfg.goal} min={GOAL.min} max={GOAL.max} step={GOAL.step} />
       {:else}

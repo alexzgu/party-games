@@ -9,6 +9,8 @@
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
+  import PackThumbPicker from '../../components/PackThumbPicker.svelte';
+  import { clearThumb, setThumb } from '../../lib/packThumbs.svelte';
   import { hasKey } from '../../lib/claude';
   import { boardTiles, FIX } from './generate';
   import PinnedPanel from '../../components/PinnedPanel.svelte';
@@ -56,6 +58,7 @@
   // svelte-ignore state_referenced_locally
   let ci = $state(Math.max(0, Math.min(category, (board?.categories.length ?? 1) - 1)));
   let confirm = $state<'' | 'restore' | 'delete' | 'leave' | 'level' | 'category'>('');
+  let pendingThumb = $state<string | null>(null);
 
   const cats = $derived(board?.categories ?? []);
   const len = $derived(board ? edit.levels(board) : 0);
@@ -221,6 +224,7 @@
   function restore() {
     if (id === null) return;
     customQuiz.restore(id);
+    void clearThumb('quiz', id);
     board = customQuiz.original(id) ?? null;
     unsaved = false;
     edited = false;
@@ -231,6 +235,7 @@
   function deleteBoard() {
     if (id === null) return;
     customQuiz.remove(id);
+    void clearThumb('quiz', id);
     confirm = '';
     onback();
   }
@@ -258,6 +263,11 @@
     // No room: nothing is saved or shared, and the board stays here as it is, still not saved.
     unsaved = !customQuiz.put(saved);
     if (unsaved) return;
+    if (pendingThumb) {
+      const pic = pendingThumb;
+      pendingThumb = null;
+      void setThumb('quiz', saved.id, pic);
+    }
     void share.saved(saved.id); // shared, and so marked, only when its line was on screen and the upload lands; a failed save shares nothing
     saveNewBoard(null);
     pickBoard(saved.id);
@@ -337,6 +347,10 @@
             <span>Short description</span>
             <input type="text" value={board.blurb} oninput={field('blurb')} maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="What it's about" />
           </label>{/if}
+          <div class="thumb-field">
+            <span class="thumb-lbl">Picture</span>
+            <PackThumbPicker game="quiz" packId={fresh ? '' : board.id} pending={pendingThumb} onpending={(u) => (pendingThumb = u)} />
+          </div>
 
           <section class="size" aria-label="Board size">
             <Stepper bind:value={() => len, setLevels} min={1} max={edit.MAX_LEVELS} label="Levels" />
@@ -471,6 +485,8 @@
   .small { font-size: 0.85rem; margin: 0; }
   .bad { color: var(--bad-ink); font-weight: 600; }
   .field { display: flex; flex-direction: column; gap: var(--s-1); font-weight: 600; color: var(--text-dim); min-width: 0; }
+  .thumb-field { display: flex; flex-direction: column; gap: var(--s-1); }
+  .thumb-lbl { font-weight: 600; color: var(--text-dim); }
   .field input { color: var(--text); }
   .grow { flex: 1; }
   .size { display: flex; flex-direction: column; gap: var(--s-2); }

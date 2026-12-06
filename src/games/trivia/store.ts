@@ -1,4 +1,5 @@
 import { load, save } from '../../lib/storage';
+import { recordPrefs, resolvePref } from '../../lib/prefLearn';
 import { keepGame, loadSaved } from '../../lib/room/saved';
 import { isCode } from '../../lib/room/code';
 import { ANSWER_TIMES, COUNTS, DEFAULT_SETTINGS, type Game, type Settings } from './logic';
@@ -15,17 +16,19 @@ export const loadRoom = () => loadSaved(GAME, validGame);
 export const loadGame = (): Game | null => loadRoom().game;
 export const saveGame = (g: Game | null, room: string) => keepGame(GAME, g, room);
 
-const oneOf = <T>(list: readonly T[], x: unknown, fallback: T): T => list.includes(x as T) ? x as T : fallback;
-
 export function loadSettings(): Settings {
   const s = load<Partial<Settings>>(SETTINGS, {});
   const d = DEFAULT_SETTINGS;
   return {
-    count: oneOf(COUNTS, s.count, d.count), seconds: oneOf(ANSWER_TIMES, s.seconds, d.seconds),
+    count: resolvePref('trivia', 'count', COUNTS as readonly number[], s.count, d.count),
+    seconds: resolvePref('trivia', 'seconds', ANSWER_TIMES as readonly number[], s.seconds, d.seconds, { trait: 'turnSecs' }),
     packs: Array.isArray(s.packs) && s.packs.length ? s.packs.filter((p) => typeof p === 'string') : d.packs,
   };
 }
-export const saveSettings = (s: Settings) => save(SETTINGS, s);
+export function saveSettings(s: Settings): void {
+  save(SETTINGS, s);
+  recordPrefs('trivia', { count: s.count, seconds: s.seconds }, { seconds: 'turnSecs' });
+}
 
 /** Solo on this phone: the best score, and the keys of the questions it has asked (as a room remembers them). */
 export type SoloMemory = { best: number; asked: string[] };

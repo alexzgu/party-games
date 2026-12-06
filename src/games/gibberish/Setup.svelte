@@ -16,6 +16,7 @@
   import { timerLabel } from './ui';
   import { rulesSummary } from './rulesSummary';
   import { reseating, unchanged, type Reseat } from '../../lib/players';
+  import { recordPrefs } from '../../lib/prefLearn';
 
   let { saved, onstart, onresume, onroster, onmake, onedit, onhome }: {
     saved: GameState | null;
@@ -78,6 +79,7 @@
 
   function start() {
     unlockAudio();
+    recordPrefs('gibberish', { seconds }, { seconds: 'turnSecs' });
     onstart(names, { target, seconds, packIds: selected });
   }
 </script>

@@ -3,6 +3,7 @@
 import { unlockAudio } from '../../lib/sound';
 import { keepAwake } from '../../lib/wakelock';
 import { go } from '../../lib/router.svelte';
+import { recordPrefs } from '../../lib/prefLearn';
 import { newRound } from './round';
 import { setRound, type Input } from './state.svelte';
 import { enterPlayMode, exitPlayMode, motion, startMotion, stopMotion } from './sensors.svelte';
@@ -23,6 +24,7 @@ export function startRound(deckIds: string[], seconds: number, input: Input, rep
   unlockAudio();
   enterPlayMode();
   keepAwake(true);
+  recordPrefs('forehead', { seconds, input }, { seconds: 'roundSecs' });
   setRound(newRound(deckIds, seconds, input !== 'tap', input !== 'tilt'));
   go('/forehead/play', replace);
 }

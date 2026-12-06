@@ -2,7 +2,8 @@
 // scores of this sitting so the group can compare.
 import { load, save, remove } from '../../lib/storage';
 import { wordDecks, type WordDeck } from '../../lib/content';
-import type { Round } from './round';
+import { resolvePref } from '../../lib/prefLearn';
+import { ROUND_LENGTHS, type Round } from './round';
 
 /** How the holder scores: tilting only, tapping only, or either. */
 export type Input = 'tilt' | 'tap' | 'both';
@@ -15,12 +16,25 @@ const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)'
 /** The pack a first game plays, and the pick when every picked pack has been deleted. */
 export const DEFAULT_DECKS = ['movies'];
 
+export interface SessionRound { id: string; score: number; total: number; decks: string }
+const SESSION_TTL_MS = 8 * 3600 * 1000;
+const savedSession = load('forehead:session', { at: 0, rounds: [] as SessionRound[] });
+const freshSitting = Date.now() - savedSession.at >= SESSION_TTL_MS;
+export const session = $state(!freshSitting ? savedSession : { at: Date.now(), rounds: [] });
+
+const INPUTS: readonly Input[] = ['tilt', 'tap', 'both'];
+
 /** Saved prefs, with the older `control` choice carried over: its "tilt" always took taps too. */
 function loadPrefs(): Prefs {
   const saved = load<Partial<Prefs> & { control?: string }>('forehead:prefs', {});
-  const input: Input = saved.input === 'tilt' || saved.input === 'tap' || saved.input === 'both' ? saved.input
-    : saved.control === 'tap' ? 'tap' : saved.control === 'tilt' || touch ? 'both' : 'tap';
-  return { deckIds: saved.deckIds ?? DEFAULT_DECKS, seconds: saved.seconds ?? 60, input };
+  const savedInput: Input | undefined = saved.input === 'tilt' || saved.input === 'tap' || saved.input === 'both' ? saved.input
+    : saved.control === 'tap' ? 'tap' : saved.control === 'tilt' ? 'both' : undefined;
+  const fallbackInput: Input = touch ? 'both' : 'tap';
+  return {
+    deckIds: saved.deckIds ?? DEFAULT_DECKS,
+    seconds: resolvePref('forehead', 'seconds', ROUND_LENGTHS as readonly number[], saved.seconds, 60, { trait: 'roundSecs', freshSitting }),
+    input: resolvePref('forehead', 'input', INPUTS, savedInput, fallbackInput, { freshSitting }),
+  };
 }
 
 export const prefs = $state<Prefs>(loadPrefs());
@@ -37,11 +51,6 @@ export function setRound(r: Round | null): void {
   if (r) save('forehead:round', r);
   else remove('forehead:round');
 }
-
-export interface SessionRound { id: string; score: number; total: number; decks: string }
-const SESSION_TTL_MS = 8 * 3600 * 1000;
-const savedSession = load('forehead:session', { at: 0, rounds: [] as SessionRound[] });
-export const session = $state(Date.now() - savedSession.at < SESSION_TTL_MS ? savedSession : { at: Date.now(), rounds: [] });
 
 /** Adds or updates this round's line in the session scores. */
 export function recordScore(entry: SessionRound): void {

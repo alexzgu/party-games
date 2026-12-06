@@ -1,4 +1,5 @@
 import { load, save, remove } from '../../lib/storage';
+import { recordPrefs, resolvePref } from '../../lib/prefLearn';
 import { keepGame, loadSaved } from '../../lib/room/saved';
 import { DEFAULT_SETTINGS, DRAW_TIMES, type Game, type Settings } from './logic';
 import type { Drawing } from '../../lib/ink';
@@ -11,13 +12,16 @@ export const saveArt = (a: Record<string, Drawing>) => save('brawl:art', a);
 export const clearArt = () => remove('brawl:art');
 
 export function loadSettings(): Settings {
-  const s = load<Settings>('brawl:settings', DEFAULT_SETTINGS);
+  const s = load<Partial<Settings>>('brawl:settings', {});
   return {
-    seconds: DRAW_TIMES.some((time) => time === s.seconds) ? s.seconds : DEFAULT_SETTINGS.seconds,
+    seconds: resolvePref('brawl', 'seconds', DRAW_TIMES as readonly number[], s.seconds, DEFAULT_SETTINGS.seconds, { trait: 'roundSecs' }),
     packs: Array.isArray(s.packs) && s.packs.length ? s.packs : DEFAULT_SETTINGS.packs,
   };
 }
-export const saveSettings = (s: Settings) => save('brawl:settings', s);
+export function saveSettings(s: Settings): void {
+  save('brawl:settings', s);
+  recordPrefs('brawl', { seconds: s.seconds }, { seconds: 'roundSecs' });
+}
 
 type Draft = { id: string; name: string; drawing: Drawing; sent?: boolean };
 export const loadDraft = (id: string): Draft => {

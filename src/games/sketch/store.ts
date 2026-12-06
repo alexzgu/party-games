@@ -1,4 +1,5 @@
 import { load, save, remove, trySave } from '../../lib/storage';
+import { recordPrefs, resolvePref } from '../../lib/prefLearn';
 import { keepGame, loadSaved } from '../../lib/room/saved';
 import type { Drawing } from '../../lib/ink';
 import { DEFAULT_SETTINGS, DRAW_TIMES, GUESS_TIMES, ROUND_CHOICES, WRITE_TIMES, type Game, type Settings } from './core';
@@ -29,21 +30,22 @@ export function loadArt(room: string): Record<string, Drawing> {
 export const saveArt = (a: Record<string, Drawing>, room: string): boolean => trySave(ART, { room, art: a });
 export const clearArt = () => { remove(ART); remove(OLD_ART); };
 
-const oneOf = <T>(choices: readonly T[], x: unknown, fallback: T): T => choices.includes(x as T) ? x as T : fallback;
-
 export function loadSettings(): Settings {
-  const s = load<Partial<Settings>>('sketch:settings', DEFAULT_SETTINGS);
+  const s = load<Partial<Settings>>('sketch:settings', {});
   const d = DEFAULT_SETTINGS;
   return {
-    mode: oneOf(['telephone', 'guess'] as const, s.mode, d.mode),
+    mode: resolvePref('sketch', 'mode', ['telephone', 'guess'] as const, s.mode, d.mode),
     packs: Array.isArray(s.packs) && s.packs.length ? s.packs : d.packs,
-    writeSecs: oneOf(WRITE_TIMES, s.writeSecs, d.writeSecs),
-    drawSecs: oneOf(DRAW_TIMES, s.drawSecs, d.drawSecs),
-    rounds: oneOf(ROUND_CHOICES, s.rounds, d.rounds),
-    guessSecs: oneOf(GUESS_TIMES, s.guessSecs, d.guessSecs),
+    writeSecs: resolvePref('sketch', 'writeSecs', WRITE_TIMES as readonly number[], s.writeSecs, d.writeSecs, { trait: 'turnSecs' }),
+    drawSecs: resolvePref('sketch', 'drawSecs', DRAW_TIMES as readonly number[], s.drawSecs, d.drawSecs, { trait: 'roundSecs' }),
+    rounds: resolvePref('sketch', 'rounds', ROUND_CHOICES as readonly number[], s.rounds, d.rounds),
+    guessSecs: resolvePref('sketch', 'guessSecs', GUESS_TIMES as readonly number[], s.guessSecs, d.guessSecs, { trait: 'roundSecs' }),
   };
 }
-export const saveSettings = (s: Settings) => save('sketch:settings', s);
+export function saveSettings(s: Settings): void {
+  save('sketch:settings', s);
+  recordPrefs('sketch', { mode: s.mode, writeSecs: s.writeSecs, drawSecs: s.drawSecs, rounds: s.rounds, guessSecs: s.guessSecs }, { writeSecs: 'turnSecs', drawSecs: 'roundSecs', guessSecs: 'roundSecs' });
+}
 
 /** What this phone has typed or drawn for one job (a Telephone step, a turn's drawing, a guess), so a reload keeps it. */
 export type Draft = { id: string; text: string; drawing: Drawing; sent?: boolean };

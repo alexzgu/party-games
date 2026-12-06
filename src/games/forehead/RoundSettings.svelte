@@ -8,6 +8,7 @@
   import { ROUND_LENGTHS } from './round';
   import { prefs, savePrefs, type Input } from './state.svelte';
   import { calibration } from './calibration.svelte';
+  import { suggestPref } from '../../lib/prefLearn';
 
   // Shared Heads Down. round settings used both on Setup (above Start) and on Ready
   // ("Put it on your forehead") so players can tweak length, controls, feedback, sound or
@@ -33,6 +34,18 @@
     { value: 'screen', label: 'Screen' },
   ];
 
+  const sugSec = $derived(settings.learnPrefs ? suggestPref('forehead', 'seconds', ROUND_LENGTHS as readonly number[], 'roundSecs') : null);
+  const sugIn = $derived(settings.learnPrefs ? suggestPref<Input>('forehead', 'input', ['tilt', 'tap', 'both']) : null);
+  const secLabel = (s: number) => (s < 120 ? `${s}s` : '2 min');
+
+  function applySuggestedSeconds() {
+    if (!sugSec) return;
+    prefs.seconds = sugSec.value;
+    sfx.tick();
+    haptic.light();
+    prefChanged();
+  }
+
   function prefChanged() {
     savePrefs();
     onchange?.();
@@ -52,11 +65,16 @@
 <div class="stack">
   <div class="field">
     <span class="lbl">Round length</span>
-    <Segmented label="Round length" options={lengths} bind:value={prefs.seconds} onchange={prefChanged} />
+    <Segmented label="Round length" options={lengths} bind:value={prefs.seconds} suggested={sugSec?.value} onchange={prefChanged} />
+    {#if sugSec && sugSec.value !== prefs.seconds}
+      <button type="button" class="usual" onclick={applySuggestedSeconds}>
+        {sugSec.kind === 'usual' ? 'Use your usual:' : 'Suggested:'} {secLabel(sugSec.value)}
+      </button>
+    {/if}
   </div>
   <div class="field">
     <span class="lbl">Controls</span>
-    <Segmented label="Controls" options={inputs} bind:value={prefs.input} onchange={prefChanged} />
+    <Segmented label="Controls" options={inputs} bind:value={prefs.input} suggested={sugIn?.value} onchange={prefChanged} />
     <p class="faint small">{inputHelp[prefs.input]}</p>
   </div>
   <div class="field">
@@ -77,4 +95,8 @@
   .small { font-size: 0.9rem; margin: 0; padding: 0 var(--s-1); }
   .field { display: flex; flex-direction: column; gap: var(--s-1); }
   .lbl { font-weight: 600; font-size: 0.92rem; color: var(--text-dim); padding-left: var(--s-1); }
+  .usual {
+    align-self: flex-start; border: 0; background: none; padding: 2px var(--s-1);
+    color: var(--accent); font-weight: 700; font-size: 0.88rem; text-decoration: underline; text-underline-offset: 3px;
+  }
 </style>

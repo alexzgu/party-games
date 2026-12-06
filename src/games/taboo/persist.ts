@@ -1,5 +1,6 @@
 // Where Don't Say It keeps its settings and the game in progress (localStorage via lib/storage).
 import { load, remove, save } from '../../lib/storage';
+import { resolvePref } from '../../lib/prefLearn';
 import { DEFAULT_NAMES } from './look';
 import { restore, SECONDS, type Config, type Game } from './state';
 
@@ -15,12 +16,12 @@ const within = (n: unknown, min: number, max: number, fallback: number): number 
 
 /** The saved setup, with anything missing or out of range put back to its default. */
 export function loadConfig(): Config {
-  const c = load<Config>(CONFIG_KEY, DEFAULT_CONFIG);
+  const c = load<Partial<Config>>(CONFIG_KEY, {});
   const names = Array.isArray(c.names) && c.names.length === 2 ? c.names : DEFAULT_NAMES;
   return {
     names: [String(names[0]), String(names[1])],
-    seconds: (SECONDS as readonly number[]).includes(c.seconds) ? c.seconds : DEFAULT_CONFIG.seconds,
-    mode: c.mode === 'rounds' ? 'rounds' : 'score',
+    seconds: resolvePref('taboo', 'seconds', SECONDS as readonly number[], c.seconds, DEFAULT_CONFIG.seconds, { trait: 'roundSecs' }),
+    mode: resolvePref('taboo', 'mode', ['score', 'rounds'] as const, c.mode, DEFAULT_CONFIG.mode),
     goal: within(c.goal, GOAL.min, GOAL.max, DEFAULT_CONFIG.goal),
     rounds: within(c.rounds, ROUNDS.min, ROUNDS.max, DEFAULT_CONFIG.rounds),
     skipCost: !!c.skipCost,

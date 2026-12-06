@@ -17,6 +17,7 @@
   import { unlockAudio } from '../../lib/sound';
   import { loadPlayers, loadSetup, savePlayers, saveSetup } from './store';
   import { MIN_PLAYERS, SECONDS_CHOICES, TARGET_RANGE, standings, type GameOptions, type GameState } from './logic';
+  import { recordPrefs, suggestPref } from '../../lib/prefLearn';
 
   let { saved, onstart, onresume, onroster, onmake, onedit, onhome }: {
     saved: GameState | null;
@@ -50,6 +51,7 @@
   $effect(() => saveSetup({ packIds: $state.snapshot(selected), seconds, target, steal, stealUsesTurn }));
 
   const SECONDS = SECONDS_CHOICES.map((s) => ({ value: s as number, label: `${s}s` }));
+  const sugSec = suggestPref('quick', 'seconds', SECONDS_CHOICES as readonly number[], 'turnSecs')?.value;
   const prompts = $derived(packs.filter((p) => selected.includes(p.id)).reduce((n, p) => n + p.prompts.length, 0));
   const missing = $derived(
     names.length < MIN_PLAYERS ? 'Add players'
@@ -83,6 +85,7 @@
 
   function start() {
     unlockAudio();
+    recordPrefs('quick', { seconds }, { seconds: 'turnSecs' });
     onstart($state.snapshot(names), { target, seconds, steal, stealUsesTurn, packIds: $state.snapshot(selected) });
   }
 </script>
@@ -111,7 +114,7 @@
     <RulesCard compact summary={rulesSummary(seconds, target, steal, stealUsesTurn)}>
       <div class="secs">
         <span class="label">Seconds on the clock</span>
-        <Segmented label="Seconds on the clock" options={SECONDS} bind:value={seconds} />
+        <Segmented label="Seconds on the clock" options={SECONDS} bind:value={seconds} suggested={sugSec} />
       </div>
       <Stepper label="Points to win" bind:value={target} min={TARGET_RANGE[0]} max={TARGET_RANGE[1]} />
       <Toggle label="Steal" hint="A miss goes to the next player, same prompt" bind:checked={steal} />

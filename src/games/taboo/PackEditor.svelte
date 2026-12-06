@@ -16,6 +16,8 @@
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
+  import PackThumbPicker from '../../components/PackThumbPicker.svelte';
+  import { clearThumb, setThumb } from '../../lib/packThumbs.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { hasKey } from '../../lib/claude';
@@ -48,6 +50,7 @@
 
   let editing = $state<number | null>(null);
   let confirm = $state<'restore' | 'delete' | null>(null);
+  let pendingThumb = $state<string | null>(null);
   let pasting = $state(false);
   let pasteText = $state('');
   let pasteNote = $state('');
@@ -86,6 +89,11 @@
     if (isNew) plain.id = newId(plain.name);
     unsaved = !customTaboo.put(plain);
     if (unsaved) return false;
+    if (pendingThumb && plain.id) {
+      const pic = pendingThumb;
+      pendingThumb = null;
+      void setThumb('taboo', plain.id, pic);
+    }
     pack = find(plain.id);
     edited = customTaboo.isEdited(plain.id);
     if (isNew) {
@@ -148,6 +156,7 @@
   function restore() {
     if (id === null) return;
     customTaboo.restore(id);
+    void clearThumb('taboo', id);
     pack = find(id);
     name = pack?.name ?? '';
     unsaved = false;
@@ -204,7 +213,10 @@
   }
 
   function deletePack() {
-    if (pack?.id) customTaboo.remove(pack.id);
+    if (pack?.id) {
+      customTaboo.remove(pack.id);
+      void clearThumb('taboo', pack.id);
+    }
     confirm = null;
     onback();
   }
@@ -242,6 +254,10 @@
             <input type="text" maxlength="40" autocomplete="off" bind:value={name} onchange={rename} />
           </label>
           {#if unsaved && clean(name) !== pack?.name}<p class="err" role="alert">{NO_ROOM}</p>{/if}
+          <div class="field">
+            <span class="faint">Picture</span>
+            <PackThumbPicker game="taboo" packId={pack.id} pending={pendingThumb} onpending={(u) => (pendingThumb = u)} />
+          </div>
           <p class="status">
             <span>{pack.cards.length} {pack.cards.length === 1 ? 'card' : 'cards'}</span>
             {#if !builtin}<span class="tag">{pack.id ? 'yours' : 'new'}</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}

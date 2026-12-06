@@ -9,6 +9,8 @@
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
+  import PackThumbPicker from '../../components/PackThumbPicker.svelte';
+  import { clearThumb } from '../../lib/packThumbs.svelte';
   import FinalForm from './FinalForm.svelte';
   import WizardItem from './WizardItem.svelte';
   import { changeFinal, changePrompt, changeSaved, type Change, type PromptText } from './edits';
@@ -148,6 +150,7 @@
 
   function restore() {
     customSnark.restore(id);
+    void clearThumb('snark', id);
     pack = customSnark.original(id) ?? null;
     name = pack?.name ?? '';
     nameProblem = '';
@@ -158,6 +161,7 @@
 
   function deletePack() {
     customSnark.remove(id);
+    void clearThumb('snark', id);
     confirm = '';
     onback();
   }
@@ -213,6 +217,10 @@
             <input type="text" bind:value={name} onchange={rename} maxlength="40" autocomplete="off" enterkeyhint="done" />
           </label>
           {#if nameProblem}<p class="problem" role="alert">{nameProblem}</p>{/if}
+          <div class="thumb-field">
+            <span class="thumb-lbl">Picture</span>
+            <PackThumbPicker game="snark" packId={id} />
+          </div>
         {/if}
       {/snippet}
       {#snippet row(toggle)}
@@ -296,6 +304,8 @@
   .about { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 44px; }
   .act { flex: none; white-space: nowrap; }
   .name, .field { display: flex; flex-direction: column; gap: var(--s-1); font-weight: 600; color: var(--text-dim); }
+  .thumb-field { display: flex; flex-direction: column; gap: var(--s-1); }
+  .thumb-lbl { font-weight: 600; color: var(--text-dim); }
   .count { color: var(--text-dim); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; font-family: var(--font-body); font-weight: 700; }
   .list { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); margin-top: var(--s-5); }
   .list .prompts { width: 100%; }

@@ -10,6 +10,8 @@
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
+  import PackThumbPicker from '../../components/PackThumbPicker.svelte';
+  import { clearThumb } from '../../lib/packThumbs.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { marksNow, withMarksOf } from '../../lib/library';
   import { NO_ROOM } from '../../lib/packfile';
@@ -122,6 +124,7 @@
 
   function restore() {
     customQuick.restore(id);
+    void clearThumb('quick', id);
     pack = customQuick.original(id) ?? null;
     name = pack?.name ?? '';
     unsaved = false;
@@ -131,6 +134,7 @@
 
   function deletePack() {
     customQuick.remove(id);
+    void clearThumb('quick', id);
     confirm = '';
     onback();
   }
@@ -172,6 +176,10 @@
             <span>Pack name</span>
             <input type="text" bind:value={name} onchange={rename} maxlength="40" autocomplete="off" enterkeyhint="done" />
           </label>
+          <div class="thumb-field">
+            <span class="thumb-lbl">Picture</span>
+            <PackThumbPicker game="quick" packId={id} />
+          </div>
         {/if}
       {/snippet}
       {#snippet row(toggle)}
@@ -237,6 +245,8 @@
   .about p { margin: 0; }
   .act { flex: none; white-space: nowrap; }
   .name { display: flex; flex-direction: column; gap: var(--s-1); font-weight: 600; color: var(--text-dim); }
+  .thumb-field { display: flex; flex-direction: column; gap: var(--s-1); }
+  .thumb-lbl { font-weight: 600; color: var(--text-dim); }
   .count { color: var(--text-dim); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; font-family: var(--font-body); font-weight: 700; }
   .tip { margin: 0; color: var(--text-faint); font-size: 0.8rem; }
   .none { margin: 0 0 var(--s-3); color: var(--text-dim); }

@@ -24,6 +24,8 @@ export interface Settings {
   textSize: TextSize;
   /** Display: padding and gaps across the app; 'compact' takes about a third of the height out. */
   spacing: Spacing;
+  /** Locally learn frequently used game settings to use as defaults and suggestions. */
+  learnPrefs: boolean;
 }
 
 export const TEXT_SIZES = ['small', 'normal', 'large'] as const;
@@ -59,6 +61,7 @@ const DEFAULTS: Settings = {
   theme: 'dark',
   packView: 'tiles',
   wizardNoteSeen: false,
+  learnPrefs: true,
   ...DISPLAY_DEFAULT,
 };
 

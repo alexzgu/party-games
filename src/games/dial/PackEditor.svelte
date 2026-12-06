@@ -12,6 +12,8 @@
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
+  import PackThumbPicker from '../../components/PackThumbPicker.svelte';
+  import { clearThumb } from '../../lib/packThumbs.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { withMarksOf } from '../../lib/library';
   import { NO_ROOM } from '../../lib/packfile';
@@ -142,6 +144,7 @@
 
   function restore() {
     customSpectra.restore(id);
+    void clearThumb('dial', id);
     pack = find();
     name = pack?.name ?? '';
     unsaved = false;
@@ -152,6 +155,7 @@
 
   function deletePack() {
     customSpectra.remove(id);
+    void clearThumb('dial', id);
     confirm = null;
     onback();
   }
@@ -182,13 +186,17 @@
           <input type="text" maxlength="40" autocomplete="off" bind:value={name} onchange={rename} />
         </label>
         {#if unsaved && clean(name) !== pack?.name}<p class="err" role="alert">{NO_ROOM}</p>{/if}
+        <div class="field">
+          <span class="faint">Picture</span>
+          <PackThumbPicker game="dial" packId={id} />
+        </div>
         {#if pack}
           <p class="status">
             <span>{pack.cards.length} {pack.cards.length === 1 ? "card" : "cards"}</span>
             {#if !builtin}<span class="tag">yours</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}
             {#if !builtin && pack.cards.length}<LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}
           </p>
-          <PackActions game="dial" {pack} {waiting}onmarks={(s) => (pack = pack && withMarksOf(pack, s))} onreload={(s) => { pack = s as SpectrumPack; name = s.name; unsaved = false; }} />
+          <PackActions game="dial" {pack} {waiting} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} onreload={(s) => { pack = s as SpectrumPack; name = s.name; unsaved = false; }} />
         {/if}
 
         <form class="add" onsubmit={add}>

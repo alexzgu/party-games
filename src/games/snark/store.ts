@@ -1,6 +1,7 @@
 // What Snark Tank keeps on a device: the host screen's game (so a reload reopens the same room)
 // and its settings; a phone's unsent drafts (its identity is kept by the shared room link).
 import { load, save } from '../../lib/storage';
+import { recordPrefs, resolvePref } from '../../lib/prefLearn';
 import { keepGame, loadSaved } from '../../lib/room/saved';
 import { isCode } from '../../lib/room/code';
 import { ANSWER_CHOICES, DEFAULT_SETTINGS, VOTE_CHOICES, type Game, type Settings } from './logic';
@@ -28,14 +29,17 @@ export const saveGame = (g: Game | null, room: string) => keepGame(GAME, g, room
 export function loadSettings(): Settings {
   const s = load<Partial<Settings>>(SETTINGS, {});
   return {
-    rounds: s.rounds === 2 ? 2 : 3,
-    answerSecs: (ANSWER_CHOICES as readonly number[]).includes(s.answerSecs ?? 0) ? s.answerSecs! : DEFAULT_SETTINGS.answerSecs,
-    voteSecs: (VOTE_CHOICES as readonly number[]).includes(s.voteSecs ?? 0) ? s.voteSecs! : DEFAULT_SETTINGS.voteSecs,
+    rounds: resolvePref('snark', 'rounds', [2, 3] as const, s.rounds, DEFAULT_SETTINGS.rounds),
+    answerSecs: resolvePref('snark', 'answerSecs', ANSWER_CHOICES as readonly number[], s.answerSecs, DEFAULT_SETTINGS.answerSecs, { trait: 'roundSecs' }),
+    voteSecs: resolvePref('snark', 'voteSecs', VOTE_CHOICES as readonly number[], s.voteSecs, DEFAULT_SETTINGS.voteSecs, { trait: 'turnSecs' }),
     packIds: Array.isArray(s.packIds) ? s.packIds.filter((id) => typeof id === 'string') : DEFAULT_SETTINGS.packIds,
-    final: s.final === 'duels' ? 'duels' : 'everyone',
+    final: resolvePref('snark', 'final', ['everyone', 'duels'] as const, s.final, DEFAULT_SETTINGS.final ?? 'everyone'),
   };
 }
-export const saveSettings = (s: Settings) => save(SETTINGS, s);
+export function saveSettings(s: Settings): void {
+  save(SETTINGS, s);
+  recordPrefs('snark', { rounds: s.rounds, answerSecs: s.answerSecs, voteSecs: s.voteSecs, final: s.final }, { answerSecs: 'roundSecs', voteSecs: 'turnSecs' });
+}
 
 /** Half-typed answers, by room, round and prompt, so a reload mid-answer loses nothing. */
 export const loadDraft = (key: string): string => load<Record<string, string>>(DRAFTS, {})[key] ?? '';

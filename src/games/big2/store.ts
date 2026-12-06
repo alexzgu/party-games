@@ -1,4 +1,5 @@
 import { load, save } from '../../lib/storage';
+import { recordPrefs, resolvePref } from '../../lib/prefLearn';
 import { keepGame, loadSaved } from '../../lib/room/saved';
 import { isCode } from '../../lib/room/code';
 import { DEAL_COUNTS, DEFAULT_SETTINGS, TURN_TIMES, type Game, type Settings } from './logic';
@@ -19,8 +20,11 @@ export const saveGame = (g: Game | null, room: string) => keepGame(GAME, g, room
 export function loadSettings(): Settings {
   const s = load<Partial<Settings>>(SETTINGS, {});
   return {
-    deals: DEAL_COUNTS.includes(s.deals as never) ? s.deals! : DEFAULT_SETTINGS.deals,
-    seconds: TURN_TIMES.includes(s.seconds as never) ? s.seconds! : DEFAULT_SETTINGS.seconds,
+    deals: resolvePref('big2', 'deals', DEAL_COUNTS as readonly number[], s.deals, DEFAULT_SETTINGS.deals),
+    seconds: resolvePref('big2', 'seconds', TURN_TIMES as readonly number[], s.seconds, DEFAULT_SETTINGS.seconds, { trait: 'turnSecs' }),
   };
 }
-export const saveSettings = (s: Settings) => save(SETTINGS, s);
+export function saveSettings(s: Settings): void {
+  save(SETTINGS, s);
+  recordPrefs('big2', { deals: s.deals, seconds: s.seconds }, { seconds: 'turnSecs' });
+}
