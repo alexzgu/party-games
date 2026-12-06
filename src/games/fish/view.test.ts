@@ -11,7 +11,7 @@ function dealt() {
 }
 
 /** The fields each part of a view may have: only `hand` and `drew` hold cards. */
-const VIEW = ['phase', 'at', 'left', 'total', 'paused', 'players', 'pool', 'turn', 'next', 'shown', 'log', 'hand', 'drew'];
+const VIEW = ['phase', 'at', 'left', 'total', 'paused', 'players', 'pool', 'turn', 'next', 'shown', 'log', 'hostPid', 'spectators', 'spectator', 'hand', 'drew'];
 const SEAT = ['pid', 'name', 'cards', 'books', 'out', 'watching'];
 const EVENT = ['n', 'k', 'by', 'from', 'rank', 'got', 'why'];
 
@@ -32,6 +32,8 @@ describe('Go Fish views', () => {
     const g = dealt();
     const a = view(g, 1, 'a');
     expect(a.hand).toEqual(sortHand(g.hands.a));
+    expect(a.hostPid).toBe('a');
+    expect(view(g, 1, 'a', { spectator: true }).hand).toBeUndefined();
     expect(view(g, 1).hand).toBeUndefined();
     expect(a.players.map((p) => [p.pid, p.cards])).toEqual(g.seats.map((p) => [p, g.hands[p].length]));
     expect(a.pool).toBe(g.pool.length);

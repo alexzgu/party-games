@@ -1,8 +1,16 @@
 <script lang="ts">
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
+  import AddMore from '../../components/AddMore.svelte';
   import { sfx } from '../../lib/sound';
   import { haptic } from '../../lib/haptics';
+  import { hasKey } from '../../lib/claude';
+  import { customDecks, wordDecks, type WordDeck } from '../../lib/content';
+  import { mergeOnTop } from '../../lib/addMore';
+  import { NO_ROOM } from '../../lib/packfile';
+  import type { ShareChoice } from '../../lib/shareChoice.svelte';
+  import { MORE_RANGE, moreWords } from './generate';
+  import { itemKey } from './words';
   import { score, toggle, type Round } from './round';
   import { relogRound } from './log';
   import { clearSession, deckLabel, recordScore, selectedDecks, session, setRound } from './state.svelte';
@@ -22,6 +30,45 @@
     points >= 12 ? 'Legend 👑' : points >= 8 ? 'On fire 🔥' : points >= 5 ? 'Nice one!' : points >= 2 ? 'Warming up' : 'Tough crowd',
   );
 
+  // "Learn from a round": find the custom pack with the most played words in this round.
+  const learnTarget = $derived.by(() => {
+    if (!hasKey() || !round.shown.length) return null;
+    const counts = new Map<string, number>();
+    for (const s of round.shown) {
+      if (s.packId && !customDecks.isBuiltin(s.packId)) counts.set(s.packId, (counts.get(s.packId) ?? 0) + 1);
+    }
+    let bestId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!bestId) {
+      const customIds = round.deckIds.filter((id) => !customDecks.isBuiltin(id));
+      if (customIds.length === 1) bestId = customIds[0];
+    }
+    if (!bestId) return null;
+    const pack = wordDecks().find((d) => d.id === bestId);
+    if (!pack) return null;
+    const items = round.shown.filter((s) => !s.packId || s.packId === bestId);
+    const got = items.filter((s) => s.ok).map((s) => s.word).slice(0, 5);
+    const passed = items.filter((s) => !s.ok).map((s) => s.word).slice(0, 4);
+    const parts: string[] = [];
+    if (got.length) parts.push(`More like ${got.join(', ')}`);
+    if (passed.length) parts.push(`avoid tricky ones like ${passed.join(', ')}`);
+    return { pack, steer: parts.join('; ').slice(0, 120) };
+  });
+
+  let learning = $state(false);
+  let learnedNote = $state('');
+
+  function addLearned(kept: string[], share: ShareChoice): string | void {
+    const target = learnTarget?.pack;
+    if (!target) return;
+    const words = mergeOnTop(target.words, kept, itemKey);
+    const { custom: _, ...plain } = target as WordDeck & { custom?: boolean };
+    if (!customDecks.put({ ...plain, words })) return NO_ROOM;
+    share.added(target.id);
+    learning = false;
+    learnedNote = `Added ${kept.length} ${kept.length === 1 ? 'word' : 'words'} to “${target.name}”.`;
+    sfx.correct();
+  }
+
   function fix(i: number) {
     const shown = toggle(round.shown, i);
     const next = { ...round, shown };
@@ -32,6 +79,14 @@
   }
 </script>
 
+{#if learning && learnTarget}
+  {@const p = learnTarget.pack}
+  <AddMore game="forehead" pack={p} title="🧙 Learn from this round" name={p.name} noun="words" range={MORE_RANGE} accent="var(--c-forehead)"
+    steerHint="e.g. easier, more pop culture" initialSteer={learnTarget.steer}
+    ask={(o) => moreWords(p, o)} keyOf={itemKey} onadd={addLearned} onclose={() => (learning = false)}>
+    {#snippet item(w: string)}<span>{w}</span>{/snippet}
+  </AddMore>
+{:else}
 <Screen title="Round over" accent="var(--c-forehead)" onback={ondecks} backLabel="Change packs">
   <div class="hero pop-in">
     <span class="big" aria-hidden="true">{points}</span>
@@ -56,6 +111,15 @@
     </ul>
   {:else}
     <p class="muted">No words this round.</p>
+  {/if}
+
+  {#if learnTarget}
+    <div class="learn">
+      <Button variant="secondary" onclick={() => { learnedNote = ''; learning = true; }} tip="Uses what worked and what got skipped this round to conjure better words for your pack">
+        🧙 Learn for “{learnTarget.pack.name}”
+      </Button>
+      {#if learnedNote}<p class="learned" role="status">{learnedNote}</p>{/if}
+    </div>
   {/if}
 
   {#if session.rounds.length > 1}
@@ -84,6 +148,7 @@
     </div>
   {/snippet}
 </Screen>
+{/if}
 
 <style>
   .hero { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-2) 0; }
@@ -123,4 +188,6 @@
   .rd { flex: 1; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rs { font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
   .row2 { display: flex; gap: var(--s-2); }
+  .learn { display: flex; flex-direction: column; gap: var(--s-1); }
+  .learned { margin: 0; color: var(--c-good); font-weight: 600; font-size: 0.9rem; }
 </style>

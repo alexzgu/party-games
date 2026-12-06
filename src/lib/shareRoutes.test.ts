@@ -20,7 +20,7 @@ describe('a save that adds to a saved pack', () => {
 
   it('is in every pack editor with Add more', () => {
     expect(editors.map(([path]) => path.split('/').slice(-2).join('/')).sort()).toEqual([
-      'components/ListPackEditor.svelte', 'dial/PackEditor.svelte', 'forehead/DeckEditor.svelte', 'gibberish/PackEditor.svelte',
+      'components/ListPackEditor.svelte', 'dial/PackEditor.svelte', 'forehead/DeckEditor.svelte', 'forehead/Results.svelte', 'gibberish/PackEditor.svelte',
       'quick/PackEditor.svelte', 'quiz/BoardEditor.svelte', 'snark/PackEditor.svelte', 'taboo/PackEditor.svelte',
     ]);
   });

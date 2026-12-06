@@ -17,14 +17,17 @@
   import { active } from './logic';
   import HostLobby from './HostLobby.svelte';
   import HostStage from './HostStage.svelte';
+  import LocalPlay from './LocalPlay.svelte';
   import Rules from './Rules.svelte';
 
   const fixed = $derived(route.params.get('demo'));
   const game = $derived(host.game);
-  const v = $derived(fixed ? demo(fixed, false) : game ? view(game, host.now) : null);
+  const v = $derived(fixed ? demo(fixed, false) : game ? view(game, host.now, undefined, { spectators: host.spectatorCount }) : null);
+  const localV = $derived(!fixed && host.localPid && game ? view(game, host.now, host.localPid, { spectators: host.spectatorCount }) : null);
   const code = $derived(fixed ? 'GFSH' : game?.code ?? '');
   const playing = $derived(!!v && v.phase !== 'lobby' && v.phase !== 'over');
   let confirm = $state(false);
+  let leavingSeat = $state(false);
   let connection = $state(false);
   let showPlayers = $state(false);
   let brokerChanged = $state(0);
@@ -70,6 +73,9 @@
       {#if playing}
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v?.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v?.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v?.phase === 'turn' ? 'Asks for the player whose turn it is: a random card of theirs from a random player' : 'Moves on without waiting'}>{v?.phase === 'turn' ? 'Ask for them' : 'Next'}</Button>
+        {#if !fixed && host.localPid}
+          <Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Step out of the game and hand host to the oldest remaining player; this screen stays open as a spectator">Leave seat</Button>
+        {/if}
         <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
       {/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
@@ -84,6 +90,10 @@
   {#if v}
     {#if v.phase === 'lobby'}
       <HostLobby {v} {code} demo={!!fixed} {brokerChanged} online={fixed ? undefined : host.online} onkick={fixed ? undefined : askKick} onrebroker={rebroker} />
+    {:else if localV && host.localPid}
+      <LocalPlay v={localV} pid={host.localPid} remaining={localV.left} refusals={host.localRefusals}
+        onask={(at, to, rank) => host.askLocal(at, to, rank)}
+        onagain={() => host.rematch()} onclose={() => (confirm = true)} />
     {:else}
       <HostStage {v} online={fixed ? undefined : host.online}
         onnext={() => { if (!fixed) host.skip(); }} onagain={() => { if (!fixed) host.rematch(); }} onclose={() => (confirm = true)} />
@@ -96,6 +106,13 @@
     <p>This closes room {code} and sends everyone’s phone back to the start.{playing ? ' The game ends.' : ''}</p>
     <Button variant="danger" onclick={() => { if (!fixed) host.close(); back('/fish'); }}>Close</Button>
     <Button variant="secondary" onclick={() => (confirm = false)}>{playing ? 'Keep playing' : 'Stay'}</Button>
+  </Popup>
+{/if}
+{#if leavingSeat}
+  <Popup title="Leave your seat?" onclose={() => (leavingSeat = false)}>
+    <p>Your cards go back into the pool and the oldest remaining player becomes the new host. This screen stays open as a spectator so everyone else can keep playing.</p>
+    <Button variant="danger" onclick={() => { host.leaveLocal(); leavingSeat = false; }}>Leave seat</Button>
+    <Button variant="secondary" onclick={() => (leavingSeat = false)}>Keep playing</Button>
   </Popup>
 {/if}
 {#if connection}<Connection onclose={() => (connection = false)} onchange={rebroker} />{/if}

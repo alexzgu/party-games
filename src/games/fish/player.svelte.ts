@@ -1,7 +1,7 @@
 import { PhoneLink } from '../../lib/room/phone-link.svelte';
 import type { Rank } from '../../lib/cards/deck';
 import { LatestAsk } from './asks';
-import type { ToHost } from './protocol';
+import type { HostCmd, ToHost } from './protocol';
 import type { View } from './view';
 
 const asks = new LatestAsk();
@@ -23,3 +23,6 @@ export const phone = new PhoneLink<ToHost, View>('fish', {
 export function ask(at: number, to: string, rank: Rank): void {
   phone.send(asks.set({ t: 'ask', at, to, rank }));
 }
+
+/** Sends a host control command when this phone is the current host (oldest active player). */
+export const hostCmd = (cmd: HostCmd) => phone.send({ t: 'host', cmd });

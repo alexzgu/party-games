@@ -2,6 +2,7 @@
 // table is public: every player's card count and books, the pool's count (never its order), whose
 // turn it is and the recent events, as at a real table.
 import { sortHand, type Card, type Rank } from '../../lib/cards/deck';
+import { leaderPid } from '../../lib/room/roles';
 import * as L from './logic';
 
 /** A player at the table: how many cards they hold and the books they laid down. */
@@ -26,6 +27,12 @@ export type View = {
   shown?: L.Event[];
   /** The last few events, oldest first. */
   log: L.Event[];
+  /** Current host player id (oldest active human player), if any. */
+  hostPid?: string;
+  /** Number of connected spectator screens watching the table. */
+  spectators?: number;
+  /** True when this view is for a read-only spectator screen (no private hand). */
+  spectator?: true;
   // This phone only:
   /** Its own hand, sorted by rank, then suit. */
   hand?: Card[];
@@ -54,16 +61,20 @@ function own(g: L.Game, pid: string): Partial<View> {
   return v;
 }
 
-export function view(g: L.Game, now: number, pid?: string): View {
+export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: boolean; spectators?: number }): View {
   const v: View = {
     phase: g.phase, at: g.at, left: L.left(g, now), paused: g.paused !== null,
     total: g.phase === 'turn' ? g.settings.seconds * 1000 : g.phase === 'show' ? L.SHOW_MS : 0,
     players: table(g).map((p) => seat(g, p)), pool: g.pool.length, log: g.log,
   };
+  const leader = leaderPid(g.players, g.kicked);
+  if (leader) v.hostPid = leader;
+  if (opts?.spectators) v.spectators = opts.spectators;
+  if (opts?.spectator) v.spectator = true;
   if (g.turn && (g.phase === 'turn' || g.phase === 'show')) v.turn = g.turn;
   if (g.phase === 'show') {
     const next = L.upcoming(g);
     Object.assign(v, { shown: g.shown, ...(next ? { next } : {}) });
   }
-  return pid ? { ...v, ...own(g, pid) } : v;
+  return pid && !opts?.spectator ? { ...v, ...own(g, pid) } : v;
 }

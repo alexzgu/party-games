@@ -21,6 +21,13 @@
   const s = $derived(host.game?.settings ?? DEFAULT_SETTINGS);
   const rules = $derived(`${v.players.length >= MIN_PLAYERS ? `${handSize(v.players.length)} cards each · ` : ''}${s.seconds ? `${s.seconds} s per turn` : 'No time limit'}`);
   const need = $derived(Math.max(0, MIN_PLAYERS - v.players.length));
+  const localSeat = $derived(!demo && host.localPid ? v.players.find((p) => p.pid === host.localPid) : null);
+  const remoteSpecs = $derived(demo ? 0 : host.spectators.size);
+  let joinErr = $state('');
+
+  function joinHere() {
+    joinErr = host.joinLocal() ?? '';
+  }
 </script>
 
 <main class="lobby">
@@ -31,7 +38,19 @@
     <p class="muted">Scan the code or choose Join in {gameName('fish')}.</p>
   </section>
   <section class="room">
-    <h2>Players · {v.players.length} / {MAX_PLAYERS}</h2>
+    <h2>Players · {v.players.length} / {MAX_PLAYERS}{#if remoteSpecs} · 👀 {remoteSpecs}{/if}</h2>
+    {#if !demo}
+      <div class="self">
+        {#if localSeat}
+          <span>Playing here as <b>{localSeat.name}</b>{#if v.hostPid === localSeat.pid} (Host){/if}</span>
+          <Button size="sm" variant="ghost" onclick={() => host.leaveLocal()} tip="Switch this screen to a read-only spectator / TV table view">Spectate instead</Button>
+        {:else}
+          <span>👀 This screen is spectating</span>
+          <Button size="sm" variant="secondary" disabled={v.players.length >= MAX_PLAYERS} onclick={joinHere} tip="Take a seat and play right from this device">Join as player</Button>
+        {/if}
+      </div>
+      {#if joinErr}<p class="bad" role="alert">{joinErr}</p>{/if}
+    {/if}
     {#if v.players.length}<LobbySeats players={v.players} {online} {onkick} />
     {:else}<p class="empty muted">Waiting for players. Scan the code or type it on the join screen.</p>{/if}
     {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} />{/if}
@@ -52,6 +71,8 @@
   .qr { text-align: center; justify-items: center; }
   .code-box { display: grid; place-items: center; max-width: 100%; padding: var(--s-2); border-radius: var(--r-lg); background: white; }
   .qr strong { color: var(--accent); font: 800 clamp(2.6rem, calc(7vw * var(--text-scale)), 5rem)/1 var(--font-display); letter-spacing: 0.14em; }
-  .summary, .empty { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--bg-sunk); color: var(--text-dim); }
+  .summary, .empty, .self { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--bg-sunk); color: var(--text-dim); flex-wrap: wrap; }
+  .self b { color: var(--accent); }
+  .bad { margin: 0; color: var(--bad-ink); font-weight: 600; font-size: 0.9rem; }
   @media (max-width: 760px) { .lobby { grid-template-columns: 1fr; } }
 </style>

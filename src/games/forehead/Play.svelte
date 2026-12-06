@@ -70,7 +70,7 @@
     return motion.live && (quarter ? winH > winW : winW > winH);
   });
 
-  const opened = openPlay(start, dealer.next);
+  const opened = openPlay(start, dealer.next, dealer.packOf);
   if (opened.round !== start) setRound(opened.round);
   if (opened.out) end('out');
 
@@ -131,7 +131,7 @@
   function score(ok: boolean) {
     if (pause || ending || locked || !game.round?.current) return;
     const next = dealer.next() ?? null;
-    setRound({ ...mark(game.round, ok, next), remainingMs: Math.round(remaining) });
+    setRound({ ...mark(game.round, ok, next, next ? dealer.packOf(next) : undefined), remainingMs: Math.round(remaining) });
     if (ok) { sfx.correct(); haptic.correct(); } else { sfx.pass(); haptic.pass(); }
     const n = ++flashN;
     flash = { ok, n };

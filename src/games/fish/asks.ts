@@ -3,4 +3,4 @@
 import { LatestMove } from '../../lib/room/latest';
 import type { ToHost } from './protocol';
 
-export class LatestAsk extends LatestMove<ToHost> {}
+export class LatestAsk extends LatestMove<Extract<ToHost, { at: number }>> {}

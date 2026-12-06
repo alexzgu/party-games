@@ -3,10 +3,11 @@ import { LatestAsk } from './asks';
 import type { ToHost } from './protocol';
 import type { View } from './view';
 
+type AskMsg = Extract<ToHost, { at: number }>;
 const turn = (at: number): View => ({ phase: 'turn', at, left: 20_000, total: 30_000, paused: false, players: [], pool: 10, log: [], turn: 'me' });
-const ask = (to: string, rank: number): ToHost => ({ t: 'ask', at: 4, to, rank });
+const ask = (to: string, rank: number): AskMsg => ({ t: 'ask', at: 4, to, rank });
 /** What a reconnecting phone would send again: its queue, pruned by `keep` against the host's fresh view. */
-const resent = (asks: LatestAsk, queue: ToHost[], v: View) => queue.filter((m) => asks.keep(m, v));
+const resent = (asks: LatestAsk, queue: AskMsg[], v: View) => queue.filter((m) => asks.keep(m, v));
 
 describe('Go Fish asks a phone keeps', () => {
   it('keep only the latest ask, for its own turn', () => {

@@ -24,6 +24,7 @@
     noun,
     range = null,
     steerHint = 'e.g. more 90s ones, harder',
+    initialSteer = '',
     ask,
     keyOf,
     item,
@@ -45,6 +46,8 @@
     /** The cap control; null when `size` asks instead (Big Board). */
     range?: CapRange | null;
     steerHint?: string;
+    /** Optional starting steer text (e.g. "Learn from this round" pre-fills what worked and what got skipped). */
+    initialSteer?: string;
     /** Asks the wizard for `count` more, never one of `avoid` (already on this screen); resolves to how many came. */
     ask: (o: MoreRun<T>) => Promise<number>;
     keyOf: (t: T) => string;
@@ -70,7 +73,8 @@
   let count = $state<Cap>(range ? null : 1);
   /** What Fizzwick is told for the cap (no cap control: exactly the count, which the game's own ask sets). */
   const amount = $derived(range ? amountFor(count, range) : exactly(count ?? 1));
-  let steer = $state('');
+  // svelte-ignore state_referenced_locally
+  let steer = $state(initialSteer);
   let phase = $state<'form' | 'review'>('form');
   let items = $state<T[]>([]);
   let streaming = $state(false);

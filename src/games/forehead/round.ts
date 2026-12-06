@@ -2,7 +2,7 @@
 import { makeBag } from '../../lib/bag';
 import type { WordDeck } from '../../lib/content';
 
-export interface Shown { word: string; ok: boolean }
+export interface Shown { word: string; ok: boolean; packId?: string }
 export type Phase = 'ready' | 'play' | 'results';
 export type EndReason = 'time' | 'out' | 'quit';
 
@@ -17,6 +17,8 @@ export interface Round {
   shown: Shown[];
   /** The word on screen right now (not yet in `shown`). */
   current: string | null;
+  /** Which pack dealt `current` (for "Learn from a round"). */
+  currentPackId?: string;
   remainingMs: number;
   phase: Phase;
   ended?: EndReason;
@@ -49,19 +51,22 @@ export const toggle = (shown: readonly Shown[], i: number): Shown[] =>
   shown.map((s, j) => (j === i ? { ...s, ok: !s.ok } : s));
 
 /** Records the word on screen and moves to the next one. */
-export function mark(round: Round, ok: boolean, next: string | null): Round {
-  const shown = round.current ? [...round.shown, { word: round.current, ok }] : round.shown;
-  return { ...round, shown, current: next };
+export function mark(round: Round, ok: boolean, next: string | null, nextPackId?: string): Round {
+  const entry: Shown | null = round.current
+    ? (round.currentPackId ? { word: round.current, ok, packId: round.currentPackId } : { word: round.current, ok })
+    : null;
+  const shown = entry ? [...round.shown, entry] : round.shown;
+  return { ...round, shown, current: next, currentPackId: next ? nextPackId : undefined };
 }
 
 /**
  * Puts the first word on screen when play opens. `out` is true when there is nothing to
  * deal (empty or deleted decks): the round must end right away instead of waiting forever.
  */
-export function openPlay(round: Round, next: () => string | undefined): { round: Round; out: boolean } {
+export function openPlay(round: Round, next: () => string | undefined, packOf?: (word: string) => string | undefined): { round: Round; out: boolean } {
   if (round.current) return { round, out: false };
   const first = next();
-  return first ? { round: { ...round, current: first }, out: false } : { round, out: true };
+  return first ? { round: { ...round, current: first, currentPackId: packOf?.(first) }, out: false } : { round, out: true };
 }
 
 /**
@@ -82,7 +87,7 @@ const keyOf = (w: string) => w.trim().toLowerCase();
 export function makeDealer(decks: readonly WordDeck[], alreadyShown: readonly string[] = [], rand: () => number = Math.random) {
   const pools = decks
     .filter((d) => d.words.length > 0)
-    .map((d) => ({ size: d.words.length, words: d.words, bag: makeBag('forehead:' + d.id, d.words, keyOf) }));
+    .map((d) => ({ id: d.id, size: d.words.length, words: d.words, bag: makeBag('forehead:' + d.id, d.words, keyOf) }));
   type Pool = (typeof pools)[number];
   /** Which pool dealt each word, so putting one back reaches the right bag. */
   const dealtBy = new Map<string, Pool>();
@@ -108,9 +113,18 @@ export function makeDealer(decks: readonly WordDeck[], alreadyShown: readonly st
           return w;
         }
       }
-      const left = decks.flatMap((d) => d.words).find((w) => !shown.has(keyOf(w)));
-      if (left) shown.add(keyOf(left));
-      return left;
+      const left = decks.flatMap((d) => d.words.map((w) => ({ w, id: d.id }))).find((x) => !shown.has(keyOf(x.w)));
+      if (left) {
+        shown.add(keyOf(left.w));
+        const p = pools.find((x) => x.id === left.id);
+        if (p) dealtBy.set(keyOf(left.w), p);
+        return left.w;
+      }
+      return undefined;
+    },
+    /** Which pack id dealt `word`, if known. */
+    packOf(word: string): string | undefined {
+      return dealtBy.get(keyOf(word))?.id;
     },
     /**
      * The word on screen when the round ended was never played: it goes back into its deck, unseen.
