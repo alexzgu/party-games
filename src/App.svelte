@@ -34,6 +34,7 @@
     trivia: () => import('./games/trivia/Game.svelte'),
     likely: () => import('./games/likely/Game.svelte'),
     big2: () => import('./games/big2/Game.svelte'),
+    holdem: () => import('./games/holdem/Game.svelte'),
   };
 
   const segment = $derived(route.path.split('/').filter(Boolean)[0] ?? '');
