@@ -2,11 +2,11 @@
 // route, nothing else. Models and the token cap come from src/lib/wizard.ts, the app's own list.
 // No betas and no `fallbacks`: a fallback could run a model the server did not choose, billed
 // on top of the first, against one reservation. So one request here is one model run.
-import { EFFORTS, SERVER_MAX_TOKENS } from '../../src/lib/wizard';
+import { EFFORTS, LEGACY_MODELS, SERVER_MAX_TOKENS } from '../../src/lib/wizard';
 
 export const MAX_BODY_BYTES = 64 * 1024;
 export const MAX_MESSAGES = 8;
-export const MODELS: readonly string[] = EFFORTS.map((e) => e.id);
+export const MODELS: readonly string[] = [...EFFORTS.map((e) => e.id), ...LEGACY_MODELS];
 const EFFORT_LEVELS = ['low', 'medium', 'high'];
 const FIELDS = new Set(['model', 'max_tokens', 'system', 'messages', 'stream', 'output_config']);
 

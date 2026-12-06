@@ -1,10 +1,10 @@
 import { PhoneLink } from '../../lib/room/phone-link.svelte';
 import { LatestMove } from '../../lib/room/latest';
 import type { Card } from '../../lib/cards/deck';
-import type { ToHost } from './protocol';
+import type { HostCmd, ToHost } from './protocol';
 import type { View } from './view';
 
-const moves = new LatestMove<ToHost>();
+const moves = new LatestMove<Extract<ToHost, { at: number }>>();
 
 /** The host turned down this phone's last move (counted, so each one is noticed). */
 class Refusals { count = $state(0); }
@@ -24,3 +24,6 @@ export const playCards = (at: number, cards: readonly Card[]) => phone.send(move
 
 /** Passes on the turn in play (`at`). */
 export const pass = (at: number) => phone.send(moves.set({ t: 'pass', at }));
+
+/** Sends a host control command when this phone is the current host (oldest active player). */
+export const hostCmd = (cmd: HostCmd) => phone.send({ t: 'host', cmd });

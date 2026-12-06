@@ -708,10 +708,9 @@ preview, past its list too) and ticks the new pack, as before.
 
 ## Shared behaviour
 
-- **Home** (`#/`): the pinned header (🎲 Party Box, History, Settings), then two large rows of the
-  same look: "🎉 Games" ("15 party games", the number in `GAMES`) opens the Games page, and, while
-  the Community library is on, "🌍 Community packs" ("Browse packs friends made") opens the
-  Community page with fresh lists. Without it, the Games row stands alone. Install help at the foot.
+- **Home** (`#/`): the pinned header (🎲 Party Box, plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), and **Card Games** ("Everyone plays on their own device"). A "Filter & sort all games" button opens `#/games`, with Install help at the foot.
+- **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows up to 3 unowned, unskipped popular Community packs for that game with one-tap `+ Get` and `Browse all →`.
+- **Host-can-play & Spectators** (`src/lib/room/roles.ts`, Big 2 first): the room creator joins automatically as the first player (and host) via a local `HostLink` seat (`LocalPlay.svelte`), or can toggle to a read-only Spectator (table) view; if the current host leaves, the oldest remaining active human player (`leaderPid`) automatically becomes host and receives Start/Pause/Play-for-them/Rematch controls on their phone (`{ t: 'host', cmd }`). Zero or more devices can join as read-only spectators (`👀 Watch as spectator` in `JoinRoom.svelte`) to view `HostStage.svelte` with no private hands.
 - **Games page** (`#/games`, `src/pages/Games.svelte`; Back returns to Home): every game in `GAMES`
   as a large row (emoji, name in its colour, player count; no blurbs). Above them: the order
   (Default, the order of `GAMES`; A–Z; Recent, the games last opened from this page first and the

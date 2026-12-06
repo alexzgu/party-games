@@ -1,17 +1,19 @@
 // Fizzwick the Wizard is how players see live generation. How hard he tries picks the model.
 
 export const EFFORTS = [
-  // `fallback`: the API may switch to another model when this one is overloaded (server-side
-  // fallback). Haiku 5.5 has none (Anthropic's refusals-and-fallback docs), so it never asks.
-  { id: 'claude-haiku-5-5', emoji: '🥱', label: 'Half-asleep', hint: 'Quick and cheap, a bit lazy.', fallback: false },
-  { id: 'claude-sonnet-5-5', emoji: '☕', label: 'Had his coffee', hint: 'Good ideas, fairly quick.', fallback: true },
-  { id: 'claude-opus-5-5', emoji: '🔮', label: 'Full beard power', hint: 'His best ideas; takes longest.', fallback: true },
+  // Model-only Fast vs. Thorough toggle. `fallback`: server-side fallback when overloaded.
+  { id: 'claude-sonnet-5-5', emoji: '⚡', label: 'Fast', hint: 'Quick ideas, ready in seconds.', fallback: true },
+  { id: 'claude-opus-5-5', emoji: '🔮', label: 'Thorough', hint: 'Full beard power — his best ideas, takes a bit longer.', fallback: true },
 ] as const;
+
+/** Older models still accepted by the worker for cached phones, but no longer shown in the UI. */
+export const LEGACY_MODELS = ['claude-haiku-5-5'] as const;
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 
-/** The model to use for a stored choice; anything unknown (an old or retired id) gets the default. */
+/** The model to use for a stored choice; legacy Haiku maps to Fast, anything unknown gets the default. */
 export function modelFor(stored: string): string {
+  if (stored === 'claude-haiku-5-5') return 'claude-sonnet-5-5';
   return EFFORTS.some((e) => e.id === stored) ? stored : DEFAULT_MODEL;
 }
 

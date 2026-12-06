@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EFFORTS, SERVER_MAX_TOKENS } from '../../src/lib/wizard';
+import { EFFORTS, LEGACY_MODELS, SERVER_MAX_TOKENS } from '../../src/lib/wizard';
 import { apiVersion, checkBetas, checkMessageBody, MAX_BODY_BYTES, MODELS, readLimited } from './validate';
 
 /** What src/lib/claude.ts sends on the magic-words route (the SDK adds stream: true). */
@@ -10,8 +10,8 @@ const APP_BODY = {
 const check = (over: Record<string, unknown>) => checkMessageBody(JSON.stringify({ ...APP_BODY, ...over }));
 
 describe('wizard request checks', () => {
-  it("allows exactly the app's models", () => {
-    expect(MODELS).toEqual(EFFORTS.map((e) => e.id));
+  it("allows exactly the app's models (plus legacy models for cached phones)", () => {
+    expect(MODELS).toEqual([...EFFORTS.map((e) => e.id), ...LEGACY_MODELS]);
   });
   it('accepts what the app sends', () => {
     expect(checkMessageBody(JSON.stringify(APP_BODY))).toEqual({ ok: true, value: APP_BODY });

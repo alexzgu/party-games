@@ -22,7 +22,7 @@
   {:else if sub === 'join'}<Phone />
   {:else if sub === 'settings'}<HostSettings onback={() => back('/big2/host')} />
   {:else}<StartRoom game="big2" open={host.game ?? loadGame()} me={phone.me} rules={Rules}
-    about="2 to 4 players, each holding their cards on their own phone, and a screen everyone can see as the table." />{/if}
+    about="2 to 4 players on their own phones — the first player hosts and plays too, and extra screens can watch as spectators." />{/if}
 </div>
 
 <style>

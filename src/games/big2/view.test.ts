@@ -13,7 +13,7 @@ function dealt(n = 3) {
 }
 
 /** The fields each part of a view may have: only `hand`, `table`, `first` and events' plays hold cards. */
-const VIEW = ['phase', 'at', 'left', 'total', 'paused', 'deal', 'deals', 'scored', 'players', 'turn', 'table', 'first', 'result', 'log', 'hand'];
+const VIEW = ['phase', 'at', 'left', 'total', 'paused', 'deal', 'deals', 'scored', 'players', 'turn', 'table', 'first', 'result', 'log', 'hostPid', 'spectators', 'spectator', 'hand'];
 const SEAT = ['pid', 'name', 'cards', 'points', 'passed', 'out', 'watching'];
 
 /** Every hidden card a view shows: its own hand; the table, first card and events are face up for everyone. */
@@ -28,6 +28,8 @@ describe('Big 2 views', () => {
     const g = dealt();
     const a = view(g, 1, 'p0');
     expect(a.hand).toEqual(sortBig2(g.hands.p0));
+    expect(a.hostPid).toBe('p0');
+    expect(view(g, 1, 'p0', { spectator: true }).hand).toBeUndefined();
     expect([view(g, 1).hand, a.players.map((p) => p.cards)]).toEqual([undefined, [13, 13, 13]]);
     expect(JSON.stringify(a)).not.toMatch(/aside|deck|rest/);
   });

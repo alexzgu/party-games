@@ -2,6 +2,7 @@
   import type { PackGameId } from '../app.config';
   import ListTools from './ListTools.svelte';
   import PackFile from './PackFile.svelte';
+  import CommunityPreviewStrip from './CommunityPreviewStrip.svelte';
   import PinnedPanel from './PinnedPanel.svelte';
   import { afterImport, findEntries, pickedLine, tapped, type PackEntry } from '../lib/packList';
   import type { SortKey } from '../lib/listing';
@@ -168,6 +169,7 @@
       </li>
     {/if}
   </ul>
+  {#if !searching}<CommunityPreviewStrip {game} onimported={imported} />{/if}
   {#if footNote}<p class="note">{footNote}</p>{/if}
 
   {#snippet foot()}<PackFile {game} {onmake} onimported={imported} />{/snippet}

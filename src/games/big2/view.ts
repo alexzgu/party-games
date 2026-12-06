@@ -2,6 +2,7 @@
 // table is public: every player's card count, points and whether they passed, the play on the
 // table face up, whose turn it is and the recent events. Nobody sees the set-aside cards.
 import type { Card } from '../../lib/cards/deck';
+import { leaderPid } from '../../lib/room/roles';
 import type { Kind } from './combos';
 import { sortBig2 } from './order';
 import * as L from './logic';
@@ -36,6 +37,12 @@ export type View = {
   result?: L.Result;
   /** The last few events, oldest first. */
   log: L.Event[];
+  /** Current host player id (oldest active human player), if any. */
+  hostPid?: string;
+  /** Number of connected spectator screens watching the table. */
+  spectators?: number;
+  /** True when this view is for a read-only spectator screen (no private hand). */
+  spectator?: true;
   // This phone only:
   /** Its own hand, in Big 2 order (3 low, 2 high). */
   hand?: Card[];
@@ -56,16 +63,20 @@ function table(g: L.Game): L.Player[] {
   return [...g.roster.map(byPid), ...L.active(g).filter((p) => !g.roster.includes(p.pid))];
 }
 
-export function view(g: L.Game, now: number, pid?: string): View {
+export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: boolean; spectators?: number }): View {
   const v: View = {
     phase: g.phase, at: g.at, left: L.left(g, now), paused: g.paused !== null,
     total: g.phase === 'turn' ? g.settings.seconds * 1000 : g.phase === 'result' ? L.RESULT_MS : 0,
     deal: g.deal, deals: g.settings.deals, scored: g.scored, players: table(g).map((p) => seat(g, p)), log: g.log,
   };
+  const leader = leaderPid(g.players, g.kicked);
+  if (leader) v.hostPid = leader;
+  if (opts?.spectators) v.spectators = opts.spectators;
+  if (opts?.spectator) v.spectator = true;
   if (g.phase === 'turn' && g.turn) v.turn = g.turn;
   if (g.phase === 'turn' && g.table) v.table = { by: g.table.by, cards: g.table.combo.cards, kind: g.table.combo.kind };
   if (g.phase === 'turn' && g.first !== null) v.first = g.first;
   if ((g.phase === 'result' || g.phase === 'over') && g.result) v.result = g.result;
-  if (pid && g.phase === 'turn' && L.playing(g, pid)) v.hand = sortBig2(L.hand(g, pid));
+  if (pid && !opts?.spectator && g.phase === 'turn' && L.playing(g, pid)) v.hand = sortBig2(L.hand(g, pid));
   return v;
 }

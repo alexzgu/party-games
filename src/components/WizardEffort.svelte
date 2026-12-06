@@ -29,7 +29,7 @@
 
 {#if hasKey()}
   <div class="effort">
-    <span class="lbl" id="wizard-effort">How hard Fizzwick tries</span>
+    <span class="lbl" id="wizard-effort">Fizzwick’s pace</span>
     <div class="seg" role="radiogroup" aria-labelledby="wizard-effort">
       {#each EFFORTS as e (e.id)}
         <button type="button" role="radio" aria-checked={e.id === current} class:on={e.id === current} onclick={() => pick(e.id)} data-tip={e.hint}>
@@ -46,7 +46,7 @@
 <style>
   .effort { display: flex; flex-direction: column; gap: var(--s-1); }
   .lbl { font-weight: 600; color: var(--text-dim); font-size: 0.92rem; }
-  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--bg-sunk); border-radius: var(--r-md); border: 1.5px solid var(--line); }
+  .seg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 4px; background: var(--bg-sunk); border-radius: var(--r-md); border: 1.5px solid var(--line); }
   button {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     min-height: var(--tap-lg); padding: var(--s-2) var(--s-1); border: 0; border-radius: calc(var(--r-md) - 4px);

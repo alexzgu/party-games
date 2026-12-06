@@ -88,6 +88,18 @@
   let overflow = $state(new Set<string>());
   /** "Keep all" was tapped: nothing more is crossed out for the cap. */
   let keepAll = $state(false);
+  /** Warn once before asking Fizzwick for more when he already stopped naturally on strong matches. */
+  let warnMore = $state(false);
+
+  function askMore() {
+    if (!onmore || writing) return;
+    if (!cut && items.length > 0 && !warnMore) {
+      warnMore = true;
+      return;
+    }
+    warnMore = false;
+    onmore();
+  }
   /** Items new on screen, judged against the cap once (not reactive: only arrivals are judged). */
   const arrivals = new CapArrivals();
   /** A first run, More or Top up is writing: the only arrivals the cap crosses out (a change or a fix brings replacements). */
@@ -173,9 +185,18 @@
     {/if}
     {#if share && goes && parts > 1}<p class="quiet">Too many for one pack: saved as {parts} packs on this phone, not shared</p>
     {:else if share && goes}<ShareLine choice={share} what={packPayload(share.game, goes)} brief={packPayload(share.game, goes, true)} />{/if}
+    {#if warnMore && !writing}
+      <div class="exhaust" role="status">
+        <p>Fizzwick already stopped after his strongest matches for this topic. Asking for more may pad with weaker or stretched picks.</p>
+        <div class="row">
+          <Button size="sm" variant="secondary" onclick={askMore}>Conjure more anyway</Button>
+          <Button size="sm" variant="ghost" onclick={() => (warnMore = false)}>Never mind</Button>
+        </div>
+      </div>
+    {/if}
     <Button onclick={() => onsave(kept)} disabled={kept.length === 0 || writing} size="lg" tip="Keeps these and leaves out the dropped ones">{saveLabel} {kept.length}</Button>
     <div class="row">
-      {#if onmore}<Button variant="secondary" onclick={() => onmore()} disabled={writing} tip="Asks Fizzwick for another batch to add to these">More</Button>{/if}
+      {#if onmore}<Button variant="secondary" onclick={askMore} disabled={writing} tip="Asks Fizzwick for another batch to add to these">More</Button>{/if}
       <Button variant="ghost" onclick={() => (fix?.busy ? fix.stop() : oncancel())} tip={fix?.busy ? 'Stops Fizzwick; your cards stay as they were' : streaming ? (stopPutsBack ? 'Stops Fizzwick and brings back your list as it was' : 'Stops Fizzwick; what is written so far stays') : 'Throws all of these away and goes back'}>{writing ? 'Stop' : 'Discard all'}</Button>
     </div>
   </div>
@@ -197,4 +218,10 @@
   .capline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin-top: calc(-1 * var(--s-2)); padding-top: var(--s-2); background: var(--bg); }
   .divider { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--text-faint); font-size: 0.8rem; }
   .divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+  .exhaust {
+    padding: var(--s-3); border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--c-pass) 14%, var(--surface)); border: 1.5px solid color-mix(in srgb, var(--c-pass) 45%, var(--line));
+    display: flex; flex-direction: column; gap: var(--s-2);
+  }
+  .exhaust p { margin: 0; font-size: 0.9rem; color: var(--text); }
 </style>

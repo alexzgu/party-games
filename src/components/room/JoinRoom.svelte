@@ -8,20 +8,22 @@
   import { back } from '../../lib/router.svelte';
   import { cleanCode, isCode } from '../../lib/room/code';
   import { joinName } from '../../lib/username';
+  import { SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
   import type { BaseView, PhoneLink } from '../../lib/room/phone-link.svelte';
 
   // A table game's join form (Go Fish, Big 2): the room code and the player's name.
-  let { game, phone, nameMax, rules: Rules, code: initial, fixed }: {
-    game: GameId; phone: PhoneLink<{ t: string }, BaseView>; nameMax: number; rules: Component; code: string; fixed: boolean;
+  let { game, phone, nameMax, rules: Rules, code: initial, fixed, allowSpectate = false }: {
+    game: GameId; phone: PhoneLink<{ t: string }, BaseView>; nameMax: number; rules: Component; code: string; fixed: boolean; allowSpectate?: boolean;
   } = $props();
   // svelte-ignore state_referenced_locally
   let code = $state(cleanCode(initial));
   // The phone's username, or after a refused join what was typed for it, so it can be fixed.
   // svelte-ignore state_referenced_locally
-  let name = $state(joinName(nameMax, phone.stopped ? phone.me?.name : ''));
+  let name = $state(joinName(nameMax, phone.stopped && phone.me?.name !== SPECTATOR_JOIN_NAME ? phone.me?.name : ''));
   // Trying, or connected and waiting for the host's first screen: one Join is enough.
   const joining = $derived(!fixed && phone.link !== 'idle' && phone.link !== 'stopped');
   const ready = $derived(isCode(code) && !!name.trim() && !joining);
+  const canSpectate = $derived(allowSpectate && isCode(code) && !joining);
 </script>
 
 <Screen title="Join {gameName(game)}" onback={() => { if (!fixed) phone.leave(); back(`/${game}`); }}>
@@ -34,6 +36,11 @@
     }} placeholder="ABCD" autocapitalize="characters" autocomplete="off" /></label>
     <label>Your name <input bind:value={name} maxlength={nameMax} autocomplete="nickname" /></label>
     <button class="join" disabled={!ready}>{joining ? 'Joining…' : 'Join'}</button>
+    {#if allowSpectate}
+      <Button variant="secondary" disabled={!canSpectate} onclick={() => { if (canSpectate && !fixed) phone.join(code, SPECTATOR_JOIN_NAME); }} tip="Watch the table view on this screen without taking a seat">
+        👀 Watch as spectator
+      </Button>
+    {/if}
     {#if joining}<Button variant="secondary" onclick={() => phone.leave()}>Cancel</Button>{/if}
   </form>
   <ConnectionLink onchange={() => { if (joining && phone.me) phone.join(phone.me.code, phone.me.name); }} />

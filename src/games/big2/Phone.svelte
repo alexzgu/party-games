@@ -18,10 +18,11 @@
   import { demo, demoPick } from './demo';
   import { needIn } from './bot';
   import { fault } from './moves';
-  import { NAME_MAX } from './logic';
-  import { pass, phone, playCards, refusals } from './player.svelte';
+  import { MIN_PLAYERS, NAME_MAX } from './logic';
+  import { hostCmd, pass, phone, playCards, refusals } from './player.svelte';
   import { nameIn, selectionLine } from './labels';
   import DealResult from './DealResult.svelte';
+  import HostStage from './HostStage.svelte';
   import Rules from './Rules.svelte';
   import Standings from './Standings.svelte';
   import TablePlay from './TablePlay.svelte';
@@ -43,6 +44,7 @@
   // svelte-ignore state_referenced_locally
   let choice = $state<{ seat: string; cards: Card[]; sent?: number }>({ seat: fixed ? 'demo' : '', cards: demoPick(fixed) });
   const me = $derived(v?.players.find((p) => p.pid === pid));
+  const isHost = $derived(!fixed && !!v && !v.spectator && !!pid && v.hostPid === pid);
   const name = $derived(v ? nameIn(v) : () => '');
   const hand = $derived(v?.hand ?? []);
   const myTurn = $derived(!!v && v.phase === 'turn' && v.turn === pid && !!v.hand);
@@ -127,22 +129,49 @@
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}
-  {#key code}<JoinRoom game="big2" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={!!fixed} />{/key}
+  {#key code}<JoinRoom game="big2" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={!!fixed} allowSpectate />{/key}
+{:else if v.spectator}
+  <Screen title={gameName('big2')} onback={() => fixed ? back('/big2') : (leaving = true)}>
+    {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
+    <div class="spec-bar">
+      <span>👀 Spectating · Room {phone.me?.code ?? ''}</span>
+      <Button size="sm" variant="ghost" onclick={() => (leaving = true)}>Leave</Button>
+    </div>
+    {#if v.phase === 'lobby'}
+      <h2>Waiting for the deal</h2>
+      <p class="muted">You’re watching as a spectator. Cards will appear on this table screen once the game starts.</p>
+      <LobbySeats players={v.players} />
+    {:else}
+      <HostStage {v} onnext={() => {}} onagain={() => {}} onclose={() => (leaving = true)} />
+    {/if}
+  </Screen>
 {:else}
   <Screen title={gameName('big2')} onback={() => fixed ? back('/big2') : (leaving = true)} actions={v.phase === 'turn' && v.hand ? moveBar : undefined}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
     <div class="play" inert={v.paused}>
       {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
       <div class="me">
-        <p>{#if me}<b>{me.name}</b><span>&nbsp;·&nbsp;</span>{/if}<span>{v.phase === 'lobby' ? `Room ${fixed ? 'BGTW' : phone.me?.code ?? ''}` : v.phase === 'over' ? 'Game over' : `Deal ${v.deal} of ${v.deals}${me ? ` · ${me.points} ${me.points === 1 ? 'pt' : 'pts'}` : ''}`}</span></p>
+        <p>{#if me}<b>{me.name}</b>{#if isHost}<span class="host-pill">Host</span>{/if}<span>&nbsp;·&nbsp;</span>{/if}<span>{v.phase === 'lobby' ? `Room ${fixed ? 'BGTW' : phone.me?.code ?? ''}` : v.phase === 'over' ? 'Game over' : `Deal ${v.deal} of ${v.deals}${me ? ` · ${me.points} ${me.points === 1 ? 'pt' : 'pts'}` : ''}`}</span></p>
         <Timer left={remaining} total={v.total} paused={v.paused} size={40} />
       </div>
+      {#if isHost && (v.phase === 'turn' || v.phase === 'result')}
+        <div class="host-bar">
+          <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>{v.paused ? 'Resume' : 'Pause'}</Button>
+          <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>{v.phase === 'turn' ? 'Play for them' : 'Next deal'}</Button>
+        </div>
+      {/if}
       {#if v.phase === 'lobby'}
         <h2>You’re in!</h2>
-        <p class="muted">The cards are dealt from the host screen. Keep this screen open.</p>
+        <p class="muted">{isHost ? 'You’re the host — deal when everyone is ready.' : 'Waiting for the host to deal. Keep this screen open.'}</p>
         <LobbySeats players={v.players} />
+        {#if isHost}
+          <Button size="lg" disabled={v.players.length < MIN_PLAYERS} onclick={() => hostCmd('start')}>
+            {v.players.length < MIN_PLAYERS ? `Need ${MIN_PLAYERS - v.players.length} more` : `Deal for ${v.players.length} players`}
+          </Button>
+        {/if}
       {:else if v.phase === 'over'}
         <Standings {v} you={pid} />
+        {#if isHost}<Button size="lg" onclick={() => hostCmd('rematch')}>Play again</Button>{/if}
       {:else if v.phase === 'result'}
         <DealResult {v} {name} you={pid} />
         <p class="muted">The next deal starts in a moment.</p>
@@ -178,8 +207,11 @@
 <style>
   .play { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding-bottom: var(--s-2); }
   .me { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); color: var(--text-dim); }
-  .me p { display: flex; min-width: 0; white-space: nowrap; }
+  .me p { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
   .me b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent); font-family: var(--font-display); }
+  .host-pill { font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--accent); }
+  .host-bar, .spec-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
+  .spec-bar { color: var(--text-dim); font-weight: 700; }
   h2 { overflow-wrap: anywhere; }
   .status { display: grid; gap: var(--s-1); }
   .you { color: var(--accent); }

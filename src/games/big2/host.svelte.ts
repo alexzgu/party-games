@@ -1,22 +1,48 @@
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
 import { seatIn } from '../../lib/room/seats';
+import { isSpectatorJoin, leaderPid } from '../../lib/room/roles';
+import { joinName } from '../../lib/username';
 import { record } from '../../lib/history';
 import { Bots, isBot } from '../../lib/room/bots';
+import type { Card } from '../../lib/cards/deck';
 import { big2Brain } from './bot';
 import * as L from './logic';
 import { readToHost } from './protocol';
-import { view } from './view';
+import { view, type View } from './view';
 import * as store from './store';
 
 class Session {
   game = $state.raw<L.Game | null>(null);
   now = $state(Date.now());
+  /** When the room creator is playing on this device: their local seat pid, view and refusal count. */
+  localPid = $state<string | null>(null);
+  localView = $state.raw<View | null>(null);
+  localRefusals = $state(0);
+  /** Remote spectator connection pids (receive table view only, never take a player seat). */
+  spectators = $state.raw<ReadonlySet<string>>(new Set());
   private timer?: ReturnType<typeof setInterval>;
   private lastSkip = -Infinity;
   readonly link = new HostLink('big2', {
     hello: (pid, name, online) => {
       if (!this.game) return { error: 'This room is closed.' };
+      if (isSpectatorJoin(name)) {
+        return {
+          pid,
+          name: 'Spectator',
+          fresh: !this.spectators.has(pid),
+          then: () => {
+            if (!this.spectators.has(pid)) {
+              const next = new Set(this.spectators);
+              next.add(pid);
+              this.spectators = next;
+              this.broadcast();
+            } else {
+              this.send(pid);
+            }
+          },
+        };
+      }
       const joined = L.join(this.game, pid, name, online);
       if (joined.error !== undefined) return { error: joined.error };
       return { ...seatIn(this.game.players, joined), then: () => {
@@ -25,13 +51,20 @@ class Session {
       } };
     },
     message: (pid, raw) => this.receive(pid, raw),
-    known: (pid) => !!this.game && (this.game.players.some((p) => p.pid === pid) || this.game.kicked.includes(pid) || this.game.left.includes(pid)),
+    known: (pid) => this.spectators.has(pid) || (!!this.game && (this.game.players.some((p) => p.pid === pid) || this.game.kicked.includes(pid) || this.game.left.includes(pid))),
     left: (pid) => {
+      if (this.spectators.has(pid)) {
+        const next = new Set(this.spectators);
+        next.delete(pid);
+        this.spectators = next;
+        this.broadcast();
+        return;
+      }
       if (!this.game) return;
       this.commit(L.leave(this.game, pid, Date.now()));
       this.tick();
     },
-    vacant: () => this.game?.phase === 'lobby' && this.game.players.every((p) => isBot(p.pid)),
+    vacant: () => this.game?.phase === 'lobby' && this.game.players.every((p) => isBot(p.pid) || p.pid === this.localPid),
     move: (code) => this.commit({ ...this.game!, code }),
   });
 
@@ -43,6 +76,9 @@ class Session {
   get status() { return this.link.status; }
   get trouble() { return this.link.trouble; }
 
+  /** Total spectator screens (remote spectators + this device when not playing). */
+  get spectatorCount(): number { return this.spectators.size + (this.localPid === null ? 1 : 0); }
+
   /** Only in the tab that owns the game's saved room (owner.ts); another tab opens nothing. */
   async open(): Promise<void> {
     if (this.game || !(await this.link.own()) || this.game) return;
@@ -52,17 +88,67 @@ class Session {
     this.link.open(this.game.code, room);
     store.saveGame(this.game, this.link.room);
     this.bots.open();
+    if (!old) this.joinLocal();
     this.timer = setInterval(() => this.tick(), 250);
   }
 
+  /** Seats this device's player in the room (first player is the host). */
+  joinLocal(name = joinName(L.NAME_MAX)): string | null {
+    if (!this.game || this.localPid) return null;
+    const pid = newPid();
+    const res = this.link.seat(pid, name, {
+      deliver: (m) => {
+        if (m.t === 'view') this.localView = m.v as View;
+        else if (m.t === 'refused') this.localRefusals++;
+      },
+    });
+    if ('error' in res) return res.error;
+    this.localPid = res.pid;
+    this.broadcast();
+    return null;
+  }
+
+  /** Leaves the local player seat and switches this device to spectator (table) view. */
+  leaveLocal(): void {
+    const pid = this.localPid;
+    if (!pid) return;
+    this.localPid = null;
+    this.localView = null;
+    this.link.act(pid, { t: 'leave' });
+    this.broadcast();
+  }
+
+  playLocal(at: number, cards: readonly Card[]): void {
+    if (this.localPid) this.link.act(this.localPid, { t: 'play', at, cards: [...cards] });
+  }
+
+  passLocal(at: number): void {
+    if (this.localPid) this.link.act(this.localPid, { t: 'pass', at });
+  }
+
   private send(pid: string) {
-    if (this.game) this.link.send(pid, { t: 'view', v: view(this.game, Date.now(), pid) });
+    if (!this.game) return;
+    const isSpec = this.spectators.has(pid);
+    this.link.send(pid, { t: 'view', v: view(this.game, Date.now(), isSpec ? undefined : pid, { spectator: isSpec, spectators: this.spectatorCount }) });
+  }
+
+  private broadcast() {
+    for (const pid of this.link.pids()) this.send(pid);
   }
 
   private receive(pid: string, raw: unknown) {
+    if (this.spectators.has(pid)) return;
     const m = readToHost(raw);
     const g = this.game;
     if (!m || !g) return;
+    if (m.t === 'host') {
+      if (leaderPid(g.players, g.kicked) !== pid) return;
+      if (m.cmd === 'start') this.start();
+      else if (m.cmd === 'pause') this.pause();
+      else if (m.cmd === 'skip') this.skip();
+      else if (m.cmd === 'rematch') this.rematch();
+      return;
+    }
     const now = Date.now();
     const game = m.t === 'play' ? L.play(g, pid, m.at, m.cards, now) : L.pass(g, pid, m.at, now);
     if (game !== g) this.commit(game);
@@ -145,6 +231,9 @@ class Session {
     this.bots.close();
     clearInterval(this.timer);
     this.game = null;
+    this.localPid = null;
+    this.localView = null;
+    this.spectators = new Set();
     store.saveGame(null, '');
   }
 }
