@@ -59,6 +59,8 @@ export interface GenerateOptions {
   source?: string;
   /** The reply was cut off by the token limit. */
   onCut?: () => void;
+  /** The request holds a private pack's text. */
+  isPrivate: boolean;
 }
 
 export async function generateWords(o: GenerateOptions): Promise<void> {
@@ -70,6 +72,7 @@ export async function generateWords(o: GenerateOptions): Promise<void> {
     signal: o.signal,
     onName: o.onName,
     onCut: o.onCut,
+    isPrivate: o.isPrivate,
     maxTokens: SERVER_MAX_TOKENS,
     onLine: (line) => {
       const item = cleanLine(line);
@@ -92,7 +95,7 @@ export function moreWords(deck: WordDeck, run: MoreRun<string>): Promise<number>
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: deck.name, blurb: deck.blurb, about: deck.about, have }, run, 'items'),
-    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: cleanLine, keyOf: itemKey, taken: have.map(itemKey), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
+    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: cleanLine, keyOf: itemKey, taken: have.map(itemKey), onItem: run.onItem, signal: run.signal, onCut: run.onCut, isPrivate: run.isPrivate ?? deck.private === true,
   });
 }
 

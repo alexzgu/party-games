@@ -13,8 +13,8 @@
   // The table, made to read from across a room: whose turn it is or the outcome of the ask in play,
   // large; every player with a fan of backs, their count and their books; the pool and the last
   // few outcomes in the middle. Nobody's cards show. Then the end.
-  let { v, online, onnext, onagain, onclose }: {
-    v: View; online?: ReadonlySet<string>; onnext: () => void; onagain: () => void; onclose: () => void;
+  let { v, online, onnext, onagain, onclose, isController = true }: {
+    v: View; online?: ReadonlySet<string>; onnext?: () => void; onagain?: () => void; onclose?: () => void; isController?: boolean;
   } = $props();
   const name = $derived(nameIn(v));
   const down = $derived(v.players.reduce((n, p) => n + p.books.length, 0));
@@ -27,10 +27,12 @@
   <TapToFinish>
     {#if v.phase === 'over'}
       <Standings {v} size="lg" />
-      <div class="next">
-        <Button size="lg" onclick={onagain} tip="Back to the lobby with the same players for a fresh deal">Lobby</Button>
-        <Button size="lg" variant="secondary" onclick={onclose} tip="Sends every phone back to the start, after asking">Close</Button>
-      </div>
+      {#if isController}
+        <div class="next">
+          <Button size="lg" onclick={onagain} tip="Back to the lobby with the same players for a fresh deal">Lobby</Button>
+          <Button size="lg" variant="secondary" onclick={onclose} tip="Sends every phone back to the start, after asking">Close</Button>
+        </div>
+      {/if}
     {:else}
       <div class="head">
         {#key v.at}
@@ -75,7 +77,7 @@
           {/if}
         </aside>
       </div>
-      {#if v.phase === 'show'}<div class="next"><Button size="lg" onclick={onnext}>Next</Button></div>{/if}
+      {#if isController && v.phase === 'show'}<div class="next"><Button size="lg" onclick={onnext}>Next</Button></div>{/if}
     {/if}
   </TapToFinish>
 </main>

@@ -49,7 +49,7 @@ export const fixFrom = <T, A>(g: ChangeGame<T, A>, o: { tokens: number; role?: s
 
 /** The pack the cards belong to, for tone: what the player first asked for (if known), its name and description, and a Remake source block. */
 /** The pack a fix is for: its name and description (and `about`, what it was about before sharing renamed that), the player's request, a remade pack's source block. */
-export interface FixContext { request: string; name: string; blurb: string; about?: string; source?: string }
+export interface FixContext { request: string; name: string; blurb: string; about?: string; source?: string; isPrivate: boolean }
 
 export interface FixAsk<T, A> extends FixContext {
   /** The marked cards, in the pack's order. */
@@ -179,7 +179,7 @@ export function fixReader<T, A>(g: FixGame<T, A>, o: FixAsk<T, A>): { read: (lin
 /** One request for the marked cards: resolves to one replacement per card, in order, or null where none fits. */
 export async function fixCards<T, A>(g: FixGame<T, A>, o: FixAsk<T, A> & { signal?: AbortSignal; onCut?: () => void }): Promise<(T | null)[]> {
   const reader = fixReader(g, o);
-  await streamLines({ system: g.system, prompt: fixPrompt(g, o), maxTokens: fixTokens(g, o.picked.length), onLine: reader.read, signal: o.signal, onCut: o.onCut });
+  await streamLines({ system: g.system, prompt: fixPrompt(g, o), maxTokens: fixTokens(g, o.picked.length), onLine: reader.read, signal: o.signal, onCut: o.onCut, isPrivate: o.isPrivate });
   return reader.result();
 }
 

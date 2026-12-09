@@ -29,6 +29,7 @@ describe('Big 2 views', () => {
     const a = view(g, 1, 'p0');
     expect(a.hand).toEqual(sortBig2(g.hands.p0));
     expect(a.hostPid).toBe('p0');
+    expect(view(g, 100, undefined, { online: new Set(['p1']) }).hostPid).toBe('p1');
     expect(view(g, 1, 'p0', { spectator: true }).hand).toBeUndefined();
     expect([view(g, 1).hand, a.players.map((p) => p.cards)]).toEqual([undefined, [13, 13, 13]]);
     expect(JSON.stringify(a)).not.toMatch(/aside|deck|rest/);

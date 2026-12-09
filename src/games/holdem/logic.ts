@@ -39,6 +39,9 @@ const canAct = (g: Game, pid: string): boolean =>
 const needsAct = (g: Game, pid: string): boolean =>
   canAct(g, pid) && (!g.acted.includes(pid) || (g.bets[pid] ?? 0) < g.currentBet);
 
+/** A short all-in can require another action without restoring the right to raise. */
+export const canRaise = (g: Game, pid: string): boolean => !g.acted.includes(pid);
+
 function turnMs(g: Game): number | undefined {
   return g.settings.seconds > 0 ? g.settings.seconds * 1000 : undefined;
 }
@@ -53,10 +56,10 @@ export function start(g: Game, now: number, rand: () => number = Math.random): G
   return dealHand(base, now, rand);
 }
 
-/** Starts a fresh rematch with the same players still in the room. */
+/** Starts a fresh rematch with the same players still in the room; the removed stay out, whoever left may join anew. */
 export function rematch(g: Game, id: string, settings: Settings): Game {
   const fresh = newGame(id, g.code, settings);
-  return { ...fresh, players: active(g).slice(0, MAX_PLAYERS) };
+  return { ...fresh, at: g.at + 1, players: active(g).slice(0, MAX_PLAYERS), kicked: g.kicked.filter((x) => !g.left.includes(x)) };
 }
 
 /** Deals the next hand, or ends the game if fewer than 2 active players have chips left. */
@@ -149,7 +152,7 @@ export function dealHand(g: Game, now: number, rand: () => number = Math.random)
   return enter({ ...next, turn: firstTurn }, 'bet', now, turnMs(next));
 }
 
-/** Awards pot(s) by side-pot slices and enters `'showdown'` (or `'over'` if 1 funded player left? Still show showdown first so everyone sees the winning hand!). */
+/** Settles the pot before the next hand can check whether the game is over. */
 function resolveShowdown(g: Game, now: number, byFold: boolean): Game {
   const contenders = g.seats.filter((pid) => !g.folded.includes(pid));
   const chips = { ...g.chips };
@@ -158,6 +161,7 @@ function resolveShowdown(g: Game, now: number, byFold: boolean): Game {
   if (byFold || contenders.length === 1) {
     const winPid = contenders[0];
     if (winPid) chips[winPid] = (chips[winPid] ?? 0) + pot;
+    else for (const [pid, amount] of Object.entries(g.contrib)) chips[pid] = stack(g, pid) + amount;
     const rows: ShowdownRow[] = winPid ? [{ pid: winPid, won: pot, label: 'Won by fold' }] : [];
     const logged = note({ ...g, chips, turn: null, showdown: { pot, byFold: true, rows } }, [
       { k: 'win', winners: rows.map((r) => ({ pid: r.pid, amount: r.won, label: r.label })) },
@@ -178,15 +182,15 @@ function resolveShowdown(g: Game, now: number, byFold: boolean): Game {
 
   let prev = 0;
   for (const lvl of levels) {
-    let slice = 0;
-    for (const [pid, c] of Object.entries(g.contrib)) {
-      if (c > prev) slice += Math.min(c, lvl) - prev;
-      void pid;
-    }
+    const amount = lvl - prev;
     prev = lvl;
-    if (slice <= 0) continue;
+    const contributors = Object.keys(g.contrib).filter((pid) => g.contrib[pid] >= lvl);
+    const slice = amount * contributors.length;
     const eligible = contenders.filter((pid) => (g.contrib[pid] ?? 0) >= lvl);
-    if (!eligible.length) continue;
+    if (!eligible.length) {
+      for (const pid of contributors) chips[pid] = (chips[pid] ?? 0) + amount;
+      continue;
+    }
     const bestScore = Math.max(...eligible.map((pid) => ranks.get(pid)!.score));
     const winners = oddOrder.filter((pid) => eligible.includes(pid) && ranks.get(pid)!.score === bestScore);
     const share = Math.floor(slice / winners.length);
@@ -219,7 +223,7 @@ function runoutToShowdown(g: Game, now: number): Game {
   const need = Math.max(0, 5 - g.board.length);
   const board = [...g.board, ...g.deck.slice(0, need)];
   const deck = g.deck.slice(need);
-  return resolveShowdown({ ...g, board, deck, street: 'river' }, now, false);
+  return resolveShowdown({ ...g, board, deck, street: 'river', acted: [] }, now, false);
 }
 
 /** Advances to the next actor, next street, or showdown after a betting action. */
@@ -295,6 +299,7 @@ export function act(g: Game, pid: string, at: number, move: Move, now: number): 
   }
 
   // raise to `move.to` (total street bet)
+  if (!canRaise(g, pid)) return g;
   const target = Math.floor(move.to);
   const maxTo = myBet + myStack;
   if (!Number.isFinite(target) || target <= g.currentBet || target > maxTo) return g;
@@ -309,7 +314,7 @@ export function act(g: Game, pid: string, at: number, move: Move, now: number): 
   const raiseBy = target - g.currentBet;
   const minRaise = raiseBy >= g.minRaise ? raiseBy : g.minRaise;
   const next = note(
-    { ...g, chips, bets, contrib, currentBet: target, minRaise, acted: [pid] },
+    { ...g, chips, bets, contrib, currentBet: target, minRaise, acted: raiseBy < g.minRaise ? [...g.acted, pid] : [pid] },
     [{ k: 'raise', by: pid, to: target, ...(isAllIn ? { allin: true as const } : {}) }],
   );
   return advance(next, pid, now);
@@ -337,6 +342,8 @@ function out(g: Game, pid: string, now: number): Game {
     if (contenders.length <= 1) return resolveShowdown(next, now, true);
     if (next.turn === pid) return advance(next, pid, now);
   }
+  // All-in contenders have their chips in the pot. Only check stacks after settlement.
+  if (next.phase === 'bet') return next;
   const funded = next.roster.filter((p) => isActive(next, p) && stack(next, p) > 0);
   if (funded.length < MIN_PLAYERS && next.phase !== 'showdown') {
     return enter({ ...next, turn: null }, 'over', now);

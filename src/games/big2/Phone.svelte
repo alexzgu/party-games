@@ -142,7 +142,7 @@
       <p class="muted">You’re watching as a spectator. Cards will appear on this table screen once the game starts.</p>
       <LobbySeats players={v.players} />
     {:else}
-      <HostStage {v} onnext={() => {}} onagain={() => {}} onclose={() => (leaving = true)} />
+      <HostStage {v} isController={false} />
     {/if}
   </Screen>
 {:else}
@@ -193,7 +193,17 @@
       <!-- While holding cards in play the back arrow leaves (after asking), so the hand stays in view. -->
       {#if !(v.phase === 'turn' && v.hand)}<Button variant="ghost" size="sm" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>{/if}
     </div>
-    {#if v.paused}<div class="paused" role="status"><div><h2>Paused</h2><p>Waiting for the host to resume.</p></div></div>{/if}
+    {#if v.paused}
+      <div class="paused" role="status"><div>
+        <h2>Paused</h2>
+        {#if isHost}
+          <p>Game paused.</p>
+          <Button size="lg" onclick={() => hostCmd('pause')}>Resume</Button>
+        {:else}
+          <p>Waiting for the host to resume.</p>
+        {/if}
+      </div></div>
+    {/if}
   </Screen>
 {/if}
 {#if leaving}

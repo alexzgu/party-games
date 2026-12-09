@@ -29,10 +29,25 @@ let depth = stepsHere();
 // The app places the page itself: a new screen starts at the top, a return restores its scroll.
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
-function sync(): void {
+export function blurActiveInput(): void {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body) active.blur();
+  try {
+    globalThis.getSelection?.()?.removeAllRanges?.();
+  } catch {
+    // Selection can be unavailable when the page is losing focus.
+  }
+}
+
+function syncRoute(): void {
   const next = parse();
+  if (next.path !== route.path) blurActiveInput();
   route.path = next.path;
   route.params = next.params;
+}
+
+function sync(): void {
+  syncRoute();
   const y = entry().y;
   const to = typeof y === 'number' ? y : 0;
   const kept = cleanKept(entry().parts);
@@ -75,9 +90,7 @@ export function go(path: string, replace = false): void {
  */
 export function swap(path: string): void {
   history.replaceState(entry(), '', '#' + path);
-  const next = parse();
-  route.path = next.path;
-  route.params = next.params;
+  syncRoute();
 }
 
 /**

@@ -9,7 +9,8 @@
   import { go } from '../lib/router.svelte';
   import { settings, saveSettings, applyTheme, choose } from '../lib/settings.svelte';
   import MagicWords from '../components/MagicWords.svelte';
-  import { hasKey } from '../lib/claude';
+  import { hasKey, viaPass } from '../lib/claude';
+  import { PROVIDERS, type KeyedProvider } from '../lib/providers';
   import { sfx, unlockAudio } from '../lib/sound';
   import { haptic } from '../lib/haptics';
   import UsernameField from '../components/UsernameField.svelte';
@@ -48,6 +49,7 @@
   }
 
   const hasWizard = $derived(hasKey());
+  const onPass = $derived(viaPass());
 
   /** Sends Fizzwick away from this phone, however he came. */
   let sureForget = $state(false);
@@ -56,6 +58,25 @@
     sureForget = false;
     settings.wizardPass = '';
     settings.apiKey = '';
+    settings.openaiApiKey = '';
+    saveSettings();
+  }
+
+  /** Own API keys (Settings > The wizard > Own API key): where each provider's key is kept on this phone. */
+  const KEY_FIELD = { anthropic: 'apiKey', openai: 'openaiApiKey' } as const satisfies Record<KeyedProvider, 'apiKey' | 'openaiApiKey'>;
+  const keyed = Object.keys(PROVIDERS) as KeyedProvider[];
+  let drafts = $state<Record<KeyedProvider, string>>({ anthropic: '', openai: '' });
+  /** In 'auto' both key boxes show; with one provider picked, only its own. */
+  const shownKeys = $derived(settings.provider === 'auto' ? keyed : keyed.filter((p) => p === settings.provider));
+  function saveKey(p: KeyedProvider) {
+    const key = drafts[p].trim();
+    if (!key) return;
+    settings[KEY_FIELD[p]] = key;
+    drafts[p] = '';
+    saveSettings();
+  }
+  function clearKey(p: KeyedProvider) {
+    settings[KEY_FIELD[p]] = '';
     saveSettings();
   }
 
@@ -135,10 +156,51 @@
   <section class="stack">
     <h3>The wizard</h3>
     {#if hasWizard}
-      <p class="muted small">🧙 Fizzwick the Wizard lives on this phone: he can make packs from any theme. Removing him clears his pass and any saved key; he only comes back with the magic words.</p>
+      <p class="muted small">🧙 Fizzwick the Wizard lives on this phone: he can make packs from any theme. Removing him clears his pass and any saved keys; he only comes back with the magic words or a key.</p>
+      <Segmented
+        label="AI provider"
+        options={[
+          { value: 'auto', label: 'Auto', tip: onPass ? "Uses the host's default provider and fails over automatically if one is busy" : 'Uses whichever key is saved here (Claude first), else the magic words' },
+          ...keyed.map((p) => ({ value: p, label: PROVIDERS[p].short, tip: `Prefer ${PROVIDERS[p].label}` })),
+        ]}
+        bind:value={settings.provider}
+        onchange={saveSettings}
+      />
+      {#if onPass}
+        <p class="faint">Using the host’s pass: <b>Auto</b> picks the default provider and switches automatically if one is busy; pick a specific provider to use it directly.</p>
+      {/if}
       <button type="button" class="remove" onclick={forgetWords} data-tip="Removes the wizard from this device; he comes back only with the magic words">{sureForget ? 'Confirm removal' : 'Remove wizard'}</button>
     {/if}
     <MagicWords />
+    <details class="own">
+      <summary>Own API key (Claude or ChatGPT)</summary>
+      <div class="stack">
+        <p class="faint">For people with their own API account: Fizzwick runs on your key instead of the magic words. Keys stay on this phone only and are never put in invite links.</p>
+        {#if !hasWizard}
+          <Segmented
+            label="AI provider"
+            options={[{ value: 'auto', label: 'Auto', tip: 'Uses whichever key is saved here (Claude first), else the magic words' }, ...keyed.map((p) => ({ value: p, label: PROVIDERS[p].short }))]}
+            bind:value={settings.provider}
+            onchange={saveSettings}
+          />
+        {/if}
+        {#each shownKeys as p (p)}
+          {@const saved = settings[KEY_FIELD[p]].trim()}
+          {#if saved}
+            <p class="small keyrow">{PROVIDERS[p].label} key saved (ends …{saved.slice(-4)}). <button type="button" class="remove" onclick={() => clearKey(p)} data-tip="Removes this key from this device">Clear</button></p>
+          {:else}
+            <div class="keybox">
+              <input type="password" placeholder={PROVIDERS[p].placeholder} aria-label={`${PROVIDERS[p].label} API key`} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"
+                bind:value={drafts[p]} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveKey(p); } }} />
+              <Button variant="secondary" onclick={() => saveKey(p)} disabled={!drafts[p].trim()} tip="Saves this key on this device only">Save</Button>
+            </div>
+          {/if}
+        {/each}
+        {#if settings.provider !== 'anthropic'}
+          <p class="faint">ChatGPT: requests go from this phone straight to OpenAI on your account. If you turned on data sharing for your organization on OpenAI's dashboard, what you send (private packs too) may be shared with OpenAI; turn it off there to keep it private.</p>
+        {/if}
+      </div>
+    </details>
   </section>
 
   <section class="stack">
@@ -181,6 +243,12 @@
   .small { font-size: 0.92rem; }
   .lbl { font-weight: 600; color: var(--text-dim); font-size: 0.92rem; margin-bottom: calc(-1 * var(--s-2)); }
   .remove { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text-dim); font-size: 0.92rem; text-decoration: underline; text-underline-offset: 3px; }
+  .own summary { cursor: pointer; color: var(--text-dim); font-weight: 600; font-size: 0.92rem; min-height: 44px; display: flex; align-items: center; }
+  .own[open] summary { margin-bottom: var(--s-2); }
+  .keybox { display: flex; gap: var(--s-2); }
+  .keybox input { flex: 1; min-width: 0; }
+  .keyrow { margin: 0; display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .keyrow .remove { min-height: 0; }
   .status { padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--surface); }
   .status.ok { color: var(--c-good); }
 </style>

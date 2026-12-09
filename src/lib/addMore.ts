@@ -25,6 +25,8 @@ export interface MoreRun<T> extends MoreAsk {
   signal?: AbortSignal;
   /** The reply was cut off by the token limit. */
   onCut?: () => void;
+  /** The pack added to is private. */
+  isPrivate?: boolean;
 }
 
 /** The pack as the prompt sees it. */
@@ -132,6 +134,8 @@ export interface MoreStream<T> {
   signal?: AbortSignal;
   /** The reply was cut off by the token limit. */
   onCut?: () => void;
+  /** The request holds a private pack's text. */
+  isPrivate: boolean;
 }
 
 /**
@@ -156,6 +160,7 @@ export async function streamMore<T>(o: MoreStream<T>): Promise<number> {
       maxTokens: o.maxTokens,
       onName: o.onName,
       onCut: o.onCut,
+      isPrivate: o.isPrivate,
       onLine: (line) => {
         const item = n < o.count ? o.read(line) : null;
         const k = item ? o.keyOf(item) : '';

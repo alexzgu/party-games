@@ -27,3 +27,11 @@ export const WIZARD_BETAS = ['server-side-fallback-2026-07-01'] as const;
 
 /** The most output tokens the wizard server lets one request ask for. */
 export const SERVER_MAX_TOKENS = 8000;
+
+/** How hard the wizard tries, whichever provider answers: each provider maps it to a model of its own. */
+export type WizardTier = 'fast' | 'thorough';
+
+/** The tier behind a stored Claude model choice (legacy Haiku and Sonnet are Fast; anything unknown gets the default's). */
+export function tierOf(model: string): WizardTier {
+  return modelFor(model) === 'claude-opus-5-5' ? 'thorough' : 'fast';
+}

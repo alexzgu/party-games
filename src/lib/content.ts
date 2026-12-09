@@ -64,7 +64,8 @@ export const marksOf = (x: Marks): Marks => (x.private === true ? { private: tru
 /** `x` described as `blurb`, the description it had before kept as `about` the first time it changes. */
 export function described<X extends { blurb?: unknown; about?: string }>(x: X, blurb: string): X {
   const was = typeof x.blurb === 'string' ? x.blurb : '';
-  const about = x.about ?? (was.trim() && was !== blurb ? was : undefined);
+  const prior = madeFromRequest(was) ? requestIn(was) : was;
+  const about = x.about ?? (prior.trim() && prior !== blurb ? prior : undefined);
   return { ...x, blurb, ...(about ? { about } : {}) };
 }
 

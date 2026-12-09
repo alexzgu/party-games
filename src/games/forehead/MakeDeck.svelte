@@ -9,6 +9,7 @@
   import Segmented from '../../components/Segmented.svelte';
   import SaveTo from '../../components/SaveTo.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
+  import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import { customDecks, dedupe, slugify, wordDecks, type WordDeck } from '../../lib/content';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
   import { hasKey, WANTS } from '../../lib/claude';
@@ -41,6 +42,8 @@
   let theme = $state('');
   /** A new wizard pack's name, on the review screen. */
   const packName = new PackName('Wizard pack');
+  /** The review's name field, for "Rename" by Save. */
+  let nameField = $state<ReturnType<typeof PackNameField>>();
   // The review demo is a wizard review: the name field starts with a name.
   if (start.demo) packName.begin('wizard', '', 'Wizard pack');
   let count = $state<Cap>(null);
@@ -81,16 +84,18 @@
 
   /** Keys of the words dropped on review. */
   let dropped = $state(new Set<string>());
+  /** Whether requests on this review carry a private pack's text. */
+  const isPrivate = () => share.isPrivate || targetDeck?.private === true || source?.pack.private === true;
   /** "Ask for changes" on Fizzwick's words. */
   const changes = new Changes({
     game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => targetDeck?.words ?? [],
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => (targetDeck ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; },
+    name: () => (targetDeck ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; }, isPrivate,
   });
 
   /** "Fix" on Fizzwick's words: words only need to be new within the pack (the one added to, when adding). */
   const fix = new CardFix({
-    game: FIX, context: () => ({ request: ask, name: targetDeck?.name ?? packName.value, blurb: targetDeck?.blurb ?? '', about: targetDeck?.about, source: block }), others: () => targetDeck?.words ?? [],
+    game: FIX, context: () => ({ request: ask, name: targetDeck?.name ?? packName.value, blurb: targetDeck?.blurb ?? '', about: targetDeck?.about, source: block, isPrivate: isPrivate() }), others: () => targetDeck?.words ?? [],
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
@@ -107,11 +112,22 @@
    * magic-words pass (shared only then: pasted words never were).
    */
   const share = new ShareChoice('forehead', { target: () => targetDeck ?? null, wizard: () => mode === 'claude' && !instant });
+  /** Pre-run Private switch: keeps even prompt #1 private and seeds ShareLine when Triage opens. */
+  let prePrivate = $state(false);
+  $effect(() => {
+    if (phase === 'triage' && mode === 'claude' && !targetDeck) {
+      const on = untrack(() => prePrivate || source?.pack.private === true);
+      if (on) untrack(() => (share.isPrivate = true));
+    }
+  });
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
+    const freshRun = items.length === 0;
+    const keepPrivate = freshRun && !targetDeck && (phase === 'triage' ? share.isPrivate : prePrivate || source?.pack.private === true);
     changes.newRun();
     share.runStarts(items.length);
+    if (keepPrivate) share.isPrivate = true;
     error = '';
     streaming = true;
     phase = 'triage';
@@ -124,7 +140,7 @@
     const onName = !targetDeck && packName.wanted ? (s: string) => packName.suggest(s) : undefined;
     try {
       await generateWords({
-        theme: ask, amount: top ? amountFor(top, MAKE_RANGE) : amount, signal: ctl.signal, source: block, onCut: changes.runCut,
+        theme: ask, amount: top ? amountFor(top, MAKE_RANGE) : amount, signal: ctl.signal, source: block, onCut: changes.runCut, isPrivate: isPrivate(),
         avoid: [...(targetDeck?.words ?? []), ...items],
         onItem: (w) => items.push(w),
         onName,
@@ -239,7 +255,9 @@
         </div>{/if}
         <CapCount bind:value={count} range={MAKE_RANGE} noun="words" />
         {@render saveTo()}
+        {#if !targetDeck}<PackNameField name={packName} ahead />{/if}
         <WizardEffort />
+        {#if !targetDeck}<PreRunPrivate checked={prePrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => { prePrivate = on; share.isPrivate = on; }} />{/if}
         <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'words')}</Button>
       </form>
     {/if}
@@ -263,7 +281,7 @@
           <h3>New words</h3>
           <p class="faint">Adding to {targetDeck.name}</p>
         {:else}
-          <PackNameField name={packName} icon={newIcon} />
+          <PackNameField name={packName} icon={newIcon} bind:this={nameField} />
         {/if}
       {/if}
     </div>
@@ -275,7 +293,7 @@
         <Button size="sm" variant="secondary" onclick={() => run()} disabled={changes.writing}>Try again</Button>
       </div>
     {/if}
-    <Triage {items} keyOf={itemKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && ask && keyReady ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} {share} onsave={save} oncancel={cancel} onmore={mode === 'claude' && ask ? run : undefined}>
+    <Triage {items} keyOf={itemKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && ask && keyReady ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} {share} saveName={mode === 'claude' && !targetDeck ? packName.saved() : undefined} onrename={() => nameField?.focus()} onsave={save} oncancel={cancel} onmore={mode === 'claude' && ask ? run : undefined}>
       {#snippet item(s: string)}<span class="word">{s}</span>{/snippet}
       {#snippet below()}{#if mode === 'claude' && ask}<WizardChanges {changes} />{/if}{/snippet}
     </Triage>

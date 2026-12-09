@@ -1,7 +1,7 @@
 // Don't Say It as plain data plus pure transitions, so the game saves after every step and
 // resumes exactly where it was after a reload. Scores are never stored: they are the sum of
 // every card's mark, so fixing a mark on the turn summary fixes the score with it.
-import type { TabooCard } from '../../lib/content';
+import type { DealtCard } from './deck';
 import { cardId } from './cards';
 
 export type TeamIndex = 0 | 1;
@@ -10,7 +10,7 @@ export type Phase = 'handoff' | 'turn' | 'summary' | 'scores' | 'win';
 export type Mark = 'got' | 'skip' | 'buzz' | 'time';
 export type EndMode = 'score' | 'rounds';
 
-export interface Played { word: string; banned: string[]; mark: Mark; /** On screen when time ran out. */ late?: boolean }
+export interface Played { word: string; banned: string[]; mark: Mark; /** On screen when time ran out. */ late?: boolean; /** Pack this card was dealt from (omitted on older saves). */ packId?: string }
 export interface Turn { team: TeamIndex; cards: Played[] }
 
 export interface Config {
@@ -34,7 +34,7 @@ export interface Game extends Config {
   /** Every turn so far, oldest first; the one being played or reviewed is last. */
   turns: Turn[];
   /** The card on screen during a turn. */
-  card: TabooCard | null;
+  card: DealtCard | null;
   /** ms left in the turn, saved every second so a reload resumes with the right time. */
   timeLeft: number;
   winner: TeamIndex | null;
@@ -127,7 +127,7 @@ export const configOf = (g: Game): Config => ({
   names: [g.names[0], g.names[1]], seconds: g.seconds, mode: g.mode, goal: g.goal, rounds: g.rounds, skipCost: g.skipCost, packIds: g.packIds.slice(),
 });
 
-export function startTurn(g: Game, card: TabooCard): Game {
+export function startTurn(g: Game, card: DealtCard): Game {
   if (g.phase !== 'handoff') return g;
   return {
     ...g, phase: 'turn', card, timeLeft: g.seconds * 1000,
@@ -140,9 +140,10 @@ function withLast(g: Game, cards: Played[]): Turn[] {
 }
 
 /** Marks the card on screen and shows `next`; with no next card (packs used up) the turn ends. */
-export function markCard(g: Game, mark: Exclude<Mark, 'time'>, next: TabooCard | undefined): Game {
+export function markCard(g: Game, mark: Exclude<Mark, 'time'>, next: DealtCard | undefined): Game {
   if (g.phase !== 'turn' || !g.card || g.turns.length === 0) return g;
-  const turns = withLast(g, [...g.turns.at(-1)!.cards, { word: g.card.word, banned: g.card.banned, mark }]);
+  const entry: Played = { word: g.card.word, banned: g.card.banned, mark, ...(g.card.packId !== undefined ? { packId: g.card.packId } : {}) };
+  const turns = withLast(g, [...g.turns.at(-1)!.cards, entry]);
   if (!next) return { ...g, turns, card: null, phase: 'summary' };
   return { ...g, turns, card: next, played: [...g.played, cardId(next)] };
 }
@@ -153,7 +154,10 @@ export const tick = (g: Game, ms: number): Game => (g.phase === 'turn' ? { ...g,
 export function timeUp(g: Game): Game {
   if (g.phase !== 'turn' || g.turns.length === 0) return g;
   const cards = g.turns.at(-1)!.cards;
-  const turns = g.card ? withLast(g, [...cards, { word: g.card.word, banned: g.card.banned, mark: 'time', late: true }]) : g.turns;
+  const entry: Played | null = g.card
+    ? { word: g.card.word, banned: g.card.banned, mark: 'time', late: true, ...(g.card.packId !== undefined ? { packId: g.card.packId } : {}) }
+    : null;
+  const turns = entry ? withLast(g, [...cards, entry]) : g.turns;
   return { ...g, turns, card: null, timeLeft: 0, phase: 'summary' };
 }
 
@@ -196,7 +200,8 @@ export const rematch = (g: Game): Game => newGame(configOf(g), other(g.starter))
 const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const isIdx = (n: unknown): n is TeamIndex => n === 0 || n === 1;
 const isStrs = (a: unknown): a is string[] => Array.isArray(a) && a.every((x) => typeof x === 'string');
-const isCard = (c: unknown): c is TabooCard => !!c && typeof (c as TabooCard).word === 'string' && isStrs((c as TabooCard).banned);
+const isOptStr = (x: unknown): x is string | undefined => x === undefined || typeof x === 'string';
+const isCard = (c: unknown): c is DealtCard => !!c && typeof (c as DealtCard).word === 'string' && isStrs((c as DealtCard).banned) && isOptStr((c as DealtCard).packId);
 const isTurn = (t: Turn): boolean => !!t && isIdx(t.team) && Array.isArray(t.cards)
   && t.cards.every((c) => isCard(c) && MARKS.includes(c.mark));
 

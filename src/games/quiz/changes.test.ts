@@ -30,7 +30,7 @@ function editor() {
   e.name.value = BEFORE.name;
   const changes = boardChanges({
     request: 'space and snacks', board: () => e.board, show: (b) => (e.board = b), store: (b) => e.stored.push(b),
-    tab: () => e.tab, setTab: (i) => (e.tab = i), name: e.name,
+    tab: () => e.tab, setTab: (i) => (e.tab = i), name: e.name, isPrivate: () => false,
   });
   return { e, changes };
 }

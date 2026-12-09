@@ -29,21 +29,32 @@ export const LIMITS = {
    * Wi-Fi shares an address, hence room for a crowd.
    */
   redeemsPerAddressPerDay: 20,
-  /** Wizard requests forwarded per UTC day, everyone together: the real cap. */
+  /** Wizard requests forwarded per UTC day, everyone together across providers. */
   requestsPerDay: 300,
   /**
    * Wizard requests forwarded per UTC day for one pass. A soft cap: saying the words again
-   * gives a new pass (within `redeemsPerAddressPerDay`), so `requestsPerDay` is what binds.
+   * gives a new pass (within `redeemsPerAddressPerDay`), unlike the party-wide caps.
    */
   requestsPerSessionPerDay: 60,
+  /** Estimated input plus reserved output tokens per UTC day. */
+  tokensPerDay: {
+    anthropic: 3_600_000,
+    openai_flagship: 500_000,
+    openai_mini: 4_000_000,
+    openai_shared_flagship: 220_000,
+    openai_shared_mini: 2_200_000,
+  },
 };
 
+export type TokenBucket = keyof typeof LIMITS.tokensPerDay;
+export interface TokenReservation { bucket: TokenBucket; tokens: number }
+
 export interface GuessState {
-  /** Every guess counted, for the last hour. */
+  /** Every guess counted, for the last 60 seconds. */
   everyone: number[];
-  /** Each address's guesses for the last hour (its limit looks at the last 15 minutes). */
+  /** Each address's guesses for the last 60 seconds. */
   byAddress: Record<string, number[]>;
-  /** Guesses let through by the fresh-address allowance, for the last hour, in all and by network. */
+  /** Guesses let through by the fresh-address allowance, for the last 60 seconds, in all and by network. */
   fresh: number[];
   freshByNetwork: Record<string, number[]>;
 }
@@ -52,6 +63,7 @@ export interface BudgetState {
   day: string;
   total: number;
   bySession: Record<string, number>;
+  tokens?: Partial<Record<TokenBucket, number>>;
 }
 
 export interface RedeemState {
@@ -59,29 +71,29 @@ export interface RedeemState {
   byAddress: Record<string, number>;
 }
 
-export type Scope = 'address' | 'everyone' | 'redeems' | 'session' | 'party';
+export type Scope = 'address' | 'everyone' | 'redeems' | 'session' | 'party' | 'tokens';
 /** A refusal carries the state unchanged: nothing to store. */
 export type Taken<S> = { ok: true; state: S; fresh?: boolean; granted?: number } | { ok: false; state: S; retryAfter: number; scope: Scope };
 
 export const emptyGuesses = (): GuessState => ({ everyone: [], byAddress: {}, fresh: [], freshByNetwork: {} });
 
-const lastHour = (times: number[], now: number) => times.filter((t) => t > now - LIMITS.guessEveryoneWindowMs);
+const recentGuesses = (times: number[], now: number) => times.filter((t) => t > now - LIMITS.guessEveryoneWindowMs);
 
 function pruneMap(m: Record<string, number[]>, now: number): Record<string, number[]> {
   const out: Record<string, number[]> = {};
   for (const [k, times] of Object.entries(m)) {
-    const kept = lastHour(times, now);
+    const kept = recentGuesses(times, now);
     if (kept.length) out[k] = kept;
   }
   return out;
 }
 
-/** Drops guesses older than an hour and keys left with none; fills in fields a stored older state lacks. */
+/** Drops guesses outside the 60-second window and keys left with none; fills in fields a stored older state lacks. */
 function pruneGuesses(s: Partial<GuessState>, now: number): GuessState {
   return {
-    everyone: lastHour(s.everyone ?? [], now),
+    everyone: recentGuesses(s.everyone ?? [], now),
     byAddress: pruneMap(s.byAddress ?? {}, now),
-    fresh: lastHour(s.fresh ?? [], now),
+    fresh: recentGuesses(s.fresh ?? [], now),
     freshByNetwork: pruneMap(s.freshByNetwork ?? {}, now),
   };
 }
@@ -95,14 +107,14 @@ export function opensIn(times: number[], max: number, windowMs: number, now: num
 
 /**
  * When an address refused for everyone's guesses may try again: once everyone's ordinary guesses
- * have room, or once it could take a fresh one (its own guesses this hour, its network's fresh
+ * have room, or once it could take a fresh one (its own guesses in the last 60 seconds, its network's fresh
  * ones and everyone's fresh ones all below their limits), whichever comes first.
  */
 function everyoneWait(s: GuessState, mine: number[], net: number[], now: number): { retryAfter: number } {
-  const hour = LIMITS.guessEveryoneWindowMs;
-  const ordinary = opensIn(s.everyone, LIMITS.guessesEveryone, hour, now);
-  const freshAll = opensIn(s.fresh, LIMITS.freshEveryone, hour, now);
-  const freshHere = Math.max(opensIn(mine, 1, hour, now), opensIn(net, LIMITS.freshPerNetwork, hour, now), freshAll);
+  const windowMs = LIMITS.guessEveryoneWindowMs;
+  const ordinary = opensIn(s.everyone, LIMITS.guessesEveryone, windowMs, now);
+  const freshAll = opensIn(s.fresh, LIMITS.freshEveryone, windowMs, now);
+  const freshHere = Math.max(opensIn(mine, 1, windowMs, now), opensIn(net, LIMITS.freshPerNetwork, windowMs, now), freshAll);
   return { retryAfter: Math.min(ordinary, freshHere) };
 }
 
@@ -193,21 +205,33 @@ export function takeRedeem(state: RedeemState | undefined, address: string, now:
 }
 
 /** Reserves one forwarded request for `session` before it is sent. */
-export function takeBudget(state: BudgetState | undefined, session: string, now: number): Taken<BudgetState> {
+export function takeBudget(state: BudgetState | undefined, session: string, now: number, reservation?: TokenReservation): Taken<BudgetState> {
   const s = today(state, now);
   const mine = s.bySession[session] ?? 0;
   if (s.total >= LIMITS.requestsPerDay) return { ok: false, state: s, retryAfter: untilTomorrow(now), scope: 'party' };
   if (mine >= LIMITS.requestsPerSessionPerDay) return { ok: false, state: s, retryAfter: untilTomorrow(now), scope: 'session' };
-  return { ok: true, state: { day: s.day, total: s.total + 1, bySession: { ...s.bySession, [session]: mine + 1 } } };
+  const used = reservation ? (s.tokens?.[reservation.bucket] ?? 0) + reservation.tokens : 0;
+  if (reservation && used > LIMITS.tokensPerDay[reservation.bucket]) {
+    return { ok: false, state: s, retryAfter: untilTomorrow(now), scope: 'tokens' };
+  }
+  return { ok: true, state: {
+    ...s, total: s.total + 1, bySession: { ...s.bySession, [session]: mine + 1 },
+    ...(reservation && { tokens: { ...s.tokens, [reservation.bucket]: used } }),
+  } };
 }
 
 /**
  * Gives a reservation back (the API refused the request, so it cost nothing). `day` is the UTC
  * day it was reserved on: a refund arriving after midnight leaves the new day's counts alone.
  */
-export function refundBudget(state: BudgetState | undefined, session: string, day: string, now: number): BudgetState {
+export function refundBudget(state: BudgetState | undefined, session: string, day: string, now: number, reservation?: TokenReservation): BudgetState {
   const s = today(state, now);
   const mine = s.bySession[session] ?? 0;
   if (s.day !== day || mine <= 0 || s.total <= 0) return s;
-  return { day: s.day, total: s.total - 1, bySession: { ...s.bySession, [session]: mine - 1 } };
+  return {
+    ...s, total: s.total - 1, bySession: { ...s.bySession, [session]: mine - 1 },
+    ...(reservation && {
+      tokens: { ...s.tokens, [reservation.bucket]: Math.max(0, (s.tokens?.[reservation.bucket] ?? 0) - reservation.tokens) },
+    }),
+  };
 }

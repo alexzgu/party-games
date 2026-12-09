@@ -22,8 +22,8 @@
 
   const fixed = $derived(route.params.get('demo'));
   const game = $derived(host.game);
-  const v = $derived(fixed ? demo(fixed, false) : game ? view(game, host.now, undefined, { spectators: host.spectatorCount }) : null);
-  const localV = $derived(!fixed && host.localPid && game ? view(game, host.now, host.localPid, { spectators: host.spectatorCount }) : null);
+  const v = $derived(fixed ? demo(fixed, false) : game ? view(game, host.now, undefined, { spectators: host.spectatorCount, online: host.online }) : null);
+  const localV = $derived(!fixed && host.localPid && game ? view(game, host.now, host.localPid, { spectators: host.spectatorCount, online: host.online }) : null);
   const code = $derived(fixed ? 'GFSH' : game?.code ?? '');
   const playing = $derived(!!v && v.phase !== 'lobby' && v.phase !== 'over');
   let confirm = $state(false);
@@ -119,7 +119,7 @@
 {#if showPlayers && v}
   <Popup title="Players" onclose={() => (showPlayers = false)}>
     <p>A removed player’s cards go back into the pool; their books stay down. They can’t rejoin this room.</p>
-    {#each v.players.filter((x) => !x.out) as p (p.pid)}
+    {#each v.players.filter((x) => !x.out && x.pid !== host.localPid) as p (p.pid)}
       <Button size="sm" variant="secondary" onclick={() => { showPlayers = false; askKick(p.pid); }}>Remove {p.name}</Button>
     {/each}
   </Popup>

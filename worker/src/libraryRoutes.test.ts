@@ -6,18 +6,18 @@ import { LIBRARY } from './library';
 import { untilTomorrow } from './limits';
 import { SITE, fakeCtx, fakeEnv, fakeLibrary, fakeSql } from './testing';
 import { EXPORT_PAGE } from './libraryObject';
-import type { Env } from './env';
+import type { Env, ExecutionContextLike } from './env';
 
 const W = 'https://jerkbox-wizard.test';
 let ip = 0;
 
-function call(env: Env, path: string, init: RequestInit & { pass?: string } = {}) {
+function call(env: Env, path: string, init: RequestInit & { pass?: string; ctx?: ExecutionContextLike } = {}) {
   const headers = new Headers(init.headers);
   if (!headers.has('origin')) headers.set('origin', SITE);
   if (!headers.get('origin')) headers.delete('origin'); // origin '' stands for a tool with no Origin
   if (init.pass) headers.set('authorization', `Bearer ${init.pass}`);
   headers.set('cf-connecting-ip', `203.0.113.${ip}`);
-  return worker.fetch(new Request(W + path, { ...init, headers }), env, fakeCtx());
+  return worker.fetch(new Request(W + path, { ...init, headers }), env, init.ctx ?? fakeCtx());
 }
 const body = async <T = Record<string, unknown>>(r: Response | Promise<Response>) => (await (await r).json()) as T;
 
@@ -263,5 +263,122 @@ describe('library', () => {
     expect((await call(env, '/library/nothing')).status).toBe(404);
     const listed = await call(env, '/library/packs');
     expect([listed.status, listed.headers.get('access-control-allow-origin')]).toEqual([200, SITE]);
+  });
+});
+
+describe('public library snapshots', () => {
+  it('returns only the top 150 visible compact summaries for the requested game', async () => {
+    const sql = fakeSql();
+    const env = fakeEnv({ LIBRARY: fakeLibrary(sql), ANTHROPIC_API_KEY: undefined, SESSION_SECRET: 'fake-session' });
+    const pass = await passFor(env);
+    const featured = await body<{ id: string }>(publish(env, pass, { username: 'Tester' }));
+    const hidden = await body<{ id: string }>(publish(env, pass, { localId: 'hidden' }));
+    await publish(env, pass, { localId: 'quick', game: 'quick', items: ['things in a car'] });
+    expect((await call(env, `/library/packs/${featured.id}/star`, { method: 'POST', pass })).status).toBe(200);
+    sql.exec('UPDATE packs SET hidden = 1, stars = 99 WHERE id = ?', hidden.id);
+    for (let i = 0; i < 151; i++) {
+      sql.exec(`INSERT INTO packs (id, game, name, blurb, count, items, search, created, updated, owner, local_id)
+        VALUES (?, 'dial', 'Pack', '', 1, '[]', '', 0, 0, 'fake-owner', ?)`, `test-${i}`, `test-${i}`);
+    }
+    const res = await call(env, '/library/catalog?game=dial');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=60, s-maxage=300');
+    const { packs } = await body<Listed>(res);
+    expect(packs).toHaveLength(150);
+    expect(packs[0]).toEqual({ id: featured.id, game: 'dial', name: PACK.name, blurb: PACK.blurb, count: 1, stars: 1 });
+    expect(packs.some((p) => p.id === hidden.id)).toBe(false);
+    expect((await body<Listed>(call(env, '/library/catalog?game=quick'))).packs).toHaveLength(1);
+    expect((await call(env, '/library/catalog')).status).toBe(400);
+    expect((await call(env, '/library/catalog?game=unknown')).status).toBe(400);
+  });
+
+  it('caches anonymous non-search lists, bypasses search/credentialed lists, caches catalog even with credentials, and purges catalog on hide', async () => {
+    const stored = new Map<string, Response>();
+    const match = vi.fn(async (req: Request) => stored.get(req.url)?.clone());
+    const put = vi.fn(async (req: Request, reply: Response) => {
+      expect(req.headers.has('authorization')).toBe(false);
+      expect(reply.headers.get('access-control-allow-origin')).toBeNull();
+      stored.set(req.url, reply);
+    });
+    const del = vi.fn(async (req: Request) => stored.delete(req.url));
+    vi.stubGlobal('caches', { default: { match, put, delete: del } });
+    try {
+      const env = fakeEnv({ LIBRARY_ADMIN: 'fake-admin-secret' });
+      const pass = await passFor(env);
+      const { id } = await body<{ id: string }>(publish(env, pass));
+
+      // Non-search anonymous list is cached across origins.
+      const ctx1 = fakeCtx();
+      const first = await call(env, '/library/packs?game=dial&ignored=1', { ctx: ctx1 });
+      await ctx1.settle();
+      expect(first.headers.get('cache-control')).toBe('public, max-age=60');
+      expect(first.headers.get('vary')).toBe('Origin, Authorization, X-Api-Key');
+      expect((await body<Listed>(first)).packs[0].stars).toBe(0);
+
+      await call(env, `/library/packs/${id}/star`, { method: 'POST', pass });
+
+      const hit = await call(env, '/library/packs?page=01&game=dial', { headers: { origin: 'http://localhost:5173' } });
+      expect(hit.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+      expect((await body<Listed>(hit)).packs[0]).toMatchObject({ stars: 0 });
+
+      // Search queries (q non-empty) bypass edge cache.
+      const search = await call(env, '/library/packs?q=road');
+      expect(search.headers.get('cache-control')).toBe('no-store');
+      expect((await body<Listed>(search)).packs[0]).toMatchObject({ stars: 1 });
+
+      // Credentialed lists bypass edge cache.
+      const auth = await call(env, '/library/packs?game=dial', { pass });
+      expect(auth.headers.get('cache-control')).toBe('no-store');
+      expect((await body<Listed>(auth)).packs[0]).toMatchObject({ stars: 1, starred: true });
+      const invalid = await call(env, '/library/packs?game=dial', { headers: { 'x-api-key': 'fake-invalid' } });
+      expect(invalid.headers.get('cache-control')).toBe('no-store');
+      expect((await body<Listed>(invalid)).packs[0]).not.toHaveProperty('starred');
+      expect(match).toHaveBeenCalledTimes(2);
+      expect(put).toHaveBeenCalledTimes(1);
+
+      // Catalog is unpersonalized and uses edge cache even when credentials are sent.
+      const ctxCat = fakeCtx();
+      const catalog = await call(env, '/library/catalog?game=dial', { ctx: ctxCat });
+      await ctxCat.settle();
+      expect(catalog.headers.get('cache-control')).toBe('public, max-age=60, s-maxage=300');
+      expect((await body<Listed>(catalog)).packs[0].stars).toBe(1);
+      expect(put).toHaveBeenCalledTimes(2);
+
+      const authCatalog = await call(env, '/library/catalog?game=dial', { pass });
+      expect(authCatalog.headers.get('cache-control')).toBe('public, max-age=60, s-maxage=300');
+      expect((await body<Listed>(authCatalog)).packs[0].stars).toBe(1);
+      expect(match).toHaveBeenCalledTimes(4);
+      expect(put).toHaveBeenCalledTimes(2);
+
+      // Hiding a pack purges its game's canonical catalog entry from caches.default.
+      const ctxHide = fakeCtx();
+      const hidden = await call(env, `/library/packs/${id}/hide`, {
+        method: 'POST', headers: { authorization: 'Bearer fake-admin-secret' },
+        body: JSON.stringify({ hidden: true }), ctx: ctxHide,
+      });
+      await ctxHide.settle();
+      expect(hidden.status).toBe(200);
+      expect(await body(hidden)).toEqual({ game: 'dial' });
+      expect(del).toHaveBeenCalledTimes(1);
+      expect((del.mock.calls[0][0] as Request).url).toBe(`${W}/library/catalog?game=dial`);
+      expect(stored.has(`${W}/library/catalog?game=dial`)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reads through cache failures and requires a signing secret for authenticated library operations', async () => {
+    vi.stubGlobal('caches', { default: {
+      match: async () => { throw new Error('fake cache failure'); },
+      put: async () => { throw new Error('fake cache failure'); },
+    } });
+    try {
+      const env = fakeEnv({ ANTHROPIC_API_KEY: undefined, OPENAI_API_KEY: 'fake-openai' });
+      expect((await call(env, '/library/catalog?game=dial')).status).toBe(200);
+      expect((await call(env, '/library/packs')).status).toBe(200);
+      expect((await call(env, '/library/packs', { pass: 'fake-pass' })).status).toBe(503);
+      expect((await publish(env, 'fake-pass')).status).toBe(503);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -23,6 +23,6 @@ describe('homeGroups', () => {
     expect(group?.note).toContain('own device');
     expect(group?.games.map((g) => g.id)).toContain('snark');
     expect(group?.games.map((g) => g.id)).toContain('trivia');
-    expect(cards?.games.map((g) => g.id)).toEqual(['fish', 'big2', 'holdem']);
+    expect(cards?.games.map((g) => g.id)).toEqual(['fish', 'big2', 'holdem', 'spoons']);
   });
 });

@@ -53,14 +53,17 @@ describe('prefLearn', () => {
     expect(learnedDefault('sketch', 'draw', [60, 80, 120], 60, 'roundSecs')).toBe(80);
   });
 
-  it('resolvePref keeps saved choice in current sitting, restores usual on fresh sitting, and defaults on first visit', () => {
+  it('resolvePref always keeps an explicit saved choice, and defaults to the learned favorite on first visit', () => {
     for (let i = 0; i < 3; i++) recordPrefs('forehead', { seconds: 90 }, { seconds: 'roundSecs' }, i * 1000);
     recordPrefs('forehead', { seconds: 30 }, { seconds: 'roundSecs' }, 4000);
 
     // Same sitting: respect the explicit 30s choice
     expect(resolvePref('forehead', 'seconds', [30, 60, 90, 120], 30, 60, { trait: 'roundSecs', freshSitting: false })).toBe(30);
-    // Fresh sitting: snap back to usual 90s
-    expect(resolvePref('forehead', 'seconds', [30, 60, 90, 120], 30, 60, { trait: 'roundSecs', freshSitting: true })).toBe(90);
+    // Fresh sitting: the explicit 30s choice still stands (learning never overrides a saved setting)
+    expect(resolvePref('forehead', 'seconds', [30, 60, 90, 120], 30, 60, { trait: 'roundSecs', freshSitting: true })).toBe(30);
+    expect(resolvePref('forehead', 'seconds', [30, 60, 90, 120], 30, 60, { trait: 'roundSecs' })).toBe(30);
+    // A saved value that is no longer allowed falls back to the learned favorite
+    expect(resolvePref('forehead', 'seconds', [30, 60, 90, 120], 45, 60, { trait: 'roundSecs', freshSitting: true })).toBe(90);
     // First visit to another game (saved undefined): use close trait match
     expect(resolvePref('brawl', 'seconds', [60, 90, 120], undefined, 60, { trait: 'roundSecs' })).toBe(90);
   });

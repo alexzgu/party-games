@@ -68,6 +68,56 @@ describe('Texas Holdem logic', () => {
     expect(endTotal).toBe(startTotal);
   });
 
+  it('keeps the hand alive when one remaining contender is already all-in', () => {
+    let g = setup();
+    g = { ...g, chips: { ...g.chips, p1: 15 } };
+    const total = Object.values(g.chips).reduce((a, b) => a + b, L.potTotal(g));
+    g = L.act(g, 'p0', g.at, { t: 'call' }, 200);
+    g = L.act(g, 'p1', g.at, { t: 'raise', to: 25 }, 300);
+    g = L.leave(g, 'p0', 400);
+    expect(g.phase).toBe('bet');
+    expect(g.turn).toBe('p2');
+    g = L.act(g, 'p2', g.at, { t: 'call' }, 500);
+    expect(g.phase).toBe('showdown');
+    expect(Object.values(g.chips).reduce((a, b) => a + b, 0)).toBe(total);
+  });
+
+  it('refunds uncalled slices to a contributor who leaves before showdown', () => {
+    let g = setup();
+    g = { ...g, chips: { ...g.chips, p1: 50, p2: 20 } };
+    const total = Object.values(g.chips).reduce((a, b) => a + b, L.potTotal(g));
+    g = L.act(g, 'p0', g.at, { t: 'raise', to: 100 }, 200);
+    g = L.act(g, 'p1', g.at, { t: 'call' }, 300);
+    g = L.kick(g, 'p0', 400);
+    g = L.act(g, 'p2', g.at, { t: 'call' }, 500);
+    expect(g.phase).toBe('showdown');
+    expect(g.chips.p0).toBe(940);
+    expect(g.showdown?.rows.reduce((sum, row) => sum + row.won, 0)).toBe(160);
+    expect(Object.values(g.chips).reduce((a, b) => a + b, 0)).toBe(total);
+  });
+
+  it('does not reopen raises after a short all-in until a full raise or a new street', () => {
+    let g = setup(4);
+    g = { ...g, chips: { ...g.chips, p1: 15 } };
+    g = L.act(g, 'p3', g.at, { t: 'call' }, 200);
+    g = L.act(g, 'p0', g.at, { t: 'call' }, 300);
+    g = L.act(g, 'p1', g.at, { t: 'raise', to: 25 }, 400);
+
+    const full = L.act(g, 'p2', g.at, { t: 'raise', to: 45 }, 500);
+    expect(full.turn).toBe('p3');
+    expect(L.act(full, 'p3', full.at, { t: 'raise', to: 65 }, 600).currentBet).toBe(65);
+
+    g = L.act(g, 'p2', g.at, { t: 'call' }, 500);
+    g = L.afterReload(g, 550);
+    expect(g.turn).toBe('p3');
+    expect(L.act(g, 'p3', g.at, { t: 'raise', to: 45 }, 600)).toBe(g);
+    g = L.act(g, 'p3', g.at, { t: 'call' }, 700);
+    g = L.act(g, 'p0', g.at, { t: 'call' }, 800);
+    expect(g.street).toBe('flop');
+    expect(g.turn).toBe('p2');
+    expect(L.act(g, 'p2', g.at, { t: 'raise', to: 20 }, 900).currentBet).toBe(20);
+  });
+
   it('uses heads-up blind and turn order with 2 players', () => {
     let g = setup(2, { chips: 500, blind: 10 });
     expect(g.bets.p0).toBe(10); // Dealer posts SB
@@ -77,5 +127,18 @@ describe('Texas Holdem logic', () => {
     g = L.act(g, 'p1', g.at, { t: 'check' }, 300);
     expect(g.street).toBe('flop');
     expect(g.turn).toBe('p1'); // Non-dealer acts first post-flop
+  });
+
+  it('preserves kicked players across rematch while letting leavers rejoin', () => {
+    let g = setup(4);
+    g = L.kick(g, 'p3', 200);
+    g = L.leave(g, 'p2', 300);
+    const next = L.rematch(g, 'g2', g.settings);
+    expect(next.phase).toBe('lobby');
+    expect(next.players.map((p) => p.pid)).toEqual(['p0', 'p1']);
+    expect(next.kicked).toEqual(['p3']);
+    expect(L.join(next, 'p3', 'P3', new Set())).toEqual({ error: 'The host removed you from this room.' });
+    const rejoined = L.join(next, 'p2', 'P2', new Set());
+    expect('game' in rejoined && rejoined.game.players.map((p) => p.pid)).toEqual(['p0', 'p1', 'p2']);
   });
 });

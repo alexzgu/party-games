@@ -4,6 +4,7 @@
 // fit the one new slot it fills. Everything from the board (its name, description, categories,
 // clues and answers) goes into the request only inside blocks of pack text.
 import { morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 import { packBlock, packText } from '../../lib/packText';
 import type { QuizBoard } from '../../lib/content';
 import * as edit from './board';
@@ -78,13 +79,14 @@ export function moreClues(b: QuizBoard, shape: MoreShape, run: MoreRun<StreamClu
     system: SYSTEM,
     prompt: buildMorePrompt(b, shape, run.steer),
     count: total - run.avoid.length,
-    maxTokens: Math.max(2000, 400 + total * 150),
+    maxTokens: SERVER_MAX_TOKENS,
     read: moreReader(b, shape, run.avoid),
     keyOf: slotKey,
     taken: run.avoid.map(slotKey),
     onItem: run.onItem,
     signal: run.signal,
     onCut: run.onCut,
+    isPrivate: run.isPrivate ?? b.private === true,
   });
 }
 

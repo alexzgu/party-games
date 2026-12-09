@@ -2,6 +2,7 @@ import { load, save } from './storage';
 import { DEFAULT_MODEL } from './wizard';
 import type { PackView } from './packList';
 import { farRead } from './farRead';
+import { PROVIDER_CHOICES, type WizardProvider } from './providers';
 
 export interface Settings {
   sound: boolean;
@@ -10,6 +11,10 @@ export interface Settings {
   apiKey: string;
   /** Session token from the wizard server after the magic words (wizardServer.ts). Never an API key; never in an invite link. */
   wizardPass: string;
+  /** Which provider's key the wizard uses ('auto': a Claude key, then a ChatGPT key, then the magic words). This device only. */
+  provider: WizardProvider;
+  /** The player's own OpenAI (ChatGPT) API key, typed in Settings. Stays on this device only; never in an invite link. */
+  openaiApiKey: string;
   /** The model behind the wizard's effort choice (one of `EFFORTS` in wizard.ts). */
   model: string;
   /** Heads Down.: how a scored word shows. 'edge' lights the edge on the side picked; 'screen' flashes the whole screen. */
@@ -39,6 +44,7 @@ type DisplayKey = keyof typeof DISPLAY_DEFAULT;
 
 /** A stored value this version does not know (or none) reads as the default. */
 const pick = <T extends string>(allowed: readonly T[], v: unknown, fallback: T): T => (allowed as readonly unknown[]).includes(v) ? (v as T) : fallback;
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 export const textSizeOf = (v: unknown): TextSize => pick(TEXT_SIZES, v, DISPLAY_DEFAULT.textSize);
 export const spacingOf = (v: unknown): Spacing => pick(SPACINGS, v, DISPLAY_DEFAULT.spacing);
 
@@ -56,6 +62,8 @@ const DEFAULTS: Settings = {
   haptics: true,
   apiKey: '',
   wizardPass: '',
+  provider: 'auto',
+  openaiApiKey: '',
   model: DEFAULT_MODEL,
   headsDownFeedback: 'edge',
   theme: 'dark',
@@ -72,7 +80,8 @@ function stored(): Settings {
   for (const k of Object.keys(DISPLAY_DEFAULT) as DisplayKey[]) {
     if (read[k] === raw[k] && (display === STORES_CHOICES || read[k] !== 'normal')) chosen.add(k);
   }
-  return { ...DEFAULTS, ...raw, textSize: chosen.has('textSize') ? read.textSize : DISPLAY_DEFAULT.textSize, spacing: chosen.has('spacing') ? read.spacing : DISPLAY_DEFAULT.spacing };
+  const keys = { apiKey: str(raw.apiKey), wizardPass: str(raw.wizardPass), openaiApiKey: str(raw.openaiApiKey), provider: pick(PROVIDER_CHOICES, raw.provider, DEFAULTS.provider) };
+  return { ...DEFAULTS, ...raw, ...keys, textSize: chosen.has('textSize') ? read.textSize : DISPLAY_DEFAULT.textSize, spacing: chosen.has('spacing') ? read.spacing : DISPLAY_DEFAULT.spacing };
 }
 
 export const settings = $state<Settings>(stored());

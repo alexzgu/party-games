@@ -53,13 +53,14 @@ export function paint(canvas: HTMLCanvasElement, drawing: Drawing, pixels: numbe
   if (!ctx || !pixels) return;
   if (canvas.width !== pixels || canvas.height !== pixels) canvas.width = canvas.height = pixels;
   ctx.setTransform(pixels / SIZE, 0, 0, pixels / SIZE, 0, 0);
-  const tokens = getComputedStyle(canvas);
-  ctx.fillStyle = tokens.getPropertyValue('--ink-paper').trim() || 'white';
+  const doc = canvas.ownerDocument;
+  const tokens = typeof getComputedStyle === 'function' ? getComputedStyle(canvas.isConnected ? canvas : doc.documentElement) : null;
+  ctx.fillStyle = tokens?.getPropertyValue('--ink-paper').trim() || '#faf8f4';
   ctx.fillRect(0, 0, SIZE, SIZE);
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const { c, w, p } of drawing) {
     let [x, y] = p;
-    ctx.strokeStyle = ctx.fillStyle = tokens.getPropertyValue(`--ink-${INKS[c]}`).trim() || 'black';
+    ctx.strokeStyle = ctx.fillStyle = tokens?.getPropertyValue(`--ink-${INKS[c]}`).trim() || 'black';
     ctx.lineWidth = w;
     ctx.beginPath();
     if (p.length === 2) {

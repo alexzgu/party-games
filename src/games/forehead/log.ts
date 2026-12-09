@@ -22,7 +22,7 @@ function fields(round: Round): Fields {
  */
 export function logRound(round: Round): string | undefined {
   if (round.shown.length === 0) return undefined;
-  return record({ game: 'forehead', ...fields(round), finished: round.ended !== 'quit' });
+  return record({ game: 'forehead', ...fields(round), packIds: [...round.deckIds], finished: round.ended !== 'quit' });
 }
 
 /** Rewrites the round's entry after a fix; packs and the finished flag stay as they were. */

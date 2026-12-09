@@ -99,6 +99,8 @@ export interface GenerateOptions {
   source?: string;
   /** The reply was cut off by the token limit. */
   onCut?: () => void;
+  /** The request holds a private pack's text. */
+  isPrivate: boolean;
 }
 
 /**
@@ -110,7 +112,7 @@ export function generatePairs(opts: GenerateOptions): Promise<number> {
   return streamMore<Spectrum>({
     system: SYSTEM,
     prompt: buildPrompt(opts.theme, opts.avoid, opts.amount, !!opts.onName, opts.source),
-    count: opts.amount.limit, maxTokens: SERVER_MAX_TOKENS,
+    count: opts.amount.limit, maxTokens: SERVER_MAX_TOKENS, isPrivate: opts.isPrivate,
     read: parsePair, keyOf: cardId, taken: [...opts.avoid.map(cardId), ...(opts.taken ?? [])],
     onItem: opts.onPair, onName: opts.onName, signal: opts.signal, onCut: opts.onCut,
   });
@@ -142,7 +144,7 @@ export function moreCards(pack: SpectrumPack, others: readonly Spectrum[], run: 
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have: have.map(pairLine), others: others.map(pairLine) }, run, 'cards'),
-    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: parsePair, keyOf: cardId, taken: [...have, ...others].map(cardId), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
+    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: parsePair, keyOf: cardId, taken: [...have, ...others].map(cardId), onItem: run.onItem, signal: run.signal, onCut: run.onCut, isPrivate: run.isPrivate ?? pack.private === true,
   });
 }
 

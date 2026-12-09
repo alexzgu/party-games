@@ -17,6 +17,7 @@ describe('Holdem views privacy', () => {
     expect(va.hole).toEqual(g.holes.a);
     expect(vb.hole).toEqual(g.holes.b);
     expect(va.hostPid).toBe('a');
+    expect(view(g, 100, undefined, { online: new Set(['b']) }).hostPid).toBe('b');
     expect(spec.hole).toBeUndefined();
     expect(spec.spectator).toBe(true);
     expect(table.hole).toBeUndefined();

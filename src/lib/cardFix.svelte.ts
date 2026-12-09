@@ -94,6 +94,24 @@ export class CardFix<T, A = T> {
     else if (this.picked.length < this.max) this.picked = [...this.picked, k];
   }
 
+  /** Pre-selects existing cards by key (preserving order, unique, capped by `max`) and sets `problem`. */
+  prefill(keys?: readonly string[], problem?: string): void {
+    if (this.writing) return;
+    if (keys?.length) {
+      const have = new Set(this.#t.items().map((t) => this.#keyOf(t)));
+      const seen = new Set<string>();
+      const picked: string[] = [];
+      for (const k of keys) {
+        if (!have.has(k) || seen.has(k)) continue;
+        seen.add(k);
+        picked.push(k);
+        if (picked.length >= this.max) break;
+      }
+      this.picked = picked;
+    }
+    if (problem !== undefined) this.problem = cleanProblem(problem);
+  }
+
   /** Sends the marked cards in one request; resolves once the replacements are in place or nothing changed. */
   async send(): Promise<void> {
     if (this.writing || !this.picked.length) return;

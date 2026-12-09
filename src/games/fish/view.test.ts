@@ -33,6 +33,7 @@ describe('Go Fish views', () => {
     const a = view(g, 1, 'a');
     expect(a.hand).toEqual(sortHand(g.hands.a));
     expect(a.hostPid).toBe('a');
+    expect(view(g, 100, undefined, { online: new Set(['b']) }).hostPid).toBe('b');
     expect(view(g, 1, 'a', { spectator: true }).hand).toBeUndefined();
     expect(view(g, 1).hand).toBeUndefined();
     expect(a.players.map((p) => [p.pid, p.cards])).toEqual(g.seats.map((p) => [p, g.hands[p].length]));

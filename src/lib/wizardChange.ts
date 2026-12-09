@@ -208,7 +208,7 @@ export const resultLine = (t: { kept: number; replaced: number }): string => `Ke
  * none removed, avoided or already written. Resolves to how many came, or 0 when any request
  * brought nothing (the whole change then counts as failed).
  */
-export async function streamChange<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A> & { onItem: (t: T) => void; onName?: (name: string) => void; signal?: AbortSignal; onCut?: () => void }): Promise<number> {
+export async function streamChange<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A> & { onItem: (t: T) => void; onName?: (name: string) => void; signal?: AbortSignal; onCut?: () => void; isPrivate: boolean }): Promise<number> {
   // A part that asks for nothing is never sent; a change that asks for nothing sends no request.
   const all = parts(g, o.kept, o.asked).filter((p) => Object.values(p.counts).some((n) => n > 0));
   const written: T[] = [];
@@ -218,7 +218,7 @@ export async function streamChange<T, A>(g: ChangeGame<T, A>, o: ChangeAsk<T, A>
     const left = { ...all[at].counts };
     const count = Object.values(left).reduce((n, x) => n + x, 0);
     const got = await streamMore<T>({
-      system: g.system, prompt: turns[0].content, messages: turns, count, maxTokens: g.maxTokens ?? SERVER_MAX_TOKENS,
+      system: g.system, prompt: turns[0].content, messages: turns, count, maxTokens: g.maxTokens ?? SERVER_MAX_TOKENS, isPrivate: o.isPrivate,
       read: (line) => { const t = g.read(line, o.request); return t && (left[kindOf(g, t)] ?? 0) > 0 ? t : null; },
       keyOf: g.keyOf,
       taken: [...taken, ...written.map(g.keyOf)],

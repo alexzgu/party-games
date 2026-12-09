@@ -30,7 +30,7 @@ describe('Bad Hand wizard lines', () => {
     sent.length = 0;
     reply = ['Prompt: Why is ___ my problem?', 'Prompt: What got me through finals?', 'Prompt: My landlord fixes the heat with ___', 'Answer: Spite', 'Answer: Glitter'];
     const got: unknown[] = [];
-    const n = await generateItems(WIZARD, { theme: 'College', amount: exactly(1), avoid: [{ field: 'prompts', text: 'Why is ___ my problem?' }], onItem: (i) => got.push(i) });
+    const n = await generateItems(WIZARD, { theme: 'College', amount: exactly(1), avoid: [{ field: 'prompts', text: 'Why is ___ my problem?' }], isPrivate: false, onItem: (i) => got.push(i) });
     expect(n).toBe(3);
     expect(got).toEqual([{ field: 'prompts', text: 'What got me through finals?' }, { field: 'answers', text: 'Spite' }, { field: 'answers', text: 'Glitter' }]);
     expect(sent[0].prompt).toContain('Put the strongest first. Stop early rather than pad');

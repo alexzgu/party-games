@@ -46,8 +46,8 @@ export const draftOf = (c?: TabooCard): CardDraft =>
   ({ word: c?.word ?? '', banned: Array.from({ length: BANNED_COUNT }, (_, i) => c?.banned[i] ?? '') });
 
 /**
- * The editor's add box holds something not saved: a card typed in it, or text in the paste box,
- * whichever of the two is shown (the other keeps its text for when it is shown again).
+ * The editor's add box holds something not saved: a card typed in it, or text in the paste box.
+ * Switching away from Paste many clears the paste box so hidden leftover text never holds Share.
  */
 export const addHolds = (card: CardDraft, pasted: string): boolean =>
   !!clean(card.word) || card.banned.some((b) => !!clean(b)) || !!pasted.trim();

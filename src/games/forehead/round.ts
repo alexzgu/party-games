@@ -4,7 +4,7 @@ import type { WordDeck } from '../../lib/content';
 
 export interface Shown { word: string; ok: boolean; packId?: string }
 export type Phase = 'ready' | 'play' | 'results';
-export type EndReason = 'time' | 'out' | 'quit';
+export type EndReason = 'time' | 'out' | 'done' | 'quit';
 
 export interface Round {
   id: string;
@@ -14,6 +14,8 @@ export interface Round {
   tilt: boolean;
   /** Tapping scores; missing in rounds saved before the choice existed, which allowed taps. */
   tap?: boolean;
+  /** Card pictures show on the play screen; missing (older rounds) means shown. */
+  showImages?: boolean;
   shown: Shown[];
   /** The word on screen right now (not yet in `shown`). */
   current: string | null;
@@ -28,10 +30,48 @@ export interface Round {
 
 export const ROUND_LENGTHS = [30, 60, 90, 120] as const;
 
-export function newRound(deckIds: string[], seconds: number, tilt: boolean, tap = true): Round {
+export const MIN_CUSTOM_SECONDS = 5;
+export const MAX_CUSTOM_SECONDS = 3 * 3600;
+
+export function isValidSeconds(n: unknown): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && (n === 0 || (n >= MIN_CUSTOM_SECONDS && n <= MAX_CUSTOM_SECONDS));
+}
+
+export function formatDuration(seconds: number): string {
+  if (seconds === 0) return '∞';
+  if (seconds < 120) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (seconds >= 3600) return `${Math.floor(minutes / 60)}:${pad(minutes % 60)}:${pad(seconds % 60)}`;
+  return seconds % 60 === 0 ? `${minutes} min` : `${minutes}:${pad(seconds % 60)}`;
+}
+
+export function stepDuration(seconds: number, dir: -1 | 1): number {
+  const band = seconds + dir;
+  const step = band <= 300 ? 15 : band <= 1800 ? 60 : 300;
+  return Math.max(15, Math.min(MAX_CUSTOM_SECONDS, seconds + dir * step));
+}
+
+export function parseDurationInput(raw: string): number | null {
+  const value = raw.trim().toLowerCase();
+  let seconds: number;
+  if (/^\d+$/.test(value)) {
+    seconds = Number(value);
+  } else if (/^\d+(?::[0-5]?\d){1,2}$/.test(value)) {
+    seconds = value.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+  } else {
+    const parts = /^(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s)?$/.exec(value);
+    if (!parts || !value) return null;
+    const [, h = '0', m = '0', s = '0'] = parts;
+    seconds = Number(h) * 3600 + Number(m) * 60 + Number(s);
+  }
+  return isValidSeconds(seconds) ? seconds : null;
+}
+
+export function newRound(deckIds: string[], seconds: number, tilt: boolean, tap = true, showImages = true): Round {
   return {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    deckIds, seconds, tilt, tap, shown: [], current: null, remainingMs: seconds * 1000, phase: 'ready',
+    deckIds, seconds, tilt, tap, showImages, shown: [], current: null, remainingMs: seconds * 1000, phase: 'ready',
   };
 }
 

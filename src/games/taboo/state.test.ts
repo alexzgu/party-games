@@ -116,6 +116,36 @@ describe('resume', () => {
     expect(restore({ ...g, turns: [{ team: 3, cards: [] }] })).toBeNull();
     expect(restore(null)).toBeNull();
   });
+
+  it('propagates packId through markCard, timeUp, fixMark and restores both tagged and legacy saves', () => {
+    const tagged = (word: string, packId: string) => ({ ...card(word), packId });
+    let g = startTurn(newGame(cfg({ goal: 50, packIds: ['my-a', 'my-b'] })), tagged('One', 'my-a'));
+    expect(g.card?.packId).toBe('my-a');
+    g = markCard(g, 'got', tagged('Two', 'my-b'));
+    expect(g.turns[0].cards[0]).toMatchObject({ word: 'One', mark: 'got', packId: 'my-a' });
+    expect(g.card?.packId).toBe('my-b');
+    g = timeUp(g);
+    expect(g.turns[0].cards[1]).toMatchObject({ word: 'Two', mark: 'time', late: true, packId: 'my-b' });
+    g = fixMark(g, 0); // got → skip, preserves packId
+    g = fixMark(g, 1); // time → got, preserves packId
+    expect(g.turns[0].cards[0]).toMatchObject({ word: 'One', mark: 'skip', packId: 'my-a' });
+    expect(g.turns[0].cards[1]).toMatchObject({ word: 'Two', mark: 'got', late: true, packId: 'my-b' });
+
+    // Round-trips through JSON with packId preserved.
+    expect(restore(JSON.parse(JSON.stringify(g)))).toEqual(g);
+
+    // Rejects non-string packId on played cards or active card.
+    const badPlayed = JSON.parse(JSON.stringify(g));
+    badPlayed.turns[0].cards[0].packId = 123;
+    expect(restore(badPlayed)).toBeNull();
+    const turnWithBadCard = startTurn(newGame(cfg()), tagged('One', 'my-a'));
+    expect(restore({ ...turnWithBadCard, card: { ...card('One'), packId: 42 } })).toBeNull();
+
+    // Legacy v1 saves without packId still restore cleanly.
+    const legacy = JSON.parse(JSON.stringify(g));
+    for (const c of legacy.turns[0].cards) delete c.packId;
+    expect(restore(legacy)).toEqual(legacy);
+  });
 });
 
 describe('history', () => {

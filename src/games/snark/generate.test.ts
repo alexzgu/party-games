@@ -64,7 +64,7 @@ describe('Snark Tank wizard streams', () => {
       'THE WORST CHORE TO GET STUCK WITH | Dishes', // a repeat
     ];
     const got: string[] = [];
-    await generateItems({ theme: 'Roommates', amount: exactly(2), avoid: ['a terrible name for a boat'], onItem: (i) => got.push(`${i.kind}: ${i.prompt}`) });
+    await generateItems({ theme: 'Roommates', amount: exactly(2), avoid: ['a terrible name for a boat'], isPrivate: false, onItem: (i) => got.push(`${i.kind}: ${i.prompt}`) });
     expect(got).toEqual(['prompt: The worst chore to get stuck with', 'final: Three rules for a shared fridge', 'prompt: What your roommate does when you leave']);
   });
 

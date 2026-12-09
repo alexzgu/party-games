@@ -30,6 +30,32 @@
     points >= 12 ? 'Legend 👑' : points >= 8 ? 'On fire 🔥' : points >= 5 ? 'Nice one!' : points >= 2 ? 'Warming up' : 'Tough crowd',
   );
 
+  /** The most a learned steer takes of AddMore's 120 characters, so the player has room to type more. */
+  const STEER_MAX = 96;
+  /** A played word as a steer may carry it: no angle brackets or line breaks, spaces squeezed, at most 24 characters. */
+  const cleanWord = (w: string) => w.replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 24).trim();
+
+  /**
+   * "More like …; avoid ones like …" from the words got and passed, taking one of each in turn so
+   * both halves get a say, and only whole words: a word that would take it past `STEER_MAX` ends its side.
+   */
+  function steerFrom(gotWords: string[], passedWords: string[]): string {
+    const tidy = (list: string[]) => [...new Map(list.map(cleanWord).filter(Boolean).map((w) => [w.toLowerCase(), w])).values()];
+    const lists = [tidy(gotWords), tidy(passedWords)];
+    const picked: string[][] = [[], []];
+    const text = (p: string[][]) => [p[0].length ? `More like ${p[0].join(', ')}` : '', p[1].length ? `avoid ones like ${p[1].join(', ')}` : ''].filter(Boolean).join('; ');
+    const open = [lists[0].length > 0, lists[1].length > 0];
+    for (let turn = 0; open[0] || open[1]; turn = 1 - turn) {
+      if (!open[turn]) continue;
+      const next = lists[turn][picked[turn].length];
+      const tried = picked.map((p, k) => (k === turn ? [...p, next] : p));
+      if (text(tried).length > STEER_MAX) { open[turn] = false; continue; }
+      picked[turn].push(next);
+      if (picked[turn].length >= lists[turn].length) open[turn] = false;
+    }
+    return text(picked);
+  }
+
   // "Learn from a round": find the custom pack with the most played words in this round.
   const learnTarget = $derived.by(() => {
     if (!hasKey() || !round.shown.length) return null;
@@ -46,20 +72,19 @@
     const pack = wordDecks().find((d) => d.id === bestId);
     if (!pack) return null;
     const items = round.shown.filter((s) => !s.packId || s.packId === bestId);
-    const got = items.filter((s) => s.ok).map((s) => s.word).slice(0, 5);
-    const passed = items.filter((s) => !s.ok).map((s) => s.word).slice(0, 4);
-    const parts: string[] = [];
-    if (got.length) parts.push(`More like ${got.join(', ')}`);
-    if (passed.length) parts.push(`avoid tricky ones like ${passed.join(', ')}`);
-    return { pack, steer: parts.join('; ').slice(0, 120) };
+    const got = items.filter((s) => s.ok).map((s) => s.word);
+    const passed = items.filter((s) => !s.ok).map((s) => s.word);
+    return { pack, steer: steerFrom(got, passed) };
   });
 
   let learning = $state(false);
   let learnedNote = $state('');
 
   function addLearned(kept: string[], share: ShareChoice): string | void {
-    const target = learnTarget?.pack;
-    if (!target) return;
+    const shown = learnTarget?.pack;
+    if (!shown) return;
+    // The deck as saved now, not as it was when this screen opened: a second Learn adds to the first.
+    const target = wordDecks().find((d) => d.id === shown.id) ?? shown;
     const words = mergeOnTop(target.words, kept, itemKey);
     const { custom: _, ...plain } = target as WordDeck & { custom?: boolean };
     if (!customDecks.put({ ...plain, words })) return NO_ROOM;

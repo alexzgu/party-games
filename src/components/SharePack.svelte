@@ -27,7 +27,8 @@
   import MagicWords from './MagicWords.svelte';
   import ShareLine from './ShareLine.svelte';
   import { hasKey } from '../lib/claude';
-  import { canShare, cleanDescription, failureWords, hasPass, shareByHand, shareFailure, shareProblem, shareStatusNow } from '../lib/library';
+  import { canShare, cleanDescription, failureWords, hasPass, neutralDescription, shareByHand, shareFailure, shareProblem, shareStatusNow } from '../lib/library';
+  import { madeFromRequest } from '../lib/content';
   import { NO_ROOM, ownPack, packPayload, setPackPrivate, type AnyPack } from '../lib/packfile';
   import { editorChoice } from '../lib/shareChoice.svelte';
   import { FINISH_EDITING, waitNote, type ShareWait } from '../lib/shareWait';
@@ -69,8 +70,9 @@
     const on = isPrivate;
     untrack(() => (choice.isPrivate = on));
   });
-  /** The description on screen is not the one the library has. */
-  const retyped = $derived(!!saved && saved.shared === true && choice.value.description !== cleanDescription(game, saved.blurb));
+  /** The description on screen is not the one the library has (legacy "Conjured by Fizzwick" blurbs align with the neutral description). */
+  const savedDesc = (blurb: string) => (madeFromRequest(blurb) ? neutralDescription(game) : cleanDescription(game, blurb));
+  const retyped = $derived(!!saved && saved.shared === true && choice.value.description !== savedDesc(saved.blurb));
   /** The player asked to share while Share waits for an open edit (tapped it, or said the magic words): the line under it says why, until the wait ends. */
   let asked = $state(false);
   const problem = $derived.by(() => {

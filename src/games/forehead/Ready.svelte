@@ -1,15 +1,16 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import Stage from './Stage.svelte';
   import Popup from '../../components/Popup.svelte';
   import RoundSettings from './RoundSettings.svelte';
   import { SteadyDetector } from '../../lib/tilt';
   import { sfx } from '../../lib/sound';
   import { haptic } from '../../lib/haptics';
-  import { go } from '../../lib/router.svelte';
+  import { blurActiveInput, go } from '../../lib/router.svelte';
   import { foreheadAxis, motion, onGravity, pinUpright, setRestPitch, stageRotation } from './sensors.svelte';
   import { releaseDevice, wakeDevice } from './flow';
-  import { prefs, setRound } from './state.svelte';
+  import { prefs, selectedDecks, setRound } from './state.svelte';
+  import { deckHasPics, ensureCardPicIndex } from '../../lib/cardPics.svelte';
   import { roundSummary } from './roundSummary';
   import type { Round } from './round';
 
@@ -36,6 +37,8 @@
   // A fresh countdown forgets the last holder's resting pitch; only a steady hold sets it.
   setRestPitch(null);
   const tilt = $derived(round.tilt && motion.live);
+  void ensureCardPicIndex();
+  const hasPics = $derived(selectedDecks(round.deckIds).some((d) => deckHasPics(d.id)));
   // Some browsers (Brave) grant motion but never send a reading: say so instead of waiting.
   let silent = $state(false);
   $effect(() => {
@@ -111,6 +114,7 @@
       remainingMs: prefs.seconds * 1000,
       tilt: prefs.input !== 'tap',
       tap: prefs.input !== 'tilt',
+      showImages: prefs.showImages,
     });
   }
 
@@ -121,6 +125,7 @@
     go('/forehead/calibrate');
   }
 
+  onMount(blurActiveInput);
   onDestroy(() => clearInterval(timer));
 </script>
 
@@ -176,7 +181,7 @@
   </div>
   {#if tuning}
     <Popup title="Round settings" onclose={closeTuning}>
-      <RoundSettings onchange={syncRound} oncalibrate={calibrate} />
+      <RoundSettings {hasPics} onchange={syncRound} oncalibrate={calibrate} />
     </Popup>
   {/if}
 {/if}
@@ -184,7 +189,7 @@
 <style>
   .ready {
     position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center;
-    gap: clamp(12px, 4vmin, 32px); text-align: center; user-select: none; -webkit-user-select: none;
+    gap: clamp(12px, 4vmin, 32px); text-align: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
     padding: calc(var(--safe-top) + 56px) calc(var(--safe-right) + 20px) calc(var(--safe-bottom) + 20px) calc(var(--safe-left) + 20px);
     background:
       radial-gradient(90% 70% at 50% 30%, color-mix(in srgb, var(--accent) calc(45% * var(--glow)), transparent), transparent 75%),
@@ -245,6 +250,7 @@
   }
 
   .count-bg {
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
     position: absolute; inset: 0; display: grid; place-items: center;
     background: radial-gradient(70% 70% at 50% 50%, color-mix(in srgb, var(--accent) calc(55% * var(--glow)), var(--bg)), var(--bg));
   }

@@ -21,7 +21,7 @@ const { FIX: QUIZ } = await import('../games/quiz/generate');
 const { FIX: GIBBERISH } = await import('../games/gibberish/generate');
 
 const q = (text: string) => ({ field: 'prompts', text });
-const ctx = { request: 'office life', name: 'Office <b>Chaos</b>', blurb: 'Conjured by Fizzwick: office life' };
+const ctx = { request: 'office life', name: 'Office <b>Chaos</b>', blurb: 'Conjured by Fizzwick: office life', isPrivate: false };
 
 describe('the request', () => {
   it('a list game, one card: the pack for tone, the card numbered, what is wrong, the rest of the pack to avoid', () => {
@@ -195,6 +195,16 @@ describe('a fix on screen', () => {
     expect(s.items).toEqual(['Croissant', 'Eclair']);
     expect(fix.failed).toBe(1);
     expect(fix.canUndo).toBe(false);
+  });
+
+  it('prefills picked keys (deduped, existing only, capped by max) and cleaned problem', () => {
+    const tinyGame = { ...FOREHEAD, tokens: 3800 }; // fixMax = Math.floor(7600 / 3800) = 2
+    const items = ['Croissant', 'Sourdough', 'Eclair'];
+    const fix = new CardFix<string>({ game: tinyGame, context: () => ctx, others: () => [], items: () => items, setItems: () => {} });
+    fix.prefill(['eclair', 'missing', 'eclair', 'croissant', 'sourdough'], '  Fix factual error  ');
+    expect(fix.max).toBe(2);
+    expect(fix.picked).toEqual(['eclair', 'croissant']);
+    expect(fix.problem).toBe('Fix factual error');
   });
 });
 

@@ -63,7 +63,7 @@ describe('streamMore', () => {
     reply = ['Here you go:', 'Pizza', 'pizza', 'Taco', 'Sushi', 'Ramen', 'Burger'];
     const got: string[] = [];
     const n = await streamMore({
-      system: 'S', prompt: 'P', count: 3, maxTokens: 1234,
+      system: 'S', prompt: 'P', count: 3, maxTokens: 1234, isPrivate: false,
       read: (l) => (l.endsWith(':') ? null : l), keyOf: (s) => s.toLowerCase(), taken: ['taco'],
       onItem: (s) => got.push(s),
     });

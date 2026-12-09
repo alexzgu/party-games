@@ -2,9 +2,10 @@
 // global fetch standing in for api.anthropic.com. No network, no real key or phrase.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from './index';
+import { limit } from './limitsObject';
 import { LIMITS } from './limits';
 import { FAKE_KEY, SITE, fakeCtx, fakeEnv, fakeStream } from './testing';
-import type { Env } from './env';
+import { sessionSecretOf, type Env } from './env';
 
 const W = 'https://jerkbox-wizard.test';
 /** What the app sends on the magic-words route: no fallbacks, no betas. */
@@ -272,5 +273,192 @@ describe('wizard server', () => {
     expect((await call(env, '/v1/models', { method: 'GET' }).res).status).toBe(404);
     expect((await call(env, '/', { method: 'GET' }).res).status).toBe(404);
     expect((await call(env, '/redeem', { method: 'GET' }).res).status).toBe(405);
+  });
+});
+
+const GENERATION = { tier: 'thorough', system: 'sys', messages: [{ role: 'user', content: 'test 🎈' }], max_tokens: 80, stream: true };
+const generate = (env: Env, token: string, over: object = {}) => call(env, '/v1/generate', {
+  method: 'POST', body: JSON.stringify({ ...GENERATION, ...over }), headers: { 'x-api-key': token },
+});
+const openAIStream = () => new Response(
+  'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\ndata: {"choices":[{"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+  { headers: { 'content-type': 'text/event-stream' } },
+);
+
+describe('provider-agnostic generation', () => {
+  it('uses the independent session secret, never deriving it from either OpenAI key', async () => {
+    const env = fakeEnv({ ANTHROPIC_API_KEY: undefined, OPENAI_API_KEY: 'fake-openai', OPENAI_SHARED_API_KEY: 'fake-shared' });
+    expect((await redeem(env, 'Test phrase one')).status).toBe(503);
+    // Whitespace-only SESSION_SECRET falls back to untrimmed ANTHROPIC_API_KEY bytes.
+    expect(sessionSecretOf(fakeEnv({ SESSION_SECRET: '   ', ANTHROPIC_API_KEY: '  raw-anthropic-key  ' }))).toBe('  raw-anthropic-key  ');
+    expect(sessionSecretOf(fakeEnv({ SESSION_SECRET: '   ', ANTHROPIC_API_KEY: '   ' }))).toBe('');
+    env.SESSION_SECRET = '  fake-session-secret  ';
+    const token = await tokenFor(env);
+    const calls = stubAnthropic(openAIStream);
+    expect((await ask(env, token).res).status).toBe(503);
+    const reply = await generate({ ...env, SESSION_SECRET: 'fake-session-secret' }, token, { private: true }).res;
+    expect(reply.status).toBe(200);
+    expect(reply.headers.get('x-wizard-provider')).toBe('openai');
+    expect(reply.headers.get('x-wizard-shared')).toBeNull();
+    expect(reply.headers.get('access-control-expose-headers')).toContain('x-wizard-shared');
+    expect(await reply.text()).toBe('event: delta\ndata: {"text":"Hello"}\n\nevent: done\ndata: {"stop":"done"}\n\n');
+    expect(calls.map((c) => c.headers.get('authorization'))).toEqual(['Bearer fake-openai']);
+  });
+
+  it('keeps passes valid when migrating the same signing material and rotating the provider key', async () => {
+    const env = fakeEnv();
+    const token = await tokenFor(env);
+    const calls = stubAnthropic();
+    const reply = await generate({ ...env, SESSION_SECRET: FAKE_KEY, ANTHROPIC_API_KEY: 'fake-rotated-anthropic' }, token).res;
+    expect(reply.status).toBe(200);
+    expect(reply.headers.get('x-wizard-provider')).toBe('anthropic');
+    expect(await reply.text()).toContain('event: done\ndata: {"stop":"done"}');
+    expect(calls[0].headers.get('x-api-key')).toBe('fake-rotated-anthropic');
+  });
+
+  it('blocks unauthenticated, oversized, invalid, private and omitted-private shared-only calls before fetch', async () => {
+    const env = fakeEnv({ ANTHROPIC_API_KEY: undefined, SESSION_SECRET: 'fake-session', OPENAI_SHARED_API_KEY: 'fake-shared' });
+    const token = await tokenFor(env);
+    const calls = stubAnthropic(openAIStream);
+    expect((await generate(env, 'junk').res).status).toBe(401);
+    expect((await generate(env, token, { system: '🎈'.repeat(17_000) }).res).status).toBe(413);
+    expect((await generate(env, token, { model: 'fake' }).res).status).toBe(400);
+    // Both explicit private: true and omitted private fail closed and never hit OPENAI_SHARED_API_KEY.
+    for (const over of [{ private: true, provider: 'openai' }, { provider: 'openai' }, {}]) {
+      const privateReply = await generate(env, token, over).res;
+      expect(privateReply.status).toBe(503);
+      expect(await privateReply.text()).toContain('Private packs cannot use the shared-traffic key.');
+    }
+    expect(calls).toHaveLength(0);
+    const reply = await generate(env, token, { private: false }).res;
+    expect(reply.headers.get('x-wizard-shared')).toBe('1');
+    expect(calls.map((c) => c.headers.get('authorization'))).toEqual(['Bearer fake-shared']);
+    await reply.text();
+  });
+
+  it('meters raw UTF-8 bytes and falls through exhausted buckets deterministically', async () => {
+    const env = fakeEnv({ OPENAI_API_KEY: 'fake-openai', OPENAI_SHARED_API_KEY: 'fake-shared', DEFAULT_PROVIDER: 'openai' });
+    const token = await tokenFor(env);
+    const calls = stubAnthropic(openAIStream);
+    const reserve = async (bucket: keyof typeof LIMITS.tokensPerDay, tokens: number) => {
+      expect((await limit(env.LIMITS, { op: 'spend', session: 'seed', candidates: [{ bucket, tokens }] })).ok).toBe(true);
+    };
+    const publicGen = { ...GENERATION, private: false };
+    const estimated = Math.ceil(new TextEncoder().encode(JSON.stringify(publicGen)).byteLength / 4) + GENERATION.max_tokens;
+    await reserve('openai_shared_flagship', LIMITS.tokensPerDay.openai_shared_flagship - estimated);
+    const first = await generate(env, token, { private: false }).res;
+    expect(first.headers.get('x-wizard-shared')).toBe('1');
+    await first.text();
+    const next = await generate(env, token, { private: false }).res;
+    expect(next.headers.get('x-wizard-shared')).toBeNull();
+    await next.text();
+    expect(calls.map((c) => c.headers.get('authorization'))).toEqual(['Bearer fake-shared', 'Bearer fake-openai']);
+    await reserve('openai_flagship', LIMITS.tokensPerDay.openai_flagship - estimated);
+    const refused = await generate(env, token, { provider: 'openai', private: false }).res;
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('x-wizard-reason')).toBe('party');
+    expect(calls).toHaveLength(2);
+    stubAnthropic();
+    expect((await generate(env, token, { private: false }).res).headers.get('x-wizard-provider')).toBe('anthropic');
+  });
+
+  it.each([429, 401, 503])('fails over across providerTargets on upstream %i and refunds the failed target', async (status) => {
+    const env = fakeEnv({ OPENAI_API_KEY: 'fake-openai', OPENAI_SHARED_API_KEY: 'fake-shared', DEFAULT_PROVIDER: 'openai' });
+    const token = await tokenFor(env);
+    const publicBody = { private: false };
+    const estimated = Math.ceil(new TextEncoder().encode(JSON.stringify({ ...GENERATION, ...publicBody })).byteLength / 4) + GENERATION.max_tokens;
+    // Leave room for exactly one request in openai_shared_flagship so we can prove it was refunded.
+    await limit(env.LIMITS, { op: 'spend', session: 'seed', candidates: [{
+      bucket: 'openai_shared_flagship', tokens: LIMITS.tokensPerDay.openai_shared_flagship - estimated,
+    }] });
+    const seen: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      const auth = new Headers(init.headers).get('authorization') ?? new Headers(init.headers).get('x-api-key') ?? '';
+      seen.push(auth);
+      if (seen.length === 1) return new Response('busy', { status, headers: status === 429 ? { 'retry-after': '12' } : {} });
+      return openAIStream();
+    }));
+    const reply = await generate(env, token, publicBody).res;
+    expect(reply.status).toBe(200);
+    expect(reply.headers.get('x-wizard-provider')).toBe('openai');
+    expect(reply.headers.get('x-wizard-shared')).toBeNull();
+    expect(await reply.text()).toBe('event: delta\ndata: {"text":"Hello"}\n\nevent: done\ndata: {"stop":"done"}\n\n');
+    expect(seen).toEqual(['Bearer fake-shared', 'Bearer fake-openai']);
+    // Target 0 (openai_shared_flagship) was refunded, so a subsequent call can reserve it again.
+    stubAnthropic(openAIStream);
+    const again = await generate(env, token, publicBody).res;
+    expect(again.status).toBe(200);
+    expect(again.headers.get('x-wizard-shared')).toBe('1');
+    await again.text();
+  });
+
+  it('fails over from OpenAI to Anthropic when OpenAI throws a network error, and maps upstream 400 without failing over', async () => {
+    const env = fakeEnv({ OPENAI_API_KEY: 'fake-openai', DEFAULT_PROVIDER: 'openai' });
+    const token = await tokenFor(env);
+    let n = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      n++;
+      if (n === 1) throw new TypeError('connection failed');
+      return fakeStream('Recovered');
+    }));
+    const recovered = await generate(env, token, { private: true }).res;
+    expect(recovered.status).toBe(200);
+    expect(recovered.headers.get('x-wizard-provider')).toBe('anthropic');
+    const recoveredBody = await recovered.text();
+    expect(recoveredBody).toContain('"Recov"');
+    expect(recoveredBody).toContain('"ered"');
+    expect(n).toBe(2);
+
+    // Upstream 400 returns sanitized 400 and does NOT fail over to the next provider.
+    const calls = stubAnthropic(() => new Response('sensitive upstream 400 detail', { status: 400 }));
+    const { res, ctx } = generate(env, token, { private: true });
+    const bad = await res;
+    await ctx.settle();
+    expect(bad.status).toBe(400);
+    const payload = await bad.json();
+    expect(payload).toEqual({ type: 'error', error: { type: 'invalid_request_error', message: 'That request was rejected by the AI provider.' } });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('preserves 429 and numeric Retry-After when all targets fail', async () => {
+    const env = fakeEnv({ ANTHROPIC_API_KEY: undefined, SESSION_SECRET: 'fake-session', OPENAI_API_KEY: 'fake-openai', OPENAI_SHARED_API_KEY: 'fake-shared' });
+    const token = await tokenFor(env);
+    stubAnthropic(() => new Response('rate limited', { status: 429, headers: { 'retry-after': '42' } }));
+    const reply = await generate(env, token, { private: false }).res;
+    expect(reply.status).toBe(429);
+    expect(reply.headers.get('retry-after')).toBe('42');
+  });
+
+  it.each([401, 403, 302, 500])('redacts upstream %i and refunds failover statuses while keeping redirects counted', async (status) => {
+    const env = fakeEnv({ OPENAI_API_KEY: 'fake-openai' });
+    const body = { provider: 'openai', private: true };
+    const estimated = Math.ceil(new TextEncoder().encode(JSON.stringify({ ...GENERATION, ...body })).byteLength / 4) + GENERATION.max_tokens;
+    await limit(env.LIMITS, { op: 'spend', session: 'seed', candidates: [{
+      bucket: 'openai_flagship', tokens: LIMITS.tokensPerDay.openai_flagship - estimated,
+    }] });
+    const token = await tokenFor(env);
+    const calls = stubAnthropic(() => new Response('upstream private detail', { status }));
+    const { res, ctx } = generate(env, token, body);
+    const reply = await res;
+    expect(reply.status).toBe(502);
+    expect(await reply.text()).not.toContain('upstream private detail');
+    expect(calls[0].redirect).toBe('manual');
+    await ctx.settle();
+    stubAnthropic(openAIStream);
+    const retry = await generate(env, token, body).res;
+    expect(retry.status).toBe(status === 302 ? 429 : 200);
+    await retry.text();
+  });
+
+  it('shares the Anthropic token budget with the legacy route', async () => {
+    const env = fakeEnv();
+    const token = await tokenFor(env);
+    const calls = stubAnthropic();
+    await limit(env.LIMITS, { op: 'spend', session: 'seed', candidates: [{ bucket: 'anthropic', tokens: LIMITS.tokensPerDay.anthropic }] });
+    for (const reply of [await ask(env, token).res, await generate(env, token).res]) {
+      expect(reply.status).toBe(429);
+      expect(reply.headers.get('x-wizard-reason')).toBe('party');
+    }
+    expect(calls).toHaveLength(0);
   });
 });

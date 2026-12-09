@@ -29,6 +29,8 @@ export interface BoardScreen {
   name: PackName;
   /** Each clue as it lands (a tick). */
   onItem?: () => void;
+  /** Whether the request carries a private pack's text. */
+  isPrivate: () => boolean;
 }
 
 /** A board's tiles emptied, its category names kept until new ones come. */
@@ -46,7 +48,7 @@ export function boardChanges(s: BoardScreen): Changes<StreamClue, StreamClue, Bo
       return remakeChange(c.game, () => s.source ?? '');
     },
     request: () => s.request, asked: () => size, avoid: () => [],
-    name: () => s.name, running: () => false,
+    name: () => s.name, running: () => false, isPrivate: s.isPrivate,
     save: () => ({ board: s.board()!, tab: s.tab(), name: s.name.snapshot() }),
     restore: (r) => {
       s.name.restore(r.name);

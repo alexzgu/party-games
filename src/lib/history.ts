@@ -13,6 +13,8 @@ export interface HistoryEntry {
   scores: { name: string; score: number }[];
   /** Packs or decks played. */
   packs: string[];
+  /** Stable ids when the game records them, even if a pack is renamed or deleted. */
+  packIds?: string[];
   /** Optional lines shown when the entry is opened (words got/passed, clues given...). */
   details?: string[];
   /** False when the round or game was ended before it finished; missing means finished. */

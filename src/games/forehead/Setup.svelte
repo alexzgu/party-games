@@ -13,6 +13,7 @@
   import { startRound } from './flow';
   import { deckEntry } from './find';
   import { roundSummary } from './roundSummary';
+  import { deckHasPics, ensureCardPicIndex } from '../../lib/cardPics.svelte';
 
   let decks = $state.raw(wordDecks());
   // Drop selections of decks that were deleted since; when every one was, Movies is ticked instead.
@@ -27,9 +28,12 @@
 
   const chosen = $derived(selectedDecks(prefs.deckIds));
   const wordCount = $derived(chosen.reduce((n, d) => n + d.words.length, 0));
+  // Only picture keys are read here (no image bytes): the toggle shows only when it matters.
+  void ensureCardPicIndex();
+  const hasPics = $derived(selectedDecks(prefs.deckIds).some((d) => deckHasPics(d.id)));
 
   function start() {
-    startRound($state.snapshot(prefs.deckIds), prefs.seconds, prefs.input);
+    startRound($state.snapshot(prefs.deckIds), prefs.seconds, prefs.input, false, prefs.showImages);
   }
 
   const startLabel = $derived(
@@ -58,7 +62,7 @@
 
   {#snippet actions()}
     <RulesCard compact title="Round" summary={roundSummary(prefs.seconds, prefs.input)}>
-      <RoundSettings oncalibrate={() => go('/forehead/calibrate')} />
+      <RoundSettings {hasPics} oncalibrate={() => go('/forehead/calibrate')} />
     </RulesCard>
     <Button size="lg" disabled={wordCount === 0} onclick={start}>{startLabel}</Button>
   {/snippet}

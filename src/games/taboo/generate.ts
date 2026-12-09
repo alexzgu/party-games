@@ -54,10 +54,10 @@ export function readCard(line: string): TabooCard | null {
  * (every word on the phone and on screen: a word is never in two packs) or repeated. With
  * `onName`, Fizzwick also suggests the pack's name, handed there.
  */
-export function generateCards(o: { theme: string; amount: Amount; avoid: readonly string[]; onCard: (c: TabooCard) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void }): Promise<number> {
+export function generateCards(o: { theme: string; amount: Amount; avoid: readonly string[]; onCard: (c: TabooCard) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void; isPrivate: boolean }): Promise<number> {
   return streamMore({
     system: SYSTEM, prompt: buildPrompt(o.theme, o.amount, o.avoid, !!o.onName, o.source),
-    count: o.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: readCard, keyOf: cardId, taken: o.avoid.map(key), onItem: o.onCard, onName: o.onName, signal: o.signal, onCut: o.onCut,
+    count: o.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: readCard, keyOf: cardId, taken: o.avoid.map(key), onItem: o.onCard, onName: o.onName, signal: o.signal, onCut: o.onCut, isPrivate: o.isPrivate,
   });
 }
 
@@ -75,7 +75,7 @@ export function moreCards(pack: TabooPack, others: readonly string[], run: MoreR
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have, others, listed: 'their words' }, run, 'cards'),
-    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: readCard, keyOf: cardId, taken: [...have, ...others].map(key), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
+    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: readCard, keyOf: cardId, taken: [...have, ...others].map(key), onItem: run.onItem, signal: run.signal, onCut: run.onCut, isPrivate: run.isPrivate ?? pack.private === true,
   });
 }
 

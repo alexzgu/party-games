@@ -5,6 +5,7 @@
   import Segmented from '../../components/Segmented.svelte';
   import Stepper from '../../components/Stepper.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
+  import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import BoardPreview from './BoardPreview.svelte';
   import type { QuizBoard } from '../../lib/content';
@@ -73,10 +74,14 @@
   /** The draft as kept: marked shared only when Fizzwick wrote it through a pass. */
   const draft = (b: QuizBoard, wizard: boolean): QuizBoard => afterRun(b, wizard && byPass, true);
 
+  let isPrivate = $state(opened.source?.pack.private === true);
+  const runPrivate = () => isPrivate || source?.pack.private === true;
+  const newAsk = () => ({ request, typed: false, source: block, ...(runPrivate() ? { private: true } : {}) });
+
   /** Opens `b` in the editor; `wizard` for a board Fizzwick wrote. */
   function make(b: QuizBoard, note = '', wizard = false) {
     saveNewBoard(draft(b, wizard));
-    saveNewAsk(wizard ? { request, typed: false, source: block } : null); // what Fizzwick was asked, for "Ask for changes" in the editor
+    saveNewAsk(wizard ? newAsk() : null); // what Fizzwick was asked, for "Ask for changes" in the editor
     onmade(b, note);
   }
 
@@ -92,10 +97,10 @@
     const signal = ctrl.signal;
     try {
       const done = await generateBoard({
-        topic: request, source: block, start, cats, levels: len, signal,
+        topic: request, source: block, start, cats, levels: len, signal, isPrivate: runPrivate(),
         // Every update is kept as the draft; only a clue landing ticks, never the name alone.
         // The draft is stored with what Fizzwick was asked, so it is known as his after a reload.
-        onBoard: (b, clue) => { live = b; saveNewBoard(draft(b, true)); saveNewAsk({ request, typed: false, source: block }); if (clue) sfx.tick(); },
+        onBoard: (b, clue) => { live = b; saveNewBoard(draft(b, true)); saveNewAsk(newAsk()); if (clue) sfx.tick(); },
       });
       live = done;
       if (signal.aborted) return;
@@ -188,6 +193,7 @@
         </div>{/if}
         {@render size()}
         <WizardEffort />
+        <PreRunPrivate checked={isPrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => (isPrivate = on)} />
         <p class="faint small">Fizzwick writes {cats * len} clues, easiest row first. You fix anything in the editor before saving.</p>
         <Button size="lg" onclick={ask} disabled={!request.trim()} tip="Fizzwick writes it; you can change anything before saving">✨ Make pack</Button>
       </div>

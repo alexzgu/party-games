@@ -13,6 +13,7 @@
     total,
     title,
     extra,
+    packHistory = false,
   }: {
     /** Remembers this list's toggles and order, e.g. 'forehead:decks'. */
     key: string;
@@ -25,13 +26,14 @@
     title?: Snippet;
     /** More controls at the end of the row (e.g. an "Edit decks" link). */
     extra?: Snippet;
+    packHistory?: boolean;
   } = $props();
 
   // Read once on mount: a list's key never changes while it is on screen.
   const prefs = untrack(() => loadPrefs(key));
   let searching = $state(prefs.search);
   let sorting = $state(prefs.sorting);
-  sort = prefs.sort;
+  sort = untrack(() => prefs.sort === 'notPlayed' && !packHistory ? 'suggested' : prefs.sort);
   let input = $state<HTMLInputElement>();
 
   function persist() {
@@ -77,7 +79,7 @@
 
   {#if sorting}
     <div class="sorts fade-in" role="radiogroup" aria-label="Sort by">
-      {#each SORTS as s (s.value)}
+      {#each SORTS.filter((s) => packHistory || s.value !== 'notPlayed') as s (s.value)}
         <button role="radio" aria-checked={sort === s.value} class:on={sort === s.value} onclick={() => pick(s.value)} data-tip={s.value === 'suggested' ? 'The order this list comes in' : undefined}>{s.label}</button>
       {/each}
     </div>

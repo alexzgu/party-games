@@ -11,6 +11,7 @@ export type LibraryOp =
   | { op: 'publish'; owner: string; pack: PublishPack }
   /** `viewer`, when the request had a valid pass, marks the packs it starred. */
   | { op: 'list'; query: ListQuery; viewer?: string }
+  | { op: 'catalog'; game: LibraryGame }
   | { op: 'get'; id: string; viewer?: string }
   | { op: 'star'; id: string; who: string; on: boolean }
   /** One page of the export, after `after` (a cursor from the page before). */
@@ -33,6 +34,8 @@ export interface PackSummary {
   username?: string;
 }
 
+export type CatalogPack = Pick<PackSummary, 'id' | 'game' | 'name' | 'blurb' | 'stars' | 'count'>;
+
 export interface FullPack extends PackSummary {
   items: unknown[];
   extra: Record<string, unknown>;
@@ -47,8 +50,10 @@ export const EXPORT_PAGE = 16;
 export type LibraryReply =
   | { ok: true; id: string; created: boolean }
   | { ok: true; packs: PackSummary[]; more: boolean }
+  | { ok: true; packs: CatalogPack[] }
   | { ok: true; pack: FullPack }
   | { ok: true; stars: number; starred: boolean }
+  | { ok: true; game: LibraryGame }
   | { ok: true }
   | { ok: false; status: 404 }
   | { ok: false; status: 429; scope: 'phone' | 'everyone'; retryAfter: number };
@@ -131,6 +136,10 @@ export class Library {
     switch (op.op) {
       case 'publish': return this.publish(op.owner, op.pack, now);
       case 'list': return this.list(op.query, op.viewer);
+      case 'catalog': return { ok: true, packs: this.sql.exec<CatalogPack>(
+        'SELECT id, game, name, blurb, stars, count FROM packs WHERE game = ? AND hidden = 0 ORDER BY stars DESC, updated DESC, id LIMIT 150',
+        op.game,
+      ).toArray() };
       case 'get': return this.get(op.id, op.viewer);
       case 'star': return this.star(op.id, op.who, op.on);
       case 'hide': return this.hide(op.id, op.hidden);
@@ -215,9 +224,10 @@ export class Library {
   }
 
   private hide(id: string, hidden: boolean): LibraryReply {
-    if (!this.rows('SELECT id FROM packs WHERE id = ?', id).length) return { ok: false, status: 404 };
+    const row = this.rows('SELECT game FROM packs WHERE id = ?', id)[0];
+    if (!row) return { ok: false, status: 404 };
     this.sql.exec('UPDATE packs SET hidden = ? WHERE id = ?', hidden ? 1 : 0, id);
-    return { ok: true };
+    return { ok: true, game: row.game as LibraryGame };
   }
 }
 

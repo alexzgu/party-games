@@ -146,9 +146,10 @@ export function learnedDefault<T extends string | number | boolean>(
 }
 
 /**
- * Resolves a stored setting: keeps an explicit saved value in the current sitting, defaults to
- * the learned favorite on a brand-new game (no saved value), and on a fresh sitting restores the
- * player's usual favorite if a one-off tweak had left it somewhere else.
+ * Resolves a stored setting: an explicit saved value always stands (in this sitting or a fresh
+ * one: the player chose it, and learning never overrides it behind their back); with none saved
+ * (a brand-new game), the learned favorite. `freshSitting` is accepted for callers but no longer
+ * changes the result.
  */
 export function resolvePref<T extends string | number | boolean>(
   game: string,
@@ -158,14 +159,7 @@ export function resolvePref<T extends string | number | boolean>(
   fallback: T,
   opts?: { trait?: PrefTrait; freshSitting?: boolean },
 ): T {
-  const valid = allowed.includes(saved as T);
-  if (valid) {
-    if (opts?.freshSitting) {
-      const s = suggestPref(game, field, allowed, opts.trait);
-      if (s?.kind === 'usual') return s.value;
-    }
-    return saved as T;
-  }
+  if (allowed.includes(saved as T)) return saved as T;
   return learnedDefault(game, field, allowed, fallback, opts?.trait);
 }
 

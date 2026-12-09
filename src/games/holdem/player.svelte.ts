@@ -3,7 +3,7 @@ import { LatestMove } from '../../lib/room/latest';
 import type { BetMsg, HostCmd, ToHost } from './protocol';
 import type { View } from './view';
 
-const moves = new LatestMove<BetMsg>();
+const moves = new LatestMove<BetMsg>('bet');
 
 class Refusals { count = $state(0); }
 export const refusals = new Refusals();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
@@ -8,6 +8,7 @@
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
+  import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import MagicWords from '../../components/MagicWords.svelte';
   import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
@@ -47,6 +48,8 @@
   let name = $state('');
   /** The wizard pack's name, on the review screen. */
   const packName = new PackName('My prompts');
+  /** The review's name field, for "Rename" by Save. */
+  let nameField = $state<ReturnType<typeof PackNameField>>();
   /** What the player asked Fizzwick for, kept whole while the review is on screen. */
   let theme = $state('');
   /** What is sent as the request: the player's words, or with a source and none typed, a plain ask for a version of it. */
@@ -65,16 +68,18 @@
 
   /** Keys of the items dropped on review. */
   let dropped = $state(new Set<string>());
+  /** Whether requests on this review carry a private pack's text. */
+  const isPrivate = () => share.isPrivate || source?.pack.private === true;
   /** "Ask for changes" on Fizzwick's prompts. */
   const changes = new Changes({
     game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.filter((i) => i.kind === 'prompt').length), amount: () => amount, avoid: () => snarkPacks().flatMap(packTexts),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => packName, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; },
+    name: () => packName, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; }, isPrivate,
   });
 
   /** "Fix" on Fizzwick's prompts: a prompt is never in two packs. */
   const fix = new CardFix({
-    game: FIX, context: () => ({ request: ask, name: packName.value, blurb: '', source: block }), others: () => snarkPacks().flatMap(packTexts),
+    game: FIX, context: () => ({ request: ask, name: packName.value, blurb: '', source: block, isPrivate: isPrivate() }), others: () => snarkPacks().flatMap(packTexts),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
@@ -94,11 +99,22 @@
 
   /** Whether everything the wizard put on screen came through a magic-words pass (shared only then). */
   const share = new ShareChoice('snark');
+  /** Pre-run Private switch: keeps even prompt #1 private and seeds ShareLine when Triage opens. */
+  let prePrivate = $state(false);
+  $effect(() => {
+    if (reviewing) {
+      const on = untrack(() => prePrivate || source?.pack.private === true);
+      if (on) untrack(() => (share.isPrivate = true));
+    }
+  });
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
+    const freshRun = items.length === 0;
+    const keepPrivate = freshRun && (reviewing ? share.isPrivate : prePrivate || source?.pack.private === true);
     changes.newRun();
     share.runStarts(items.length);
+    if (keepPrivate) share.isPrivate = true;
     if (!ask.trim()) return;
     packName.begin('wizard', ask, 'My prompts');
     if (source) packName.seed(remakeName(source, 'snark'));
@@ -109,7 +125,7 @@
     const c = (ctrl = new AbortController());
     try {
       const avoid = [...items.map((i) => i.prompt), ...snarkPacks().flatMap(packTexts)];
-      const n = await generateItems({ theme: ask, source: block, amount: top ? amountFor(top, MAKE_RANGE) : amount, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal, onCut: changes.runCut });
+      const n = await generateItems({ theme: ask, source: block, amount: top ? amountFor(top, MAKE_RANGE) : amount, avoid, onItem: (i) => { items.push(i); sfx.tick(); }, onName, signal: c.signal, onCut: changes.runCut, isPrivate: isPrivate() });
       if (!c.signal.aborted && n === 0) error = 'No usable prompts came back. Try again or ask for something else.';
     } catch (e) {
       error = (e as Error).message;
@@ -163,13 +179,15 @@
           <button type="button" class="chip" class:on={theme === t} onclick={() => (theme = t)}>{t}</button>
         {/each}
       </div>{/if}
+      <PackNameField name={packName} ahead />
       <CapCount bind:value={count} range={MAKE_RANGE} noun="prompts" />
       <WizardEffort />
+      <PreRunPrivate checked={prePrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => { prePrivate = on; share.isPrivate = on; }} />
       <p class="faint small">Each prompt comes with a stock answer for “Suggest”, plus a few finals for three-line duels. You keep the good ones.</p>
       <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'prompts')}</Button>
     </form>
   {:else}
-    <PackNameField name={packName} />
+    <PackNameField name={packName} bind:this={nameField} />
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
     {#if error}
       <div class="error" role="alert">
@@ -180,7 +198,7 @@
     {#if items.length === 0 && streaming}
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your prompts…</p>
     {/if}
-    <Triage {items} keyOf={itemKey} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={snarkCapRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} draft={(k) => addItems({ id: '', name: '', blurb: '', prompts: [] }, k)} onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+    <Triage {items} keyOf={itemKey} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={snarkCapRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} saveName={packName.saved()} onrename={() => nameField?.focus()} draft={(k) => addItems({ id: '', name: '', blurb: '', prompts: [] }, k)} onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
       {#snippet below()}<WizardChanges {changes} />{/snippet}
       {#snippet item(i: SnarkItem)}<WizardItem {i} />{/snippet}
     </Triage>

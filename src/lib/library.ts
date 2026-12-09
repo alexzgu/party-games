@@ -211,6 +211,32 @@ export async function listPacks(game: PackGameId, o: { q?: string; sort?: Sort; 
   return { ok: true, packs, more: r.body.more === true };
 }
 
+export interface CatalogPack {
+  id: string;
+  game: PackGameId;
+  name: string;
+  blurb: string;
+  stars: number;
+  count: number;
+}
+
+/** Metadata only, with a first-page fallback for servers without the catalog route. */
+export async function fetchCatalog(game: PackGameId, signal?: AbortSignal): Promise<CatalogPack[]> {
+  if (!libraryOn(game) || signal?.aborted) return [];
+  const select = ({ id, game, name, blurb, stars, count }: LibraryPack): CatalogPack =>
+    ({ id, game, name, blurb, stars, count });
+  const r = await call(`/library/catalog?game=${encodeURIComponent(game)}`, { signal });
+  if (signal?.aborted) return [];
+  if (r.ok && Array.isArray(r.body.packs)) {
+    return r.body.packs.flatMap((raw) => {
+      const pack = summaryOf(game, raw);
+      return pack ? [select(pack)] : [];
+    });
+  }
+  const page = await listPacks(game, { sort: 'stars', signal });
+  return page.ok && !signal?.aborted ? page.packs.map(select) : [];
+}
+
 /** One pack whole, rebuilt with its game's own fields (anything else in the answer is never read). */
 export async function getPack(game: PackGameId, id: string, signal?: AbortSignal): Promise<Got<{ pack: LibraryFull }>> {
   const r = await call(`/library/packs/${encodeURIComponent(id)}`, { signal }, true);

@@ -31,7 +31,11 @@
   --c-trivia: #60a5fa;
   --c-big2: #f87171;
   --c-holdem: #34d399;
+  --c-spoons: #f59e0b;
   --c-likely: #fbbf24;
+  --c-reveal: #22d3ee;
+  --c-snake: #2ee58d;
+  --c-snake-head: #92f8c2;
   --c-good: #3ddc84;
   --c-pass: #ffb020;
   --c-bad: #ff4d6d;
@@ -180,7 +184,11 @@
   --c-trivia: #1d4ed8;
   --c-big2: #b91c1c;
   --c-holdem: #059669;
+  --c-spoons: #a64607;
   --c-likely: #a14a00;
+  --c-reveal: #0e7490;
+  --c-snake: #0a7b4f;
+  --c-snake-head: #2eb87d;
   --c-good: #15803d;
   --c-pass: #a85207;
   --c-bad: #d1193f;

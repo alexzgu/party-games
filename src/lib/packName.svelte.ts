@@ -9,7 +9,10 @@
 // until the player empties the field; it is seeded once for the pack on screen, so an emptied field
 // stays empty through More, Top up and changes; going back to the request lets it go, to be seeded
 // again. What is saved is what the field shows: its text, or, emptied, the placeholder it shows
-// (`placeholder`), never words taken from the request behind the player's back.
+// (`placeholder`), never words taken from the request behind the player's back. A name can also be
+// typed on the request screen before Fizzwick is asked (`early`): the next wizard run takes it as a
+// typed name, so he is not asked for one; it is taken for a new pack, or for the same pack when the
+// player changed it since, and an emptied early field there lets a typed name go again.
 import { cleanName, cleanRequest, NAME_MAX, nameFrom } from './wizardAsk';
 
 export interface NameSnapshot { value: string; typed: boolean; suggested: boolean; seeded: boolean; for: string | null; typings: number }
@@ -20,12 +23,16 @@ export class PackName {
   readonly placeholder: string;
   /** Read-only while Fizzwick rewrites the pack ("Ask for changes"). */
   locked = $state(false);
-  #typed = false;
+  /** The name typed on the request screen, before the run (`early`); shown by its field. */
+  ahead = $state('');
+  #typed = $state(false);
   /** How many times the player has typed in the field. */
   #typings = 0;
-  #suggested = false;
+  #suggested = $state(false);
   /** The name on screen was seeded (`seed`), and the field has not been emptied since. */
-  #seeded = false;
+  #seeded = $state(false);
+  /** The early name was changed since a run last took it. */
+  #early = false;
   /** A name was seeded for the pack on screen (emptied since or not): it is never seeded again for it. */
   #sown = false;
   /** The way and the request of the pack on screen ("wizard\u0000pastries"). */
@@ -40,6 +47,17 @@ export class PackName {
     return !this.#typed && !this.#seeded && !this.#suggested;
   }
 
+  /** The name on screen is Fizzwick's own pick: nobody typed or seeded one. */
+  get suggested(): boolean {
+    return this.#suggested && !this.#typed && !this.#seeded;
+  }
+
+  /** The player typed a name on the request screen, before the run (blank: let Fizzwick name it). */
+  early(v: string): void {
+    this.ahead = v;
+    this.#early = true;
+  }
+
   /**
    * A run starts (`mode`: how the pack is made, e.g. "wizard" or "paste"). A pack made another way
    * or from other words forgets the name typed or suggested before. A name nobody has set yet
@@ -47,14 +65,33 @@ export class PackName {
    */
   begin(mode: string, request: string, empty: string): void {
     const pack = `${mode}\u0000${cleanRequest(request)}`;
-    if (pack !== this.#for) {
+    const fresh = pack !== this.#for;
+    if (fresh) {
       this.#for = pack;
       this.#typed = false;
       this.#suggested = false;
       this.#seeded = false;
       this.#sown = false;
     }
+    if (mode === 'wizard' && (fresh || this.#early)) this.#takeEarly();
     if (this.wanted) this.value = nameFrom(request, empty);
+  }
+
+  /** A run takes the early name as typed; emptied since the last run, it lets a typed name go. */
+  #takeEarly(): void {
+    const n = this.ahead.trim().slice(0, NAME_MAX).trim();
+    const changed = this.#early;
+    this.#early = false;
+    if (n) {
+      this.value = n;
+      this.#typed = true;
+      this.#seeded = false;
+      this.#suggested = false;
+      this.#typings++;
+    } else if (changed && this.#typed) {
+      this.#typed = false;
+      this.#typings++;
+    }
   }
 
   /** Fizzwick's suggestion: taken only when it is a good name and the player has not typed one (nor was one seeded). */
@@ -93,9 +130,11 @@ export class PackName {
     this.locked = on;
   }
 
-  /** Back to the request: a name the player typed stays (for this same pack); anything else goes. */
+  /** Back to the request: a name the player typed stays (for this same pack), and shows in the early field; anything else goes. */
   reset(): void {
     this.#sown = false;
+    this.#early = false;
+    this.ahead = this.#typed ? this.value : '';
     if (this.#typed) return;
     this.#suggested = false;
     this.#seeded = false;

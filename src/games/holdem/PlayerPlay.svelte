@@ -34,7 +34,7 @@
   const callAmt = $derived(Math.min(toCall, myChips));
   const maxTo = $derived(myBet + myChips);
   const minTo = $derived(Math.min(maxTo, v.currentBet + v.minRaise));
-  const canRaise = $derived(myTurn && !sent && !v.paused && maxTo > v.currentBet);
+  const canRaise = $derived(myTurn && !sent && !v.paused && !v.raiseLocked && maxTo > v.currentBet);
   const nameOf = (id: string) => v.players.find((p) => p.pid === id)?.name ?? 'Player';
 
   const presets = $derived.by(() => {

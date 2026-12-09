@@ -13,6 +13,13 @@ describe('search', () => {
 describe('sort', () => {
   const items = [{ n: 'b', t: 2 }, { n: 'A', t: 1 }, { n: 'c', t: 2 }];
   const run = (s: Parameters<typeof sorted>[1]) => sorted(items, s, (x) => x.n, (x) => x.t).map((x) => x.n);
+  it('puts never played packs first, then least recently played, keeping ties', () => {
+    const packs = [
+      { name: 'Recent', at: 300 }, { name: 'Unplayed A' }, { name: 'Older', at: 100 }, { name: 'Unplayed B' },
+    ];
+    expect(sorted(packs, 'notPlayed', (p) => p.name, () => 0, (p) => p.at).map((p) => p.name))
+      .toEqual(['Unplayed A', 'Unplayed B', 'Older', 'Recent']);
+  });
   it('keeps suggested order, and ties keep it too', () => {
     expect(run('suggested')).toEqual(['b', 'A', 'c']);
     expect(run('newest')).toEqual(['b', 'c', 'A']);

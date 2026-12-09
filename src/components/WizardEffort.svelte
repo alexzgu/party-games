@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { hasKey } from '../lib/claude';
+  import { hasKey, viaPass } from '../lib/claude';
+  import { PROVIDER_CHOICES, PROVIDERS, type WizardProvider } from '../lib/providers';
   import { settings, saveSettings } from '../lib/settings.svelte';
   import { EFFORTS, modelFor } from '../lib/wizard';
   import { sfx } from '../lib/sound';
@@ -14,6 +15,10 @@
   // (emoji over a short name) like Segmented, since the names are too long for one pill row.
   const current = $derived(modelFor(settings.model));
   const hint = $derived(EFFORTS.find((e) => e.id === current)?.hint ?? '');
+  const onPass = $derived(viaPass());
+  const uid = $props.id();
+  const providerLabel = (p: WizardProvider) => (p === 'auto' ? 'Auto' : PROVIDERS[p].short);
+  const providerTip = (p: WizardProvider) => (p === 'auto' ? "Server default, with automatic failover if one provider is busy" : `Use ${PROVIDERS[p].label}`);
   // Every wizard form has this box, so it also says, once, that what Fizzwick makes is shared:
   // only for a game in the Community library (the page's first address part) on a phone with a pass.
   const shared = $derived(shares && sharesPacks() && libraryOn(route.path.split('/').filter(Boolean)[0] ?? ''));
@@ -25,12 +30,20 @@
     sfx.tick();
     haptic.light();
   }
+
+  function pickProvider(p: WizardProvider) {
+    if (p === settings.provider) return;
+    settings.provider = p;
+    saveSettings();
+    sfx.tick();
+    haptic.light();
+  }
 </script>
 
 {#if hasKey()}
   <div class="effort">
-    <span class="lbl" id="wizard-effort">Fizzwick’s pace</span>
-    <div class="seg" role="radiogroup" aria-labelledby="wizard-effort">
+    <span class="lbl" id={uid}>Fizzwick’s pace</span>
+    <div class="seg" role="radiogroup" aria-labelledby={uid}>
       {#each EFFORTS as e (e.id)}
         <button type="button" role="radio" aria-checked={e.id === current} class:on={e.id === current} onclick={() => pick(e.id)} data-tip={e.hint}>
           <span class="emoji" aria-hidden="true">{e.emoji}</span>
@@ -39,6 +52,18 @@
       {/each}
     </div>
     <p class="hint faint">{hint}</p>
+    {#if onPass}
+      <div class="provider-row">
+        <span class="plbl" id={`${uid}-ai`}>AI</span>
+        <div class="pseg" role="radiogroup" aria-labelledby={`${uid}-ai`}>
+          {#each PROVIDER_CHOICES as p (p)}
+            <button type="button" role="radio" aria-checked={p === settings.provider} class:on={p === settings.provider} onclick={() => pickProvider(p)} data-tip={providerTip(p)}>
+              {providerLabel(p)}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
     {#if shared}<p class="hint faint shared">{SHARED_NOTE}</p>{/if}
   </div>
 {/if}
@@ -58,4 +83,16 @@
   .emoji { font-size: 1.3rem; }
   .hint { margin: 0; font-size: 0.9rem; }
   .shared { font-size: 0.82rem; }
+  .provider-row { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-1); }
+  .plbl { flex: none; font-weight: 600; color: var(--text-dim); font-size: 0.85rem; }
+  .pseg {
+    flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 3px; padding: 3px;
+    background: var(--bg-sunk); border-radius: var(--r-pill); border: 1.5px solid var(--line);
+  }
+  .pseg button {
+    position: relative;
+    flex: 1 1 auto; flex-direction: row; min-height: 36px; padding: 4px var(--s-2);
+    border-radius: var(--r-pill); font-size: 0.85rem; white-space: nowrap;
+  }
+  .pseg button::after { content: ''; position: absolute; inset: -4px 0; }
 </style>

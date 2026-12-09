@@ -4,13 +4,13 @@ export const APP = {
   shortName: 'Party Box',
 } as const;
 
-export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2' | 'likely' | 'holdem';
+export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2' | 'likely' | 'holdem' | 'spoons' | 'reveal' | 'snake';
 
-/** Games whose packs players can make, import and export on a phone (Odd One Out plays Heads Down.'s; Go Fish, Big 2 and Texas Hold'em need none). */
-export type PackGameId = Exclude<GameId, 'salad' | 'odd' | 'fish' | 'big2' | 'holdem'>;
+/** Games whose packs players can make, import and export on a phone (Odd One Out plays Heads Down.'s; Go Fish, Big 2, Texas Hold'em, Spoons, Picture Reveal and Snake need none). */
+export type PackGameId = Exclude<GameId, 'salad' | 'odd' | 'fish' | 'big2' | 'holdem' | 'spoons' | 'reveal' | 'snake'>;
 
 /** The default categories on the Games page, in the order their chips show. */
-export const GAME_TAGS = ['One phone', 'Own phones', 'Teams', 'Words', 'Drawing', 'Trivia', 'Cards', 'Funny'] as const;
+export const GAME_TAGS = ['One phone', 'Own phones', 'Teams', 'Words', 'Drawing', 'Trivia', 'Cards', 'Funny', 'Solo'] as const;
 export type GameTag = (typeof GAME_TAGS)[number];
 
 export interface GameInfo {
@@ -37,12 +37,15 @@ export const GAMES: GameInfo[] = [
   { id: 'sketch', name: 'Sketchy', players: '3–10 players · own phones', tags: ['Own phones', 'Drawing'], accent: 'var(--c-sketch)', emoji: '✏️' },
   { id: 'hand', name: 'Bad Hand', players: '3–10 players · own phones', tags: ['Own phones', 'Funny'], accent: 'var(--c-hand)', emoji: '🃏' },
   { id: 'odd', name: 'Odd One Out', players: '3–12 players', tags: ['One phone', 'Words'], accent: 'var(--c-odd)', emoji: '🕵️' },
-  { id: 'rather', name: 'Would You Rather', players: '3–12 players · one phone', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-rather)', emoji: '🤔' },
+  { id: 'rather', name: 'Would You Rather', players: '3–12 players · one or own phones', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-rather)', emoji: '🤔' },
   { id: 'fish', name: 'Go Fish', players: '2–6 players · own phones', tags: ['Own phones', 'Cards'], accent: 'var(--c-fish)', emoji: '🎣' },
   { id: 'trivia', name: 'Smarty Pants', players: '2–12 players · own phones', tags: ['Own phones', 'Trivia'], accent: 'var(--c-trivia)', emoji: '🤓' },
   { id: 'big2', name: 'Big 2', players: '2–4 players · own phones', tags: ['Own phones', 'Cards'], accent: 'var(--c-big2)', emoji: '♠️' },
   { id: 'holdem', name: "Texas Hold'em", players: '2–8 players · own phones', tags: ['Own phones', 'Cards'], accent: 'var(--c-holdem)', emoji: '♦️' },
-  { id: 'likely', name: 'Most Likely To', players: '3–12 players · one phone', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-likely)', emoji: '👉' },
+  { id: 'spoons', name: 'Spoons', players: '3–8 players · own phones', tags: ['Own phones', 'Cards'], accent: 'var(--c-spoons)', emoji: '🥄' },
+  { id: 'likely', name: 'Most Likely To', players: '3–12 players · one or own phones', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-likely)', emoji: '👉' },
+  { id: 'reveal', name: 'Picture Reveal', players: '2–10 players · one or own phones', tags: ['One phone', 'Own phones', 'Drawing'], accent: 'var(--c-reveal)', emoji: '🖼️' },
+  { id: 'snake', name: 'Snake', players: '1 player', tags: ['One phone', 'Solo'], accent: 'var(--c-snake)', emoji: '🐍' },
 ];
 
 /** Games taken out of the app, by id: an old pack file of one is turned away by name. */

@@ -10,10 +10,11 @@
   import Segmented from './Segmented.svelte';
   import AddMore from './AddMore.svelte';
   import FixCards from './FixCards.svelte';
+  import FactCheck from './FactCheck.svelte';
   import LinkButton from './LinkButton.svelte';
   import PackThumbPicker from './PackThumbPicker.svelte';
   import { clearThumb } from '../lib/packThumbs.svelte';
-  import type { FixGame } from '../lib/fixCards';
+  import { fixMax, type FixGame } from '../lib/fixCards';
   import type { SortKey } from '../lib/listing';
   import type { PackMeta } from '../lib/content';
   import { sfx } from '../lib/sound';
@@ -21,6 +22,7 @@
   import type { ShareChoice } from '../lib/shareChoice.svelte';
   import { shareWaitNow } from '../lib/shareWait';
   import { NO_ROOM, putSplit, restNote, tooLong, type AnyPack } from '../lib/packfile';
+  import { PACK_DELETED } from '../lib/liveMerge';
   import { addItems, editProblem, findItems, itemKey, LIST_MAX, listOf, packItems, removeItem, setItem, type ListItem, type ListPack, type ListSpec } from '../lib/listPack';
   import { listCapRule, moreItems, type ListWizard } from '../lib/listWizard';
   import type { CapRange } from '../lib/cap';
@@ -95,6 +97,14 @@
   let adding = $state(false);
   /** "🧙 Fix" is open in place of the editor. */
   let fixing = $state(false);
+  let fixInit = $state<{ picked?: string[]; problem?: string }>({});
+  /** "🔍 Fact-check" is open in place of the editor (Smarty Pants). */
+  let checking = $state(false);
+  function openFix(picked?: string[], problemText?: string) {
+    fixInit = { picked, problem: problemText };
+    checking = false;
+    fixing = true;
+  }
   const total = $derived(pack ? specs.reduce((n, s) => n + listOf(pack!, s.field).length, 0) : 0);
   const shown = $derived(pack ? specs.map((s) => ({ spec: s, found: findItems(listOf(pack!, s.field), query, sort) })) : []);
   const found = $derived(shown.reduce((n, l) => n + l.found.length, 0));
@@ -191,10 +201,11 @@
   function added(kept: ListItem[], share: ShareChoice): string | void {
     // On top of the pack as saved now: Fizzwick takes a while, and another tab may have changed it.
     const now = packs().find((p) => p.id === id);
-    if (!now) return 'This pack could not be found on this device, so nothing was added. It may have been deleted in another tab.';
+    if (!now) return PACK_DELETED;
     const saved = saveParts(addItems($state.snapshot(now) as Pack, specs, kept));
     if (!saved.length) return NO_ROOM;
     share.added(id); // never sent: "Share changes" does (a part split off is a new pack of its own)
+    if (pack) name = pack.name;
     query = '';
     adding = false;
     sfx.correct();
@@ -206,6 +217,7 @@
     const lists = Object.fromEntries(specs.map((s) => [s.field, list.filter((i) => i.field === s.field).map((i) => i.text)]));
     if (!persist({ ...pack, ...lists })) return NO_ROOM;
     fixing = false;
+    fixInit = {};
     sfx.correct();
   }
 
@@ -240,10 +252,18 @@
     ask={(o) => moreItems(wizard, p, others(), o)} {keyOf} onadd={added} onclose={() => (adding = false)}>
     {#snippet item(i: ListItem)}{@render tagged(i)}{/snippet}
   </AddMore>
+{:else if checking && pack}
+  {@const p = $state.snapshot(pack) as Pack}
+  <FactCheck {game} packId={p.id} name={p.name} cards={packItems(specs, p)} {keyOf} lineOf={fix.line} maxFix={fixMax(fix)}
+    context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })}
+    onfix={(keys, prob) => openFix(keys, prob)} onclose={() => (checking = false)}>
+    {#snippet item(i: ListItem)}{@render tagged(i)}{/snippet}
+  </FactCheck>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack) as Pack}
-  <FixCards name={p.name} cards={packItems(specs, p)} {keyOf} game={fix} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about })} others={others}
-    onsave={fixed} onclose={() => (fixing = false)}>
+  <FixCards name={p.name} cards={packItems(specs, p)} {keyOf} game={fix} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={others}
+    initialPicked={fixInit.picked} initialProblem={fixInit.problem}
+    onsave={fixed} onclose={() => { fixing = false; fixInit = {}; }}>
     {#snippet item(i: ListItem)}{@render tagged(i)}{/snippet}
   </FixCards>
 {:else}
@@ -270,7 +290,7 @@
           </label>
           <div class="thumb-field">
             <span class="thumb-lbl">Picture</span>
-            <PackThumbPicker {game} packId={id} />
+            <PackThumbPicker {game} packId={id} packName={name.trim().replace(/\s+/g, ' ') || pack.name} isPrivate={pack.private === true} />
           </div>
         {/if}
       {/snippet}
@@ -278,7 +298,7 @@
         <ListTools key="{game}:items" bind:query bind:sort placeholder="Search {specs.map((s) => s.many).join(' and ')}" shown={found} {total}>
           {#snippet title()}
             <h3 class="count" id="{prefix}-h">{total} {specs.length > 1 ? totalNoun : total === 1 ? specs[0].one : specs[0].many}</h3>
-            <p class="tip">Tap one to change it{#if !builtin && total} · <LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}</p>
+            <p class="tip">Tap one to change it{#if !builtin && total} · <LinkButton onclick={() => openFix()} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{#if game === 'trivia'} · <LinkButton onclick={() => (checking = true)} tip="Have Fizzwick check questions for mistakes or outdated claims">🔍 Fact-check</LinkButton>{/if}{/if}</p>
           {/snippet}
           {#snippet extra()}{@render toggle()}{/snippet}
         </ListTools>

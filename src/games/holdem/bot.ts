@@ -25,7 +25,7 @@ export function choose(v: View, pid: string, rand: () => number = Math.random): 
   }
 
   // Strong hand: raise sometimes if allowed
-  if (strength >= 0.72 && maxTo > v.currentBet && rand() < 0.55) {
+  if (!v.raiseLocked && strength >= 0.72 && maxTo > v.currentBet && rand() < 0.55) {
     const want = Math.min(maxTo, Math.max(minTo, v.currentBet + v.blind * 4));
     return { t: 'raise', at: v.at, to: want };
   }

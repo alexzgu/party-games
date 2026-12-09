@@ -10,9 +10,10 @@ const deck = (id: string, name: string, words: string[], added?: string): WordDe
 const decks = [deck('movies', 'Movies', ['Titanic', 'Shrek 2', 'Shrek']), deck('mine', 'Our Trip', ['Shrek Ride'], '2026-11-01'), deck('tv', 'TV', ['Friends'])].map(deckEntry);
 
 describe('pack search', () => {
-  it('matches by name or blurb, else names the first matching item', () => {
+  it('matches by name, else names the first matching item, else shows the matching blurb', () => {
     expect(findEntries(decks, 'tri', 'suggested')).toEqual([{ entry: decks[1], hit: '' }]);
     expect(findEntries(decks, 'screen', 'suggested').map((h) => h.entry.id)).toEqual(['movies', 'mine', 'tv']);
+    expect(findEntries(decks, 'screen', 'suggested').map((h) => h.hit)).toEqual(['Big screen hits', 'Big screen hits', 'Big screen hits']);
     expect(findEntries(decks, 'shrek', 'suggested')).toEqual([{ entry: decks[0], hit: 'has “Shrek 2” and 1 more' }, { entry: decks[1], hit: 'has “Shrek Ride”' }]);
   });
 
@@ -30,7 +31,7 @@ describe('pack search', () => {
 
   it('names an item by its label even when it matched on other text', () => {
     expect(hitLine(pack('a', 'Snacks'), 'snack')).toBe('');
-    expect(hitLine(pack('a', 'Snacks'), 'mixed')).toBe('');
+    expect(hitLine(pack('a', 'Snacks'), 'mixed')).toBe('Mixed bag');
     expect(hitLine(pack('a', 'Snacks'), 'ice cr')).toBe('has “Ice Cream”');
     expect(hitLine(pack('a', 'Snacks'), 'eye')).toBe('has “Ice Cream”');
     expect(hitLine(pack('a', 'Snacks'), 'food')).toBe('has “Popcorn” and 1 more');
@@ -73,6 +74,15 @@ describe('picking packs', () => {
     expect(afterImport(['a'], ['x', 'y'], true)).toEqual(['x']);
     expect(afterImport(['a', 'x'], ['x', 'y'], false, true)).toEqual(['y', 'a', 'x']);
     expect(afterImport(['a'], [], false)).toEqual(['a']);
+  });
+
+  it('keeps the ticked packs when a Community strip pack is added ("+ Get")', () => {
+    // PackList passes keep = true for the strip in every game.
+    expect(afterImport(['a', 'b'], ['x'], false, true)).toEqual(['x', 'a', 'b']);
+    expect(afterImport([], ['x'], false, true)).toEqual(['x']);
+    expect(afterImport(['a', 'x'], ['x'], false, true)).toEqual(['a', 'x']);
+    // Big Board (single pick) still picks the new pack.
+    expect(afterImport(['a'], ['x'], true, true)).toEqual(['x']);
   });
 
   it('counts every picked pack in the header, shown or not', () => {

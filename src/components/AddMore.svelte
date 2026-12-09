@@ -101,7 +101,8 @@
     const c = (ctrl = new AbortController());
     try {
       const a = top && range ? amountFor(top, range) : amount;
-      const n = await ask({ count, amount: a, steer, avoid: $state.snapshot(items) as T[], signal: c.signal, onItem: (t) => items.push(t), onCut: () => (cut = true) });
+      const isPrivate = share.isPrivate || share.target?.private === true || pack.private === true;
+      const n = await ask({ count, amount: a, steer, avoid: $state.snapshot(items) as T[], signal: c.signal, onItem: (t) => items.push(t), onCut: () => (cut = true), isPrivate });
       if (!c.signal.aborted && n === 0) error = EMPTY_HANDED;
     } catch (e) {
       error = (e as Error).message;

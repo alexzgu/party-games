@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import Button from '../../components/Button.svelte';
   import TapToFinish from '../../components/room/TapToFinish.svelte';
   import Timer from '../../components/room/Timer.svelte';
@@ -12,8 +13,8 @@
   // The shared screen during play, made to read from across a room: the category, then the
   // question and its four answers with who has answered (never what), then the right answer with
   // how many picked each, who got it and the points each gained, and the top five; and the end.
-  let { v, online, onnext, onagain, onclose }: {
-    v: View; online?: ReadonlySet<string>; onnext: () => void; onagain: () => void; onclose: () => void;
+  let { v, online, onnext, onagain, onclose, local }: {
+    v: View; online?: ReadonlySet<string>; onnext: () => void; onagain: () => void; onclose: () => void; local?: Snippet;
   } = $props();
   const name = $derived(nameIn(v));
   const answered = $derived(v.answered?.length ?? 0);
@@ -38,10 +39,12 @@
     {:else if v.phase === 'answer' && v.question && v.answers}
       {@render head(v.question, `${v.category} · ${answered} of ${v.players.length} answered · ${v.extra ? 'extra time, no speed points' : 'answer on your phone'}`)}
       {#key v.at}<div class="pop-in"><Answers answers={v.answers} size="lg" /></div>{/key}
+      {@render local?.()}
       <Seats {v} {online} />
     {:else if v.phase === 'reveal' && v.question && v.answers && v.result}
       {@render head(v.question, `${v.category} · ${v.result.gains.length} of ${picks} ${picks === 1 ? 'answer' : 'answers'} right`)}
       <div class="pop-in"><Answers answers={v.answers} size="lg" right={v.result.right} counts={v.result.counts} /></div>
+      {@render local?.()}
       <div class="boards">
         <section aria-label="Who got it">
           <h3>Got it</h3>

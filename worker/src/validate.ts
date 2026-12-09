@@ -47,6 +47,44 @@ export function checkMessageBody(raw: string): Checked<Record<string, unknown>> 
   return { ok: true, value: body };
 }
 
+export interface GenerateBody {
+  tier: 'fast' | 'thorough';
+  provider?: 'auto' | 'anthropic' | 'openai';
+  private: boolean;
+  system?: string;
+  messages: { role: 'user' | 'assistant'; content: string }[];
+  max_tokens: number;
+  stream: true;
+}
+
+export function checkGenerateBody(raw: string): Checked<GenerateBody> {
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return fail('The request body is not JSON.');
+  }
+  if (!isObject(body) || !onlyKeys(body, ['tier', 'provider', 'private', 'system', 'messages', 'max_tokens', 'stream'])) {
+    return fail('Send only tier, provider, private, system, messages, max_tokens and stream.');
+  }
+  if (body.tier !== 'fast' && body.tier !== 'thorough') return fail('tier must be fast or thorough.');
+  if (body.provider !== undefined && body.provider !== 'auto' && body.provider !== 'anthropic' && body.provider !== 'openai') {
+    return fail('provider must be auto, anthropic or openai.');
+  }
+  if (body.private !== undefined && typeof body.private !== 'boolean') return fail('private must be a boolean.');
+  if (body.system !== undefined && typeof body.system !== 'string') return fail('system must be plain text.');
+  const max = body.max_tokens;
+  if (typeof max !== 'number' || !Number.isInteger(max) || max < 1 || max > SERVER_MAX_TOKENS) return fail(`max_tokens must be 1 to ${SERVER_MAX_TOKENS}.`);
+  if (body.stream !== true) return fail('Only streamed requests are allowed here.');
+  const messages = body.messages;
+  if (!Array.isArray(messages) || messages.length < 1 || messages.length > MAX_MESSAGES) return fail(`messages must hold 1 to ${MAX_MESSAGES} items.`);
+  if (!messages.every((m) => isObject(m) && onlyKeys(m, ['role', 'content']) &&
+    (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')) {
+    return fail('Each message must be a user or assistant message of plain text.');
+  }
+  return { ok: true, value: { ...(body as unknown as Omit<GenerateBody, 'private'>), private: body.private ?? true } };
+}
+
 /** The app sends no anthropic-beta header on this route, so any beta is refused. */
 export function checkBetas(header: string | null): Checked<''> {
   const asked = (header ?? '').split(',').map((b) => b.trim()).filter(Boolean);
@@ -60,9 +98,14 @@ export function apiVersion(header: string | null): string {
 
 /** The body as text, or null when it is longer than `limit` bytes (stops reading at the limit). */
 export async function readLimited(request: Request, limit: number): Promise<string | null> {
+  return (await readLimitedBody(request, limit))?.text ?? null;
+}
+
+/** Includes the original byte count for token reservations. */
+export async function readLimitedBody(request: Request, limit: number): Promise<{ text: string; bytes: number } | null> {
   const declared = Number(request.headers.get('content-length') ?? '0');
   if (declared > limit) return null;
-  if (!request.body) return '';
+  if (!request.body) return { text: '', bytes: 0 };
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -82,5 +125,5 @@ export async function readLimited(request: Request, limit: number): Promise<stri
     all.set(c, at);
     at += c.byteLength;
   }
-  return new TextDecoder().decode(all);
+  return { text: new TextDecoder().decode(all), bytes: size };
 }

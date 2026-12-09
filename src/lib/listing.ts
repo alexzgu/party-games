@@ -2,13 +2,14 @@
 // search bar and sort row are shown and which order it uses.
 import { load, save } from './storage';
 
-export type SortKey = 'suggested' | 'newest' | 'oldest' | 'az';
+export type SortKey = 'suggested' | 'newest' | 'oldest' | 'az' | 'notPlayed';
 
 export const SORTS: { value: SortKey; label: string }[] = [
   { value: 'suggested', label: 'Suggested' },
   { value: 'newest', label: 'Newest' },
   { value: 'oldest', label: 'Oldest' },
   { value: 'az', label: 'A–Z' },
+  { value: 'notPlayed', label: 'Not played lately' },
 ];
 
 export interface ListPrefs { search: boolean; sorting: boolean; sort: SortKey }
@@ -33,13 +34,15 @@ export function matches(text: string, query: string): boolean {
 /**
  * Sorts a list that is already in its suggested order. `age` is anything that grows with time
  * (a timestamp, or the position an item was added at); ties keep the suggested order.
+ * Play order is separate from age and puts packs without history first.
  */
-export function sorted<T>(items: readonly T[], sort: SortKey, name: (x: T) => string, age: (x: T, i: number) => number): T[] {
+export function sorted<T>(items: readonly T[], sort: SortKey, name: (x: T) => string, age: (x: T, i: number) => number, lastPlayed?: (x: T) => number | undefined): T[] {
   const indexed = items.map((x, i) => ({ x, i, a: age(x, i) }));
   const by: Record<SortKey, (p: (typeof indexed)[0], q: (typeof indexed)[0]) => number> = {
     suggested: (p, q) => p.i - q.i,
     newest: (p, q) => q.a - p.a || p.i - q.i,
     oldest: (p, q) => p.a - q.a || p.i - q.i,
+    notPlayed: (p, q) => (lastPlayed?.(p.x) ?? -Infinity) - (lastPlayed?.(q.x) ?? -Infinity) || p.i - q.i,
     az: (p, q) => name(p.x).localeCompare(name(q.x), undefined, { sensitivity: 'base', numeric: true }) || p.i - q.i,
   };
   return indexed.sort(by[sort]).map((p) => p.x);

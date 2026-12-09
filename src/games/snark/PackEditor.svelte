@@ -117,7 +117,10 @@
     const why = apply(add);
     if (why) return why;
     share.added(id);
-    if (pack) pack = marksNow('snark', pack);
+    if (pack) {
+      pack = marksNow('snark', pack);
+      name = pack.name;
+    }
     query = '';
     adding = '';
     sfx.correct();
@@ -185,7 +188,7 @@
   {/if}
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack) as SnarkPack}
-  <FixCards name={p.name} cards={fixItems(p)} keyOf={itemKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about })} others={otherTexts}
+  <FixCards name={p.name} cards={fixItems(p)} keyOf={itemKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={otherTexts}
     onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(i: SnarkItem)}<WizardItem {i} />{/snippet}
   </FixCards>
@@ -219,7 +222,7 @@
           {#if nameProblem}<p class="problem" role="alert">{nameProblem}</p>{/if}
           <div class="thumb-field">
             <span class="thumb-lbl">Picture</span>
-            <PackThumbPicker game="snark" packId={id} />
+            <PackThumbPicker game="snark" packId={id} packName={name.trim().replace(/\s+/g, ' ') || pack.name} isPrivate={pack.private === true} />
           </div>
         {/if}
       {/snippet}

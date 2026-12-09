@@ -124,7 +124,7 @@
     <TapToFinish><Scores game={g} onnext={() => set(nextTurn(g))} onfix={() => set(reopenTurn(g))} onhome={home} onend={end} /></TapToFinish>
   {:else if game.phase === 'win'}
     {@const g = game}
-    <TapToFinish><Win game={g} onrematch={() => set(rematch(g))} onsetup={close} onhome={() => { close(); home(); }} /></TapToFinish>
+    <TapToFinish><Win game={g} demo={!!demo} onrematch={() => set(rematch(g))} onsetup={close} onhome={() => { close(); home(); }} /></TapToFinish>
   {/if}
 </div>
 

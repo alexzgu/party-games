@@ -90,7 +90,17 @@
         showHostEnd={isHost} />
       {#if v.phase !== 'bet'}<Button variant="ghost" size="sm" onclick={() => (leaving = true)}>Leave room</Button>{/if}
     {/if}
-    {#if v.paused}<div class="paused" role="status"><div><h2>Paused</h2><p>Waiting for the host to resume.</p></div></div>{/if}
+    {#if v.paused}
+      <div class="paused" role="status"><div>
+        <h2>Paused</h2>
+        {#if isHost}
+          <p>Game paused.</p>
+          <Button size="lg" onclick={() => hostCmd('pause')}>Resume</Button>
+        {:else}
+          <p>Waiting for the host to resume.</p>
+        {/if}
+      </div></div>
+    {/if}
   </Screen>
 {/if}
 

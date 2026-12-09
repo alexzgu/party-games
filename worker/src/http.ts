@@ -11,7 +11,7 @@ export function originAllowed(origin: string | null, allowed: string[]): boolean
 }
 
 /** Headers the phone's code may read on our replies (the SDK reads these to decide on retries). */
-const EXPOSED = 'retry-after, x-should-retry, request-id, x-wizard-reason';
+const EXPOSED = 'retry-after, x-should-retry, request-id, x-wizard-reason, x-wizard-provider, x-wizard-shared';
 
 /** CORS headers for a reply to `origin`; none at all when it is not allowed. */
 export function corsHeaders(origin: string | null, allowed: string[]): Record<string, string> {
@@ -45,7 +45,7 @@ export type ErrorType = 'invalid_request_error' | 'authentication_error' | 'perm
 
 /** `{type: 'error', error: {type, message}}` like the Anthropic API. */
 export function errorResponse(status: number, type: ErrorType, message: string, headers: Record<string, string> = {}): Response {
-  return Response.json({ type: 'error', error: { type, message } }, { status, headers });
+  return Response.json({ type: 'error', error: { type, message } }, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 }
 
 /** A 429 the SDK will not retry, with Retry-After in whole seconds. */

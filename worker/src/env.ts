@@ -3,7 +3,15 @@
 
 export interface Env {
   /** Secret: the Anthropic key the wizard server spends. Never leaves the Worker. */
-  ANTHROPIC_API_KEY: string;
+  ANTHROPIC_API_KEY?: string;
+  /** Secret: signs passes and labels phrases, independently of provider credentials. */
+  SESSION_SECRET?: string;
+  OPENAI_API_KEY?: string;
+  /** Secret: only for requests eligible for shared traffic. */
+  OPENAI_SHARED_API_KEY?: string;
+  OPENAI_MODEL_FAST?: string;
+  OPENAI_MODEL_THOROUGH?: string;
+  DEFAULT_PROVIDER?: string;
   /** Secret: the accepted party phrases, one per line. */
   PARTY_PHRASES: string;
   /** Plain var: comma-separated origins allowed to call from a browser. */
@@ -16,6 +24,13 @@ export interface Env {
   LIMITS: DurableObjectNamespaceLike;
   /** The community pack library (libraryObject.ts). */
   LIBRARY: DurableObjectNamespaceLike;
+}
+
+/** The Anthropic fallback preserves existing passes until a signing secret is configured. */
+export function sessionSecretOf(env: Env): string {
+  const explicit = env.SESSION_SECRET?.trim();
+  if (explicit) return explicit;
+  return env.ANTHROPIC_API_KEY?.trim() ? env.ANTHROPIC_API_KEY : '';
 }
 
 export interface DurableObjectStubLike {

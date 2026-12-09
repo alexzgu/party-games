@@ -120,13 +120,13 @@ export function buildPrompt(request: string, amount: Amount, avoid: readonly str
   return parts.join('\n\n');
 }
 
-interface ItemStream { prompt: string; prompts: number; taken: readonly string[]; onItem: (i: SnarkItem) => void; onName?: (name: string) => void; signal?: AbortSignal; onCut?: () => void }
+interface ItemStream { prompt: string; prompts: number; taken: readonly string[]; onItem: (i: SnarkItem) => void; onName?: (name: string) => void; signal?: AbortSignal; onCut?: () => void; isPrivate: boolean }
 
 /** Streams up to `prompts` prompts and finalsFor(prompts) finals, none whose prompt is in `taken`. */
 function streamItems(o: ItemStream): Promise<number> {
   const left = { prompt: o.prompts, final: finalsFor(o.prompts) };
   return streamMore<SnarkItem>({
-    system: SYSTEM, prompt: o.prompt, count: left.prompt + left.final, maxTokens: SERVER_MAX_TOKENS,
+    system: SYSTEM, prompt: o.prompt, count: left.prompt + left.final, maxTokens: SERVER_MAX_TOKENS, isPrivate: o.isPrivate,
     read: (line) => { const i = readItem(line); return i && left[i.kind] > 0 ? i : null; },
     keyOf: itemKey, taken: o.taken.map(promptKey), signal: o.signal, onName: o.onName, onCut: o.onCut,
     onItem: (i) => { left[i.kind]--; o.onItem(i); },
@@ -138,16 +138,16 @@ function streamItems(o: ItemStream): Promise<number> {
  * `avoid` (every Snark pack's, and those on screen). With `onName`, Fizzwick also suggests the
  * pack's name, handed there.
  */
-export function generateItems(o: { theme: string; amount: Amount; avoid: readonly string[]; onItem: (i: SnarkItem) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void }): Promise<number> {
+export function generateItems(o: { theme: string; amount: Amount; avoid: readonly string[]; onItem: (i: SnarkItem) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void; isPrivate: boolean }): Promise<number> {
   const prompt = buildPrompt(o.theme, o.amount, o.avoid, !!o.onName, o.source);
-  return streamItems({ prompt, prompts: o.amount.limit, taken: o.avoid, onItem: o.onItem, onName: o.onName, signal: o.signal, onCut: o.onCut });
+  return streamItems({ prompt, prompts: o.amount.limit, taken: o.avoid, onItem: o.onItem, onName: o.onName, signal: o.signal, onCut: o.onCut, isPrivate: o.isPrivate });
 }
 
 /** More prompts and finals on top of `pack`, never one of its own, of those already written this time or of `others` (every other pack's). */
 export function moreItems(pack: SnarkPack, others: readonly string[], run: MoreRun<SnarkItem>): Promise<number> {
   const have = [...run.avoid.map((i) => i.prompt), ...packTexts(pack)];
   const prompt = morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have, others }, run, 'prompts with stock answers, and finals,', withFinals);
-  return streamItems({ prompt, prompts: run.amount.limit, taken: [...have, ...others], onItem: run.onItem, signal: run.signal, onCut: run.onCut });
+  return streamItems({ prompt, prompts: run.amount.limit, taken: [...have, ...others], onItem: run.onItem, signal: run.signal, onCut: run.onCut, isPrivate: run.isPrivate ?? pack.private === true });
 }
 
 /** The prompts one "Fill in stock answers" asks about: missing ones not already answered on screen. */
@@ -175,7 +175,7 @@ export function fillStock(pack: SnarkPack, run: MoreRun<Stock>): Promise<number>
     return prompt && !extra.length && stockOk(safety) ? { prompt, safety } : null;
   };
   return streamMore({
-    system: FILL_SYSTEM, prompt: fillPrompt(pack, ask, run.steer), count: ask.length, maxTokens: 4000,
+    system: FILL_SYSTEM, prompt: fillPrompt(pack, ask, run.steer), count: ask.length, maxTokens: SERVER_MAX_TOKENS, isPrivate: run.isPrivate ?? pack.private === true,
     read, keyOf: itemKey, taken: run.avoid.map(itemKey), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
   });
 }

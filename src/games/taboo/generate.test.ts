@@ -47,7 +47,7 @@ describe('Don\'t Say It wizard', () => {
       'Canoe: Paddle, Lake, Boat, Row, Tip',
     ];
     const got: string[] = [];
-    const n = await generateCards({ theme: 'camping', amount: exactly(3), avoid: ['TENT'], onCard: (c) => got.push(c.word) });
+    const n = await generateCards({ theme: 'camping', amount: exactly(3), avoid: ['TENT'], isPrivate: false, onCard: (c) => got.push(c.word) });
     expect(got).toEqual(['Campfire', 'Hiking', 'Canoe']);
     expect(n).toBe(3);
   });

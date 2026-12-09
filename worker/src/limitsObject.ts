@@ -4,7 +4,7 @@
 import type { DurableObjectNamespaceLike, DurableObjectStateLike } from './env';
 import {
   emptyGuesses, refundBudget, refundGuess, takeBudget, takeGuess, takeRedeem, utcDay,
-  type BudgetState, type GuessState, type RedeemState, type Scope,
+  type BudgetState, type GuessState, type RedeemState, type Scope, type TokenBucket, type TokenReservation,
 } from './limits';
 
 export type LimitOp =
@@ -15,12 +15,12 @@ export type LimitOp =
    * `granted`) was right: give its guesses back and count a redemption instead.
    */
   | { op: 'redeemed'; address: string; network: string; at: number; fresh?: boolean; count?: number }
-  | { op: 'spend'; session: string }
+  | { op: 'spend'; session: string; candidates?: TokenReservation[] }
   /** Give back a reservation made on UTC day `day`. */
-  | { op: 'unspend'; session: string; day: string };
+  | { op: 'unspend'; session: string; day: string; reservation?: TokenReservation };
 
 /** `at`, `fresh` and `granted` (how many guesses were counted) answer a guess (for `redeemed`), `day` a spend (for `unspend`). */
-export type LimitReply = { ok: true; at?: number; fresh?: boolean; granted?: number; day?: string } | { ok: false; retryAfter: number; scope: Scope };
+export type LimitReply = { ok: true; at?: number; fresh?: boolean; granted?: number; day?: string; bucket?: TokenBucket } | { ok: false; retryAfter: number; scope: Scope };
 
 const refused = (r: { retryAfter: number; scope: Scope }): LimitReply => ({ ok: false, retryAfter: r.retryAfter, scope: r.scope });
 
@@ -61,13 +61,21 @@ export class Limits {
     }
     const state = await storage.get<BudgetState>('budget');
     if (op.op === 'unspend') {
-      await this.keep('budget', state, refundBudget(state, op.session, op.day, now));
+      await this.keep('budget', state, refundBudget(state, op.session, op.day, now, op.reservation));
       return { ok: true };
     }
-    const r = takeBudget(state, op.session, now);
-    if (!r.ok) return refused(r);
-    await storage.put('budget', r.state);
-    return { ok: true, day: utcDay(now) };
+    // Try eligible buckets in order, without consuming any counters for a refused candidate.
+    const candidates = op.candidates?.length ? op.candidates : [undefined];
+    for (const candidate of candidates) {
+      const r = takeBudget(state, op.session, now, candidate);
+      if (!r.ok) {
+        if (r.scope === 'tokens' && candidate !== candidates.at(-1)) continue;
+        return refused(r);
+      }
+      await storage.put('budget', r.state);
+      return { ok: true, day: utcDay(now), ...(candidate && { bucket: candidate.bucket }) };
+    }
+    throw new Error('No budget candidate');
   }
 }
 

@@ -156,7 +156,7 @@ describe('asking for a change on a review', () => {
     s.name.begin('wizard', 'pastries', 'Wizard pack');
     s.name.suggest('Pastry Party');
     const changes = new WizardChanges({
-      game: FOREHEAD, request: () => 'pastries', asked: () => 2, avoid: () => [], running: () => false,
+      game: FOREHEAD, request: () => 'pastries', asked: () => 2, avoid: () => [], running: () => false, isPrivate: () => false,
       items: () => s.items, setItems: (v) => (s.items = v), dropped: () => s.dropped, setDropped: (v) => (s.dropped = v),
       name: () => s.name,
     });
@@ -239,7 +239,7 @@ describe('a change never loses what is on screen', () => {
     s.name.begin('wizard', 'pastries', 'Wizard pack');
     s.name.suggest('Pastry Party');
     const make = () => new WizardChanges({
-      game, request: () => 'pastries', asked: () => asked, avoid: () => [], running: () => s.running,
+      game, request: () => 'pastries', asked: () => asked, avoid: () => [], running: () => s.running, isPrivate: () => false,
       items: () => s.items, setItems: (v) => (s.items = v), dropped: () => s.dropped, setDropped: (v) => (s.dropped = v),
       name: () => s.name, onItem: () => s.ticks++,
     });
@@ -250,7 +250,7 @@ describe('a change never loses what is on screen', () => {
   it('reads the count from the list on screen before clearing it, and never sends a request for nothing', async () => {
     const { s } = review(['Croissant', 'Bagel'], ['croissant', 'bagel']); // every card dropped
     const changes = new WizardChanges({
-      game: FOREHEAD, request: () => 'pastries', asked: () => s.items.length, avoid: () => [], running: () => false,
+      game: FOREHEAD, request: () => 'pastries', asked: () => s.items.length, avoid: () => [], running: () => false, isPrivate: () => false,
       items: () => s.items, setItems: (v) => (s.items = v), dropped: () => s.dropped, setDropped: (v) => (s.dropped = v),
       name: () => s.name, onItem: () => {},
     });
@@ -261,7 +261,7 @@ describe('a change never loses what is on screen', () => {
     expect(s.items).toEqual(['Madeleine', 'Eclair']);
     // Nothing on screen and nothing asked for: no request at all.
     const none = fakeReplies(vi.stubGlobal);
-    expect(await streamChange(FOREHEAD, { request: 'pastries', asked: 0, kept: [], removed: ['Bagel'], earlier: [], ask: 'x', avoid: [], named: false, onItem: () => {} })).toBe(0);
+    expect(await streamChange(FOREHEAD, { request: 'pastries', asked: 0, kept: [], removed: ['Bagel'], earlier: [], ask: 'x', avoid: [], named: false, isPrivate: false, onItem: () => {} })).toBe(0);
     expect(none.bodies).toEqual([]);
   });
 
@@ -429,10 +429,10 @@ describe('a reply cut off by the token limit', () => {
     settings.apiKey = 'sk-test';
     fakeReplies(vi.stubGlobal, (() => fakeStream('Alpha\nBeta\nGam', 'max_tokens')), 'Alpha\nBeta\nGamma');
     const cut: string[] = [];
-    await streamLines({ system: 's', prompt: 'p', onLine: (l) => cut.push(l) });
+    await streamLines({ system: 's', prompt: 'p', isPrivate: false, onLine: (l) => cut.push(l) });
     expect(cut).toEqual(['Alpha', 'Beta']);
     const whole: string[] = [];
-    await streamLines({ system: 's', prompt: 'p', onLine: (l) => whole.push(l) });
+    await streamLines({ system: 's', prompt: 'p', isPrivate: false, onLine: (l) => whole.push(l) });
     expect(whole).toEqual(['Alpha', 'Beta', 'Gamma']);
   });
 
@@ -440,9 +440,9 @@ describe('a reply cut off by the token limit', () => {
     settings.apiKey = 'sk-test';
     fakeReplies(vi.stubGlobal, (() => fakeStream('Alpha\nBe', 'max_tokens')), 'Alpha');
     let told = 0;
-    expect(await streamLines({ system: 's', prompt: 'p', onLine: () => {}, onCut: () => told++ })).toBe('cut');
+    expect(await streamLines({ system: 's', prompt: 'p', isPrivate: false, onLine: () => {}, onCut: () => told++ })).toBe('cut');
     expect(told).toBe(1);
-    expect(await streamLines({ system: 's', prompt: 'p', onLine: () => {}, onCut: () => told++ })).toBe('done');
+    expect(await streamLines({ system: 's', prompt: 'p', isPrivate: false, onLine: () => {}, onCut: () => told++ })).toBe('done');
     expect(told).toBe(1);
   });
 });

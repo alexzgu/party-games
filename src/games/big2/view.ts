@@ -63,13 +63,13 @@ function table(g: L.Game): L.Player[] {
   return [...g.roster.map(byPid), ...L.active(g).filter((p) => !g.roster.includes(p.pid))];
 }
 
-export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: boolean; spectators?: number }): View {
+export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: boolean; spectators?: number; online?: ReadonlySet<string> }): View {
   const v: View = {
     phase: g.phase, at: g.at, left: L.left(g, now), paused: g.paused !== null,
     total: g.phase === 'turn' ? g.settings.seconds * 1000 : g.phase === 'result' ? L.RESULT_MS : 0,
     deal: g.deal, deals: g.settings.deals, scored: g.scored, players: table(g).map((p) => seat(g, p)), log: g.log,
   };
-  const leader = leaderPid(g.players, g.kicked);
+  const leader = leaderPid(g.players, g.kicked, undefined, opts?.online);
   if (leader) v.hostPid = leader;
   if (opts?.spectators) v.spectators = opts.spectators;
   if (opts?.spectator) v.spectator = true;

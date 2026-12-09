@@ -1,23 +1,24 @@
 // The wizard server: a friend's phone trades a party phrase for a session token (POST /redeem),
-// then uses the server as its Anthropic base URL (POST /v1/messages). The server checks the
-// token and the request, reserves the daily allowance, and forwards the request with its own
+// then requests generation (POST /v1/generate or legacy POST /v1/messages). The server checks
+// the pass and the request, reserves the daily allowance, and forwards it with its own
 // key, streaming the answer back. /library/… is the community pack library (libraryRoutes.ts).
 // Nothing here logs a phrase, token, key or body.
 import { clientOf } from './address';
 import { deriveKeys, type Keys } from './crypto';
-import type { Env, ExecutionContextLike } from './env';
+import { sessionSecretOf, type Env, type ExecutionContextLike } from './env';
 import { corsHeaders, errorResponse, limitResponse, originAllowed, parseOrigins, preflight } from './http';
 import { library } from './libraryRoutes';
-import { limit } from './limitsObject';
+import type { TokenReservation } from './limits';
+import { limit, type LimitReply } from './limitsObject';
 import { checkPass, REASON } from './pass';
+import { ANTHROPIC_MESSAGES, callProvider, normalizeStream, providerTargets } from './providers';
 import { guessesFrom, matchGuesses, MAX_PHRASE_LENGTH } from './phrase';
 import { newSession, signToken } from './token';
-import { apiVersion, checkBetas, checkMessageBody, MAX_BODY_BYTES, readLimited } from './validate';
+import { apiVersion, checkBetas, checkGenerateBody, checkMessageBody, MAX_BODY_BYTES, readLimited, readLimitedBody } from './validate';
 
 export { Limits } from './limitsObject';
 export { Library } from './libraryObject';
 
-const ANTHROPIC_MESSAGES = 'https://api.anthropic.com/v1/messages';
 const MAX_REDEEM_BYTES = 1024;
 type Cors = Record<string, string>;
 
@@ -45,15 +46,20 @@ async function handle(request: Request, env: Env, ctx: ExecutionContextLike, cor
   const allowed = parseOrigins(env.ALLOWED_ORIGINS);
   const origin = request.headers.get('origin');
   const path = new URL(request.url).pathname;
-  if (path === '/library' || path.startsWith('/library/')) return library(request, env, path, cors);
-  if (path !== '/redeem' && path !== '/v1/messages') return errorResponse(404, 'not_found_error', 'Nothing here.', cors);
+  if (path === '/library' || path.startsWith('/library/')) return library(request, env, path, cors, ctx);
+  if (path !== '/redeem' && path !== '/v1/messages' && path !== '/v1/generate') return errorResponse(404, 'not_found_error', 'Nothing here.', cors);
   if (request.method === 'OPTIONS') return preflight(request, allowed);
   // A browser on another site gets nothing; tools without an Origin still meet every other check.
   if (origin !== null && !originAllowed(origin, allowed)) return errorResponse(403, 'permission_error', 'This site may not use the wizard server.', cors);
   if (request.method !== 'POST') return errorResponse(405, 'invalid_request_error', 'Use POST.', { ...cors, Allow: 'POST, OPTIONS' });
-  if (!env.ANTHROPIC_API_KEY) return errorResponse(503, 'api_error', 'The wizard server is not set up yet.', cors);
-  const keys = await deriveKeys(env.ANTHROPIC_API_KEY);
-  return path === '/redeem' ? redeem(request, env, keys, cors) : messages(request, env, ctx, keys, cors);
+  const secret = sessionSecretOf(env);
+  if (!secret) return errorResponse(503, 'api_error', 'The wizard server is not set up yet.', cors);
+  const keys = await deriveKeys(secret);
+  if (path === '/redeem') return redeem(request, env, keys, cors);
+  if (path === '/v1/generate') return generate(request, env, ctx, keys, cors);
+  const anthropic = env.ANTHROPIC_API_KEY?.trim();
+  if (!anthropic) return errorResponse(503, 'api_error', 'The Anthropic provider is not set up.', cors);
+  return messages(request, env, ctx, keys, cors, anthropic);
 }
 
 async function redeem(request: Request, env: Env, keys: Keys, cors: Cors): Promise<Response> {
@@ -85,30 +91,35 @@ async function redeem(request: Request, env: Env, keys: Keys, cors: Cors): Promi
   return Response.json({ token, expires: session.exp }, { headers: { ...cors, 'Cache-Control': 'no-store' } });
 }
 
-async function messages(request: Request, env: Env, ctx: ExecutionContextLike, keys: Keys, cors: Cors): Promise<Response> {
+function wizardLimit(slot: Extract<LimitReply, { ok: false }>, cors: Cors): Response {
+  const phone = slot.scope === 'session';
+  const why = phone ? "This phone has used today's wizard allowance."
+    : slot.scope === 'tokens' ? "The wizard provider's token allowance for today is used up."
+    : "The party's wizard allowance for today is used up.";
+  return limitResponse(why, slot.retryAfter, { ...cors, [REASON]: phone ? 'phone' : 'party' });
+}
+
+async function messages(request: Request, env: Env, ctx: ExecutionContextLike, keys: Keys, cors: Cors, anthropic: string): Promise<Response> {
   const verdict = await checkPass(request, env, keys, cors);
   if (!verdict.ok) return verdict.response;
-  const raw = await readLimited(request, MAX_BODY_BYTES);
+  const raw = await readLimitedBody(request, MAX_BODY_BYTES);
   if (raw === null) return errorResponse(413, 'request_too_large', `Requests here are limited to ${MAX_BODY_BYTES / 1024} KB.`, cors);
-  const body = checkMessageBody(raw);
+  const body = checkMessageBody(raw.text);
   if (!body.ok) return errorResponse(400, 'invalid_request_error', body.message, cors);
   const betas = checkBetas(request.headers.get('anthropic-beta'));
   if (!betas.ok) return errorResponse(400, 'invalid_request_error', betas.message, cors);
 
   const session = verdict.session.sid;
-  const slot = await limit(env.LIMITS, { op: 'spend', session });
-  if (!slot.ok) {
-    const phone = slot.scope === 'session';
-    const why = phone ? "This phone has used today's wizard allowance." : "The party's wizard allowance for today is used up.";
-    return limitResponse(why, slot.retryAfter, { ...cors, [REASON]: phone ? 'phone' : 'party' });
-  }
+  const reservation: TokenReservation = { bucket: 'anthropic', tokens: tokenEstimate(raw.bytes, Number(body.value.max_tokens)) };
+  const slot = await limit(env.LIMITS, { op: 'spend', session, candidates: [reservation] });
+  if (!slot.ok) return wizardLimit(slot, cors);
   const day = slot.day ?? '';
-  const giveBack = () => ctx.waitUntil(limit(env.LIMITS, { op: 'unspend', session, day }));
+  const giveBack = () => ctx.waitUntil(limit(env.LIMITS, { op: 'unspend', session, day, reservation }));
 
   const headers: Record<string, string> = {
     'content-type': 'application/json',
     'anthropic-version': apiVersion(request.headers.get('anthropic-version')),
-    'x-api-key': env.ANTHROPIC_API_KEY,
+    'x-api-key': anthropic,
   };
   let upstream: Response;
   try {
@@ -136,4 +147,100 @@ async function messages(request: Request, env: Env, ctx: ExecutionContextLike, k
   }
   out.set('Cache-Control', 'no-store');
   return new Response(upstream.body, { status: upstream.status, headers: out });
+}
+
+// Keep the reservation on success or uncertain billing, even if the client disconnects.
+const tokenEstimate = (rawBytes: number, output: number) => Math.ceil(rawBytes / 4) + output;
+const FAILOVER_STATUSES = new Set([401, 403, 429, 500, 502, 503, 529]);
+
+function generateError(status: number, retryAfter: string | null, headers: Cors): Response {
+  if (status === 401 || status === 403) {
+    return errorResponse(502, 'api_error', "The wizard server's own key was refused. The host needs to check it.", headers);
+  }
+  if (status === 429) {
+    const out = retryAfter && /^\d+$/.test(retryAfter) ? { ...headers, 'Retry-After': retryAfter } : headers;
+    return errorResponse(429, 'rate_limit_error', 'The wizard provider is busy. Try again later.', out);
+  }
+  return errorResponse(502, 'api_error', 'The wizard provider did not return a stream.', headers);
+}
+
+async function generate(request: Request, env: Env, ctx: ExecutionContextLike, keys: Keys, cors: Cors): Promise<Response> {
+  const pass = await checkPass(request, env, keys, cors);
+  if (!pass.ok) return pass.response;
+  const raw = await readLimitedBody(request, MAX_BODY_BYTES);
+  if (!raw) return errorResponse(413, 'request_too_large', `Requests here are limited to ${MAX_BODY_BYTES / 1024} KB.`, cors);
+  const body = checkGenerateBody(raw.text);
+  if (!body.ok) return errorResponse(400, 'invalid_request_error', body.message, cors);
+
+  const targets = providerTargets(env, body.value);
+  if (!targets.length) return errorResponse(503, 'api_error', body.value.private !== false
+    ? 'Private packs cannot use the shared-traffic key.' : 'The requested wizard provider is not set up.', cors);
+  const session = pass.session.sid;
+  const tokens = tokenEstimate(raw.bytes, body.value.max_tokens);
+
+  let offset = 0;
+  let lastError: Response | undefined;
+  while (offset < targets.length) {
+    const remaining = targets.slice(offset);
+    const slot = await limit(env.LIMITS, { op: 'spend', session, candidates: remaining.map(({ bucket }) => ({ bucket, tokens })) });
+    if (!slot.ok) return lastError ?? wizardLimit(slot, cors);
+    const chosenIdx = targets.findIndex((t, i) => i >= offset && t.bucket === slot.bucket);
+    if (chosenIdx < 0) {
+      if (slot.bucket) {
+        await limit(env.LIMITS, { op: 'unspend', session, day: slot.day ?? '', reservation: { bucket: slot.bucket, tokens } }).catch(() => {});
+      }
+      throw new Error('Missing reserved provider');
+    }
+    const target = targets[chosenIdx];
+    const reservation: TokenReservation = { bucket: target.bucket, tokens };
+    const day = slot.day ?? '';
+    const refund = () => limit(env.LIMITS, { op: 'unspend', session, day, reservation }).catch(() => {});
+    const headers: Cors = {
+      ...cors, 'Cache-Control': 'no-store', 'x-wizard-provider': target.provider,
+      ...(target.shared && { 'x-wizard-shared': '1' }),
+    };
+    const hasMore = chosenIdx + 1 < targets.length;
+
+    let upstream: Response;
+    try {
+      upstream = await callProvider(target, body.value, request.signal);
+    } catch {
+      if (request.signal.aborted) {
+        return errorResponse(502, 'api_error', 'The wizard server could not reach its crystal ball.', headers);
+      }
+      lastError = errorResponse(502, 'api_error', 'The wizard server could not reach its crystal ball.', headers);
+      if (hasMore) {
+        await refund();
+        offset = chosenIdx + 1;
+        continue;
+      }
+      ctx.waitUntil(refund());
+      return lastError;
+    }
+
+    if (upstream.ok && upstream.body && /^text\/event-stream(?:\s*;|$)/i.test(upstream.headers.get('content-type') ?? '')) {
+      return new Response(normalizeStream(upstream.body, target.provider), {
+        headers: { ...headers, 'content-type': 'text/event-stream; charset=utf-8' },
+      });
+    }
+
+    await upstream.body?.cancel().catch(() => {});
+    if (upstream.status === 400) {
+      ctx.waitUntil(refund());
+      return errorResponse(400, 'invalid_request_error', 'That request was rejected by the AI provider.', headers);
+    }
+    if (FAILOVER_STATUSES.has(upstream.status)) {
+      lastError = generateError(upstream.status, upstream.headers.get('retry-after'), headers);
+      if (hasMore && !request.signal.aborted) {
+        await refund();
+        offset = chosenIdx + 1;
+        continue;
+      }
+      ctx.waitUntil(refund());
+      return lastError;
+    }
+    if (unbilled(upstream.status)) ctx.waitUntil(refund());
+    return errorResponse(502, 'api_error', 'The wizard provider did not return a stream.', headers);
+  }
+  return lastError ?? errorResponse(502, 'api_error', 'The wizard provider did not return a stream.', cors);
 }

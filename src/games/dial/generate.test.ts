@@ -59,7 +59,7 @@ describe('generatePairs', () => {
     // The reply would go on (it never ends by itself): it is stopped once the limit is reached.
     const seen = fakeReplies(vi.stubGlobal, (init) => unfinishedStream('Cold | Hot\nCold | Hot\nQuiet | Loud\nCheap | Expensive\nSoft | Hard\n', 'hang', init.signal));
     const got: string[] = [];
-    const n = await generatePairs({ theme: 'x', amount: exactly(2), avoid: [], taken: [cardId({ left: 'Quiet', right: 'Loud' })], onPair: (c) => got.push(`${c.left}|${c.right}`) });
+    const n = await generatePairs({ theme: 'x', amount: exactly(2), avoid: [], taken: [cardId({ left: 'Quiet', right: 'Loud' })], isPrivate: false, onPair: (c) => got.push(`${c.left}|${c.right}`) });
     expect(got).toEqual(['Cold|Hot', 'Cheap|Expensive']);
     expect(n).toBe(2);
     expect(seen.signals[0]?.aborted).toBe(true);

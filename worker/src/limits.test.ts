@@ -186,3 +186,36 @@ describe('redemptions per address', () => {
     expect(takeRedeem(s, 'a', T0 + 12 * 3600_000).ok).toBe(true);
   });
 });
+
+describe('daily token budgets', () => {
+  const bucket = 'openai_shared_flagship';
+  const cap = LIMITS.tokensPerDay[bucket];
+  const full = { bucket, tokens: cap } as const;
+  const extra = { bucket, tokens: 1 } as const;
+
+  it('reserves exactly to the cap and leaves a refused request uncounted', () => {
+    const r = takeBudget(undefined, 'phone', T0, full);
+    expect(r.state.tokens).toEqual({ [bucket]: cap });
+    expect(takeBudget(r.state, 'phone', T0, extra)).toEqual({
+      ok: false, scope: 'tokens', retryAfter: untilTomorrow(T0), state: r.state,
+    });
+    const other = takeBudget(r.state, 'another', T0, { bucket: 'openai_flagship', tokens: 1 });
+    expect(other.state).toMatchObject({ total: 2, tokens: { [bucket]: cap, openai_flagship: 1 } });
+  });
+
+  it('keeps the Anthropic daily token allowance sized for 300 legacy requests', () => {
+    expect(LIMITS.tokensPerDay.anthropic).toBe(3_600_000);
+    expect(LIMITS.tokensPerDay.openai_shared_flagship).toBe(220_000);
+    expect(LIMITS.tokensPerDay.openai_shared_mini).toBe(2_200_000);
+  });
+
+  it('refunds requests and tokens together, without touching a new UTC day', () => {
+    const old = takeBudget(undefined, 'phone', T0, full).state;
+    const refunded = refundBudget(old, 'phone', old.day, T0, full);
+    expect(refunded).toMatchObject({ total: 0, tokens: { [bucket]: 0 } });
+    const next = T0 + 86_400_000;
+    const fresh = takeBudget(old, 'phone', next, extra);
+    expect(fresh.state).toMatchObject({ total: 1, tokens: { [bucket]: 1 } });
+    expect(refundBudget(fresh.state, 'phone', old.day, next, full)).toEqual(fresh.state);
+  });
+});

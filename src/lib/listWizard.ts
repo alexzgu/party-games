@@ -66,14 +66,14 @@ export function buildPrompt(w: ListWizard, request: string, amount: Amount, avoi
   return parts.join('\n\n');
 }
 
-interface Stream { prompt: string; counts: Record<string, number>; taken: readonly ListItem[]; onItem: (i: ListItem) => void; onName?: (name: string) => void; signal?: AbortSignal; onCut?: () => void }
+interface Stream { prompt: string; counts: Record<string, number>; taken: readonly ListItem[]; onItem: (i: ListItem) => void; onName?: (name: string) => void; signal?: AbortSignal; onCut?: () => void; isPrivate: boolean }
 
 function stream(w: ListWizard, o: Stream): Promise<number> {
   const left = { ...o.counts };
   const total = Object.values(left).reduce((n, x) => n + x, 0);
   const key = itemKey(w.specs);
   return streamMore<ListItem>({
-    system: w.system, prompt: o.prompt, count: total, maxTokens: SERVER_MAX_TOKENS,
+    system: w.system, prompt: o.prompt, count: total, maxTokens: SERVER_MAX_TOKENS, isPrivate: o.isPrivate,
     read: (line) => { const i = readLine(w, line); return i && (left[i.field] ?? 0) > 0 ? i : null; },
     keyOf: key, taken: o.taken.map(key), signal: o.signal, onName: o.onName, onCut: o.onCut,
     onItem: (i) => { left[i.field]--; o.onItem(i); },
@@ -85,8 +85,8 @@ function stream(w: ListWizard, o: Stream): Promise<number> {
  * player's request, never one in `avoid` (every pack's of the game, and those on screen). With
  * `onName`, Fizzwick also suggests the pack's name, handed there.
  */
-export function generateItems(w: ListWizard, o: { theme: string; amount: Amount; avoid: readonly ListItem[]; onItem: (i: ListItem) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void }): Promise<number> {
-  return stream(w, { prompt: buildPrompt(w, o.theme, o.amount, o.avoid, !!o.onName, o.source), counts: w.split(o.amount.limit), taken: o.avoid, onItem: o.onItem, onName: o.onName, signal: o.signal, onCut: o.onCut });
+export function generateItems(w: ListWizard, o: { theme: string; amount: Amount; avoid: readonly ListItem[]; onItem: (i: ListItem) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void; isPrivate: boolean }): Promise<number> {
+  return stream(w, { prompt: buildPrompt(w, o.theme, o.amount, o.avoid, !!o.onName, o.source), counts: w.split(o.amount.limit), taken: o.avoid, onItem: o.onItem, onName: o.onName, signal: o.signal, onCut: o.onCut, isPrivate: o.isPrivate });
 }
 
 /** "Ask for changes" on the review of Fizzwick's items; `max` is the most one run on the make screen asks for. */
@@ -102,11 +102,11 @@ export function changeGame(w: ListWizard, max: number): ChangeGame<ListItem> {
 }
 
 /** "🧙 Add more": more on top of `pack`, never one of its own, of those written this time or of `others` (every other pack's). */
-export function moreItems(w: ListWizard, pack: ListPack, others: readonly ListItem[], run: MoreRun<ListItem>): Promise<number> {
+export function moreItems(w: ListWizard, pack: ListPack & { private?: boolean }, others: readonly ListItem[], run: MoreRun<ListItem>): Promise<number> {
   const have = [...run.avoid, ...packItems(w.specs, pack)];
   const counts = w.split(run.amount.limit);
   const prompt = morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have: listed(w, have), others: listed(w, others) }, run, kinds(w, counts), w.specs.length > 1 ? (n) => askLine(w, w.split(n)) : undefined);
-  return stream(w, { prompt, counts, taken: [...have, ...others], onItem: run.onItem, signal: run.signal, onCut: run.onCut });
+  return stream(w, { prompt, counts, taken: [...have, ...others], onItem: run.onItem, signal: run.signal, onCut: run.onCut, isPrivate: run.isPrivate ?? pack.private === true });
 }
 
 /** "Fix" for a list game: each card keeps its list; `tokens` a card's line and its number take, `role` what keeping a card's role means in the game. */

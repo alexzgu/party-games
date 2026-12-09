@@ -8,7 +8,7 @@
   import ShareLine from './ShareLine.svelte';
   import type { ShareChoice } from '../lib/shareChoice.svelte';
   import type { CardFix } from '../lib/cardFix.svelte';
-  import { CapArrivals, gotLine, overLine, roomLeft, topLabel, type CapRule } from '../lib/overCap';
+  import { CapArrivals, countsOf, gotLine, overLine, roomLeft, topLabel, type CapRule } from '../lib/overCap';
   import { listedPack, packPayload, partsOf, type AnyPack } from '../lib/packfile';
 
   // Review loop for generated items: everything starts kept; tap to drop the duds.
@@ -31,6 +31,8 @@
     fix = null,
     share = null,
     draft,
+    saveName,
+    onrename,
   }: {
     items: T[];
     keyOf: (t: T) => string;
@@ -60,6 +62,10 @@
     share?: ShareChoice | null;
     /** The new pack the kept items save as, for what the line says goes; none: the kept items as the game's one list. */
     draft?: (kept: T[]) => AnyPack;
+    /** The name a new pack saves under: one line above Save says it ("Saving as …"). */
+    saveName?: string;
+    /** "Rename" beside that line: takes the player to the name field. */
+    onrename?: () => void;
   } = $props();
   // A review starts with its own share choice: nothing typed, and Private off, from an earlier one.
   untrack(() => share?.reset());
@@ -91,9 +97,19 @@
   /** Warn once before asking Fizzwick for more when he already stopped naturally on strong matches. */
   let warnMore = $state(false);
 
+  /**
+   * Fizzwick stopped short of the player's cap on his own (no cap: any time he stopped): only then
+   * does More warn that he already gave his strongest. A run that simply reached the cap did not.
+   */
+  const short = $derived.by(() => {
+    if (!cap) return true;
+    const main = Object.keys(cap.caps)[0] ?? 'all';
+    return (countsOf(items, cap)[main] ?? 0) < (cap.caps[main] ?? Infinity);
+  });
+
   function askMore() {
     if (!onmore || writing) return;
-    if (!cut && items.length > 0 && !warnMore) {
+    if (!cut && items.length > 0 && short && !warnMore) {
       warnMore = true;
       return;
     }
@@ -194,6 +210,12 @@
         </div>
       </div>
     {/if}
+    {#if saveName}
+      <p class="quiet saveas">
+        <span class="as">Saving as “<b>{saveName}</b>”</span>
+        {#if onrename}<LinkButton onclick={onrename} tip="Change the pack's name">Rename</LinkButton>{/if}
+      </p>
+    {/if}
     <Button onclick={() => onsave(kept)} disabled={kept.length === 0 || writing} size="lg" tip="Keeps these and leaves out the dropped ones">{saveLabel} {kept.length}</Button>
     <div class="row">
       {#if onmore}<Button variant="secondary" onclick={askMore} disabled={writing} tip="Asks Fizzwick for another batch to add to these">More</Button>{/if}
@@ -216,6 +238,9 @@
   .row { display: flex; gap: var(--s-2); }
   .quiet { margin: 0; color: var(--text-faint); font-size: 0.85rem; line-height: 1.35; }
   .capline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin-top: calc(-1 * var(--s-2)); padding-top: var(--s-2); background: var(--bg); }
+  .saveas { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+  .saveas .as { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .saveas b { color: var(--text-dim); font-weight: 600; }
   .divider { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--text-faint); font-size: 0.8rem; }
   .divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
   .exhaust {

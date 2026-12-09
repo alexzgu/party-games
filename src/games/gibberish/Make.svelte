@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
@@ -9,6 +9,7 @@
   import Segmented from '../../components/Segmented.svelte';
   import SaveTo from '../../components/SaveTo.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
+  import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import { NO_ROOM } from '../../lib/packfile';
   import { customGibberish, gibberishPacks, isBuiltin, slugify, type GibberishCard, type GibberishPack } from '../../lib/content';
   import { hasKey, WANTS } from '../../lib/claude';
@@ -57,6 +58,8 @@
   const ask = $derived(remakeAsk(theme, source, 'gibberish'));
   /** A new pack's name: Fizzwick's on the review screen, or typed for a pasted list. */
   const packName = new PackName();
+  /** The review's name field, for "Rename" by Save. */
+  let nameField = $state<ReturnType<typeof PackNameField>>();
   // svelte-ignore state_referenced_locally
   if (demoItems) packName.begin('wizard', theme, 'My pack');
   let dest = $state('new');
@@ -79,11 +82,13 @@
 
   /** Keys of the items dropped on review. */
   let dropped = $state(new Set<string>());
+  /** Whether requests on this review carry a private pack's text. */
+  const isPrivate = () => share.isPrivate || destPack?.private === true || source?.pack.private === true;
   /** "Ask for changes" on Fizzwick's list. */
   const changes = new Changes({
     game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => allCards(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => (destPack ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; },
+    name: () => (destPack ? null : packName), onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; }, isPrivate,
   });
 
   /** Every card on the phone, the pack added to included: an answer is never in two packs. */
@@ -91,7 +96,7 @@
 
   /** "Fix" on Fizzwick's cards: an answer is never in two packs. */
   const fix = new CardFix({
-    game: FIX, context: () => ({ request: ask, name: destPack?.name ?? packName.value, blurb: destPack?.blurb ?? '', about: destPack?.about, source: block }), others: () => allCards(),
+    game: FIX, context: () => ({ request: ask, name: destPack?.name ?? packName.value, blurb: destPack?.blurb ?? '', about: destPack?.about, source: block, isPrivate: isPrivate() }), others: () => allCards(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
@@ -106,11 +111,22 @@
 
   /** What saving shares to Community, and whether everything the wizard put on screen came through a pass (shared only then: pasted items never were). */
   const share = new ShareChoice('gibberish', { target: () => destPack ?? null, wizard: () => mode === 'claude' });
+  /** Pre-run Private switch: keeps even prompt #1 private and seeds ShareLine when Triage opens. */
+  let prePrivate = $state(false);
+  $effect(() => {
+    if (reviewing && mode === 'claude' && !destPack) {
+      const on = untrack(() => prePrivate || source?.pack.private === true);
+      if (on) untrack(() => (share.isPrivate = true));
+    }
+  });
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
+    const freshRun = items.length === 0;
+    const keepPrivate = freshRun && !destPack && (reviewing ? share.isPrivate : prePrivate || source?.pack.private === true);
     changes.newRun();
     share.runStarts(items.length);
+    if (keepPrivate) share.isPrivate = true;
     if (!ask.trim()) return;
     // A new pack gets a name; cards added to one of mine need none.
     if (!destPack) packName.begin('wizard', ask, 'My pack');
@@ -132,6 +148,7 @@
         onCut: changes.runCut,
         onCard: (c) => { items.push(c); sfx.tick(); },
         signal,
+        isPrivate: isPrivate(),
       });
       if (!signal.aborted && items.length === before) error = 'No usable cards came back. Try again or ask for something else.';
     } catch (e) {
@@ -223,13 +240,15 @@
       </div>{/if}
       <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
       {@render saveTo()}
+      {#if !destPack}<PackNameField name={packName} ahead />{/if}
       <WizardEffort />
+      {#if !destPack}<PreRunPrivate checked={prePrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => { prePrivate = on; share.isPrivate = on; }} />{/if}
       <p class="faint small">Fizzwick writes as many good ones as he can{count === null ? '' : `, up to ${count} cards`}. You keep the best.</p>
       <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'cards')}</Button>
     </form>
   {:else}
     {#if !destPack}
-      <PackNameField name={packName} />
+      <PackNameField name={packName} bind:this={nameField} />
     {:else}
       <p class="muted">Adding to <b>{destPack.name}</b></p>
     {/if}
@@ -247,7 +266,7 @@
       <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
     {/if}
 
-    <Triage {items} keyOf={answerKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && keyed ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} {share} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
+    <Triage {items} keyOf={answerKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && keyed ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} {share} saveName={destPack ? undefined : packName.saved()} onrename={() => nameField?.focus()} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
       {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       {#snippet item(c)}
         <span class="it">

@@ -25,6 +25,12 @@
   const chosen = $derived(chosenPacks(s.packs));
   const none = $derived(!chosen.some((p) => p.prompts.length));
   const packLine = $derived(chosen.map((p) => p.name).join(', '));
+  const localSeat = $derived(!demo && host.localPid ? v.players.find((p) => p.pid === host.localPid) : null);
+  let joinErr = $state('');
+
+  function joinHere() {
+    joinErr = host.joinLocal() ?? '';
+  }
 </script>
 
 <main class="lobby">
@@ -36,6 +42,18 @@
   </section>
   <section class="room">
     <h2>Players · {v.players.length} / {MAX_PLAYERS}</h2>
+    {#if !demo}
+      <div class="self">
+        {#if localSeat}
+          <span>Playing here as <b>{localSeat.name}</b></span>
+          <Button size="sm" variant="ghost" onclick={() => { joinErr = ''; host.leaveLocal(); }} tip="Step out so this screen only displays the room">Step out</Button>
+        {:else}
+          <span>Just showing the screen</span>
+          <Button size="sm" variant="secondary" disabled={v.players.length >= MAX_PLAYERS} onclick={joinHere} tip="Take a seat and vote right from this device">Join as player</Button>
+        {/if}
+      </div>
+      {#if joinErr}<p class="bad" role="alert">{joinErr}</p>{/if}
+    {/if}
     {#if v.players.length}<LobbySeats players={v.players} {online} {onkick} />
     {:else}<p class="empty muted">Waiting for players. Scan the code or type it on the join screen.</p>{/if}
     {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} />{/if}
@@ -56,6 +74,8 @@
   .qr { text-align: center; justify-items: center; }
   .code-box { display: grid; place-items: center; max-width: 100%; padding: var(--s-2); border-radius: var(--r-lg); background: white; }
   .qr strong { color: var(--accent); font: 800 clamp(2.6rem, calc(7vw * var(--text-scale)), 5rem)/1 var(--font-display); letter-spacing: 0.14em; }
-  .summary, .empty { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--bg-sunk); color: var(--text-dim); }
+  .summary, .empty, .self { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--bg-sunk); color: var(--text-dim); flex-wrap: wrap; }
+  .self b { color: var(--accent); }
+  .bad { margin: 0; color: var(--bad-ink); font-weight: 600; font-size: 0.9rem; }
   @media (max-width: 760px) { .lobby { grid-template-columns: 1fr; } }
 </style>

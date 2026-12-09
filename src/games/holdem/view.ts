@@ -47,6 +47,7 @@ export type View = {
   hole?: [Card, Card];
   /** Live hint of this player's current best hand once community cards are out. */
   handLabel?: string;
+  raiseLocked?: true;
 };
 
 function seat(g: L.Game, p: L.Player): Seat {
@@ -76,7 +77,7 @@ function table(g: L.Game): L.Player[] {
   return [...g.roster.map(byPid), ...L.active(g).filter((p) => !g.roster.includes(p.pid))];
 }
 
-export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: boolean; spectators?: number }): View {
+export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: boolean; spectators?: number; online?: ReadonlySet<string> }): View {
   const v: View = {
     phase: g.phase,
     at: g.at,
@@ -93,7 +94,7 @@ export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: 
     players: table(g).map((p) => seat(g, p)),
     log: g.log,
   };
-  const leader = leaderPid(g.players, g.kicked);
+  const leader = leaderPid(g.players, g.kicked, undefined, opts?.online);
   if (leader) v.hostPid = leader;
   if (opts?.spectators) v.spectators = opts.spectators;
   if (opts?.spectator) v.spectator = true;
@@ -101,6 +102,7 @@ export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: 
   if ((g.phase === 'showdown' || g.phase === 'over') && g.showdown) v.showdown = g.showdown;
   if (pid && !opts?.spectator && (g.phase === 'bet' || g.phase === 'showdown') && g.holes[pid]) {
     v.hole = g.holes[pid];
+    if (g.turn === pid && !L.canRaise(g, pid)) v.raiseLocked = true;
     if (g.board.length >= 3) v.handLabel = evaluateBest([...g.holes[pid], ...g.board]).label;
   }
   return v;

@@ -27,16 +27,24 @@ describe('the magic words box', () => {
   it('tells keys, broken keys and words apart', () => {
     expect(readTyped(`  ${KEY} `)).toEqual({ kind: 'key', key: KEY });
     expect(readTyped(`https://example.test/#/join/${KEY}`)).toEqual({ kind: 'key', key: KEY });
-    for (const broken of [`${KEY}!`, 'sk-ant-short', 'SK-ANT-oops', `see sk-ant-${'a'.repeat(30)}.`, 'https://example.test/#/join/nope']) {
+    for (const broken of [
+      `${KEY}!`, 'sk-ant-short', 'SK-ANT-oops', `see sk-ant-${'a'.repeat(30)}.`, 'https://example.test/#/join/nope',
+      'sk-proj-fake-openai-project-key-0000', 'sk-svcacct-fake-openai-service-key-0000',
+      `sk-${'aB34'.repeat(5)}`, `paste sk-proj-short here`,
+    ]) {
       expect(readTyped(broken)).toEqual({ kind: 'broken' });
     }
     expect(readTyped('otter velvet lantern')).toEqual({ kind: 'words' });
+    expect(readTyped('desk-calendar-organizer-extra-long')).toEqual({ kind: 'words' });
   });
 
   it('never sends something that looks like a key to the server', async () => {
     const { fetch } = heldServer();
     expect(await sayWords(`https://example.test/#/join/${KEY}.`, undefined, SERVER)).toEqual({ ok: false, message: BROKEN_KEY });
     expect(await sayWords(`${KEY} thanks`, undefined, SERVER)).toEqual({ ok: false, message: BROKEN_KEY });
+    expect(await sayWords('sk-proj-fake-openai-key-1234567890', undefined, SERVER)).toEqual({ ok: false, message: BROKEN_KEY });
+    expect(await sayWords('sk-svcacct-fake-openai-key-1234567890', undefined, SERVER)).toEqual({ ok: false, message: BROKEN_KEY });
+    expect(await sayWords(`sk-${'A1b2'.repeat(6)}`, undefined, SERVER)).toEqual({ ok: false, message: BROKEN_KEY });
     expect(fetch).not.toHaveBeenCalled();
     expect(settings.apiKey).toBe('');
     expect((await sayWords(KEY, undefined, SERVER))?.ok).toBe(true);

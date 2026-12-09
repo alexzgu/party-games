@@ -1,0 +1,276 @@
+// The wizard's routes besides the Anthropic SDK: a phone's own ChatGPT key, and the wizard
+// server's /v1/generate with its fallback to /v1/messages. No network: fetch is stubbed. Fake
+// keys and passes only.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeStream } from '../../worker/src/testing';
+import { settings } from './settings.svelte';
+import { hasKey, route, streamLines, viaPass, type StreamOptions } from './claude';
+import { forgetGenerateMissing, OPENAI_CHAT, PROVIDER_CHOICES, PROVIDERS, sseEvents, tierOf } from './providers';
+
+const SERVER = 'https://wizard.test';
+vi.mock('./wizardServer', async (actual) => ({ ...(await actual<typeof import('./wizardServer')>()), WIZARD_SERVER: 'https://wizard.test' }));
+
+const FAKE_OPENAI = 'sk-test-openai-fake-key-0000';
+const FAKE_CLAUDE = 'sk-ant-test-fake-key-1111';
+const FAKE_PASS = 'fake.pass.2222';
+
+/** A streamed response whose body arrives in the given pieces (split anywhere, as a network does). */
+function sse(pieces: string[], status = 200): Response {
+  const enc = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      for (const p of pieces) c.enqueue(enc.encode(p));
+      c.close();
+    },
+  });
+  return new Response(body, { status, headers: { 'content-type': 'text/event-stream' } });
+}
+
+/** OpenAI chunks for `text` (split every 4 characters), ending with `finish`. */
+function openaiStream(text: string, finish: string | null = 'stop'): Response {
+  const chunk = (delta: object, finish_reason: string | null = null) => `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+  const all = [chunk({ role: 'assistant', content: '' }), ...(text.match(/[\s\S]{1,4}/g) ?? []).map((d) => chunk({ content: d })), chunk({}, finish), 'data: [DONE]\n\n'].join('');
+  // Cut the wire mid-event, so the reader must join pieces itself.
+  return sse(all.match(/[\s\S]{1,37}/g) ?? []);
+}
+
+/** The wizard server's normalized stream. */
+function generateStream(text: string, stop = 'done'): Response {
+  const deltas = (text.match(/[\s\S]{1,5}/g) ?? []).map((t) => `event: delta\ndata: ${JSON.stringify({ text: t })}\n\n`);
+  return sse([...deltas, `event: done\ndata: ${JSON.stringify({ stop })}\n\n`]);
+}
+
+type Seen = { url: string; headers: Headers; body: Record<string, unknown> };
+function stub(reply: (url: string, seen: Seen) => Response | Promise<Response>) {
+  const seen: Seen[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const s = { url, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body ?? '{}')) };
+    seen.push(s);
+    return reply(url, s);
+  }));
+  return seen;
+}
+
+async function run(extra: Partial<StreamOptions> = {}) {
+  const out: string[] = [];
+  let cut = false;
+  const stop = await streamLines({ system: 'sys', prompt: 'test prompt', isPrivate: false, onLine: (l) => out.push(l), onCut: () => (cut = true), ...extra });
+  return { out, stop, cut };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  settings.apiKey = '';
+  settings.openaiApiKey = '';
+  settings.wizardPass = '';
+  settings.provider = 'auto';
+  settings.model = 'claude-opus-5-5';
+  forgetGenerateMissing();
+});
+
+describe('provider registry', () => {
+  it('maps the Claude effort choice to a tier, and each tier to a model per provider', () => {
+    expect(tierOf('claude-sonnet-5-5')).toBe('fast');
+    expect(tierOf('claude-haiku-5-5')).toBe('fast');
+    expect(tierOf('claude-opus-5-5')).toBe('thorough');
+    expect(tierOf('something-unknown')).toBe('thorough'); // the default model's tier
+    expect(PROVIDERS.anthropic).toMatchObject({ label: 'Claude (Anthropic)', fast: 'claude-sonnet-5-5', thorough: 'claude-opus-5-5', placeholder: 'sk-ant-…' });
+    expect(PROVIDERS.openai).toMatchObject({ label: 'ChatGPT (OpenAI)', fast: 'gpt-5.4-mini', thorough: 'gpt-5.4', placeholder: 'sk-…' });
+    expect(PROVIDER_CHOICES).toEqual(['auto', 'anthropic', 'openai']);
+  });
+});
+
+describe('which way the wizard goes', () => {
+  const cases: [string, { provider: 'auto' | 'anthropic' | 'openai'; claude?: boolean; openai?: boolean; pass?: boolean }, 'anthropic' | 'openai' | 'pass' | null][] = [
+    ['nothing at all', { provider: 'auto' }, null],
+    ['auto, only the pass', { provider: 'auto', pass: true }, 'pass'],
+    ['auto, a Claude key beats the pass', { provider: 'auto', claude: true, pass: true }, 'anthropic'],
+    ['auto, a ChatGPT key beats the pass', { provider: 'auto', openai: true, pass: true }, 'openai'],
+    ['auto, both keys: Claude first', { provider: 'auto', claude: true, openai: true }, 'anthropic'],
+    ['ChatGPT picked, its key', { provider: 'openai', claude: true, openai: true, pass: true }, 'openai'],
+    ['ChatGPT picked, no key of its own: the pass', { provider: 'openai', claude: true, pass: true }, 'pass'],
+    ['ChatGPT picked, no key, no pass: the Claude key', { provider: 'openai', claude: true }, 'anthropic'],
+    ['Claude picked, its key', { provider: 'anthropic', claude: true, openai: true, pass: true }, 'anthropic'],
+    ['Claude picked, no key of its own: the pass', { provider: 'anthropic', openai: true, pass: true }, 'pass'],
+    ['Claude picked, no key, no pass: the ChatGPT key', { provider: 'anthropic', openai: true }, 'openai'],
+  ];
+  it.each(cases)('%s', (_, c, want) => {
+    settings.provider = c.provider;
+    settings.apiKey = c.claude ? FAKE_CLAUDE : '';
+    settings.openaiApiKey = c.openai ? `  ${FAKE_OPENAI}  ` : '';
+    settings.wizardPass = c.pass ? FAKE_PASS : '';
+    expect(route()?.kind ?? null).toBe(want);
+    expect(hasKey()).toBe(want !== null);
+    expect(viaPass()).toBe(want === 'pass');
+  });
+
+  it('treats a key of only spaces as no key', () => {
+    settings.openaiApiKey = '   ';
+    expect(hasKey()).toBe(false);
+  });
+});
+
+describe('a phone with its own ChatGPT key', () => {
+  it('streams lines straight from OpenAI', async () => {
+    settings.provider = 'openai';
+    settings.openaiApiKey = FAKE_OPENAI;
+    const seen = stub(() => openaiStream('First item\nSecond item\nThird'));
+    const r = await run({ maxTokens: 9000 });
+    expect(r).toEqual({ out: ['First item', 'Second item', 'Third'], stop: 'done', cut: false });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].url).toBe(OPENAI_CHAT);
+    expect(seen[0].headers.get('authorization')).toBe(`Bearer ${FAKE_OPENAI}`);
+    expect(seen[0].body).toMatchObject({
+      model: 'gpt-5.4', stream: true, max_completion_tokens: 9000,
+      messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'test prompt' }],
+    });
+  });
+
+  it('uses the fast model for the fast tier, and sends a whole conversation', async () => {
+    settings.openaiApiKey = FAKE_OPENAI; // auto, ChatGPT key only
+    settings.model = 'claude-sonnet-5-5';
+    const seen = stub(() => openaiStream('A\n'));
+    await run({ messages: [{ role: 'user', content: 'u1' }, { role: 'assistant', content: 'a1' }, { role: 'user', content: 'u2' }] });
+    expect(seen[0].body.model).toBe('gpt-5.4-mini');
+    expect((seen[0].body.messages as unknown[]).length).toBe(4);
+    await run({ tier: 'thorough' });
+    expect(seen[1].body.model).toBe('gpt-5.4');
+  });
+
+  it('says a reply was cut, and drops its half line', async () => {
+    settings.openaiApiKey = FAKE_OPENAI;
+    stub(() => openaiStream('One\nTwo\nThr', 'length'));
+    expect(await run()).toEqual({ out: ['One', 'Two'], stop: 'cut', cut: true });
+  });
+
+  it('words refusals and HTTP errors in plain words', async () => {
+    settings.openaiApiKey = FAKE_OPENAI;
+    stub(() => openaiStream('', 'content_filter'));
+    await expect(run()).rejects.toThrow('Fizzwick refused that one.');
+    const err = (status: number, message: string) => () => Response.json({ error: { message, type: 'x' } }, { status });
+    stub(err(401, 'Incorrect API key provided'));
+    await expect(run()).rejects.toThrow("ChatGPT turned down this phone's key.");
+    expect(settings.openaiApiKey).toBe(FAKE_OPENAI); // never cleared for it
+    stub(err(429, 'You exceeded your current quota, please check your plan and billing details.'));
+    await expect(run()).rejects.toThrow('This ChatGPT key is out of credit.');
+    stub(err(429, 'Rate limit reached'));
+    await expect(run()).rejects.toThrow('Fizzwick is swamped.');
+    stub(err(503, 'overloaded'));
+    await expect(run()).rejects.toThrow("Fizzwick's crystal ball is overloaded.");
+  });
+
+  it('rejects a truncated OpenAI stream that ends before [DONE] without flushing a trailing half line', async () => {
+    settings.openaiApiKey = FAKE_OPENAI;
+    const partial = `data: ${JSON.stringify({ choices: [{ delta: { content: 'First\nHalf' }, finish_reason: null }] })}\n\n`;
+    stub(() => sse([partial]));
+    const out: string[] = [];
+    await expect(run({ onLine: (l) => out.push(l) })).rejects.toThrow();
+    expect(out).toEqual(['First']);
+  });
+
+  it('stops quietly when cancelled', async () => {
+    settings.openaiApiKey = FAKE_OPENAI;
+    const ctl = new AbortController();
+    stub((_, s) => {
+      ctl.abort();
+      return openaiStream('Never\n');
+    });
+    const r = await run({ signal: ctl.signal });
+    expect(r.stop).toBe('done');
+  });
+});
+
+describe('the magic words through /v1/generate', () => {
+  it('streams the server’s normalized events with the pass, tier, provider and privacy', async () => {
+    settings.wizardPass = FAKE_PASS;
+    settings.provider = 'openai'; // no ChatGPT key here: the pass goes, asking for ChatGPT
+    const seen = stub(() => generateStream('Alpha\nBeta\n'));
+    const r = await run({ maxTokens: 20_000, tier: 'fast', isPrivate: true });
+    expect(r).toEqual({ out: ['Alpha', 'Beta'], stop: 'done', cut: false });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].url).toBe(`${SERVER}/v1/generate`);
+    expect(seen[0].headers.get('x-api-key')).toBe(FAKE_PASS);
+    expect(seen[0].body).toEqual({
+      tier: 'fast', provider: 'openai', private: true, system: 'sys',
+      messages: [{ role: 'user', content: 'test prompt' }], max_tokens: 8000, stream: true,
+    });
+  });
+
+  it('fails closed to private when omitted, honors explicit false, and takes the tier from the effort choice', async () => {
+    settings.wizardPass = FAKE_PASS;
+    const seen = stub(() => generateStream('A\n'));
+    await run({ isPrivate: false });
+    expect(seen[0].body).toMatchObject({ private: false, tier: 'thorough', provider: 'auto' });
+    await run({ isPrivate: undefined as unknown as boolean });
+    expect(seen[1].body).toMatchObject({ private: true, tier: 'thorough', provider: 'auto' });
+  });
+
+  it('says a reply was cut, refuses stop: refusal, and rejects premature EOF', async () => {
+    settings.wizardPass = FAKE_PASS;
+    stub(() => generateStream('One\nTw', 'cut'));
+    expect(await run()).toEqual({ out: ['One'], stop: 'cut', cut: true });
+
+    stub(() => generateStream('', 'refusal'));
+    await expect(run()).rejects.toThrow('Fizzwick refused that one.');
+
+    stub(() => sse(['event: delta\ndata: {"text":"One\\nHalf"}\n\n']));
+    const out: string[] = [];
+    await expect(run({ onLine: (l) => out.push(l) })).rejects.toThrow();
+    expect(out).toEqual(['One']);
+  });
+
+  it("words the server's refusals as before, and forgets a revoked pass", async () => {
+    settings.wizardPass = FAKE_PASS;
+    stub(() => Response.json({ error: { message: 'x' } }, { status: 429, headers: { 'x-wizard-reason': 'phone' } }));
+    await expect(run()).rejects.toThrow('this phone has had its share of magic today');
+    stub(() => sse(['event: delta\ndata: {"text":"Half"}\n\n', 'event: error\ndata: {"status":401,"reason":"revoked","message":"x"}\n\n']));
+    await expect(run()).rejects.toThrow('The magic words have changed.');
+    expect(settings.wizardPass).toBe('');
+  });
+
+  it('falls back to /v1/messages when the server answers 404, then skips /v1/generate for a while', async () => {
+    settings.wizardPass = FAKE_PASS;
+    const seen = stub((url) => (url.endsWith('/v1/generate') ? Response.json({ error: { message: 'Nothing here.' } }, { status: 404 }) : fakeStream('Old one\nOld two\n')));
+    expect((await run({ isPrivate: true })).out).toEqual(['Old one', 'Old two']);
+    expect(seen.map((s) => new URL(s.url).pathname)).toEqual(['/v1/generate', '/v1/messages']);
+    expect(seen[1].body).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 8000 });
+    expect(seen[1].body.fallbacks).toBeUndefined();
+    await run();
+    expect(seen.map((s) => new URL(s.url).pathname)).toEqual(['/v1/generate', '/v1/messages', '/v1/messages']);
+  });
+
+  it('falls back too when the request to /v1/generate never connects (an old server fails the CORS preflight)', async () => {
+    settings.wizardPass = FAKE_PASS;
+    const seen = stub((url) => {
+      if (url.endsWith('/v1/generate')) throw new TypeError('Failed to fetch');
+      return fakeStream('Still works\n');
+    });
+    expect((await run()).out).toEqual(['Still works']);
+    expect(seen.map((s) => new URL(s.url).pathname)).toEqual(['/v1/generate', '/v1/messages']);
+  });
+
+  it('asks the fallback for the tier’s Claude model', async () => {
+    settings.wizardPass = FAKE_PASS;
+    const seen = stub((url) => (url.endsWith('/v1/generate') ? new Response(null, { status: 404 }) : fakeStream('A\n')));
+    await run({ tier: 'fast' });
+    expect(seen[1].body.model).toBe('claude-sonnet-5-5');
+  });
+});
+
+describe('the SSE reader', () => {
+  it('joins events split anywhere, with CRLF, comments and multi-line data', async () => {
+    const res = sse([': hi\r\nevent: a\r\nda', 'ta: one\r\ndata: two\r\n\r\ndata: three', '\n\ndata: last']);
+    const got: { event: string; data: string }[] = [];
+    for await (const e of sseEvents(res.body!)) got.push(e);
+    expect(got).toEqual([{ event: 'a', data: 'one\ntwo' }, { event: 'message', data: 'three' }, { event: 'message', data: 'last' }]);
+  });
+
+  it('does not split a CRLF across chunk boundaries into a spurious blank line', async () => {
+    const res = sse(['event: delta\r', '\ndata: one\r', '\ndata: two\r', '\n\r', '\n']);
+    const got: { event: string; data: string }[] = [];
+    for await (const e of sseEvents(res.body!)) got.push(e);
+    expect(got).toEqual([{ event: 'delta', data: 'one\ntwo' }]);
+  });
+});

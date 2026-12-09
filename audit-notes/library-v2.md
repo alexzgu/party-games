@@ -1,3 +1,7 @@
+> **Resolved (historical audit note):**
+> The blocking privacy regression below was fixed in `e4bb5fb` / `8224907`.
+> The original findings are preserved for reference.
+
 1. **Earlier blockers**
    - **Unpaged export — fixed.** Each response contains at most 16 packs. The next page starts after the last pack’s creation time and ID, and the outer Worker forwards the response body directly (`worker/src/libraryObject.ts:43`, `worker/src/libraryObject.ts:104`, `worker/src/libraryObject.ts:111`, `worker/src/libraryRoutes.ts:123`).
    - **Arbitrary stored fields and deep snapshots — fixed.** The Worker and app rebuild items and extras from bounded, per-game fields before storage or preview. Import uses the validated pack directly (`src/lib/libraryShape.ts:77`, `src/lib/libraryShape.ts:93`, `worker/src/library.ts:67`, `src/lib/library.ts:122`, `src/components/Community.svelte:125`).

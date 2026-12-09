@@ -2,7 +2,7 @@
 // them are still dropped on the phone. A fake stream and a fake localStorage only.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-interface Sent { prompt: string; messages?: readonly { role: string; content: string }[]; onLine: (l: string) => void }
+interface Sent { prompt: string; messages?: readonly { role: string; content: string }[]; isPrivate: boolean; onLine: (l: string) => void }
 const sent: Sent[] = [];
 let reply: string[] = [];
 vi.mock('./claude', async (real) => ({
@@ -39,9 +39,10 @@ describe("a private pack's cards", () => {
     // Every prompt on the phone, as the make page gathers them: the private pack's included.
     const existing = quickPacks().flatMap((p) => p.prompts);
     expect(existing).toContain(SECRET);
-    await generatePrompts({ theme: 'a house party', amount: exactly(5), existing, onPrompt: (p) => got.push(p) });
+    await generatePrompts({ theme: 'a house party', amount: exactly(5), existing, isPrivate: false, onPrompt: (p) => got.push(p) });
     expect(all(sent[0])).not.toContain('Dana');
     expect(all(sent[0])).toContain('things in a dorm room');
+    expect(sent[0].isPrivate).toBe(false);
     expect(got).toEqual(['things at a tailgate']);
   });
 
@@ -52,15 +53,19 @@ describe("a private pack's cards", () => {
     const got: string[] = [];
     await morePrompts(dorm, others, { count: 5, amount: exactly(5), steer: '', avoid: [], onItem: (p) => got.push(p) });
     expect(got).toEqual(['things in a laundry room']);
-    await streamChange(CHANGE, { request: 'dorms', asked: 2, kept: ['things in a dorm room'], removed: [], earlier: [], ask: 'harder', avoid: others, named: false, onItem: () => {} });
-    await fixCards(FIX, { request: 'dorms', name: dorm.name, blurb: '', picked: ['things in a dorm room'], problem: '', kept: [], others });
+    await streamChange(CHANGE, { request: 'dorms', asked: 2, kept: ['things in a dorm room'], removed: [], earlier: [], ask: 'harder', avoid: others, named: false, isPrivate: false, onItem: () => {} });
+    await fixCards(FIX, { request: 'dorms', name: dorm.name, blurb: '', picked: ['things in a dorm room'], problem: '', kept: [], others, isPrivate: false });
     expect(sent).toHaveLength(3);
-    for (const r of sent) expect(all(r)).not.toContain('Dana');
+    for (const r of sent) {
+      expect(all(r)).not.toContain('Dana');
+      expect(r.isPrivate).toBe(false);
+    }
   });
 
-  it('go in a request about that pack itself', async () => {
+  it('go in a request about that pack itself, marked private', async () => {
     const attic = customQuick.all().find((p) => p.id === 'my-attic')!;
     await morePrompts(attic, ['things in a dorm room'], { count: 5, amount: exactly(5), steer: '', avoid: [], onItem: () => {} });
     expect(all(sent[0])).toContain("Dana's attic");
+    expect(sent[0].isPrivate).toBe(true);
   });
 });

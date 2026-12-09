@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EFFORTS, LEGACY_MODELS, SERVER_MAX_TOKENS } from '../../src/lib/wizard';
-import { apiVersion, checkBetas, checkMessageBody, MAX_BODY_BYTES, MODELS, readLimited } from './validate';
+import { apiVersion, checkBetas, checkGenerateBody, checkMessageBody, MAX_BODY_BYTES, MODELS, readLimited } from './validate';
 
 /** What src/lib/claude.ts sends on the magic-words route (the SDK adds stream: true). */
 const APP_BODY = {
@@ -56,5 +56,35 @@ describe('wizard request checks', () => {
     const post = (body: string) => new Request('https://w.test/v1/messages', { method: 'POST', body });
     expect(await readLimited(post('x'.repeat(MAX_BODY_BYTES)), MAX_BODY_BYTES)).toHaveLength(MAX_BODY_BYTES);
     expect(await readLimited(post('x'.repeat(MAX_BODY_BYTES + 1)), MAX_BODY_BYTES)).toBeNull();
+  });
+});
+
+describe('generation request checks', () => {
+  const valid = { tier: 'fast', provider: 'auto', private: true, system: 'text', messages: [{ role: 'user', content: 'Hi' }], max_tokens: SERVER_MAX_TOKENS, stream: true };
+
+  it('accepts strict text requests and defaults omitted private to true (fail-closed)', () => {
+    expect(checkGenerateBody(JSON.stringify(valid))).toEqual({ ok: true, value: valid });
+    expect(checkGenerateBody(JSON.stringify({ ...valid, private: false }))).toEqual({ ok: true, value: { ...valid, private: false } });
+    expect(checkGenerateBody(JSON.stringify({
+      tier: 'thorough', messages: [{ role: 'assistant', content: 'text' }], max_tokens: 1, stream: true,
+    }))).toEqual({
+      ok: true,
+      value: { tier: 'thorough', messages: [{ role: 'assistant', content: 'text' }], max_tokens: 1, stream: true, private: true },
+    });
+  });
+
+  it.each([
+    { tier: 'slow' }, { tier: undefined }, { provider: 'other' }, { private: 'false' },
+    { private: null }, { system: [{ type: 'text', text: 'x' }] }, { stream: false },
+    { max_tokens: 0 }, { max_tokens: 1.5 }, { max_tokens: SERVER_MAX_TOKENS + 1 },
+    { messages: [] }, { messages: Array(9).fill(valid.messages[0]) },
+    { messages: [{ role: 'system', content: 'x' }] }, { messages: [{ role: 'user', content: [] }] },
+    { messages: [{ role: 'user', content: 'x', name: 'user' }] }, { model: 'fake' }, { tools: [] },
+  ])('refuses invalid or unknown fields %j', (over) => {
+    expect(checkGenerateBody(JSON.stringify({ ...valid, ...over })).ok).toBe(false);
+  });
+
+  it.each(['{', 'null', '[]'])('refuses invalid objects %s', (raw) => {
+    expect(checkGenerateBody(raw).ok).toBe(false);
   });
 });

@@ -46,11 +46,10 @@ export interface Keys {
 }
 
 /**
- * Both keys come from the Anthropic key, so there is no extra secret to manage and a new
- * Anthropic key ends every session at once.
+ * Derive separate keys from the signing secret. Changing that secret ends existing sessions.
  */
-export async function deriveKeys(apiKey: string): Promise<Keys> {
-  const master = await hmacKey(utf8(apiKey));
+export async function deriveKeys(secret: string): Promise<Keys> {
+  const master = await hmacKey(utf8(secret));
   return {
     session: await hmacKey(await hmac(master, 'jerkbox-wizard session v1')),
     phrase: await hmacKey(await hmac(master, 'jerkbox-wizard phrase v1')),

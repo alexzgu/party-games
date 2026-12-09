@@ -7,6 +7,7 @@ import { parseStreamLine, streamLine } from './parse';
 import { changeTurns, parts, tally } from '../../lib/wizardChange';
 import { NAME_ASK } from '../../lib/wizardAsk';
 import { fakeStream } from '../../lib/testing';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 
 const ANSWER = [
   'Here is your board:',
@@ -31,7 +32,7 @@ describe('Ask Claude for a board', () => {
       return fakeStream(ANSWER);
     }));
     const seen: number[] = [];
-    const board = await generateBoard({ topic: 'space and snacks', cats: 2, levels: 2, onBoard: (b) => seen.push(b.categories.flatMap((c) => c.clues).filter((k) => k.clue).length) });
+    const board = await generateBoard({ topic: 'space and snacks', cats: 2, levels: 2, isPrivate: false, onBoard: (b) => seen.push(b.categories.flatMap((c) => c.clues).filter((k) => k.clue).length) });
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toMatch(/\/v1\/messages/);
     expect(calls[0].body.system).toBe(SYSTEM);
@@ -52,7 +53,7 @@ describe('Ask Claude for a board', () => {
     }));
     const request = 'space and snacks for a crowd that loves sci-fi movies, '.repeat(5).trim();
     const names: string[] = [];
-    const board = await generateBoard({ topic: request, cats: 2, levels: 2, onBoard: (b) => names.push(b.name) });
+    const board = await generateBoard({ topic: request, cats: 2, levels: 2, isPrivate: false, onBoard: (b) => names.push(b.name) });
     expect(sent[0]).toContain(`The player asks for: ${request}`);
     expect(sent[0]).toMatch(/"Name: "/);
     expect(names[0]).toBe('Out of This World');
@@ -70,7 +71,7 @@ describe('Ask Claude for a board', () => {
       'Name-Brand Snacks | 2 | This sandwich cookie has a cream filling between two dark wafers. | Oreo',
     ].join('\n'))));
     const updates: boolean[] = [];
-    const board = await generateBoard({ topic: 'snacks', cats: 1, levels: 2, onBoard: (_b, clue) => updates.push(clue) });
+    const board = await generateBoard({ topic: 'snacks', cats: 1, levels: 2, isPrivate: false, onBoard: (_b, clue) => updates.push(clue) });
     expect(board.name).toBe('Snack Attack');
     expect(board.categories).toEqual([{ name: 'Name-Brand Snacks', clues: [
       { clue: 'This cheese cracker is shaped like a small fish.', answer: 'Goldfish' },
@@ -78,8 +79,18 @@ describe('Ask Claude for a board', () => {
     ] }]);
     expect(updates).toEqual([false, true, true]);
   });
+  it('clamps max_tokens to SERVER_MAX_TOKENS even on the largest 8x10 board', async () => {
+    settings.apiKey = 'sk-test';
+    const maxTokens: number[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      maxTokens.push(JSON.parse(String(init?.body)).max_tokens);
+      return fakeStream('');
+    }));
+    await generateBoard({ topic: 'everything', cats: 8, levels: 10, isPrivate: false, onBoard: () => {} });
+    expect(maxTokens).toEqual([SERVER_MAX_TOKENS]);
+  });
   it('says what went wrong without a key', async () => {
-    await expect(generateBoard({ topic: 'x', cats: 1, levels: 1, onBoard: () => {} })).rejects.toThrow(/isn't on this phone yet/);
+    await expect(generateBoard({ topic: 'x', cats: 1, levels: 1, isPrivate: false, onBoard: () => {} })).rejects.toThrow(/isn't on this phone yet/);
   });
 });
 

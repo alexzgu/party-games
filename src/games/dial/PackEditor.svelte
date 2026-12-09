@@ -15,6 +15,7 @@
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
   import { clearThumb } from '../../lib/packThumbs.svelte';
   import { mergeOnTop } from '../../lib/addMore';
+  import { livePack, PACK_DELETED } from '../../lib/liveMerge';
   import { withMarksOf } from '../../lib/library';
   import { NO_ROOM } from '../../lib/packfile';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
@@ -123,12 +124,14 @@
   let adding = $state(false);
   const otherCards = () => spectrumPacks().filter((p) => p.id !== id).flatMap((p) => p.cards);
   function addMore(kept: Spectrum[], share: ShareChoice): string | void {
-    if (pack) {
-      // No room: the review stays open with what was kept.
-      if (!save({ ...pack, cards: mergeOnTop(pack.cards, kept, cardId) })) return NO_ROOM;
-      share.added(id); // never sent: "Share changes" does
-      pack = find();
-    }
+    // Re-read from live storage so concurrent edits from another tab are preserved and a deleted pack is never resurrected.
+    const live = livePack(customSpectra, id);
+    if (!live) return PACK_DELETED;
+    // No room: the review stays open with what was kept.
+    if (!save({ ...live, cards: mergeOnTop(live.cards, kept, cardId) })) return NO_ROOM;
+    share.added(id); // never sent: "Share changes" does
+    pack = find();
+    if (pack) name = pack.name;
     query = '';
     adding = false;
   }
@@ -169,7 +172,7 @@
   </AddMore>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack) as SpectrumPack}
-  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about })} others={otherCards}
+  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={otherCards}
     accent="var(--c-dial)" onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(c: Spectrum)}<span class="scale">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
   </FixCards>
@@ -188,7 +191,7 @@
         {#if unsaved && clean(name) !== pack?.name}<p class="err" role="alert">{NO_ROOM}</p>{/if}
         <div class="field">
           <span class="faint">Picture</span>
-          <PackThumbPicker game="dial" packId={id} />
+          <PackThumbPicker game="dial" packId={id} packName={clean(name) || pack?.name || ''} isPrivate={pack?.private === true} />
         </div>
         {#if pack}
           <p class="status">

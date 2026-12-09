@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import Stage from './Stage.svelte';
   import Dialog from './Dialog.svelte';
   import Button from '../../components/Button.svelte';
@@ -12,7 +12,9 @@
   import { accepts, finish, makeDealer, mark, openPlay, type EndReason, type Round } from './round';
   import { game, selectedDecks, setRound } from './state.svelte';
   import { getRestPitch, motion, motionFresh, onGravity, stageRotation, startMotion } from './sensors.svelte';
+  import { blurActiveInput } from '../../lib/router.svelte';
   import { wakeDevice } from './flow';
+  import { cardPicFor, loadDeckPics } from '../../lib/cardPics.svelte';
 
   type Pause = 'away' | 'confirm';
   type Flash = { ok: boolean; n: number };
@@ -33,6 +35,7 @@
 
   const round = () => game.round!;
   const start = untrack(round);
+  const unlimited = start.seconds === 0;
   const dealer = makeDealer(selectedDecks(start.deckIds), [...start.shown.map((s) => s.word), ...(start.current ? [start.current] : [])]);
 
   let remaining = $state(start.remainingMs);
@@ -51,10 +54,18 @@
   const accept = $derived(game.round ? accepts(game.round, motion.live) : { tilt: false, tap: true });
   const tilt = $derived(accept.tilt);
   const secs = $derived(Math.ceil(remaining / 1000));
-  const clock = $derived(`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`);
-  const hot = $derived(secs <= 10 && secs > 0);
+  const clock = $derived(unlimited ? '∞' : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`);
+  const hot = $derived(!unlimited && secs <= 10 && secs > 0);
   const points = $derived(game.round?.shown.filter((s) => s.ok).length ?? 0);
   const word = $derived(game.round?.current ?? '');
+  // Card pictures saved on this phone load per deck as play opens (never all at once).
+  const showPics = start.showImages !== false;
+  if (showPics) for (const id of start.deckIds) void loadDeckPics(id);
+  const pic = $derived(
+    game.round?.showImages !== false && game.round?.current && game.round?.currentPackId
+      ? cardPicFor(game.round.currentPackId, game.round.current)
+      : undefined,
+  );
   /**
    * Phone sideways with live motion means it is on a forehead, content facing the onlookers.
    * Then the tap zones follow the holder's hands: their right hand (the onlookers' left) is
@@ -84,7 +95,7 @@
 
   // The clock runs only while nothing is in the way; it saves itself every second.
   $effect(() => {
-    if (pause || ending || demo) return;
+    if (unlimited || pause || ending || demo) return;
     const endAt = performance.now() + untrack(() => remaining);
     const id = setInterval(() => {
       const left = Math.max(0, endAt - performance.now());
@@ -154,10 +165,15 @@
     later(() => close(reason), END_MS);
   }
 
-  function quit() {
+  function endManually() {
+    if (ending || !round().current) return;
     pause = null;
-    ending = 'quit';
-    close('quit');
+    ending = unlimited ? 'done' : 'quit';
+    close(ending);
+  }
+
+  function onBlur() {
+    if (!ending && !demo) pause ??= 'away';
   }
 
   /** Ends the round; the word still on screen was never played, so it goes back into its deck. */
@@ -193,10 +209,11 @@
     e.preventDefault();
   }
 
+  onMount(blurActiveInput);
   onDestroy(() => timers.forEach(clearTimeout));
 </script>
 
-<svelte:window onkeydown={key} bind:innerWidth={winW} bind:innerHeight={winH} />
+<svelte:window onkeydown={key} onblur={onBlur} bind:innerWidth={winW} bind:innerHeight={winH} />
 
 <Stage rotation={rotation ?? stageRotation()}>
   <div class="play" class:hot>
@@ -211,7 +228,7 @@
 
     <div class="hud">
       {#key hot ? secs : -1}
-        <div class="timer" class:hot role="timer" aria-label="{secs} seconds left">{clock}</div>
+        <div class="timer" class:hot role="timer" aria-label={unlimited ? 'No time limit' : `${secs} seconds left`}>{clock}</div>
       {/key}
       <div class="right">
         <div class="score" aria-label="{points} correct"><span aria-hidden="true">✓</span> {points}</div>
@@ -221,9 +238,17 @@
       </div>
     </div>
 
-    <div class="word" class:hidden={locked} aria-live="assertive">
+    <!-- Hidden while input is locked after a score, so the next card (word and picture) never shows early. -->
+    <div class="word" class:hidden={locked} class:with-pic={!!pic} aria-live="assertive">
       {#key word}
-        <div class="word-in"><FitText text={word} max={220} min={28} /></div>
+        {#if pic}
+          <div class="word-in card">
+            <img class="pic" src={pic} alt="" draggable="false" />
+            <div class="caption"><FitText text={word} max={140} min={24} /></div>
+          </div>
+        {:else}
+          <div class="word-in"><FitText text={word} max={220} min={28} /></div>
+        {/if}
       {/key}
     </div>
 
@@ -254,7 +279,7 @@
       {/key}
     {/if}
 
-    {#if ending && ending !== 'quit'}
+    {#if ending === 'time' || ending === 'out'}
       <div class="ending" class:out={ending === 'out'}>
         <span class="end-ico" aria-hidden="true">{ending === 'time' ? '⏰' : '🎉'}</span>
         <span class="end-txt">{ending === 'time' ? "Time's up!" : 'Out of words!'}</span>
@@ -265,12 +290,12 @@
     {#if pause === 'confirm'}
       <Dialog title="End this round?" text="The words so far still count.">
         <Button size="lg" onclick={resume}>Keep playing</Button>
-        <Button variant="danger" onclick={quit}>End round</Button>
+        <Button variant="danger" onclick={endManually}>End round</Button>
       </Dialog>
     {:else if pause === 'away'}
-      <Dialog title="Paused" text="{clock} left · {points} got so far">
+      <Dialog title="Paused" text={`${unlimited ? 'No limit' : `${clock} left`} · ${points} got so far`}>
         <Button size="lg" onclick={resume}>Resume</Button>
-        <Button variant="ghost" onclick={quit}>End round</Button>
+        <Button variant="ghost" onclick={endManually}>End round</Button>
       </Dialog>
     {/if}
   </div>
@@ -278,7 +303,7 @@
 
 <style>
   .play {
-    position: absolute; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none;
+    position: absolute; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
     background: radial-gradient(120% 90% at 50% 50%, color-mix(in srgb, var(--accent) var(--stage-tint), var(--stage)), var(--stage) 80%);
     transition: background var(--dur-slow) ease;
   }
@@ -321,7 +346,14 @@
     left: calc(var(--edge) + 24px); right: calc(var(--edge) + 24px);
   }
   .word { color: var(--word); }
-  .word.hidden { opacity: 0; }
+  .word.hidden { opacity: 0; visibility: hidden; }
+  /* With a picture: the 4:3 picture on top, the word big and bold under it, both readable at arm's length. */
+  .card { display: flex; flex-direction: column; align-items: center; gap: clamp(6px, 2vmin, 14px); }
+  .pic {
+    flex: none; height: 55%; width: auto; max-width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block;
+    border-radius: var(--r-lg); box-shadow: 0 8px 28px color-mix(in srgb, var(--shade) 35%, transparent);
+  }
+  .caption { flex: 1 1 0; min-height: 0; width: 100%; }
   .word-in { width: 100%; height: 100%; animation: word-in 260ms var(--ease-out) both; }
   @keyframes word-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
 

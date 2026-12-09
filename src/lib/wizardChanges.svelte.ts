@@ -41,6 +41,8 @@ export interface ChangeTarget<T, A, S> {
   onStart?: (s: S) => void;
   /** A change finished and its list is on screen. */
   onDone?: () => void;
+  /** Whether the request carries a private pack's text. */
+  isPrivate: () => boolean;
 }
 
 export const NOTHING_BACK = 'Nothing usable came back, so your list is as it was. Try other words.';
@@ -118,7 +120,7 @@ export class Changes<T, A, S> {
     try {
       const n = await streamChange(game, {
         request: t.request(), asked, amount: t.amount?.(), kept, removed, earlier: this.thread.map((e) => e.ask), ask,
-        avoid: t.avoid(), named, signal: ctrl.signal, onItem: t.add, onCut: () => (this.cut = true),
+        avoid: t.avoid(), named, signal: ctrl.signal, onItem: t.add, onCut: () => (this.cut = true), isPrivate: t.isPrivate(),
         onName: named ? (raw) => name!.suggest(raw) : undefined,
       });
       if (ctrl.signal.aborted || n === 0) this.cut = false;
@@ -203,6 +205,8 @@ export interface ChangeScreen<T, A> {
   onItem?: () => void;
   /** A change starts, with this many items on screen (the share decision: `passedSoFar`; the first run's error goes). */
   onStart?: (onScreen: number) => void;
+  /** Whether the request carries a private pack's text. */
+  isPrivate: () => boolean;
 }
 
 const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((k) => b.has(k));
@@ -213,7 +217,7 @@ export class WizardChanges<T, A = T> extends Changes<T, A, ListReview<T>> {
     const keyOf = s.game.keyOf;
     const keys = (items: T[]) => items.map(keyOf).join('\u0001');
     super({
-      game: () => s.game, request: s.request, asked: s.asked, amount: s.amount, avoid: s.avoid, name: s.name, running: s.running, items: s.items,
+      game: () => s.game, request: s.request, asked: s.asked, amount: s.amount, avoid: s.avoid, name: s.name, running: s.running, items: s.items, isPrivate: s.isPrivate,
       save: () => {
         const name = s.name();
         return { items: $state.snapshot(s.items()) as T[], dropped: new Set(s.dropped()), name: name ? name.snapshot() : null };

@@ -13,6 +13,7 @@
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
   import { clearThumb } from '../../lib/packThumbs.svelte';
   import { mergeOnTop } from '../../lib/addMore';
+  import { livePack, PACK_DELETED } from '../../lib/liveMerge';
   import { marksNow, withMarksOf } from '../../lib/library';
   import { NO_ROOM } from '../../lib/packfile';
   import { shareWaitNow } from '../../lib/shareWait';
@@ -101,11 +102,15 @@
   let adding = $state(false);
   const otherCards = () => gibberishPacks().filter((p) => p.id !== id).flatMap((p) => p.cards);
   function addMore(kept: GibberishCard[], share: ShareChoice): string | void {
+    // Re-read from live storage so concurrent edits from another tab are preserved and a deleted pack is never resurrected.
+    const live = livePack(customGibberish, id);
+    if (!live) return PACK_DELETED;
+    // No room: the review stays open with what was kept.
+    if (!persist({ ...live, cards: mergeOnTop(live.cards, kept, answerKey) })) return NO_ROOM;
+    share.added(id); // never sent: "Share changes" does
     if (pack) {
-      // No room: the review stays open with what was kept.
-      if (!persist({ ...pack, cards: mergeOnTop(pack.cards, kept, answerKey) })) return NO_ROOM;
-      share.added(id); // never sent: "Share changes" does
       pack = marksNow('gibberish', pack);
+      name = pack.name;
     }
     query = '';
     adding = false;
@@ -154,7 +159,7 @@
   </AddMore>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack)}
-  <FixCards name={p.name} cards={p.cards} keyOf={answerKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about })} others={otherCards}
+  <FixCards name={p.name} cards={p.cards} keyOf={answerKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={otherCards}
     onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(c: GibberishCard)}
       <span class="it">
@@ -190,7 +195,7 @@
           </label>
           <div class="thumb-field">
             <span class="thumb-lbl">Picture</span>
-            <PackThumbPicker game="gibberish" packId={id} />
+            <PackThumbPicker game="gibberish" packId={id} packName={name.trim().replace(/\s+/g, ' ') || pack.name} isPrivate={pack.private === true} />
           </div>
         {/if}
       {/snippet}

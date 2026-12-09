@@ -15,7 +15,7 @@ const { MAX_LISTED_CHARS } = await import('../../lib/addMore');
 describe('generateCards', () => {
   it('asks to avoid known answers and keeps only new, well-formed cards', async () => {
     const got: string[] = [];
-    await generateCards({ theme: 'art', amount: exactly(5), existing: [{ phrase: 'x', answer: 'Mona Lisa', hint: '' }], onCard: (c) => got.push(`${c.answer}/${c.hint}`) });
+    await generateCards({ theme: 'art', amount: exactly(5), existing: [{ phrase: 'x', answer: 'Mona Lisa', hint: '' }], isPrivate: false, onCard: (c) => got.push(`${c.answer}/${c.hint}`) });
     expect(sent[0].prompt).toContain('Mona Lisa');
     expect(sent[0].prompt).toContain('Write up to 5 cards.');
     expect(sent[0].system).toMatch(/real English dictionary word/);
@@ -25,7 +25,7 @@ describe('generateCards', () => {
 
   it('stops handing over cards at the amount limit', async () => {
     const got: string[] = [];
-    await generateCards({ theme: 'art', amount: exactly(1), existing: [], onCard: (c) => got.push(c.answer) });
+    await generateCards({ theme: 'art', amount: exactly(1), existing: [], isPrivate: false, onCard: (c) => got.push(c.answer) });
     expect(got).toEqual(['Beyoncé']);
   });
 

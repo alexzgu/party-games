@@ -10,6 +10,7 @@ import { settings } from './settings.svelte';
 import { hasKey, statusMessage, streamLines, TOO_MUCH, WIZARD_BODY_MAX } from './claude';
 import { MAX_BODY_BYTES } from '../../worker/src/validate';
 import { redeemMessage, redeemPhrase, waitWords } from './wizardServer';
+import { forgetGenerateMissing } from './providers';
 
 const SERVER = 'https://wizard.test';
 vi.mock('./wizardServer', async (actual) => ({ ...(await actual<typeof import('./wizardServer')>()), WIZARD_SERVER: 'https://wizard.test' }));
@@ -21,7 +22,7 @@ vi.mock('./wizardServer', async (actual) => ({ ...(await actual<typeof import('.
  */
 function wire(env: Env, opts: { reply?: () => Response; beforeReply?: () => void } = {}) {
   const upstream: { headers: Headers; body: Record<string, unknown> }[] = [];
-  const phone: { headers: Headers; body: string }[] = [];
+  const phone: { url: string; headers: Headers; body: string }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     if (u.startsWith('https://api.anthropic.com/')) {
@@ -29,7 +30,7 @@ function wire(env: Env, opts: { reply?: () => Response; beforeReply?: () => void
       return fakeStream('Test item one\nTest item two\n');
     }
     if (!u.startsWith(SERVER)) throw new Error('unexpected fetch ' + u);
-    phone.push({ headers: new Headers(init?.headers), body: String(init?.body) });
+    phone.push({ url: u, headers: new Headers(init?.headers), body: String(init?.body) });
     opts.beforeReply?.();
     return opts.reply ? opts.reply() : worker.fetch(new Request(u, init), env, fakeCtx());
   }));
@@ -42,9 +43,9 @@ async function passFor(phrase = 'test phrase one') {
   return settings.wizardPass;
 }
 
-const lines = async () => {
+const lines = async (isPrivate = false) => {
   const out: string[] = [];
-  await streamLines({ system: 'sys', prompt: 'test prompt', maxTokens: 9000, onLine: (l) => out.push(l) });
+  await streamLines({ system: 'sys', prompt: 'test prompt', maxTokens: 9000, isPrivate, onLine: (l) => out.push(l) });
   return out;
 };
 
@@ -53,6 +54,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   settings.apiKey = '';
   settings.wizardPass = '';
+  forgetGenerateMissing();
 });
 
 describe('the magic words, phone to server to API', () => {
@@ -65,7 +67,8 @@ describe('the magic words, phone to server to API', () => {
     settings.wizardPass = r.ok ? r.token : '';
     expect(hasKey()).toBe(true);
     expect(await lines()).toEqual(['Test item one', 'Test item two']);
-    expect(phone.at(-1)!.headers.get('authorization')).toBe(`Bearer ${settings.wizardPass}`);
+    expect(new URL(phone.at(-1)!.url).pathname).toBe('/v1/generate');
+    expect(phone.at(-1)!.headers.get('x-api-key')).toBe(settings.wizardPass);
     expect(upstream[0].headers.get('x-api-key')).toBe(FAKE_KEY);
   });
 
@@ -74,11 +77,11 @@ describe('the magic words, phone to server to API', () => {
     const { phone } = wire(fakeEnv());
     await passFor();
     const before = phone.length;
-    const big = (n: number) => streamLines({ system: 'sys', prompt: '日'.repeat(n), onLine: () => {} });
+    const big = (n: number) => streamLines({ system: 'sys', prompt: '日'.repeat(n), isPrivate: false, onLine: () => {} });
     await expect(big(22_000)).rejects.toThrow(TOO_MUCH); // 66 KB of three-byte characters
     expect(phone.length).toBe(before);
     expect(await big(10)).toBe('done');
-    expect(phone.length).toBe(before + 1);
+    expect(phone.slice(before).map((r) => new URL(r.url).pathname)).toEqual(['/v1/generate']);
   });
 
   it('sends no fallback and no beta through the server, so one request is one model run', async () => {
@@ -90,6 +93,17 @@ describe('the magic words, phone to server to API', () => {
     expect(sent.max_tokens).toBe(8000);
     expect(phone.at(-1)!.headers.get('anthropic-beta')).toBeNull();
     expect(upstream[0].body.fallbacks).toBeUndefined();
+  });
+
+  it('sends private: true/false through /v1/generate and fails closed to true if omitted at runtime', async () => {
+    const { phone } = wire(fakeEnv());
+    await passFor();
+    await lines(true);
+    expect(JSON.parse(phone.at(-1)!.body).private).toBe(true);
+    await lines(false);
+    expect(JSON.parse(phone.at(-1)!.body).private).toBe(false);
+    await streamLines({ system: 'sys', prompt: 'test prompt', onLine: () => {} } as unknown as Parameters<typeof streamLines>[0]);
+    expect(JSON.parse(phone.at(-1)!.body).private).toBe(true);
   });
 
   it('says so when the words are wrong or guessed too often', async () => {

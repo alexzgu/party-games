@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
   import CapCount from '../../components/CapCount.svelte';
   import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
+  import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import MagicWords from '../../components/MagicWords.svelte';
   import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
@@ -42,6 +43,8 @@
   /** What Fizzwick is told for the cap. */
   const amount = $derived(amountFor(count, MAKE_RANGE));
   const name = new PackName();
+  /** The review's name field, for "Rename" by Save. */
+  let nameField = $state<ReturnType<typeof PackNameField>>();
   let items = $state<TabooCard[]>([]);
   let streaming = $state(false);
   let error = $state('');
@@ -52,26 +55,39 @@
 
   /** Keys of the cards dropped on review. */
   let dropped = $state(new Set<string>());
+  /** Whether requests on this review carry a private pack's text. */
+  const isPrivate = () => share.isPrivate || source?.pack.private === true;
   /** "Ask for changes" on Fizzwick's cards. */
   const changes = new Changes({
     game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => taken(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => name, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; },
+    name: () => name, onItem: () => sfx.tick(), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; }, isPrivate,
   });
 
   /** "Fix" on Fizzwick's cards: a word is never in two packs. */
   const fix = new CardFix({
-    game: FIX, context: () => ({ request: ask, name: name.value, blurb: '', source: block }), others: () => taken(),
+    game: FIX, context: () => ({ request: ask, name: name.value, blurb: '', source: block, isPrivate: isPrivate() }), others: () => taken(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
   /** What saving shares to Community, and whether everything on screen came through a pass (shared only then). */
   const share = new ShareChoice('taboo');
+  /** Pre-run Private switch: keeps even prompt #1 private and seeds ShareLine when Triage opens. */
+  let prePrivate = $state(false);
+  $effect(() => {
+    if (reviewing) {
+      const on = untrack(() => prePrivate || source?.pack.private === true);
+      if (on) untrack(() => (share.isPrivate = true));
+    }
+  });
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
+    const freshRun = items.length === 0;
+    const keepPrivate = freshRun && (reviewing ? share.isPrivate : prePrivate || source?.pack.private === true);
     changes.newRun();
     share.runStarts(items.length);
+    if (keepPrivate) share.isPrivate = true;
     if (!ask.trim()) return;
     name.begin('wizard', ask, 'My pack');
     if (source) name.seed(remakeName(source, 'taboo'));
@@ -82,7 +98,7 @@
     const c = (ctrl = new AbortController());
     try {
       const avoid = [...items.map((x) => x.word), ...taken()];
-      const n = await generateCards({ theme: ask, source: block, amount: top ? amountFor(top, MAKE_RANGE) : amount, avoid, onCard: (x) => { items.push(x); sfx.tick(); }, onName, signal: c.signal, onCut: changes.runCut });
+      const n = await generateCards({ theme: ask, source: block, amount: top ? amountFor(top, MAKE_RANGE) : amount, avoid, onCard: (x) => { items.push(x); sfx.tick(); }, onName, signal: c.signal, onCut: changes.runCut, isPrivate: isPrivate() });
       if (!c.signal.aborted && n === 0) error = 'No usable cards came back. Try again or ask for something else.';
     } catch (e) {
       error = (e as Error).message;
@@ -112,13 +128,15 @@
         <button type="button" class="chip" class:on={theme === t} onclick={() => (theme = t)}>{t}</button>
       {/each}
     </div>{/if}
+    <PackNameField {name} ahead />
     <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
     <WizardEffort />
+    <PreRunPrivate checked={prePrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => { prePrivate = on; share.isPrivate = on; }} />
     <p class="faint small">Each card comes with its five banned words. You keep the good ones.</p>
     <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'cards')}</Button>
   </form>
 {:else}
-  <PackNameField {name} />
+  <PackNameField {name} bind:this={nameField} />
   {#if error}
     <div class="error" role="alert">
       <p>{error}</p>
@@ -129,7 +147,7 @@
   {#if items.length === 0 && streaming}
     <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
   {/if}
-  <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} onsave={(kept) => { unsaved = onsave(name.saved(), theme, kept, share) || ''; }} oncancel={cancel} onmore={hasKey() ? run : undefined}>
+  <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} saveName={name.saved()} onrename={() => nameField?.focus()} onsave={(kept) => { unsaved = onsave(name.saved(), theme, kept, share) || ''; }} oncancel={cancel} onmore={hasKey() ? run : undefined}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
     {#snippet below()}<WizardChanges {changes} />{/snippet}
   </Triage>

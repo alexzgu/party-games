@@ -9,6 +9,11 @@ type Turn = { phase: string; at: number };
 
 export class LatestMove<M extends Move> {
   private latest: M | null = null;
+  private readonly phases: readonly string[];
+
+  constructor(phase: string | readonly string[] = 'turn') {
+    this.phases = typeof phase === 'string' ? [phase] : phase;
+  }
 
   /** A new move replaces any before it. */
   set(m: M): M {
@@ -20,5 +25,5 @@ export class LatestMove<M extends Move> {
   drop(): void { this.latest = null; }
 
   /** The phone link's test for each queued message, given the host's newest view. */
-  keep = (m: M, v: Turn): boolean => m === this.latest && v.phase === 'turn' && m.at === v.at;
+  keep = (m: M, v: Turn): boolean => m === this.latest && this.phases.includes(v.phase) && m.at === v.at;
 }

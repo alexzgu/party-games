@@ -1,0 +1,163 @@
+import type { Env } from './env';
+import type { TokenBucket } from './limits';
+import type { GenerateBody } from './validate';
+
+export const ANTHROPIC_MESSAGES = 'https://api.anthropic.com/v1/messages';
+const OPENAI_COMPLETIONS = 'https://api.openai.com/v1/chat/completions';
+
+type Provider = 'anthropic' | 'openai';
+export interface ProviderTarget {
+  provider: Provider;
+  key: string;
+  model: string;
+  bucket: TokenBucket;
+  shared: boolean;
+}
+
+/** Order matters: try the default provider, otherwise Anthropic first. Within OpenAI,
+ * eligible public requests use the shared bucket first, then the regular bucket. */
+export function providerTargets(env: Env, body: GenerateBody): ProviderTarget[] {
+  const anthropic = env.ANTHROPIC_API_KEY?.trim();
+  const shared = env.OPENAI_SHARED_API_KEY?.trim();
+  const openai = env.OPENAI_API_KEY?.trim();
+  const thorough = body.tier === 'thorough';
+  const model = thorough
+    ? env.OPENAI_MODEL_THOROUGH?.trim() || 'gpt-5.4'
+    : env.OPENAI_MODEL_FAST?.trim() || 'gpt-5.4-mini';
+  // Treat unrecognized model names as flagship, the smaller allowance.
+  const mini = /(?:^|-)mini(?:-|$)/.test(model);
+  const requested = body.provider ?? 'auto';
+  const order: Provider[] = requested !== 'auto' ? [requested]
+    : env.DEFAULT_PROVIDER?.trim() === 'openai' ? ['openai', 'anthropic'] : ['anthropic', 'openai'];
+  const targets: ProviderTarget[] = [];
+  for (const provider of order) {
+    if (provider === 'anthropic' && anthropic) {
+      targets.push({ provider, key: anthropic, model: thorough ? 'claude-opus-5-5' : 'claude-sonnet-5-5', bucket: 'anthropic', shared: false });
+    }
+    if (provider === 'openai') {
+      if (body.private === false && shared) targets.push({ provider, key: shared, model, bucket: mini ? 'openai_shared_mini' : 'openai_shared_flagship', shared: true });
+      if (openai && openai !== shared) targets.push({ provider, key: openai, model, bucket: mini ? 'openai_mini' : 'openai_flagship', shared: false });
+    }
+  }
+  return targets;
+}
+
+export function callProvider(target: ProviderTarget, body: GenerateBody, signal: AbortSignal): Promise<Response> {
+  const anthropic = target.provider === 'anthropic';
+  const payload = anthropic ? {
+    model: target.model, messages: body.messages, system: body.system, max_tokens: body.max_tokens,
+    stream: true, output_config: { effort: 'low' },
+  } : {
+    model: target.model,
+    messages: body.system === undefined ? body.messages : [{ role: 'system', content: body.system }, ...body.messages],
+    max_completion_tokens: body.max_tokens, stream: true, stream_options: { include_usage: true },
+    ...(/^(?:o[134]|gpt-5)/.test(target.model) && { reasoning_effort: 'low' }),
+  };
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (anthropic) {
+    headers['anthropic-version'] = '2023-06-01';
+    headers['x-api-key'] = target.key;
+  } else {
+    headers.authorization = `Bearer ${target.key}`;
+  }
+  return fetch(anthropic ? ANTHROPIC_MESSAGES : OPENAI_COMPLETIONS, {
+    method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual', signal,
+  });
+}
+
+type WizardEvent =
+  | { event: 'delta'; data: { text: string } }
+  | { event: 'done'; data: { stop: 'done' | 'cut' | 'refusal' } }
+  | { event: 'error'; data: { message: string } };
+
+const streamError = (): WizardEvent => ({ event: 'error', data: { message: 'The wizard provider stream failed.' } });
+const done = (stop: 'done' | 'cut' | 'refusal'): WizardEvent => ({ event: 'done', data: { stop } });
+const delta = (text: string): WizardEvent => ({ event: 'delta', data: { text } });
+
+/** Decode provider events incrementally. Only public protocol fields reach the client. */
+export function normalizeStream(body: ReadableStream<Uint8Array>, provider: Provider): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let buffer = '';
+  let data: string[] = [];
+  let event = '';
+  let stop: string | undefined;
+  let refused = false;
+  let eof = false;
+  let skipLf = false;
+  let frameSize = 0;
+
+  function parse(payload: string): WizardEvent | undefined {
+    if (event === 'error') return streamError();
+    if (provider === 'openai' && payload === '[DONE]') {
+      if (refused || stop === 'content_filter') return done('refusal');
+      return stop ? done(stop === 'stop' ? 'done' : 'cut') : streamError();
+    }
+    if (!payload) return;
+    const parsed = JSON.parse(payload);
+    if (parsed?.error || parsed?.type === 'error') return streamError();
+    if (provider === 'anthropic') {
+      const type = parsed?.type ?? event;
+      if (type === 'message_delta' && typeof parsed.delta?.stop_reason === 'string') stop = parsed.delta.stop_reason;
+      if (type === 'message_stop') {
+        if (!stop) return streamError();
+        if (stop === 'refusal') return done('refusal');
+        return done(['end_turn', 'stop_sequence'].includes(stop) ? 'done' : 'cut');
+      }
+      const text = type === 'content_block_delta' && parsed.delta?.type === 'text_delta' ? parsed.delta.text
+        : type === 'content_block_start' && parsed.content_block?.type === 'text' ? parsed.content_block.text : undefined;
+      if (typeof text === 'string' && text) return delta(text);
+    } else {
+      const choice = parsed?.choices?.[0];
+      if (typeof choice?.delta?.refusal === 'string' && choice.delta.refusal) refused = true;
+      if (typeof choice?.finish_reason === 'string') stop = choice.finish_reason;
+      if (typeof choice?.delta?.content === 'string' && choice.delta.content) return delta(choice.delta.content);
+    }
+  }
+
+  async function nextEvent(): Promise<WizardEvent> {
+    for (;;) {
+      if (skipLf && buffer.length) {
+        if (buffer.startsWith('\n')) buffer = buffer.slice(1);
+        skipLf = false;
+      }
+      const end = buffer.search(/[\r\n]/);
+      if (frameSize + (end < 0 ? buffer.length : end) > 256 * 1024) return streamError();
+      if (end < 0) {
+        if (eof) return streamError(); // A closed socket is not a provider completion marker.
+        const next = await reader.read();
+        eof = next.done;
+        buffer += decoder.decode(next.value, { stream: !eof });
+        continue;
+      }
+      const line = buffer.slice(0, end);
+      skipLf = buffer[end] === '\r';
+      buffer = buffer.slice(end + 1);
+      frameSize += end + 1;
+      if (!line) {
+        const result = parse(data.join('\n'));
+        data = [];
+        event = '';
+        frameSize = 0;
+        if (result) return result;
+      } else if (line.startsWith('data:')) {
+        data.push(line.slice(5).replace(/^ /, ''));
+      } else if (line.startsWith('event:')) {
+        event = line.slice(6).replace(/^ /, '');
+      }
+    }
+  }
+
+  return new ReadableStream({
+    async pull(controller) {
+      const result = await nextEvent().catch(streamError);
+      controller.enqueue(encoder.encode(`event: ${result.event}\ndata: ${JSON.stringify(result.data)}\n\n`));
+      if (result.event !== 'delta') {
+        controller.close();
+        await reader.cancel().catch(() => {});
+      }
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}

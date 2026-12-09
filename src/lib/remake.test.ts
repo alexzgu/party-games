@@ -103,7 +103,7 @@ describe('Remake', () => {
 
   it('a list game sends the source as its own block after the request, with its own rules and counts as before', async () => {
     const block = sourceBlock(cartoons, 'rather');
-    const [body] = await sent(() => generateItems(RATHER, { theme: 'only the villains', amount: exactly(10), avoid: [{ field: 'prompts', text: 'fly or be invisible' }], onItem: () => {}, source: block }));
+    const [body] = await sent(() => generateItems(RATHER, { theme: 'only the villains', amount: exactly(10), avoid: [{ field: 'prompts', text: 'fly or be invisible' }], onItem: () => {}, source: block, isPrivate: false }));
     const prompt = body.messages[0].content;
     expect(body.system).toBe(RATHER.system);
     expect(prompt.startsWith(`The player asks for: only the villains\n\n${block}\n\nWrite up to 10 questions`)).toBe(true);
@@ -118,7 +118,7 @@ describe('Remake', () => {
 
   it("Don't Say It sends the block next to the request under its own system prompt and avoid list", async () => {
     const block = sourceBlock(cartoons, 'taboo');
-    const [body] = await sent(() => tabooCards({ theme: remakeAsk('', cartoons, 'taboo'), amount: exactly(30), avoid: ['Pizza'], onCard: () => {}, source: block }));
+    const [body] = await sent(() => tabooCards({ theme: remakeAsk('', cartoons, 'taboo'), amount: exactly(30), avoid: ['Pizza'], onCard: () => {}, source: block, isPrivate: false }));
     const prompt = body.messages[0].content;
     expect(body.system).toBe(TABOO_SYSTEM);
     // exactly(30): no spare on top of the cap (cap.ts), so the prompt asks for up to 30, no fewer and no more.
@@ -130,7 +130,7 @@ describe('Remake', () => {
   it('Big Board sends the block after the request, before its board shape, and starts under the source name', async () => {
     const block = sourceBlock(cartoons, 'quiz');
     let board: { name: string } | null = null;
-    const [body] = await sent(async () => { board = await generateBoard({ topic: 'only the villains', source: block, start: { name: '2000s Cartoons', blurb: 'b' }, cats: 3, levels: 3, onBoard: () => {} }); });
+    const [body] = await sent(async () => { board = await generateBoard({ topic: 'only the villains', source: block, start: { name: '2000s Cartoons', blurb: 'b' }, cats: 3, levels: 3, isPrivate: false, onBoard: () => {} }); });
     const prompt = body.messages[0].content;
     expect(body.system).toBe(QUIZ_SYSTEM);
     expect(prompt.startsWith(`The player asks for: only the villains\n\n${block}\nWrite a board of 3 categories`)).toBe(true);
@@ -145,7 +145,7 @@ describe('Remake', () => {
       return fakeStream('Name: Toon Town\nSpace | 1 | The planet nicknamed the Red Planet. | Mars\n');
     }));
     const names: string[] = [];
-    const board = await generateBoard({ topic: 'x', source: sourceBlock(cartoons, 'quiz'), start: { name: '2000s Cartoons', blurb: 'b' }, cats: 1, levels: 1, onBoard: (b) => names.push(b.name) });
+    const board = await generateBoard({ topic: 'x', source: sourceBlock(cartoons, 'quiz'), start: { name: '2000s Cartoons', blurb: 'b' }, cats: 1, levels: 1, isPrivate: false, onBoard: (b) => names.push(b.name) });
     expect(prompts[0]).not.toContain(NAME_ASK);
     expect(board.name).toBe('2000s Cartoons');
     expect(names.every((n) => n === '2000s Cartoons')).toBe(true);

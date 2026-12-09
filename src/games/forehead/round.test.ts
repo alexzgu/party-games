@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { accepts, finish, makeDealer, mark, newRound, openPlay, score, toggle, type Round } from './round';
+import { accepts, finish, formatDuration, isValidSeconds, makeDealer, mark, newRound, openPlay, parseDurationInput, score, stepDuration, toggle, type Round } from './round';
 import { cleanLine } from './words';
 import { makeBag } from '../../lib/bag';
 
@@ -89,5 +89,58 @@ describe('accepts', () => {
   it('keeps taps for a round saved before the choice existed', () => {
     const { tap: _, ...old } = newRound(['x'], 60, true);
     expect(accepts(old, true)).toEqual({ tilt: true, tap: true });
+  });
+});
+
+describe('round durations', () => {
+  it('accepts only unlimited or whole custom seconds in range', () => {
+    for (const value of [0, 5, 97, 10800]) expect(isValidSeconds(value)).toBe(true);
+    for (const value of [-1, 4, 5.5, 10801, Infinity, NaN, null, '45']) expect(isValidSeconds(value)).toBe(false);
+  });
+
+  it('parses seconds, colon notation and unit notation', () => {
+    for (const [raw, seconds] of Object.entries({
+      '0': 0, '5': 5, '45': 45, '45s': 45, '2m30s': 150, '2:30': 150,
+      '1h30m': 5400, '1:30:00': 5400, ' 1h 15m ': 4500, '3:00:00': 10800,
+    })) expect(parseDurationInput(raw), raw).toBe(seconds);
+    for (const raw of ['', ' ', '4', '5.5', '-20', '2:', '1:60', '1h2h', 'm', '10801', '3h1s']) {
+      expect(parseDurationInput(raw), raw).toBeNull();
+    }
+  });
+
+  it('formats short, long and unlimited durations', () => {
+    expect([0, 45, 90, 120, 150, 3665].map(formatDuration)).toEqual(['∞', '45s', '90s', '2 min', '2:30', '1:01:05']);
+  });
+
+  it('steps in either direction through the time bands and clamps at the ends', () => {
+    expect(stepDuration(0, 1)).toBe(15);
+    expect(stepDuration(15, -1)).toBe(15);
+    expect(stepDuration(30, 1)).toBe(45);
+    expect(stepDuration(300, -1)).toBe(285);
+    expect(stepDuration(300, 1)).toBe(360);
+    expect(stepDuration(1800, -1)).toBe(1740);
+    expect(stepDuration(1800, 1)).toBe(2100);
+    expect(stepDuration(10799, 1)).toBe(10800);
+  });
+
+  it('keeps an unlimited round JSON-safe and distinguishes manual completion from exhaustion', () => {
+    const { round } = openPlay(newRound(['x'], 0, false), () => 'Cat');
+    const restored: Round = JSON.parse(JSON.stringify(round));
+    expect(restored).toMatchObject({ seconds: 0, remainingMs: 0, current: 'Cat' });
+    expect(finish(restored, 'done')).toMatchObject({ phase: 'results', ended: 'done', current: null, shown: [] });
+    const exhausted = mark(restored, true, null);
+    expect(finish(exhausted, 'out')).toMatchObject({ ended: 'out', shown: [{ word: 'Cat', ok: true }] });
+  });
+});
+
+describe('showImages', () => {
+  it('shows card pictures by default, keeps the choice through play, and treats older rounds as showing them', () => {
+    expect(newRound(['x'], 60, true).showImages).toBe(true);
+    const off = newRound(['x'], 60, true, true, false);
+    expect(off.showImages).toBe(false);
+    const played = finish(mark(openPlay(off, () => 'Cat').round, true, 'Dog'), 'time');
+    expect(played.showImages).toBe(false);
+    const { showImages: _, ...old } = newRound(['x'], 60, true);
+    expect((old as Round).showImages !== false).toBe(true);
   });
 });

@@ -619,6 +619,25 @@ describe('sharing by hand', () => {
     setPackPrivate('forehead', 'my-casey', false);
     expect([saved('my-casey').blurb, own.text]).toEqual(['90s trivia night', '90s trivia night']);
   });
+
+  it('never leaks a legacy "Conjured by Fizzwick" blurb even when already marked shared in localStorage', async () => {
+    const fetch = server();
+    const legacy: WordDeck = {
+      id: 'my-legacy', name: 'Legacy Party', emoji: '✨',
+      blurb: "Conjured by Fizzwick: Casey's secret party",
+      words: ['Cake', 'Balloons'], custom: true, shared: true,
+    };
+    localStorage.setItem('hr:custom:decks', JSON.stringify([legacy]));
+    const own = new ShareChoice('forehead', { target: () => saved('my-legacy'), print: () => printOf('my-legacy') });
+    expect(own.text).toBe('A Heads Down. pack');
+    own.onScreen();
+    own.seen(own.text, own.print);
+    expect((await shareByHand('forehead', 'my-legacy', own.value)).ok).toBe(true);
+    expect(sent(fetch).blurb).toBe('A Heads Down. pack');
+    expect(JSON.stringify(sent(fetch))).not.toContain('Conjured by Fizzwick');
+    expect(JSON.stringify(sent(fetch))).not.toContain('Casey');
+    expect(saved('my-legacy')).toMatchObject({ blurb: 'A Heads Down. pack', about: "Casey's secret party", shared: true });
+  });
 });
 
 describe('a description', () => {

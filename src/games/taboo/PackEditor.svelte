@@ -22,6 +22,7 @@
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { hasKey } from '../../lib/claude';
   import { mergeOnTop } from '../../lib/addMore';
+  import { livePack, PACK_DELETED } from '../../lib/liveMerge';
   import { sfx } from '../../lib/sound';
   import { customTaboo, slugify, tabooPacks, type TabooCard, type TabooPack } from '../../lib/content';
   import { matches, sorted, type SortKey } from '../../lib/listing';
@@ -146,6 +147,19 @@
     query = '';
   }
 
+  function togglePaste() {
+    if (pasting) pasteText = '';
+    pasting = !pasting;
+    pasteNote = '';
+    pasteBad = [];
+  }
+
+  function clearPaste() {
+    pasteText = '';
+    pasteNote = '';
+    pasteBad = [];
+  }
+
   function rename() {
     const n = clean(name);
     if (!pack) return;
@@ -192,11 +206,20 @@
   /** "🧙 Add more" is open in place of the editor. */
   let adding = $state(false);
   function addMore(kept: TabooCard[], share: ShareChoice): string | void {
-    if (!pack) return;
+    if (unsaved) return NO_ROOM;
+    // Re-read from live storage so concurrent edits from another tab are preserved and a deleted pack is never resurrected.
+    const live = livePack(customTaboo, pack?.id || id || '');
+    if (!live) {
+      pack = undefined;
+      return PACK_DELETED;
+    }
     // No room: the review stays open with what was kept.
-    if (!save({ ...pack, cards: mergeOnTop(pack.cards, $state.snapshot(kept), cardId) })) return NO_ROOM;
-    if (pack) share.added(pack.id); // never sent: "Share changes" does
-    if (pack) pack = marksNow('taboo', pack);
+    if (!save({ ...live, cards: mergeOnTop(live.cards, $state.snapshot(kept), cardId) })) return NO_ROOM;
+    if (pack) {
+      share.added(pack.id); // never sent: "Share changes" does
+      pack = marksNow('taboo', pack);
+      name = pack.name;
+    }
     query = '';
     adding = false;
     sfx.correct();
@@ -230,7 +253,7 @@
   </AddMore>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack) as TabooPack}
-  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about })} others={otherWords}
+  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={otherWords}
     accent="var(--c-taboo)" onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
   </FixCards>
@@ -256,7 +279,8 @@
           {#if unsaved && clean(name) !== pack?.name}<p class="err" role="alert">{NO_ROOM}</p>{/if}
           <div class="field">
             <span class="faint">Picture</span>
-            <PackThumbPicker game="taboo" packId={pack.id} pending={pendingThumb} onpending={(u) => (pendingThumb = u)} />
+            <PackThumbPicker game="taboo" packId={pack.id} pending={pendingThumb} onpending={(u) => (pendingThumb = u)}
+              packName={clean(name) || pack.name} isPrivate={pack.private === true} />
           </div>
           <p class="status">
             <span>{pack.cards.length} {pack.cards.length === 1 ? 'card' : 'cards'}</span>
@@ -268,12 +292,15 @@
           <div class="add">
             <div class="add-head">
               <h3>{pasting ? 'Paste many' : 'Add a card'}</h3>
-              <button class="link" onclick={() => { pasting = !pasting; pasteNote = ''; pasteBad = []; }} data-tip={pasting ? 'Type in one card at a time' : 'Add a whole list of cards at once'}>{pasting ? 'Type one' : 'Paste many'}</button>
+              <button class="link" onclick={togglePaste} data-tip={pasting ? 'Type in one card at a time' : 'Add a whole list of cards at once'}>{pasting ? 'Type one' : 'Paste many'}</button>
             </div>
             {#if pasting}
               <p class="faint hint">One card per line: the word, a colon, then its five banned words split by commas. For example <i>Pizza: Cheese, Slice, Pepperoni, Italian, Delivery</i></p>
               <textarea rows="5" bind:value={pasteText} aria-label="Cards to paste, one per line" placeholder="Pizza: Cheese, Slice, Pepperoni, Italian, Delivery"></textarea>
-              <Button variant="secondary" disabled={!pasteText.trim()} onclick={addPasted}>Add cards</Button>
+              <div class="paste-actions">
+                <Button variant="secondary" disabled={!pasteText.trim()} onclick={addPasted}>Add cards</Button>
+                {#if pasteText.trim()}<Button variant="ghost" size="sm" onclick={clearPaste} tip="Clears the paste box">Clear</Button>{/if}
+              </div>
             {:else}
               <CardForm submit="+ Add card" onsave={add} focusId="add-word" bind:draft={addDraft} />
             {/if}
@@ -348,6 +375,7 @@
   .tag.hot { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--accent); }
   .add { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--bg-raised); border: 1.5px dashed var(--line-strong); }
   .add-head { display: flex; align-items: center; justify-content: space-between; }
+  .paste-actions { display: flex; align-items: center; gap: var(--s-2); }
   .link { border: 0; background: transparent; color: var(--accent); font-weight: 700; min-height: 44px; padding: 0 var(--s-2); }
   .hint { font-size: 0.88rem; }
   .note { font-weight: 700; color: var(--text-dim); }

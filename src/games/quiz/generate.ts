@@ -2,6 +2,7 @@
 // line per clue ("Category | level | clue | answer"), easiest row first, and each line lands on
 // the board the moment it arrives.
 import { streamLines } from '../../lib/claude';
+import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 import type { QuizBoard } from '../../lib/content';
 import { parseStreamLine, streamCell, streamCells, streamLine, type StreamClue } from './parse';
 import { MAX_CATEGORIES, MAX_LEVELS } from './board';
@@ -43,7 +44,7 @@ export function buildPrompt(request: string, cats: number, levels: number, sourc
   return `${boardAsk(request, cats, levels, source)}\n${NAME_ASK}`;
 }
 
-const tokensFor = (cats: number, levels: number) => Math.max(4000, 600 + cats * levels * 100);
+const tokensFor = (cats: number, levels: number) => Math.min(SERVER_MAX_TOKENS, Math.max(4000, 600 + cats * levels * 100));
 
 /** Text compared loosely: case and spacing ignored. */
 export const key = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -109,6 +110,8 @@ export async function generateBoard(opts: {
    * source. That name stays: Fizzwick is not asked for one.
    */
   start?: Pick<QuizBoard, 'name' | 'blurb' | 'about'>;
+  /** The request holds a private pack's text. */
+  isPrivate: boolean;
 }): Promise<QuizBoard> {
   const cats = Math.min(MAX_CATEGORIES, Math.max(1, opts.cats));
   const levels = Math.min(MAX_LEVELS, Math.max(1, opts.levels));
@@ -118,6 +121,7 @@ export async function generateBoard(opts: {
     prompt: opts.start ? boardAsk(opts.topic, cats, levels, opts.source) : buildPrompt(opts.topic, cats, levels, opts.source),
     signal: opts.signal,
     maxTokens: tokensFor(cats, levels),
+    isPrivate: opts.isPrivate,
     // Nobody can type in the board's name while it streams: Fizzwick's good name replaces the stand-in.
     onName: opts.start ? undefined : (raw) => {
       const name = cleanName(raw);

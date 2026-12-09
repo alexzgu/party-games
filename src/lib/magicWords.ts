@@ -10,12 +10,14 @@ export const BROKEN_KEY = "That looks like a key but isn't a whole one.";
 
 export type Typed = { kind: 'key'; key: string } | { kind: 'broken' } | { kind: 'words' };
 
+const KEY_HINT = /^sk-(?:ant|proj|svcacct)|\bsk-(?:ant|proj|svcacct)-|\bsk-[A-Za-z0-9]{20,}/i;
+
 /** Whether `text` is a key (or invite link), part of one, or words. */
 export function readTyped(text: string): Typed {
   const key = keyFromTyped(text);
   if (key) return { kind: 'key', key };
   const t = text.trim();
-  if (/^sk-ant/i.test(t) || t.includes('sk-ant-') || t.includes('#/join/')) return { kind: 'broken' };
+  if (KEY_HINT.test(t) || t.includes('#/join/')) return { kind: 'broken' };
   return { kind: 'words' };
 }
 

@@ -3,16 +3,19 @@
   import TapToFinish from '../../components/room/TapToFinish.svelte';
   import Timer from '../../components/room/Timer.svelte';
   import Choices from './Choices.svelte';
+  import LocalPlay from './LocalPlay.svelte';
   import Seats from './Seats.svelte';
   import Standings from './Standings.svelte';
   import { nameIn, outcome } from './labels';
+  import type { Side } from './logic';
   import type { View } from './view';
 
   // The shared screen during play, made to read from across a room: the question's two choices,
   // who has voted (never which way), then the split with everyone's names (scores are on the
   // phones and at the end, so a full room still fits), and the end.
-  let { v, online, onnext, onagain, onclose }: {
-    v: View; online?: ReadonlySet<string>; onnext: () => void; onagain: () => void; onclose: () => void;
+  let { v, localView = null, localPid = null, online, onvote, onnext, onagain, onclose }: {
+    v: View; localView?: View | null; localPid?: string | null; online?: ReadonlySet<string>;
+    onvote?: (side: Side) => void; onnext: () => void; onagain: () => void; onclose: () => void;
   } = $props();
   const name = $derived(nameIn(v));
   const voted = $derived(v.voted?.length ?? 0);
@@ -30,15 +33,16 @@
 <main class="stage">
   <TapToFinish>
     {#if v.phase === 'vote' && v.prompt}
-      {@render head('Would you rather…', `Question ${v.n} of ${v.count} · ${voted} of ${v.players.length} voted · pick on your phone`)}
+      {@render head('Would you rather…', `Question ${v.n} of ${v.count} · ${voted} of ${v.players.length} voted · ${localPid ? 'pick on your phone or below' : 'pick on your phone'}`)}
       {#key v.at}<div class="pop-in"><Choices prompt={v.prompt} size="lg" /></div>{/key}
+      {#if localPid && localView && onvote}<LocalPlay v={localView} pid={localPid} {onvote} />{/if}
       <Seats {v} {online} />
     {:else if v.phase === 'reveal' && v.prompt && v.tally}
       {@render head(outcome(v), !scorers.length ? '' : scorers.length > 4 ? `+1 point each for the ${scorers.length} on the bigger side.` : `+1 point each for ${scorers.map(name).join(', ')}.`)}
       <div class="pop-in"><Choices prompt={v.prompt} size="lg" tally={v.tally} {name} /></div>
       <div class="next"><Button size="lg" onclick={onnext}>{v.last ? 'Results' : 'Next'}</Button></div>
     {:else if v.phase === 'over'}
-      <Standings {v} size="lg" />
+      <Standings {v} you={localPid ?? undefined} size="lg" />
       <div class="next">
         <Button size="lg" onclick={onagain} tip="Back to the lobby with the same players, scores at zero; the next game carries on with new questions">Lobby</Button>
         <Button size="lg" variant="secondary" onclick={onclose} tip="Sends every phone back to the start, after asking">Close</Button>

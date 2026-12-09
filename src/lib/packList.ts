@@ -41,13 +41,14 @@ export const packTag = (custom: boolean | undefined, edited: boolean): PackEntry
 export const counted = (n: number, noun: string): string => `${n} ${n === 1 ? noun.replace(/s$/, '') : noun}`;
 
 /**
- * How a pack matches a search: null when it does not, '' when its name or blurb does, else a
- * line naming an item inside (`has “Ice Cream”`, `has “Ice Cream” and 2 more`).
+ * How a pack matches a search: null when it does not, '' when its name does, else a line naming
+ * an item inside (`has “Ice Cream”`, `has “Ice Cream” and 2 more`), else (only its blurb matches)
+ * the blurb itself, since the list no longer shows blurbs and the player should see why it matched.
  */
 export function hitLine(entry: PackEntry, query: string): string | null {
-  if (matches(entry.name, query) || matches(entry.blurb, query)) return '';
+  if (matches(entry.name, query)) return '';
   const found = entry.items.filter((x) => matches(x.text ?? x.label, query));
-  if (!found.length) return null;
+  if (!found.length) return matches(entry.blurb, query) ? entry.blurb : null;
   const first = found.find((x) => matches(x.label, query)) ?? found[0];
   const more = found.length - 1;
   return `has “${first.label}”${more ? ` and ${more} more` : ''}`;
@@ -69,7 +70,8 @@ export function tapped(selected: readonly string[], id: string, single: boolean)
 
 /**
  * The picks after an import: the imported packs on their own, like a pack just made (single
- * pick: the first of them); `keep` (Snark Tank) adds them to the packs already picked instead.
+ * pick: the first of them); `keep` (Snark Tank, and the Community strip's "+ Get" in every game)
+ * adds them to the packs already picked instead.
  */
 export function afterImport(selected: readonly string[], ids: readonly string[], single: boolean, keep = false): string[] {
   if (!ids.length) return [...selected];

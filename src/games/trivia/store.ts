@@ -1,6 +1,6 @@
 import { load, save } from '../../lib/storage';
 import { recordPrefs, resolvePref } from '../../lib/prefLearn';
-import { keepGame, loadSaved } from '../../lib/room/saved';
+import { keepGameLocal, loadSavedLocal } from '../../lib/room/saved';
 import { isCode } from '../../lib/room/code';
 import { ANSWER_TIMES, COUNTS, DEFAULT_SETTINGS, type Game, type Settings } from './logic';
 
@@ -12,9 +12,9 @@ function validGame(x: unknown): Game | null {
   const g = x as Game | null;
   return g && typeof g.code === 'string' && isCode(g.code) && Array.isArray(g.players) && Array.isArray(g.questions) && Array.isArray(g.asked) ? g : null;
 }
-export const loadRoom = () => loadSaved(GAME, validGame);
+export const loadRoom = () => loadSavedLocal(GAME, validGame);
 export const loadGame = (): Game | null => loadRoom().game;
-export const saveGame = (g: Game | null, room: string) => keepGame(GAME, g, room);
+export const saveGame = (g: Game | null, room: string, localPid: string | null = null) => keepGameLocal(GAME, g, room, localPid);
 
 export function loadSettings(): Settings {
   const s = load<Partial<Settings>>(SETTINGS, {});

@@ -3,12 +3,18 @@
 import { load, save, remove } from '../../lib/storage';
 import { wordDecks, type WordDeck } from '../../lib/content';
 import { resolvePref } from '../../lib/prefLearn';
-import { ROUND_LENGTHS, type Round } from './round';
+import { isValidSeconds, ROUND_LENGTHS, type Round } from './round';
 
 /** How the holder scores: tilting only, tapping only, or either. */
 export type Input = 'tilt' | 'tap' | 'both';
 
-export interface Prefs { deckIds: string[]; seconds: number; input: Input }
+export interface Prefs {
+  deckIds: string[];
+  seconds: number;
+  input: Input;
+  /** Show the card pictures saved on this phone during play (the toggle appears only when a picked pack has some). */
+  showImages: boolean;
+}
 
 /** Phones and tablets get tilt and tap; a laptop has no motion sensor worth trying. */
 const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -32,8 +38,9 @@ function loadPrefs(): Prefs {
   const fallbackInput: Input = touch ? 'both' : 'tap';
   return {
     deckIds: saved.deckIds ?? DEFAULT_DECKS,
-    seconds: resolvePref('forehead', 'seconds', ROUND_LENGTHS as readonly number[], saved.seconds, 60, { trait: 'roundSecs', freshSitting }),
+    seconds: isValidSeconds(saved.seconds) ? saved.seconds : resolvePref('forehead', 'seconds', ROUND_LENGTHS as readonly number[], undefined, 60, { trait: 'roundSecs' }),
     input: resolvePref('forehead', 'input', INPUTS, savedInput, fallbackInput, { freshSitting }),
+    showImages: saved.showImages !== false,
   };
 }
 

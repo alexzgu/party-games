@@ -66,6 +66,8 @@ export async function generateCards(opts: {
   source?: string;
   /** The reply was cut off by the token limit. */
   onCut?: () => void;
+  /** The request holds a private pack's text. */
+  isPrivate: boolean;
 }): Promise<void> {
   const seen = new Set([...opts.existing.map(answerKey), ...EXAMPLES.map((e) => answerKey(parseLine(e)!))]);
   const category = fallbackCategory(opts.theme);
@@ -73,7 +75,7 @@ export async function generateCards(opts: {
   await streamMore<GibberishCard>({
     system: SYSTEM,
     prompt: buildPrompt(opts.theme, opts.existing.map((c) => c.answer), opts.amount, !!opts.onName, opts.source),
-    count: opts.amount.limit, maxTokens: SERVER_MAX_TOKENS,
+    count: opts.amount.limit, maxTokens: SERVER_MAX_TOKENS, isPrivate: opts.isPrivate,
     read: (line) => parseLine(line, category), keyOf: answerKey, taken: seen,
     onItem: opts.onCard, onName: opts.onName, signal: opts.signal, onCut: opts.onCut,
   });
@@ -113,7 +115,7 @@ export function moreCards(pack: GibberishPack, others: readonly GibberishCard[],
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have: have.map((c) => c.answer), others: others.map((c) => c.answer), listed: 'their answers' }, run, 'cards'),
-    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: (line) => parseLine(line, hint), keyOf: answerKey, onCut: run.onCut,
+    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: (line) => parseLine(line, hint), keyOf: answerKey, onCut: run.onCut, isPrivate: run.isPrivate ?? pack.private === true,
     taken: [...have, ...others, ...EXAMPLES.map((e) => parseLine(e)!)].map(answerKey), onItem: run.onItem, signal: run.signal,
   });
 }

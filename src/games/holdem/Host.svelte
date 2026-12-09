@@ -20,8 +20,8 @@
   import Rules from './Rules.svelte';
 
   const game = $derived(host.game);
-  const v = $derived(game ? view(game, host.now, undefined, { spectators: host.spectatorCount }) : null);
-  const localV = $derived(host.localPid && game ? view(game, host.now, host.localPid, { spectators: host.spectatorCount }) : null);
+  const v = $derived(game ? view(game, host.now, undefined, { spectators: host.spectatorCount, online: host.online }) : null);
+  const localV = $derived(host.localPid && game ? view(game, host.now, host.localPid, { spectators: host.spectatorCount, online: host.online }) : null);
   const code = $derived(game?.code ?? '');
   const playing = $derived(!!v && v.phase !== 'lobby' && v.phase !== 'over');
   let confirm = $state(false);
@@ -112,7 +112,7 @@
 {#if connection}<Connection onclose={() => (connection = false)} onchange={rebroker} />{/if}
 {#if showPlayers && v}
   <Popup title="Players" onclose={() => (showPlayers = false)}>
-    {#each v.players.filter((x) => !x.out) as p (p.pid)}
+    {#each v.players.filter((x) => !x.out && x.pid !== host.localPid) as p (p.pid)}
       <Button size="sm" variant="secondary" onclick={() => { showPlayers = false; askKick(p.pid); }}>Remove {p.name}</Button>
     {/each}
   </Popup>

@@ -1,0 +1,139 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { callProvider, normalizeStream, providerTargets } from './providers';
+import { FAKE_KEY, fakeEnv, fakeStream } from './testing';
+import type { GenerateBody } from './validate';
+
+const BODY: GenerateBody = { tier: 'fast', private: false, system: 'system', messages: [{ role: 'user', content: 'prompt' }], max_tokens: 80, stream: true };
+const OPENAI_FAKE = 'fake-openai-key';
+const SHARED_FAKE = 'fake-openai-shared-key';
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('provider routing', () => {
+  it('orders eligible keys deterministically and honors explicit provider choices', () => {
+    const env = fakeEnv({ OPENAI_API_KEY: OPENAI_FAKE, OPENAI_SHARED_API_KEY: SHARED_FAKE });
+    const buckets = (body: GenerateBody) => providerTargets(env, body).map((t) => t.bucket);
+    expect(buckets(BODY)).toEqual(['anthropic', 'openai_shared_mini', 'openai_mini']);
+    expect(buckets({ ...BODY, provider: 'openai', tier: 'thorough' })).toEqual(['openai_shared_flagship', 'openai_flagship']);
+    expect(buckets({ ...BODY, provider: 'anthropic' })).toEqual(['anthropic']);
+    expect(buckets({ ...BODY, private: true })).toEqual(['anthropic', 'openai_mini']);
+    // Even if a caller somehow bypassed checkGenerateBody and left private undefined, fail closed.
+    expect(buckets({ ...BODY, private: undefined as unknown as boolean })).toEqual(['anthropic', 'openai_mini']);
+    const preferred = { ...env, DEFAULT_PROVIDER: 'openai' };
+    expect(providerTargets(preferred, { ...BODY, private: true }).map((t) => t.key)).toEqual([OPENAI_FAKE, FAKE_KEY]);
+    expect(providerTargets({ ...preferred, OPENAI_API_KEY: SHARED_FAKE }, { ...BODY, private: true }).map((t) => t.key)).toEqual([FAKE_KEY]);
+    expect(providerTargets({ ...preferred, OPENAI_API_KEY: undefined }, { ...BODY, private: true })[0].key).toBe(FAKE_KEY);
+    // Empty or whitespace-only model overrides fall back to defaults instead of sending model: "".
+    expect(providerTargets({ ...env, OPENAI_MODEL_FAST: '   ', OPENAI_MODEL_THOROUGH: '' }, { ...BODY, provider: 'openai' })[0].model).toBe('gpt-5.4-mini');
+    expect(providerTargets({ ...env, OPENAI_MODEL_FAST: '   ', OPENAI_MODEL_THOROUGH: '' }, { ...BODY, provider: 'openai', tier: 'thorough' })[0].model).toBe('gpt-5.4');
+  });
+
+  it('posts only adapter-owned fields and credentials and never follows redirects', async () => {
+    const signal = new AbortController().signal;
+    const upstream = vi.fn(async (_url: string, _init: RequestInit) => new Response());
+    vi.stubGlobal('fetch', upstream);
+    const env = fakeEnv({ OPENAI_API_KEY: OPENAI_FAKE });
+    for (const tier of ['fast', 'thorough'] as const) {
+      const body = { ...BODY, tier };
+      for (const target of providerTargets(env, body)) await callProvider(target, body, signal);
+    }
+    await callProvider(providerTargets({ ...env, OPENAI_MODEL_FAST: 'gpt-4.1' }, { ...BODY, provider: 'openai' })[0], BODY, signal);
+    const [[anthUrl, anth], [oaUrl, oa], [, opus], [, flagship], [, custom]] = upstream.mock.calls;
+    expect(anthUrl).toBe('https://api.anthropic.com/v1/messages');
+    expect(oaUrl).toBe('https://api.openai.com/v1/chat/completions');
+    expect(anth.headers).toMatchObject({ 'x-api-key': FAKE_KEY, 'anthropic-version': '2023-06-01' });
+    expect(oa.headers).toMatchObject({ authorization: `Bearer ${OPENAI_FAKE}` });
+    for (const [, init] of upstream.mock.calls) expect(init).toMatchObject({ method: 'POST', redirect: 'manual', signal });
+    const payload = (init: RequestInit) => JSON.parse(String(init.body));
+    expect(payload(anth)).toEqual({
+      model: 'claude-sonnet-5-5', system: 'system', messages: BODY.messages, max_tokens: 80,
+      stream: true, output_config: { effort: 'low' },
+    });
+    expect(payload(oa)).toEqual({
+      model: 'gpt-5.4-mini', messages: [{ role: 'system', content: 'system' }, ...BODY.messages],
+      max_completion_tokens: 80, stream: true, stream_options: { include_usage: true }, reasoning_effort: 'low',
+    });
+    expect(payload(opus).model).toBe('claude-opus-5-5');
+    expect(payload(flagship).model).toBe('gpt-5.4');
+    expect(payload(custom)).toMatchObject({ model: 'gpt-4.1' });
+    expect(payload(custom)).not.toHaveProperty('reasoning_effort');
+  });
+});
+
+const anth = (type: string, fields: object = {}) => `event: ${type}\ndata: ${JSON.stringify({ type, ...fields })}\n\n`;
+const oa = (value: object) => `data: ${JSON.stringify(value)}\r\n\r\n`;
+const result = (event: string, value: object) => `event: ${event}\ndata: ${JSON.stringify(value)}\n\n`;
+function normalize(input: string, provider: 'anthropic' | 'openai') {
+  const bytes = new TextEncoder().encode(input);
+  let at = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(ctrl) {
+      if (at === bytes.length) ctrl.close();
+      else ctrl.enqueue(bytes.slice(at, ++at));
+    },
+  });
+  return new Response(normalizeStream(stream, provider)).text();
+}
+
+describe('normalized provider streams', () => {
+  it('normalizes Anthropic text, stop and token cuts across arbitrary byte boundaries', async () => {
+    expect(await new Response(normalizeStream(fakeStream('hello').body!, 'anthropic')).text())
+      .toBe(result('delta', { text: 'hello' }) + result('done', { stop: 'done' }));
+    expect(await normalize(
+      anth('content_block_start', { content_block: { type: 'text', text: '🎈' } }) +
+      anth('content_block_delta', { delta: { type: 'thinking_delta', thinking: 'ignore' } }) +
+      anth('message_delta', { delta: { stop_reason: 'max_tokens' } }) + anth('message_stop'), 'anthropic',
+    )).toBe(result('delta', { text: '🎈' }) + result('done', { stop: 'cut' }));
+    expect(await normalize(
+      anth('message_delta', { delta: { stop_reason: 'refusal' } }) + anth('message_stop'), 'anthropic',
+    )).toBe(result('done', { stop: 'refusal' }));
+  });
+
+  it.each([['stop', 'done'], ['length', 'cut'], ['content_filter', 'refusal']])(
+    'normalizes OpenAI %s and skips reasoning and usage frames', async (finish_reason, stop) => {
+      expect(await normalize(
+        ': keepalive\r\n\r\ndata: {"choices":\r\ndata: [{"delta":{"content":"café"}}]}\r\n\r\n' +
+        oa({ choices: [{ delta: { reasoning_content: 'ignore' }, finish_reason }] }) +
+        oa({ choices: [], usage: { total_tokens: 123 } }) + 'data: [DONE]\r\n\r\n', 'openai',
+      )).toBe(result('delta', { text: 'café' }) + result('done', { stop }));
+    },
+  );
+
+  it('normalizes OpenAI delta.refusal to stop: refusal even with finish_reason stop', async () => {
+    expect(await normalize(
+      oa({ choices: [{ delta: { refusal: 'Cannot help with that.' } }] }) +
+      oa({ choices: [{ finish_reason: 'stop' }] }) + 'data: [DONE]\r\n\r\n', 'openai',
+    )).toBe(result('done', { stop: 'refusal' }));
+  });
+
+  it.each([
+    ['anthropic', anth('error', { error: { message: 'sensitive upstream detail' } })],
+    ['openai', oa({ error: { message: 'sensitive upstream detail' } })],
+    ['openai', 'data: not json\n\n'],
+    ['openai', 'data: [DONE]\n\n'],
+    ['anthropic', anth('message_delta', { delta: { stop_reason: 'end_turn' } })],
+    ['openai', oa({ choices: [{ finish_reason: 'stop' }] })],
+  ] as const)('redacts errors and rejects broken or truncated %s streams', async (provider, input) => {
+    expect(await normalize(input, provider)).toBe(result('error', { message: 'The wizard provider stream failed.' }));
+  });
+
+  it('delivers text while the upstream stream is still open', async () => {
+    const encoder = new TextEncoder();
+    let upstream!: ReadableStreamDefaultController<Uint8Array>;
+    const source = new ReadableStream<Uint8Array>({ start: (ctrl) => { upstream = ctrl; } });
+    const reader = normalizeStream(source, 'openai').getReader();
+    upstream.enqueue(encoder.encode(oa({ choices: [{ delta: { content: 'first' } }] })));
+    const decoder = new TextDecoder();
+    expect(decoder.decode((await reader.read()).value)).toBe(result('delta', { text: 'first' }));
+    upstream.enqueue(encoder.encode(oa({ choices: [{ finish_reason: 'stop' }] }) + 'data: [DONE]\n\n'));
+    expect(decoder.decode((await reader.read()).value)).toBe(result('done', { stop: 'done' }));
+    expect((await reader.read()).done).toBe(true);
+  });
+
+  it('cancels the upstream reader when the client cancels', async () => {
+    const cancel = vi.fn();
+    const source = new ReadableStream<Uint8Array>({ cancel });
+    await normalizeStream(source, 'openai').cancel('client disconnected');
+    expect(cancel).toHaveBeenCalledWith('client disconnected');
+  });
+});

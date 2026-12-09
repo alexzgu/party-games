@@ -33,8 +33,8 @@ const M = 'ZQX';
 const m = (s: string) => `${M} ${s} ‹b›`;
 const head = { name: m('name'), blurb: m('blurb'), about: m('about') };
 const run = <T>(avoid: T[]) => ({ count: 5, amount: exactly(5), steer: 'more like these', avoid, onItem: () => {} });
-const change = <T, A>(kept: T[], avoid: A[]) => ({ request: 'a party', asked: kept.length + 2, kept, removed: kept.slice(0, 1), earlier: ['funnier'], ask: 'harder', avoid, named: true, onItem: () => {} });
-const fix = <T, A>(cards: T[], others: A[], source = '') => ({ request: 'a party', ...head, source, picked: cards.slice(0, 1), problem: 'clearer', kept: cards.slice(1), others });
+const change = <T, A>(kept: T[], avoid: A[]) => ({ request: 'a party', asked: kept.length + 2, kept, removed: kept.slice(0, 1), earlier: ['funnier'], ask: 'harder', avoid, named: true, isPrivate: false, onItem: () => {} });
+const fix = <T, A>(cards: T[], others: A[], source = '') => ({ request: 'a party', ...head, source, isPrivate: false, picked: cards.slice(0, 1), problem: 'clearer', kept: cards.slice(1), others });
 
 const deck = { id: 'my-deck', ...head, emoji: '✨', words: [m('word one'), m('word two')] };
 const source = sourceBlock({ game: 'forehead', pack: deck }, 'quick');
@@ -61,28 +61,28 @@ async function check(what: string, go: () => Promise<unknown>) {
 describe('pack text in every request', () => {
   it("Heads Down., Spectrum, Inn Co Hear Ant, Brain Freeze, Don't Say It and Snark Tank", async () => {
     const words = deck.words;
-    await check('forehead first run', () => forehead.generateWords({ theme: 'a party', amount: exactly(5), avoid: words, onItem: () => {}, signal: new AbortController().signal, source }));
+    await check('forehead first run', () => forehead.generateWords({ theme: 'a party', amount: exactly(5), avoid: words, onItem: () => {}, signal: new AbortController().signal, source, isPrivate: false }));
     await check('forehead add more', () => forehead.moreWords(deck, run(words)));
     await check('forehead change', () => streamChange(forehead.CHANGE, change(words, words)));
     await check('forehead fix', () => fixCards(forehead.FIX, fix(words, words, source)));
 
     const pairs = [{ left: m('left one'), right: m('right one') }, { left: m('left two'), right: m('right two') }];
     const spectrum = { id: 'my-dial', ...head, cards: pairs };
-    await check('dial first run', () => dial.generatePairs({ theme: 'a party', amount: exactly(5), avoid: pairs, onPair: () => {}, source }));
+    await check('dial first run', () => dial.generatePairs({ theme: 'a party', amount: exactly(5), avoid: pairs, onPair: () => {}, source, isPrivate: false }));
     await check('dial add more', () => dial.moreCards(spectrum, pairs, run(pairs)));
     await check('dial change', () => streamChange(dial.CHANGE, change(pairs, pairs)));
     await check('dial fix', () => fixCards(dial.FIX, fix(pairs, pairs)));
 
     const sounds = [{ phrase: m('phrase one'), answer: m('answer one'), hint: m('hint') }, { phrase: m('phrase two'), answer: m('answer two'), hint: m('hint') }];
     const gib = { id: 'my-gib', ...head, cards: sounds };
-    await check('gibberish first run', () => gibberish.generateCards({ theme: 'a party', amount: exactly(5), existing: sounds, onCard: () => {}, source }));
+    await check('gibberish first run', () => gibberish.generateCards({ theme: 'a party', amount: exactly(5), existing: sounds, onCard: () => {}, source, isPrivate: false }));
     await check('gibberish add more', () => gibberish.moreCards(gib, sounds, run(sounds)));
     await check('gibberish change', () => streamChange(gibberish.CHANGE, change(sounds, sounds)));
     await check('gibberish fix', () => fixCards(gibberish.FIX, fix(sounds, sounds)));
 
     const prompts = [m('things one'), m('things two')];
     const qp = { id: 'my-quick', ...head, prompts };
-    await check('quick first run', () => quick.generatePrompts({ theme: 'a party', amount: exactly(5), existing: prompts, onPrompt: () => {}, source }));
+    await check('quick first run', () => quick.generatePrompts({ theme: 'a party', amount: exactly(5), existing: prompts, onPrompt: () => {}, source, isPrivate: false }));
     await check('quick add more', () => quick.morePrompts(qp, prompts, run(prompts)));
     await check('quick change', () => streamChange(quick.CHANGE, change(prompts, prompts)));
     await check('quick fix', () => fixCards(quick.FIX, fix(prompts, prompts)));
@@ -90,7 +90,7 @@ describe('pack text in every request', () => {
     const cards = [1, 2].map((n) => ({ word: m(`word ${n}`), banned: [1, 2, 3, 4, 5].map((b) => m(`banned ${n}${b}`)) }));
     const tp = { id: 'my-taboo', ...head, cards };
     const tw = cards.map((c) => c.word);
-    await check('taboo first run', () => taboo.generateCards({ theme: 'a party', amount: exactly(5), avoid: tw, onCard: () => {}, source }));
+    await check('taboo first run', () => taboo.generateCards({ theme: 'a party', amount: exactly(5), avoid: tw, onCard: () => {}, source, isPrivate: false }));
     await check('taboo add more', () => taboo.moreCards(tp, tw, run(cards)));
     await check('taboo change', () => streamChange(taboo.CHANGE, change(cards, tw)));
     await check('taboo fix', () => fixCards(taboo.FIX, fix(cards, tw)));
@@ -98,7 +98,7 @@ describe('pack text in every request', () => {
     const items = [{ kind: 'prompt' as const, prompt: m('prompt one'), safety: m('stock') }, { kind: 'final' as const, prompt: m('three things'), house: [m('a'), m('b'), m('c')] as [string, string, string] }];
     const sp = { id: 'my-snark', ...head, prompts: [m('prompt one'), m('prompt two')], safety: { [m('prompt one')]: m('stock') }, finals: [{ prompt: m('three things'), house: [m('a'), m('b'), m('c')] as [string, string, string] }] };
     const texts = sp.prompts;
-    await check('snark first run', () => snark.generateItems({ theme: 'a party', amount: exactly(5), avoid: texts, onItem: () => {}, source }));
+    await check('snark first run', () => snark.generateItems({ theme: 'a party', amount: exactly(5), avoid: texts, onItem: () => {}, source, isPrivate: false }));
     await check('snark add more', () => snark.moreItems(sp, texts, run(items)));
     await check('snark stock answers', () => snark.fillStock(sp, run([])));
     await check('snark change', () => streamChange(snark.CHANGE, change(items, texts)));
@@ -110,7 +110,7 @@ describe('pack text in every request', () => {
       const w = g.WIZARD;
       const items = w.specs.flatMap((s: { field: string }) => [{ field: s.field, text: m(`${s.field} one`) }, { field: s.field, text: m(`${s.field} two`) }]);
       const pack = { id: 'my-list', ...head, ...Object.fromEntries(w.specs.map((s: { field: string }) => [s.field, items.filter((i: { field: string }) => i.field === s.field).map((i: { text: string }) => i.text)])) };
-      await check('list first run', () => generateItems(w, { theme: 'a party', amount: exactly(5), avoid: items, onItem: () => {}, source }));
+      await check('list first run', () => generateItems(w, { theme: 'a party', amount: exactly(5), avoid: items, onItem: () => {}, source, isPrivate: false }));
       await check('list add more', () => moreItems(w, pack, items, run(items)));
       await check('list change', () => streamChange(changeGame(w, 60), change(items, items)));
       await check('list fix', () => fixCards(listFix(w, { tokens: 30 }), fix(items, items)));
@@ -119,7 +119,7 @@ describe('pack text in every request', () => {
 
   it('Big Board: first run, a new category or level, changes and Fix', async () => {
     const board = { id: 'my-board', ...head, categories: [1, 2].map((c) => ({ name: m(`cat ${c}`), clues: [1, 2].map((r) => ({ clue: m(`clue ${c}${r}`), answer: m(`answer ${c}${r}`) })) })) };
-    await check('quiz first run', () => quiz.generateBoard({ topic: 'a party', cats: 2, levels: 2, onBoard: () => {}, source }));
+    await check('quiz first run', () => quiz.generateBoard({ topic: 'a party', cats: 2, levels: 2, onBoard: () => {}, source, isPrivate: false }));
     await check('quiz new category', () => quizMore.moreClues(board, 'category', run([])));
     await check('quiz new level', () => quizMore.moreClues(board, 'level', run([])));
     const clues = quiz.boardClues(board);

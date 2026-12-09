@@ -15,7 +15,7 @@
 // another destination pack.
 import type { PackGameId } from '../app.config';
 import { libraryNote, libraryOn, markWizardSave, neutralDescription, ownDescription, packPrint, passedSoFar, sharesOnSave, shareWizardPack, cleanDescription, type ShareMarks, type ShareValue, type WizardShare } from './library';
-import { described } from './content';
+import { described, madeFromRequest } from './content';
 import { ownPack, type AnyPack } from './packfile';
 import { lastShared } from './shareLog.svelte';
 
@@ -143,7 +143,7 @@ export class ShareChoice {
     const typed = this.#mine()?.typed ?? null;
     if (typed !== null) return typed;
     const t = this.target;
-    const own = t ? (t.shared === true ? t.blurb.trim() : ownDescription(t.blurb)) : '';
+    const own = t ? (t.shared === true && !madeFromRequest(t.blurb) ? t.blurb.trim() : ownDescription(t.blurb)) : '';
     return own ? t!.blurb : neutralDescription(this.game);
   }
   set text(v: string) { this.#chosen = { key: this.#key(), typed: v, private: this.isPrivate }; }

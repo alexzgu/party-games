@@ -47,7 +47,7 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
   `HowTo` (the "?" header button that opens a game's rules), `RulesCard` (a setup's settings
   behind one row), `Button`,
   `FitText` (text as large as its box allows), `Stepper`, `CapCount` (the wizard's "Up to" cap), `SaveTo` (the makers' searchable "Save to"), `CommunityMake` (the Community list's "+"), `Toggle`, `Triage` (review generated
-  items while they stream in), `WizardEffort` (how hard Fizzwick tries, on every make page), `WizardRequest` (the box where the player tells Fizzwick what they want), `PackNameField` (a wizard pack's name on its review screen), `WizardChanges` (asking Fizzwick for changes on a review), `WizardNote` (the line that Fizzwick can be wrong, over his results), `PackFile` (the row under every pack list: Add pack — New, Community, Import — and Export),
+  items while they stream in), `WizardEffort` (how hard Fizzwick tries, on every make page), `WizardRequest` (the box where the player tells Fizzwick what they want), `PackNameField` (a wizard pack's name on its review screen), `WizardChanges` (asking Fizzwick for changes on a review), `WizardNote` (the line that Fizzwick can be wrong, over his results), `PackFile` (the row under every pack list: ✨ Make, 🌍 Community, and ⋯ Import/Export),
   `ExportPack` (Export), `Community` and `CommunityItems` (browse, preview, import and star
   Community packs, over a pack list or on the Community page), `ShareNote` (the small note about sharing: a failed Community share, a save that sent nothing, a shared pack's additions waiting for Share changes, where a split put the rest), `ShareLine` (the line above Save on a screen that would publish: username, what goes, description, Private), `UsernameField` (Settings' username box), `draw/Canvas` (the drawing pad: colours, pens, optional eraser, undo, clear) and `draw/InkCard` (a drawing shown), `cards/PlayingCard` and `cards/CardFan` (see Playing cards), `room/StartRoom`, `room/JoinRoom` and `room/LobbySeats` (the card games' first, join and lobby screens).
 - `src/pages/` — the pages that are not a game: `Home`, `Games`, `Settings`, `History`, `CommunityPage`
@@ -913,11 +913,14 @@ preview, past its list too) and ticks the new pack, as before.
   in that game's editor. The last item (not while searching) is "✨ Make a pack", a dashed tile or
   row with the game's ways to make one under it ("Paste a list or ask the wizard"), the same as
   Add pack → New. Under the list, pinned just above the actions (see Pack pages), a row holds
-  "Add pack" and "Export" (spoken "Add pack" and
-  "Export my packs to a file"; Export only when this phone has packs of its own), with a line
-  under them saying how an import or export went. "Add pack" opens a small menu that grows out of
-  it, upward (downward when there is more room below), over everything: ✨ New (the game's way to
-  make a pack), 🌍 Community (games in the Community library) and 📂 Import (a pack file). A tap
+  "✨ Make" (when the game makes packs), "🌍 Community" (for games in the Community library), and
+  "⋯" (spoken "More pack actions", opening a small menu holding 📂 Import and, when this phone has
+  packs of its own, Export my packs), with a line under them saying how an import or export went.
+  Pack tiles omit descriptions (blurb-only search matches show as the hit line), render local
+  thumbnails full-bleed behind a dark scrim with an independent emoji badge (44 px leading square
+  in rows), and group custom and built-in packs under collapsible "Your packs" / "Built-in" headers
+  when both exist under Suggested sort. The menu grows out of "⋯" upward (downward when there is
+  more room below), over everything. A tap
   outside, Escape or choosing closes it, with focus back on the button; it is a proper menu
   (the button says whether it is open; the arrow keys, Home and End move between the items; Tab
   closes it and moves on). Reduced motion: it appears without growing. An import plays the
@@ -2499,3 +2502,87 @@ Amounts marked *house* are ours: the folk game keeps no score.
   and `reveal-full`: an 80-character prompt and twelve players with 20-character names).
 - **Bots** (see Shared room link): tap a player in the game at random (themselves included) after
   1–4 s, once a prompt.
+
+## Game 19 — Spoons (`spoons`)
+
+Fast-paced simultaneous card passing and spoon grabbing on the playing-card kit (`#/spoons`: Host
+and Join, with the shared Return / Rejoin banner, host-can-play, and spectators).
+
+- **Own phones**: 3–8 players join a host screen through the shared room link (`TableSession` with
+  broadcast coalescing); name limit 20 characters. No packs: one standard 52-card deck.
+- **Deal & passing**: each seated player holds 4 cards; the dealer seat draws from the stock and
+  the last seat discards, with recycled discards reshuffled deterministically via a persisted seed.
+  On each beat, every player taps one card to lock it in; once all seats lock or the beat timer
+  expires (stalled/offline seats auto-pick a least-common rank), all cards rotate clockwise
+  simultaneously. Passing moves carry the round and beat so delayed messages are silent no-ops.
+- **Grab race**: there are always `N - 1` spoons on the table. A player with four of a kind may tap
+  the anchored spoon button while passing to open the grab (claiming spoon #1); hitting the 40-beat
+  cap also opens a free-for-all grab. Once open, everyone else races to tap the spoon button; host
+  arrival order awards spoons (reaction time `dt` is advisory only).
+- **Scoring & settings** (`#/spoons/settings`): rounds 3 / 5 / 7 (default 5); passing pace Normal
+  (6 s beat / 5 s grab) or Chill (10 s beat / 7 s grab). Claiming a spoon scores +1; missing a spoon
+  adds a letter toward `S-P-O-O-N`. Most spoons after all rounds wins (fewest misses breaks ties).
+  Between rounds, the opener's four of a kind and the grab order stay up for 8 s (`RESULT_MS`) or
+  until the host advances.
+- **Players & reloads**: a reload during a live grab voids and redeals the round without losing
+  scores; a reload while passing refreshes the beat clock. A player who leaves or is removed mid-pass
+  returns their cards to the discard; fewer than 3 active players ends the game. The host is saved
+  under `spoons:host`, a phone's seat under `spoons:me`.
+- **Phone & host views**: phones show the top spoon bar, 4 cards in one non-scrolling 360 px row
+  with a ~250 ms post-beat tap lock, and a fixed-position bottom spoon grab button that never shifts
+  across phases. Host/spectator view (`HostStage`) displays the live spoon ring, lock/grab badges,
+  round reveal, and standings without leaking private hands.
+- Demos at `#/spoons/host?demo=` and `#/spoons/join?demo=` with
+  `lobby|passing|picked|open|paused|grab|result|over|full`.
+- **Bots** (see Shared room link): protect their most common rank (breaking ties toward higher
+  ranks), open the grab shortly after hitting four of a kind, and react with a human-like delay.
+
+## Game 20 — Picture Reveal (`reveal`)
+
+Progressive 5-stage visual guessing game played either on **One phone** (shout mode) or on
+**Own phones** (2–10 players with a shared host screen).
+
+- **Shared picture layer** (`src/lib/pictures/`): every picture is referenced via a `PictureRef`
+  (`builtin` procedural scenes across Landmarks / Objects / Nature, `ink` player drawings, or
+  `photo` local album references `{ kind: 'photo', albumId, itemId }`). `resolvePicture` renders any
+  ref onto an offscreen 512×384 canvas and `renderReveal` paints each stage (`tiles`, `blur`, or
+  `zoom`) directly onto a fixed display canvas with no CSS blur filter and no sharp `<img>` in the
+  DOM.
+- **Local-only photo albums invariant** (`src/lib/pictures/albums.svelte.ts`): host photo albums live
+  strictly in local IndexedDB (`partybox-picture-albums`), validated against a strict raster base64
+  data-URL pattern (`webp`/`jpeg`/`png`, `<= 220,000` chars) on both write and read. Albums never
+  integrate with Community, pack export/import, or WebRTC. `toItems()` emits only `{ kind: 'photo',
+  albumId, itemId }` refs with zero raw image bytes, and the host sends only `phoneView(...)` over
+  WebRTC — never `HostView`, `PictureRef`, or photo data URLs.
+- **One phone** (`#/reveal/play`): pick Built-in scenes or a local photo album, Reveal style
+  (`Tiles` / `Blur` / `Zoom`), and picture count; tap **Sharpen**, **Show answer**, and **Next
+  picture** as the room shouts guesses.
+- **Own phones** (`#/reveal/host`, `#/reveal/join`, `#/reveal/settings`, `#/reveal/albums`):
+  2–10 players join a host screen (with spectator support and `leaderPid` host controls). Supports
+  Built-in scenes, **Draw & Reveal** (players draw a secret prompt on their phones first; authors
+  sit out their own picture), and **My Photos** (host-local albums). Stage 1→5 awards 500→100 pts
+  plus a +50 first-solver bonus; category hints show from Stage 2 and masked `wordShape` letters
+  fill in progressively. Non-spoiler guess feed flags near-misses as `"Close!"` and redacts secrets.
+- The host is saved under `reveal:host`, settings under `reveal:settings`, and a phone's seat under
+  `reveal:me`.
+- Demos at `#/reveal/host?demo=` and `#/reveal/join?demo=` with `lobby|draw|reveal|paused|roundEnd|over`.
+
+## Game 21 — Snake (`snake`)
+
+Single-player arcade Snake (`#/snake`, `Solo` + `One phone`, no packs).
+
+- **Board & rules** (`src/games/snake/{state,logic,render}.ts`): 16×16 grid drawn on a responsive
+  high-DPR square `<canvas>` whose palette follows Dark and Light themes (`--c-snake`,
+  `--c-snake-head`). A 2-deep turn queue keeps fast corner combos responsive and prevents instant
+  self-reversal. Red apples score +1 and speed up the step interval gently toward `MIN_STEP_MS`
+  (65 ms); every 5 regular apples spawns a timed golden apple worth +3 with an animated countdown
+  ring and shimmer.
+- **Modes & bests** (`src/games/snake/store.ts`): Speed (`Chill` / `Classic` / `Turbo`) and Edges
+  (`Walls` / `Wrap`) save under `snake:settings`; changing either starts a fresh ready board. Best
+  scores save per speed + edge combination under `snake:best`; finished runs with score > 0 log to
+  History (`src/lib/history.ts`).
+- **Controls & mobile fit** (`src/games/snake/{Game,Rules}.svelte`): touch swipe directly on the
+  board (instant trigger via `swipeDir`, chained swipes without lifting), a tactile inverted-T
+  on-screen D-pad (`>= 44 px` targets firing on `pointerdown`), and desktop Arrow / WASD + Space / P
+  controls. Zero `<input>` elements so iOS Shake-to-Undo never triggers; auto-pauses on
+  `window.blur` and hidden tab; board + HUD + D-pad fit a 360×640 screen without scrolling.

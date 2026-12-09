@@ -42,13 +42,13 @@ export function buildPrompt(request: string, avoid: readonly string[], amount: A
  * and every pack's on the phone) and of each other. With `onName`, Fizzwick also suggests the
  * pack's name, handed there.
  */
-export async function generatePrompts(opts: { theme: string; /** How many (cap.ts `amountFor`); its `limit` is the most handed over. */ amount: Amount; existing: string[]; onPrompt: (p: string) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void }): Promise<void> {
+export async function generatePrompts(opts: { theme: string; /** How many (cap.ts `amountFor`); its `limit` is the most handed over. */ amount: Amount; existing: string[]; onPrompt: (p: string) => void; onName?: (name: string) => void; signal?: AbortSignal; source?: string; onCut?: () => void; isPrivate: boolean }): Promise<void> {
   const seen = new Set(opts.existing.map(promptKey));
   // The stream stops once the limit is reached (`streamMore`).
   await streamMore<string>({
     system: SYSTEM,
     prompt: buildPrompt(opts.theme, opts.existing, opts.amount, !!opts.onName, opts.source),
-    count: opts.amount.limit, maxTokens: SERVER_MAX_TOKENS,
+    count: opts.amount.limit, maxTokens: SERVER_MAX_TOKENS, isPrivate: opts.isPrivate,
     read: (line) => { const p = cleanPrompt(line); return p && !promptError(p, []) ? p : null; }, keyOf: promptKey, taken: seen,
     onItem: opts.onPrompt, onName: opts.onName, signal: opts.signal, onCut: opts.onCut,
   });
@@ -84,7 +84,7 @@ export function morePrompts(pack: QuickPack, others: readonly string[], run: Mor
   return streamMore({
     system: SYSTEM,
     prompt: morePrompt({ name: pack.name, blurb: pack.blurb, about: pack.about, have, others }, run, 'prompts'),
-    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: readPrompt, keyOf: promptKey, taken: [...have, ...others].map(promptKey), onItem: run.onItem, signal: run.signal, onCut: run.onCut,
+    count: run.amount.limit, maxTokens: SERVER_MAX_TOKENS, read: readPrompt, keyOf: promptKey, taken: [...have, ...others].map(promptKey), onItem: run.onItem, signal: run.signal, onCut: run.onCut, isPrivate: run.isPrivate ?? pack.private === true,
   });
 }
 

@@ -11,6 +11,7 @@
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
+  import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import { hasKey, WANTS } from '../../lib/claude';
   import MagicWords from '../../components/MagicWords.svelte';
   import WizardRequest from '../../components/WizardRequest.svelte';
@@ -59,6 +60,8 @@
   let kept = $state<Spectrum[]>([]);
   /** A new pack's name: on the review screen for Fizzwick's cards, and on the save step. */
   const packName = new PackName();
+  /** The review's name field, for "Rename" by Save. */
+  let nameField = $state<ReturnType<typeof PackNameField>>();
   // Cards handed in for review are Fizzwick's: the name field starts with a name.
   // svelte-ignore state_referenced_locally
   if (initial.length) packName.begin('wizard', '', 'My pack');
@@ -74,11 +77,13 @@
 
   /** Keys of the cards dropped on review. */
   let dropped = $state(new Set<string>());
+  /** Whether requests on this review carry a private pack's text. */
+  const isPrivate = () => share.isPrivate || savedPack?.private === true || source?.pack.private === true;
   /** "Ask for changes" on Fizzwick's cards. */
   const changes = new Changes({
     game: remakeChange(CHANGE, () => block), request: () => ask, asked: () => changeFloor(count, items.length), amount: () => amount, avoid: () => allCards(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v),
-    name: () => (savedPack ? null : packName), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; },
+    name: () => (savedPack ? null : packName), running: (): boolean => streaming || fix.busy, onStart: (n) => { share.runStarts(n); error = ''; }, isPrivate,
   });
 
   /** Every card on the phone: a scale is never in two packs. */
@@ -86,7 +91,7 @@
 
   /** "Fix" on Fizzwick's cards: a scale is never in two packs. */
   const fix = new CardFix({
-    game: FIX, context: () => ({ request: ask, name: savedPack?.name ?? packName.value, blurb: savedPack?.blurb ?? '', about: savedPack?.about, source: block }), others: () => allCards(),
+    game: FIX, context: () => ({ request: ask, name: savedPack?.name ?? packName.value, blurb: savedPack?.blurb ?? '', about: savedPack?.about, source: block, isPrivate: isPrivate() }), others: () => allCards(),
     items: () => items, setItems: (v) => (items = v), dropped: () => dropped, setDropped: (v) => (dropped = v), running: (): boolean => changes.writing,
   });
 
@@ -121,11 +126,16 @@
    * adding to the pack just saved, else on the save step, for whichever pack the cards go to.
    */
   const share = new ShareChoice('dial', { target: () => savedPack, wizard: () => mode === 'claude' });
+  /** Pre-run Private switch: keeps even prompt #1 private and carries into ShareLine on Save. */
+  let prePrivate = $state(false);
   /** `top`: "Top up", exactly that many under the same cap. */
   async function run(avoid: Spectrum[], top?: number) {
     if (changes.writing) return; // one writer at a time: a change or this run
+    const freshRun = items.length === 0;
+    const keepPrivate = freshRun && !savedPack && (share.isPrivate || prePrivate || source?.pack.private === true);
     changes.newRun();
     share.runStarts(items.length);
+    if (keepPrivate) share.isPrivate = true;
     error = '';
     streaming = true;
     controller = new AbortController();
@@ -143,6 +153,7 @@
         onName,
         onCut: changes.runCut,
         signal: controller.signal,
+        isPrivate: isPrivate(),
         taken: items.map(cardId), // what is on screen: never handed over again, never counted
         onPair: (c) => (items = [...items, c]),
       });
@@ -252,7 +263,9 @@
     <form class="stack" onsubmit={(e) => { e.preventDefault(); startFresh(theme); }}>
       <WizardRequest id="dial-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. food and cooking scales that would start arguments at a dinner party'} />
       <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
+      {#if !savedPack}<PackNameField name={packName} ahead />{/if}
       <WizardEffort shares={!savedPack} />
+      {#if !savedPack}<PreRunPrivate checked={prePrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => { prePrivate = on; share.isPrivate = on; }} />{/if}
       <p class="faint small">Fizzwick writes as many good ones as he can{count === null ? '' : `, up to ${count} cards`}. You keep the best.</p>
       <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'cards')}</Button>
     </form>
@@ -269,7 +282,7 @@
       {#if savedPack}
         <p class="muted">Adding to <b>{savedPack.name}</b>. Tap a card to drop it.</p>
       {:else}
-        <PackNameField name={packName} />
+        <PackNameField name={packName} bind:this={nameField} />
         <p class="muted">Tap a card to drop it.</p>
       {/if}
     {/if}
@@ -282,7 +295,7 @@
       </div>
     {:else}
     {#key batch}
-      <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={mode === 'claude' && hasKey() ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
+      <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={mode === 'claude' && hasKey() ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} saveLabel={savedPack ? 'Save' : 'Continue with'} saveName={mode === 'claude' && !savedPack ? packName.saved() : undefined} onrename={() => nameField?.focus()} {onsave} oncancel={cancel} onmore={mode === 'claude' ? more : undefined}>
         {#snippet item(c: Spectrum)}<span class="pair">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
         {#snippet below()}{#if mode === 'claude'}<WizardChanges {changes} />{/if}{/snippet}
       </Triage>

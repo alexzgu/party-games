@@ -79,7 +79,7 @@ export type Game = T.Clocked & T.Logged<NewEvent> & {
   contrib: Record<string, number>;
   /** Players who folded this hand. */
   folded: string[];
-  /** Players who have acted on the current street since the last raise. */
+  /** Players who have acted on the current street since the last full raise. */
   acted: string[];
   /** Current street bet to match. */
   currentBet: number;

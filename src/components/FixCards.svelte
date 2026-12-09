@@ -14,7 +14,7 @@
   // tap the ones to fix, say what is wrong, and Fizzwick rewrites just those; each shows new and
   // old. Save hands the whole list back, replacements in place, and the editor saves it the way it
   // saves any edit. Nothing changes until then.
-  let { name, cards, keyOf, item, game, context, others = () => [], onsave, onclose, accent }: {
+  let { name, cards, keyOf, item, game, context, others = () => [], onsave, onclose, accent, initialPicked, initialProblem }: {
     /** The pack's name, shown on the screen. */
     name: string;
     /** The pack's cards in its own order. */
@@ -29,6 +29,10 @@
     onsave: (cards: T[]) => string | void;
     onclose: () => void;
     accent?: string;
+    /** Optional card keys to pre-select on open (capped by `fix.max`). */
+    initialPicked?: string[];
+    /** Optional starting "What's wrong?" text. */
+    initialProblem?: string;
   } = $props();
 
   // svelte-ignore state_referenced_locally
@@ -37,6 +41,8 @@
   // svelte-ignore state_referenced_locally
   const fix = new CardFix<T, A>({ game, context, others, items: () => list, setItems: (v) => (list = v) });
   fix.on = true;
+  // svelte-ignore state_referenced_locally
+  if (initialPicked?.length || initialProblem) fix.prefill(initialPicked, initialProblem);
   /** Save is offered once the list differs from the pack as saved, in what the cards say (a replacement may keep its card's key). */
   // svelte-ignore state_referenced_locally
   const start = cards.slice();

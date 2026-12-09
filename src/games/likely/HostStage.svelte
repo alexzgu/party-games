@@ -4,6 +4,7 @@
   import Timer from '../../components/room/Timer.svelte';
   import VoteSeats from '../../components/room/VoteSeats.svelte';
   import Bars from './Bars.svelte';
+  import LocalPlay from './LocalPlay.svelte';
   import Prompt from './Prompt.svelte';
   import Standings from './Standings.svelte';
   import { headline, nameIn } from './labels';
@@ -11,8 +12,9 @@
 
   // The shared screen during play, made to read from across a room: the prompt, who has voted
   // (never for whom), then the votes each player got (never who gave them), and the end.
-  let { v, online, onnext, onagain, onclose }: {
-    v: View; online?: ReadonlySet<string>; onnext: () => void; onagain: () => void; onclose: () => void;
+  let { v, localView = null, localPid = null, online, onvote, onnext, onagain, onclose }: {
+    v: View; localView?: View | null; localPid?: string | null; online?: ReadonlySet<string>;
+    onvote?: (targetPid: string) => void; onnext: () => void; onagain: () => void; onclose: () => void;
   } = $props();
   const name = $derived(nameIn(v));
   const voted = $derived(v.voted?.length ?? 0);
@@ -30,15 +32,16 @@
 <main class="stage">
   <TapToFinish>
     {#if v.phase === 'vote' && v.prompt}
-      {@render head('Who’s most likely to…', `Prompt ${v.n} of ${v.count} · ${voted} of ${v.players.length} voted · pick on your phone`)}
+      {@render head('Who’s most likely to…', `Prompt ${v.n} of ${v.count} · ${voted} of ${v.players.length} voted · ${localPid ? 'pick on your phone or below' : 'pick on your phone'}`)}
       {#key v.at}<div class="pop-in"><Prompt prompt={v.prompt} size="lg" /></div>{/key}
+      {#if localPid && localView && onvote}<LocalPlay v={localView} pid={localPid} {onvote} />{/if}
       <VoteSeats players={v.players} voted={v.voted ?? []} {online} />
     {:else if v.phase === 'reveal' && v.prompt && v.tally}
       {@render head(headline(v), `Who’s most likely to ${v.prompt}?${points ? ` · ${points === 1 ? '+1 point to the one who voted that way' : `+1 point each to the ${points} who voted that way`}` : ''}`, true)}
       <div class="pop-in"><Bars tally={v.tally} {name} size="lg" /></div>
       <div class="next"><Button size="lg" onclick={onnext}>{v.last ? 'Results' : 'Next'}</Button></div>
     {:else if v.phase === 'over'}
-      <Standings {v} size="lg" />
+      <Standings {v} you={localPid ?? undefined} size="lg" />
       <div class="next">
         <Button size="lg" onclick={onagain} tip="Back to the lobby with the same players, scores at zero; the next game carries on with new prompts">Lobby</Button>
         <Button size="lg" variant="secondary" onclick={onclose} tip="Sends every phone back to the start, after asking">Close</Button>

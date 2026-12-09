@@ -61,13 +61,13 @@ function own(g: L.Game, pid: string): Partial<View> {
   return v;
 }
 
-export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: boolean; spectators?: number }): View {
+export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: boolean; spectators?: number; online?: ReadonlySet<string> }): View {
   const v: View = {
     phase: g.phase, at: g.at, left: L.left(g, now), paused: g.paused !== null,
     total: g.phase === 'turn' ? g.settings.seconds * 1000 : g.phase === 'show' ? L.SHOW_MS : 0,
     players: table(g).map((p) => seat(g, p)), pool: g.pool.length, log: g.log,
   };
-  const leader = leaderPid(g.players, g.kicked);
+  const leader = leaderPid(g.players, g.kicked, undefined, opts?.online);
   if (leader) v.hostPid = leader;
   if (opts?.spectators) v.spectators = opts.spectators;
   if (opts?.spectator) v.spectator = true;

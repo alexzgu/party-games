@@ -8,10 +8,12 @@
   import Segmented from '../../components/Segmented.svelte';
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
+  import FactCheck from '../../components/FactCheck.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
   import { clearThumb, setThumb } from '../../lib/packThumbs.svelte';
   import { hasKey } from '../../lib/claude';
+  import { fixMax } from '../../lib/fixCards';
   import { boardTiles, FIX } from './generate';
   import PinnedPanel from '../../components/PinnedPanel.svelte';
   import { addClues, moreClues, moreShapes, type MoreShape } from './more';
@@ -21,6 +23,7 @@
   import * as edit from './board';
   import { loadNewAsk, loadNewBoard, newBoardId, pickBoard, saveNewAsk, saveNewBoard } from './store';
   import { marksNow, packPrint, withMarksOf } from '../../lib/library';
+  import { livePack, PACK_DELETED } from '../../lib/liveMerge';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
   import { NO_ROOM, packPayload } from '../../lib/packfile';
   import { shareWaitNow } from '../../lib/shareWait';
@@ -147,16 +150,16 @@
    */
   function addMore(kept: StreamClue[], share: ShareChoice): string | void {
     if (!board) return;
-    const now = quizBoards().find((b) => b.id === board!.id);
-    if (!now) return 'This pack could not be found on this device, so nothing was added. It may have been deleted in another tab.';
+    const now = livePack(customQuiz, board.id);
+    if (!now) return PACK_DELETED;
     if (packPrint('quiz', now) !== packPrint('quiz', board)) {
       board = now;
       return 'This pack changed somewhere else. Look again.';
     }
-    const at = board.categories.length;
+    const at = now.categories.length;
     const before = board;
     // No room: the board is as it was, and the review stays open with its clues.
-    if (!update(addClues(board, shape, kept))) { board = before; return NO_ROOM; }
+    if (!update(addClues(now, shape, kept))) { board = before; return NO_ROOM; }
     share.added(board.id);
     board = marksNow('quiz', board);
     if (shape === 'category') ci = Math.min(at, board.categories.length - 1);
@@ -169,11 +172,19 @@
    * each sits, so each replacement goes back to its own tile. Offered on the board Fizzwick just
    * wrote and on the player's own boards.
    */
-  let fixing = $state.raw<{ cards: StreamClue[]; at: [number, number][] } | null>(null);
-  function openFix() {
+  let fixing = $state.raw<{ cards: StreamClue[]; at: [number, number][]; picked?: string[]; problem?: string } | null>(null);
+  let checking = $state.raw<StreamClue[] | null>(null);
+  function openFix(picked?: string[], problem?: string) {
     if (!board) return;
     const tiles = boardTiles(board);
-    fixing = { cards: tiles.map((t) => t.clue), at: tiles.map((t) => t.at) };
+    checking = null;
+    fixing = { cards: tiles.map((t) => t.clue), at: tiles.map((t) => t.at), picked, problem };
+  }
+  function openCheck() {
+    if (!board) return;
+    const cards = boardTiles(board).map((t) => t.clue);
+    if (!cards.length) return;
+    checking = cards;
   }
   /** Fix saved: each replaced tile set in place, saved as any edit of this board is. */
   function fixed(list: StreamClue[]): string | void {
@@ -219,6 +230,7 @@
   const changes = asked && boardChanges({
     request: asked.request, source: asked.source, board: () => board, show: (b) => (board = b), store: saveNewBoard,
     tab: () => ci, setTab: (i) => (ci = i), name: boardName, onItem: () => sfx.tick(),
+    isPrivate: () => board?.private === true || (fresh && share.isPrivate) || asked?.private === true,
   });
 
   function restore() {
@@ -246,6 +258,9 @@
    * board made on the player's own key is never shared, whatever pass the phone also has.
    */
   const share = new ShareChoice('quiz', { passed: () => fresh && board?.shared === true });
+  // Seed ShareLine on a freshly conjured board that was marked Private before the run (or came from a private source).
+  // svelte-ignore state_referenced_locally
+  if (fresh && asked?.private === true) share.isPrivate = true;
   /**
    * What goes, for the line: the ordinary editor shows one category at a time and the save popup
    * none, so the line says how much of the board is published, and the popup lists its categories.
@@ -305,10 +320,21 @@
       <span class="more"><span class="where">{k.category} · {k.level * 100}</span><span>{k.clue}</span><b>→ {k.answer}</b></span>
     {/snippet}
   </AddMore>
+{:else if checking && board}
+  {@const b = board}
+  <FactCheck game="quiz" packId={fresh ? '' : b.id} name={b.name} cards={checking} keyOf={FIX.keyOf} lineOf={FIX.line} maxFix={fixMax(FIX)}
+    context={() => ({ request: asked?.request ?? '', name: b.name, blurb: b.blurb, about: b.about, source: asked?.source, isPrivate: b.private === true || (fresh && share.isPrivate) || asked?.private === true })}
+    onfix={(keys, prob) => openFix(keys, prob)} onclose={() => (checking = null)}>
+    {#snippet item(k: StreamClue)}
+      <span class="more"><span class="where">{k.category} · {k.level * 100}</span><span>{k.clue}</span><b>→ {k.answer}</b></span>
+    {/snippet}
+  </FactCheck>
 {:else if fixing && board}
   {@const b = board}
   <FixCards name={b.name} cards={fixing.cards} keyOf={FIX.keyOf} game={FIX}
-    context={() => ({ request: asked?.request ?? '', name: b.name, blurb: b.blurb, about: b.about, source: asked?.source })} onsave={fixed} onclose={() => (fixing = null)}>
+    context={() => ({ request: asked?.request ?? '', name: b.name, blurb: b.blurb, about: b.about, source: asked?.source, isPrivate: b.private === true || (fresh && share.isPrivate) || asked?.private === true })}
+    initialPicked={fixing.picked} initialProblem={fixing.problem}
+    onsave={fixed} onclose={() => (fixing = null)}>
     {#snippet item(k: StreamClue)}
       <span class="more"><span class="where">{k.category} · {k.level * 100}</span><span>{k.clue}</span><b>→ {k.answer}</b></span>
     {/snippet}
@@ -349,7 +375,8 @@
           </label>{/if}
           <div class="thumb-field">
             <span class="thumb-lbl">Picture</span>
-            <PackThumbPicker game="quiz" packId={fresh ? '' : board.id} pending={pendingThumb} onpending={(u) => (pendingThumb = u)} />
+            <PackThumbPicker game="quiz" packId={fresh ? '' : board.id} pending={pendingThumb} onpending={(u) => (pendingThumb = u)}
+              packName={board.name.trim().replace(/\s+/g, ' ')} isPrivate={board.private === true || (fresh && share.isPrivate) || asked?.private === true} />
           </div>
 
           <section class="size" aria-label="Board size">
@@ -410,7 +437,7 @@
               </li>
             {/each}
           </ol>
-          <p class="faint small">Easiest at the top, hardest at the bottom.{#if (asked || (!fresh && !builtin)) && hasKey() && gaps.length < cats.length * len} · <LinkButton onclick={openFix} tip="Mark clues for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}</p>
+          <p class="faint small">Easiest at the top, hardest at the bottom.{#if (asked || (!fresh && !builtin)) && hasKey() && board && boardTiles(board).length > 0} · <LinkButton onclick={() => openFix()} tip="Mark clues for Fizzwick to rewrite">🧙 Fix</LinkButton> · <LinkButton onclick={openCheck} tip="Have Fizzwick check clues for mistakes or outdated claims">🔍 Fact-check</LinkButton>{/if}</p>
         </div>
       {/if}
       {#if changes}<WizardChanges {changes} />{/if}

@@ -22,9 +22,11 @@
   const fixed = $derived(route.params.get('demo'));
   const game = $derived(host.game);
   const v = $derived(fixed ? demo(fixed, false) : game ? view(game, host.now) : null);
+  const localV = $derived(!fixed && host.localPid && game ? view(game, host.now, host.localPid) : null);
   const code = $derived(fixed ? 'WYRZ' : game?.code ?? '');
   const playing = $derived(!!v && v.phase !== 'lobby' && v.phase !== 'over');
   let confirm = $state(false);
+  let leavingSeat = $state(false);
   let connection = $state(false);
   let showPlayers = $state(false);
   let brokerChanged = $state(0);
@@ -52,7 +54,7 @@
   });
 
   function shortcuts(e: KeyboardEvent) {
-    if (fixed || e.code !== 'Space' || e.repeat || e.target !== document.body || confirm || connection || kicking || showPlayers || !playing) return;
+    if (fixed || e.code !== 'Space' || e.repeat || e.target !== document.body || confirm || leavingSeat || connection || kicking || showPlayers || !playing) return;
     e.preventDefault();
     host.pause();
   }
@@ -70,9 +72,12 @@
       {#if playing}
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v?.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v?.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v?.phase === 'vote' ? 'Shows the votes so far now' : 'Moves on without waiting for the timer'}>{v?.phase === 'vote' ? 'Reveal' : v?.last ? 'Results' : 'Next'}</Button>
+        {#if !fixed && host.localPid}
+          <Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Step out of the game; this screen stays open so everyone else can keep playing">Leave seat</Button>
+        {/if}
         <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
       {/if}
-      {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
+      {#if !fixed && game}<NewPhone link={host.link} players={game.players.filter((p) => p.pid !== host.localPid)} />{/if}
       <HowTo><Rules /></HowTo>
       {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
     </div>
@@ -85,7 +90,8 @@
     {#if v.phase === 'lobby'}
       <HostLobby {v} {code} demo={!!fixed} {brokerChanged} online={fixed ? undefined : host.online} onkick={fixed ? undefined : askKick} onrebroker={rebroker} />
     {:else}
-      <HostStage {v} online={fixed ? undefined : host.online}
+      <HostStage {v} localView={localV} localPid={fixed ? null : host.localPid} online={fixed ? undefined : host.online}
+        onvote={fixed ? undefined : (side) => host.voteLocal(side)}
         onnext={() => { if (!fixed) host.skip(); }} onagain={() => { if (!fixed) host.rematch(); }} onclose={() => (confirm = true)} />
     {/if}
   {:else}<p>{host.link.elsewhere ? ELSEWHERE : 'Opening room…'}</p>{/if}
@@ -98,13 +104,22 @@
     <Button variant="secondary" onclick={() => (confirm = false)}>{playing ? 'Keep playing' : 'Stay'}</Button>
   </Popup>
 {/if}
+{#if leavingSeat}
+  <Popup title="Leave your seat?" onclose={() => (leavingSeat = false)}>
+    <p>Your vote stops counting while you’re out. This screen stays open so everyone else can keep playing.</p>
+    <Button variant="danger" onclick={() => { host.leaveLocal(); leavingSeat = false; }}>Leave seat</Button>
+    <Button variant="secondary" onclick={() => (leavingSeat = false)}>Keep playing</Button>
+  </Popup>
+{/if}
 {#if connection}<Connection onclose={() => (connection = false)} onchange={rebroker} />{/if}
 {#if showPlayers && v}
+  {@const others = v.players.filter((p) => p.pid !== host.localPid)}
   <Popup title="Players" onclose={() => (showPlayers = false)}>
     <p>A removed player’s vote stops counting. They can’t rejoin this room.</p>
-    {#each v.players as p (p.pid)}
+    {#each others as p (p.pid)}
       <Button size="sm" variant="secondary" onclick={() => { showPlayers = false; askKick(p.pid); }}>Remove {p.name}</Button>
     {/each}
+    {#if !others.length}<p class="muted">No other players to remove.</p>{/if}
   </Popup>
 {/if}
 {#if kicking}

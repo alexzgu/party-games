@@ -2,7 +2,7 @@
 
 A small Cloudflare Worker that lets a friend use Fizzwick the Wizard by typing the party's
 magic words where the app asks for them (Settings, or any make page), instead of opening an
-invite link. The phone gets a 30-day pass; the Anthropic key stays on the server. Invite links
+invite link. The phone gets a 30-day pass. Signing and provider secrets stay on the server. Invite links
 keep working as before, with their own key.
 
 What it does:
@@ -14,11 +14,12 @@ What it does:
   of them is a magic word. A repeated word counts once; past 12 guesses the rest are ignored.
   A phrase of several words in the secret still works when typed whole, but never by one of its
   words.
-- `POST /v1/messages` acts like the Anthropic API for the app: it checks the pass, allows only
+- `POST /v1/messages` acts like the Anthropic API for cached app versions (503 without an Anthropic key): it checks the pass, allows only
   what the app sends (the models in `src/lib/wizard.ts`, plain text, at most 8,000 output
   tokens, at most 64 KB, no betas and no model fallback, so each request is one model run),
   counts the request against the daily allowance, then forwards it with the server's key
   (never following a redirect) and streams the answer back.
+- `POST /v1/generate` streams a provider-neutral response from Anthropic or OpenAI using the same pass.
 - `/library/…` is the Community pack library (below).
 - Everything else is 404. Only the published site and local dev may call it from a browser.
 - It logs nothing: no words, passes, keys or request bodies.
@@ -61,12 +62,26 @@ within hours, a common word much sooner; two dice words typed whole (about 60 mi
 take up to about two months; three (about 470 billion) over a thousand years.
 
 The per-phone cap is soft: saying the words again gives a fresh pass with a fresh 60, which is
-why right phrases are capped per address and the party-wide 300 limits requests. It is not a
-money cap: the Anthropic workspace spend limit (setup step 2) is. Only answers known to cost
-nothing are given back (the API refused the request, a 4xx, or was overloaded, a 529), on the
-day they were reserved only; a connection that failed after sending, or another 5xx, stays
-counted, since the API may have run it. A party on one Wi-Fi shares one address, hence the
-room for 20.
+why right phrases are capped per address and the party-wide 300 limits requests. A party on one
+Wi-Fi shares one address, hence the room for 20.
+
+Both generation routes also reserve `ceil(raw request bytes / 4) + max_tokens` before making an
+upstream call. The per-UTC-day token buckets are independent:
+
+| Bucket | Token allowance |
+|---|---:|
+| `anthropic` (both generation routes) | 3,600,000 |
+| `openai_flagship` | 500,000 |
+| `openai_mini` | 4,000,000 |
+| `openai_shared_flagship` | 220,000 |
+| `openai_shared_mini` | 2,200,000 |
+
+A request that cannot fit an eligible bucket returns 429 with `x-wizard-reason: party`. The
+reservation is refunded along with the request slot for an upstream 4xx or 529, on its original
+UTC day only. Successful or interrupted streams, connection failures, redirects, and other 5xx
+responses keep their reservations. Provider-reported usage does not reconcile the estimate. This
+is neither an exact tokenizer nor a guarantee of free traffic or a dollar cap. Use provider-side
+spending controls and review usage, especially if a project is used outside this Worker.
 
 Refused guesses and requests write nothing to the counters' storage. On the free plan,
 Cloudflare caps a whole account's Worker requests (100,000 a day) and Durable Object requests
@@ -74,13 +89,44 @@ and writes per day, resetting at 00:00 UTC; someone sending that much traffic st
 for everyone until then, passes included. Nothing in the Worker prevents that; the Workers
 Paid plan, or turning the wizard off, does.
 
+## Provider-neutral generation
+
+For `POST /v1/generate`, send a magic-words pass in `Authorization: Bearer <pass>` or `x-api-key`. The JSON body is at most
+64 KiB and accepts only these fields: `tier` (required, `fast` or `thorough`), `provider` (optional,
+`auto`, `anthropic`, or `openai`), `private` (optional boolean), `system` (optional plain string),
+`messages` (1–8 `{role, content}` turns, with `user` or `assistant` and string content),
+`max_tokens` (1–8,000), and `stream` (must be true).
+
+Auto tries the configured `DEFAULT_PROVIDER` first, or Anthropic first if no valid default is
+set. Within OpenAI, only requests explicitly marked `private: false` try the shared key first,
+then the regular key; omitting `private` fails closed to `private: true`.
+An exhausted bucket falls through to the next eligible key or provider without spending a
+request slot. On `/v1/generate`, pre-stream provider failures (401, 403, 429, 500, 502, 503, 529,
+or a network error) refund the reservation and fail over to the next eligible target in order;
+an explicit provider choice stays within that provider, and upstream 400 returns a sanitized 400
+without failing over.
+
+Set `private: true` (or omit `private`) **before generation** for content that must never use the
+shared-traffic project. It can use only a non-shared provider key. If the selected provider has no
+eligible key, the Worker returns 503. `OPENAI_SHARED_API_KEY` and `OPENAI_API_KEY` **must come
+from two separate OpenAI projects** (one with data sharing enabled, one with data sharing
+disabled), because the Worker can only verify that the two key strings are distinct. Provider
+selection does not publish anything to Community.
+
+Anthropic uses `claude-sonnet-5-5` or `claude-opus-5-5` with low effort. OpenAI defaults to
+`gpt-5.4-mini` or `gpt-5.4` and uses the mini bucket for model names with a `mini` component,
+otherwise the flagship bucket. Successful responses stream SSE events: `delta` carries
+`{"text":"..."}`, `done` carries `{"stop":"done"}`, `{"stop":"cut"}`, or `{"stop":"refusal"}`,
+and `error` carries a generic `{"message":"..."}` without upstream details. The response exposes
+`x-wizard-provider` and, only for the shared key, `x-wizard-shared: 1`. Upstream 401/403 become
+502 so the client does not discard a valid party pass.
+
 ## The Community library
 
-Packs Fizzwick makes on a phone with a pass are published here automatically, and a player can
+Packs saved with Community sharing enabled can be published here with a pass, and a player can
 share any of their own packs by hand from its editor (with a pass, through the same publish
 route); anyone can browse them, preview one and import it; starring needs a pass. They are kept for good, in a second
-SQLite-backed Durable Object, `Library` (`src/libraryObject.ts`, migration `v2`; the counters'
-`Limits` object is untouched). It stores each pack's game, name, description, item count, items,
+SQLite-backed Durable Object, `Library` (`src/libraryObject.ts`, migration `v2`). It stores each pack's game, name, description, item count, items,
 times, stars, a hidden flag and the sharing phone's username (when it sent a good one), plus a one-way label of the pass that published it and that
 phone's id for the pack (so an "Add more" updates the same entry); stars are kept as
 (pack, pass label) pairs, one per pass per pack. Nothing else about the phone is stored.
@@ -89,10 +135,22 @@ phone's id for the pack (so an "Add more" updates the same entry); stars are kep
 |---|---|---|
 | `POST /library/packs` | pass | Publish `{game, name, blurb, localId, items, extra, username}`, or update the entry this pass made with that `localId`. Other fields are ignored. `game`: forehead, dial, gibberish, quick, quiz, taboo, snark, brawl, hand, sketch, rather, trivia or likely (`LIBRARY.games` in `src/library.ts`); name 1–60 characters, description up to 140; items rebuilt from that game's own fields only (`src/lib/libraryShape.ts`, shared with the app; anything else is dropped), at most 400 (Big Board: 8 categories of 10 tiles) and 64 KB with `extra` (a Heads Down. icon, kept only when it is exactly one character of at most 32 UTF-16 units, `src/lib/icon.ts`; Snark Tank stock answers for its own prompts and finals of exactly three house lines, both checked). A broken item is a 400. `username` is optional: control and invisible characters dropped, spaces collapsed and trimmed, then kept only when 1–24 characters (`src/lib/usernameShape.ts`, shared with the app); anything else (missing, not text, too long, empty) is dropped, never a reason to refuse the pack. An update stores the username it was sent with. |
 | `GET /library/packs?game=&q=&sort=stars\|new&page=` | anyone | 30 a page, hidden packs left out: id, game, name, description, count, stars, times, `username` (only on packs that have one), and `more`. `q` matches the name or description (never the username) (any case, plain text), looking through the first 2,000 packs of the order; pages stop at 100. Most stars first, newest among equals; `sort=new` newest first. With a pass, each pack also says whether that pass starred it. |
+| `GET /library/catalog?game=<id>` | anyone | Up to 150 visible packs for one supported game. Returns `{packs: [...]}` with only `id`, `game`, `name`, `blurb`, `stars`, and `count`. Most stars first, then newest, then id. |
 | `GET /library/packs/:id` | anyone | The whole pack, for preview and import, with its `username` when it has one. |
 | `POST` / `DELETE /library/packs/:id/star` | pass | Star it, or take the star back; answers the new count. The same vote again writes nothing. |
 | `GET /library/export?after=` | anyone | Every pack not hidden, with its items (and username, when it has one), for your backups (everything in it is public anyway), 16 a page in the order they were first shared: `{"packs": [...], "next": "<cursor>"}`; ask again with `after=<next>` until `next` is `null`. A page stays near 1 MB at most. |
-| `POST /library/packs/:id/hide` | `LIBRARY_ADMIN` | Body exactly `{"hidden": true}`, or `{"hidden": false}` to show it again; any other body changes nothing (over 256 bytes: 413). |
+| `POST /library/packs/:id/hide` | `LIBRARY_ADMIN` | Body with `{"hidden": true}`, or `{"hidden": false}` to show it again. A missing or non-boolean `hidden` changes nothing (over 256 bytes: 413). |
+
+The 13 shareable games are Heads Down. (`forehead`), Spectrum (`dial`), Inn Co Hear Ant
+(`gibberish`), Brain Freeze (`quick`), Big Board (`quiz`), Don't Say It (`taboo`), Snark Tank
+(`snark`), Doodle Brawl (`brawl`), Bad Hand (`hand`), Sketchy (`sketch`), Would You Rather
+(`rather`), Smarty Pants (`trivia`), and Most Likely To (`likely`).
+
+Anonymous, non-search list reads (`q` empty) are cached at the edge for 60 seconds; search
+queries (`q` non-empty) and list requests carrying either credential header bypass the cache and
+return `no-store`. `/library/catalog` is strictly unpersonalized and is cached for all callers
+(`public, max-age=60, s-maxage=300`), and hiding or unhiding a pack purges that game's catalog
+cache entry. Writes return `no-store`. Direct pack reads and exports are not edge-cached.
 
 Limits: 40 publishes (new or updated) per pass per UTC day, and 600 per day from everyone
 together; past either the server answers 429 with `x-wizard-reason: library`. A pass label is
@@ -130,8 +188,8 @@ bash -c 'IFS= read -rsp "LIBRARY_ADMIN: " s; echo; printf "Authorization: Bearer
 
 Put the server's address for SERVER and the pack's id for PACK. It asks for the secret without showing it, so it stays out of the shell history and the list of running commands.
 Put `{\"hidden\": false}` there instead to show it again. Without the secret, every hide is refused. A hidden
-pack disappears from the list, the preview and the export, and stays hidden when its phone
-updates it.
+pack disappears immediately from the preview and export, then from cached lists and catalogs
+as they expire. It stays hidden when its phone updates it.
 
 ## Setting it up (the owner, once)
 
@@ -139,7 +197,7 @@ No secret ever goes into this repo or to an AI chat. You type them into Cloudfla
 
 1. **Cloudflare account.** Sign up free at <https://dash.cloudflare.com/sign-up>. The free
    Workers plan is enough.
-2. **A separate Anthropic key with a spending cap.** In the Claude Console
+2. **For Anthropic, use a separate key with a spending cap.** In the Claude Console
    (<https://platform.claude.com>): Settings → Workspaces → Create workspace (e.g. "Party Box
    wizard"). Open that workspace's limits and set a monthly spend limit you are happy to lose
    (e.g. $10). Then Settings → API keys → Create key, and pick that workspace. Copy the key into
@@ -154,10 +212,22 @@ No secret ever goes into this repo or to an AI chat. You type them into Cloudfla
    ```
 
    It prints the server's address, like `https://jerkbox-wizard.<your-name>.workers.dev`.
-4. **Add the two secrets.** In the Cloudflare dashboard: Workers & Pages → `jerkbox-wizard` →
+4. **Configure secrets and provider settings.** In the Cloudflare dashboard: Workers & Pages → `jerkbox-wizard` →
    Settings → Variables and Secrets → Add. Choose type **Secret** each time:
-   - `ANTHROPIC_API_KEY`: the key from step 2.
+   - `SESSION_SECRET`: a long random signing secret for passes and phrase IDs. If unset, the
+     Worker falls back to `ANTHROPIC_API_KEY` for compatibility, never an OpenAI key.
+   - `ANTHROPIC_API_KEY`: optional key from step 2, required to support cached apps using
+     `/v1/messages`.
+   - `OPENAI_API_KEY`: optional OpenAI key from a project with data sharing disabled (must be a
+     **separate OpenAI project** from `OPENAI_SHARED_API_KEY`, since the Worker can only verify
+     they are distinct key strings).
+   - `OPENAI_SHARED_API_KEY`: optional key from a separate OpenAI project enrolled in complimentary
+     shared-traffic tokens. Prompts sent through it are shared with OpenAI for training or
+     evaluation. Leave it unset if that is not acceptable.
    - `PARTY_PHRASES`: the magic words, one per line, or several on one line separated by commas (see below). A single word works: it matches any one word a friend types. Case and punctuation don't matter.
+
+   Optional plain variables: `DEFAULT_PROVIDER` (`anthropic` or `openai`),
+   `OPENAI_MODEL_FAST`, and `OPENAI_MODEL_THOROUGH`.
 
    Save and deploy. (Or in your own terminal: `npx wrangler@4.165.0 secret put ANTHROPIC_API_KEY`,
    which asks for the value without showing it. The phrase list has several lines, so the
@@ -184,14 +254,17 @@ in it. They are also easy for a script to find (see above). For words that must 
 Edit `PARTY_PHRASES` in the dashboard (Variables and Secrets → edit → save and deploy). Phones
 that came in with a removed phrase stop working on their next request and are told "The magic
 words have changed. Ask the host for the new ones." A pass older than 30 days gets "Fizzwick's
-pass expired. Say the magic words again." Replacing `ANTHROPIC_API_KEY` ends every pass at once
-(passes are signed with a key made from it), but the words stay the same: each phone is told
-"Fizzwick forgot this phone. Say the magic words again.", forgets its pass, and the
-same words give it a new one.
+pass expired. Say the magic words again." Changing the effective signing
+secret ends all existing passes, whether that means setting or rotating `SESSION_SECRET` or
+rotating the fallback Anthropic key. Phones must say the words again. The new pass has a new
+Community identity, so it does not inherit old stars or ownership. When `SESSION_SECRET` is
+set, rotating either provider key does not affect passes. If a migration must preserve existing
+passes, keeping exactly the prior signing material preserves the HMAC keys. A fresh independent
+secret is preferred when a one-time redemption is acceptable.
 
 ## When the app changes
 
-The server takes its model list and token cap from `src/lib/wizard.ts` when it is
+The legacy Messages route takes its model list and token cap from `src/lib/wizard.ts` when it is
 deployed. After those change (e.g. a new effort level), run `npx wrangler@4.165.0 deploy` again
 from this folder, or the new choice gets "That model is not available here."
 
@@ -216,8 +289,8 @@ address to `ALLOWED_ORIGINS` in `wrangler.toml` and redeploy.
   Durable Object storing packs and stars in SQLite), `phrase.ts` (normalising, splitting a try into guesses, matching), `token.ts`, `validate.ts`, `http.ts` (CORS,
   errors), `address.ts` (which address and network a guess counts against, from
   `cf-connecting-ip`, stored only as one-way labels), `limits.ts` (pure counters),
-  `limitsObject.ts` (the Durable Object storing them; it runs one request at a time, so each
-  check-and-count is atomic).
+  `providers.ts` (provider selection, adapters and SSE normalization), and `limitsObject.ts`
+  (Durable Object storing counters with atomic check-and-count).
 - Checks from the repo root: `npm run worker:check` (types) and `npm test` (the worker's tests
   run with the app's, against a fake env, fake key and fake phrases, with no network; the
   library runs on Node's own in-memory SQLite in place of the Durable Object's).
@@ -226,7 +299,7 @@ address to `ALLOWED_ORIGINS` in `wrangler.toml` and redeploy.
   `x-api-key: <server key>` and drops the phone's pass.
 - On 401 and 429 from its own checks the server sets `x-wizard-reason` (401: `expired`,
   `revoked`, `invalid`; 429: `guesses`, `redeems`, `phone`, `party`, `library`) so the app can say which
-  it was. A 429 from Anthropic itself is passed on without one, and the app says Fizzwick is
+  it was. A 429 from an upstream provider carries no reason header, and the app says Fizzwick is
   busy, not that the allowance is used up. Only `revoked`
   means the words changed; `invalid` (a pass signed with a replaced key, or junk) and `expired`
   mean "say the words again".
