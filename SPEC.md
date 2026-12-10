@@ -918,7 +918,7 @@ preview, past its list too) and ticks the new pack, as before.
   packs of its own, Export my packs), with a line under them saying how an import or export went.
   Pack tiles omit descriptions (blurb-only search matches show as the hit line), render local
   thumbnails full-bleed behind a dark scrim with an independent emoji badge (44 px leading square
-  in rows), and group custom and built-in packs under collapsible "Your packs" / "Built-in" headers
+  in rows), and group custom and built-in packs under collapsible "Custom" / "Base" headers
   when both exist under Suggested sort. The menu grows out of "⋯" upward (downward when there is
   more room below), over everything. A tap
   outside, Escape or choosing closes it, with focus back on the button; it is a proper menu

@@ -29,6 +29,18 @@
   const byId = $derived(new Map(entries.map((pack) => [pack.id, pack])));
   let prompt = $state('');
   let offset = $state(0);
+  let promptEl = $state<HTMLTextAreaElement | null>(null);
+
+  function growPrompt() {
+    if (!promptEl) return;
+    promptEl.style.height = 'auto';
+    promptEl.style.height = `${Math.min(promptEl.scrollHeight, 168)}px`;
+  }
+
+  $effect(() => {
+    void prompt;
+    growPrompt();
+  });
   const ranked = $derived(localRecommendations(game, entries, past, prompt, entries.length));
   const offline = $derived.by(() => {
     const fresh = ranked.filter((p) => !playsFor(byId.get(p.id)!, counts));
@@ -160,8 +172,17 @@
 
   {#if configured}
     <form onsubmit={(e) => { e.preventDefault(); void ask(); }}>
-      <input type="text" aria-label="What are you in the mood for?" placeholder="e.g. not League, or similar vibe to Touhou"
-        bind:value={prompt} maxlength="240" oninput={() => offset = 0} />
+      <textarea
+        bind:this={promptEl}
+        rows="2"
+        aria-label="What are you in the mood for?"
+        placeholder="e.g. not League, or similar vibe to Touhou"
+        bind:value={prompt}
+        maxlength="240"
+        enterkeyhint="send"
+        oninput={() => { offset = 0; growPrompt(); }}
+        onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(); } }}
+      ></textarea>
       <div class="chips">
         {#each chips as chip (chip)}
           <button type="button" aria-pressed={prompt === chip} onclick={() => { prompt = chip; offset = 0; }}>{chip}</button>
@@ -221,8 +242,12 @@
   small { display: block; color: var(--text-faint); }
   p { color: var(--text-dim); font-size: 0.88rem; margin: 0; }
   [aria-live] p { margin: var(--s-2) 0; }
-  input, button { color: var(--text); border: 1px solid var(--line); background: var(--overlay); min-height: var(--tap-min); }
-  input { width: 100%; border-radius: var(--r-md); padding: 0 var(--s-3); font: inherit; font-size: max(16px, 1rem); }
+  textarea, button { color: var(--text); border: 1px solid var(--line); background: var(--overlay); min-height: var(--tap-min); }
+  textarea {
+    width: 100%; border-radius: var(--r-md); padding: var(--s-2) var(--s-3);
+    font: inherit; font-size: max(16px, 1rem); line-height: 1.35;
+    resize: none; overflow-y: auto; max-height: 168px;
+  }
   button { border-radius: var(--r-pill); padding: 0 var(--s-2); flex: none; font-size: 0.85rem; }
   button[aria-pressed='true'] { border-color: var(--accent); }
 </style>

@@ -263,10 +263,10 @@
     <div class="sec">
       <button type="button" class="sec-head" aria-expanded={!collapsed.mine} onclick={() => (collapsed.mine = !collapsed.mine)}>
         <span class="chev" aria-hidden="true">{collapsed.mine ? '▸' : '▾'}</span>
-        <span>Your packs ({mineHits.length}){#if collapsed.mine && minePicked} · {minePicked} picked{/if}</span>
+        <span>Custom ({mineHits.length}){#if collapsed.mine && minePicked} · {minePicked} picked{/if}</span>
       </button>
       {#if !collapsed.mine}
-        <ul class="items" class:rows role={single ? 'radiogroup' : 'list'} aria-label="Your packs">
+        <ul class="items" class:rows role={single ? 'radiogroup' : 'list'} aria-label="Custom packs">
           {#each mineHits as { entry: e, hit } (e.id)}{@render packItem(e, hit)}{/each}
           {@render makeItem()}
         </ul>
@@ -275,10 +275,10 @@
     <div class="sec">
       <button type="button" class="sec-head" aria-expanded={!collapsed.builtin} onclick={() => (collapsed.builtin = !collapsed.builtin)}>
         <span class="chev" aria-hidden="true">{collapsed.builtin ? '▸' : '▾'}</span>
-        <span>Built-in ({builtinHits.length}){#if collapsed.builtin && builtinPicked} · {builtinPicked} picked{/if}</span>
+        <span>Base ({builtinHits.length}){#if collapsed.builtin && builtinPicked} · {builtinPicked} picked{/if}</span>
       </button>
       {#if !collapsed.builtin}
-        <ul class="items" class:rows role={single ? 'radiogroup' : 'list'} aria-label="Built-in packs">
+        <ul class="items" class:rows role={single ? 'radiogroup' : 'list'} aria-label="Base packs">
           {#each builtinHits as { entry: e, hit } (e.id)}{@render packItem(e, hit)}{/each}
         </ul>
       {/if}
