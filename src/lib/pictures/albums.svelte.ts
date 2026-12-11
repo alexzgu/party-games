@@ -2,6 +2,8 @@
 // STRICT PRIVACY INVARIANT: never integrates with library.ts, packfile.ts, or WebRTC.
 // PictureItem objects returned by `toItems()` carry only `{ kind: 'photo', albumId, itemId }`
 // references — never raw `data:` bytes.
+import { databaseOpener, idbRead, idbTransaction } from '../idb';
+import { reportPictureQuota } from '../quota';
 import type { PictureItem } from './types';
 
 /** Maximum length of a stored photo data URL (~165 KB decoded), matching cardPics.svelte.ts. */
@@ -170,136 +172,91 @@ export function memoryAlbumBackend(): AlbumBackend & {
 }
 
 function idbBackend(idb: IDBFactory): AlbumBackend {
-  let dbPromise: Promise<IDBDatabase | null> | null = null;
-  const open = (): Promise<IDBDatabase | null> =>
-    (dbPromise ??= new Promise((resolve) => {
-      try {
-        const req = idb.open(DB_NAME, DB_VERSION);
-        req.onupgradeneeded = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains(ALBUMS_STORE)) db.createObjectStore(ALBUMS_STORE, { keyPath: 'id' });
-          if (!db.objectStoreNames.contains(PHOTOS_STORE)) db.createObjectStore(PHOTOS_STORE);
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-        req.onblocked = () => resolve(null);
-      } catch {
-        resolve(null);
-      }
-    }));
-
-  async function read<T>(
-    storeName: string,
-    fallback: T,
-    make: (s: IDBObjectStore) => IDBRequest,
-    pick: (r: unknown) => T,
-  ): Promise<T> {
-    const db = await open();
-    if (!db) return fallback;
-    return new Promise<T>((resolve) => {
-      try {
-        const tx = db.transaction(storeName, 'readonly');
-        const req = make(tx.objectStore(storeName));
-        let value = fallback;
-        req.onsuccess = () => { value = pick(req.result); };
-        tx.oncomplete = () => resolve(value);
-        tx.onerror = () => resolve(fallback);
-        tx.onabort = () => resolve(fallback);
-      } catch {
-        resolve(fallback);
-      }
-    });
-  }
+  const open = databaseOpener(() => idb, DB_NAME, DB_VERSION, (db) => {
+    if (!db.objectStoreNames.contains(ALBUMS_STORE)) db.createObjectStore(ALBUMS_STORE, { keyPath: 'id' });
+    if (!db.objectStoreNames.contains(PHOTOS_STORE)) db.createObjectStore(PHOTOS_STORE);
+  });
 
   async function txWrite<T>(
     fallback: T,
     fn: (
       albumsStore: IDBObjectStore,
       photosStore: IDBObjectStore,
-      tx: IDBTransaction,
       setResult: (v: T) => void,
+      onSuccess: (req: IDBRequest, work: () => void) => void,
     ) => void,
   ): Promise<T> {
     const db = await open();
     if (!db) return fallback;
-    return new Promise<T>((resolve) => {
-      let result = fallback;
-      try {
-        const tx = db.transaction([ALBUMS_STORE, PHOTOS_STORE], 'readwrite');
-        tx.oncomplete = () => resolve(result);
-        tx.onerror = () => resolve(fallback);
-        tx.onabort = () => resolve(fallback);
-        try {
-          fn(tx.objectStore(ALBUMS_STORE), tx.objectStore(PHOTOS_STORE), tx, (v) => { result = v; });
-        } catch {
-          try { tx.abort(); } catch { /* Already aborting. */ }
-          resolve(fallback);
-        }
-      } catch {
-        resolve(fallback);
-      }
+    return idbTransaction<T>(db, [ALBUMS_STORE, PHOTOS_STORE], 'readwrite', (tx, result, abort) => {
+      result(fallback);
+      fn(tx.objectStore(ALBUMS_STORE), tx.objectStore(PHOTOS_STORE), result, (req, work) => {
+        req.onsuccess = () => {
+          try { work(); } catch (error) { abort(error); }
+        };
+      });
     });
   }
 
   return {
-    getAllAlbums: () => read<unknown[]>(ALBUMS_STORE, [], (s) => s.getAll(), (r) => (Array.isArray(r) ? r : [])),
+    getAllAlbums: () => idbRead<unknown[]>(open, ALBUMS_STORE, (s) => s.getAll()),
     putAlbum: (album) =>
-      txWrite<boolean>(false, (albumsStore, _photosStore, _tx, setResult) => {
+      txWrite<boolean>(false, (albumsStore, _photosStore, setResult) => {
         albumsStore.put(album);
         setResult(true);
       }),
-    getPhoto: (key) => read<unknown>(PHOTOS_STORE, undefined, (s) => s.get(key), (r) => r),
+    getPhoto: (key) => idbRead<unknown>(open, PHOTOS_STORE, (s) => s.get(key)),
     renameAlbum: (id, name, updated) =>
-      txWrite<PhotoAlbum | null>(null, (albumsStore, _photosStore, tx, setResult) => {
+      txWrite<PhotoAlbum | null>(null, (albumsStore, _photosStore, setResult, onSuccess) => {
         const req = albumsStore.get(id);
-        req.onsuccess = () => {
+        onSuccess(req, () => {
           const cur = validAlbum(req.result);
-          if (!cur) { tx.abort(); return; }
+          if (!cur) return;
           const next: PhotoAlbum = { ...cur, name, updated };
           albumsStore.put(next);
           setResult(next);
-        };
+        });
       }),
     addItem: (albumId, item, dataUrl, updated) =>
-      txWrite<PhotoAlbum | null>(null, (albumsStore, photosStore, tx, setResult) => {
+      txWrite<PhotoAlbum | null>(null, (albumsStore, photosStore, setResult, onSuccess) => {
         const req = albumsStore.get(albumId);
-        req.onsuccess = () => {
+        onSuccess(req, () => {
           const cur = validAlbum(req.result);
-          if (!cur) { tx.abort(); return; }
+          if (!cur) return;
           const next: PhotoAlbum = { ...cur, updated, items: [...cur.items, item] };
           photosStore.put(dataUrl, photoKey(albumId, item.id));
           albumsStore.put(next);
           setResult(next);
-        };
+        });
       }),
     removeItem: (albumId, itemId, updated) =>
-      txWrite<PhotoAlbum | null>(null, (albumsStore, photosStore, tx, setResult) => {
+      txWrite<PhotoAlbum | null>(null, (albumsStore, photosStore, setResult, onSuccess) => {
         const req = albumsStore.get(albumId);
-        req.onsuccess = () => {
+        onSuccess(req, () => {
           const cur = validAlbum(req.result);
-          if (!cur) { tx.abort(); return; }
+          if (!cur) return;
           const items = cur.items.filter((i) => i.id !== itemId);
-          if (items.length === cur.items.length) { tx.abort(); return; }
+          if (items.length === cur.items.length) return;
           const next: PhotoAlbum = { ...cur, updated, items };
           photosStore.delete(photoKey(albumId, itemId));
           albumsStore.put(next);
           setResult(next);
-        };
+        });
       }),
     removeAlbum: (id) =>
-      txWrite<boolean>(false, (albumsStore, photosStore, _tx, setResult) => {
+      txWrite<boolean>(false, (albumsStore, photosStore, setResult, onSuccess) => {
         albumsStore.delete(id);
         if (typeof IDBKeyRange !== 'undefined' && typeof IDBKeyRange.bound === 'function') {
           photosStore.delete(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`));
         } else {
           const prefix = `${id}:`;
           const curReq = photosStore.openCursor();
-          curReq.onsuccess = () => {
+          onSuccess(curReq, () => {
             const cursor = curReq.result;
             if (!cursor) return;
             if (typeof cursor.key === 'string' && cursor.key.startsWith(prefix)) cursor.delete();
             cursor.continue();
-          };
+          });
         }
         setResult(true);
       }),
@@ -352,20 +309,21 @@ class AlbumStore {
   async load(): Promise<PhotoAlbum[]> {
     if (this._loaded) return this._list;
     if (this.loadPromise) return this.loadPromise;
-    this.loadPromise = (async () => {
+    const attempt = Promise.resolve().then(async () => {
       try {
         const raw = await store().getAllAlbums();
+        if (this.loadPromise !== attempt) return this._list;
         const parsed = raw.map(validAlbum).filter((a): a is PhotoAlbum => a !== null);
         this._list = sortAlbums(parsed);
-      } catch {
-        this._list = [];
-      } finally {
         this._loaded = true;
-        this.loadPromise = null;
+      } catch {
+        // Leave the cache intact and retry on the next load.
+      } finally {
+        if (this.loadPromise === attempt) this.loadPromise = null;
       }
       return this._list;
-    })();
-    return this.loadPromise;
+    });
+    return (this.loadPromise = attempt);
   }
 
   private replace(album: PhotoAlbum): void {
@@ -373,7 +331,7 @@ class AlbumStore {
     this._list = sortAlbums([...rest, album]);
   }
 
-  async create(name: string): Promise<PhotoAlbum | null> {
+  async create(name: string, report?: (message: string) => void): Promise<PhotoAlbum | null> {
     const clean = cleanText(name, ALBUM_NAME_MAX);
     if (!clean) return null;
     await this.load();
@@ -381,8 +339,8 @@ class AlbumStore {
     let ok = false;
     try {
       ok = await store().putAlbum(album);
-    } catch {
-      ok = false;
+    } catch (error) {
+      reportPictureQuota(error, report);
     }
     if (!ok) return null;
     askPersist();
@@ -390,15 +348,15 @@ class AlbumStore {
     return album;
   }
 
-  async rename(id: string, name: string): Promise<boolean> {
+  async rename(id: string, name: string, report?: (message: string) => void): Promise<boolean> {
     const clean = cleanText(name, ALBUM_NAME_MAX);
     if (!id || !clean) return false;
     await this.load();
     let next: PhotoAlbum | null = null;
     try {
       next = await store().renameAlbum(id, clean, Date.now());
-    } catch {
-      next = null;
+    } catch (error) {
+      reportPictureQuota(error, report);
     }
     if (!next) return false;
     askPersist();
@@ -420,7 +378,7 @@ class AlbumStore {
     return true;
   }
 
-  async addItem(albumId: string, input: AddAlbumItemInput): Promise<AlbumItem | null> {
+  async addItem(albumId: string, input: AddAlbumItemInput, report?: (message: string) => void): Promise<AlbumItem | null> {
     if (!albumId || !isPhotoDataUrl(input.dataUrl)) return null;
     const answer = cleanText(input.answer, ANSWER_MAX);
     if (!answer) return null;
@@ -436,8 +394,8 @@ class AlbumStore {
     let next: PhotoAlbum | null = null;
     try {
       next = await store().addItem(albumId, item, input.dataUrl, Date.now());
-    } catch {
-      next = null;
+    } catch (error) {
+      reportPictureQuota(error, report);
     }
     if (!next) return null;
     askPersist();

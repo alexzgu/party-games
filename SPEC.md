@@ -12,7 +12,8 @@ the home screen, and works offline once loaded. Names shown to players live in
   action per screen, big type, plain words.
 - **Robust**: never loses a game in progress (state saved to localStorage, resumes after a
   reload), never crashes mid-round, degrades quietly when a feature is missing (no motion →
-  tap controls, no vibration → sound only, no key → built-in packs only). Chrome on Android
+  tap controls, no vibration → sound only). Without wizard access players can still make packs
+  by hand or paste them. Fix and Fact-check offer the magic words. Chrome on Android
   never vibrates while the phone is on silent. Settings words the Sound and Vibration notes for
   this device only (`lib/device`: iPhone, iPad, Android or other, from the browser's own report;
   used for wording only, never for play), and the tilt check names it ("browser tab on iPhone").
@@ -106,10 +107,8 @@ Three routes, in the order the owner chose to rely on them:
    history at once (`replaceState` to `#/`), and says "Fizzwick the Wizard has moved in on this
    phone."; a link whose key does not look like an Anthropic key (`sk-ant-`, 20–300 of
    `[A-Za-z0-9_-]`) says it is broken and stores nothing. The phone calls the API directly.
-   Each make page shows "How hard Fizzwick tries" (`WizardEffort`) next to the request and the
-   make button, when the phone has a key: 🥱 Half-asleep (Haiku 5.5), ☕ Had his coffee (Sonnet
-   5.5), 🔮 Full beard power (Opus 5.5, the default), kept in `settings.model`; an unknown stored
-   id uses Opus. Without a key or pass the magic-words box (`MagicWords`) appears wherever the
+   Wizard effort is Fast or Thorough (the default). The phone and Worker share model defaults in
+   `src/lib/wizard.ts`. Without a key or pass the magic-words box (`MagicWords`) appears wherever the
    wizard is wanted: Settings and in place of the wizard's form on every make page.
    `streamLines()` hands each line over as soon as it is complete; items stream into `Triage`;
    "More" sends the items already kept so the wizard avoids repeats.
@@ -118,17 +117,16 @@ Three routes, in the order the owner chose to rely on them:
    in their own words, never a title: one box labelled "Tell Fizzwick what you want", three lines
    that grow, at most 300 characters (a quiet "N characters left" only in the last 60), Enter adds
    a line and the make button starts him, with a placeholder per game showing a descriptive request
-   ("e.g. French pastries you'd find in a Paris bakery, nothing too obscure"); nothing on that form
-   calls it a theme, topic, title or name. The prompt carries the whole request ("The player asks
-   for: …"). The pack's name is its own "Pack name" field on the review screen (Big Board: the
-   board's name in its editor). Fizzwick suggests it in the same reply, no extra request: the
-   prompt asks him to start with one line "Name: …", the only exception to the game's output
-   rules. Only the reply's first line can be the name, and only with a colon after "Name" or
+   ("e.g. French pastries you'd find in a Paris bakery, nothing too obscure"). The prompt carries
+   the whole request. A separate optional "Pack name" field (`PackNameField ahead`) takes a name
+   before generation. A typed name wins and skips the name request. With the field blank on a
+   fresh pack, Fizzwick can suggest a name in the same reply. Only the reply's first line can be
+   the name, and only with a colon after "Name" or
    "Pack name" and a good name in it (1–4 words, at most 40 characters, a letter, no commas or
    bars), put in Title Case; that line is lifted out and never shown or kept as an item. Any other
    first line, and every later line whatever it looks like ("Name-Brand Snacks", a card for the
-   word "Name"), goes to the game's own reader as usual. Every review of Fizzwick's pack starts
-   with a name in the field: until his comes, or when it is missing or bad, a short name from the
+   word "Name"), goes to the game's own reader as usual. When Fizzwick is asked to name a pack,
+   the field starts with a fallback until a valid name arrives: a short name from the
    request's first clause (an empty opening such as "Make me a pack about" and a narrowing clause
    such as "…you'd find in" left out, at most 4 words and 40 characters), else the game's default
    name. A typed name belongs to the pack on screen: "More" and "Try again" never replace it, but a
@@ -380,8 +378,8 @@ Three routes, in the order the owner chose to rely on them:
    Say It: <name>". No step needs a key: Cancel there leaves the source attached on the wizard
    form, its line and ✕ shown even on a phone with no key.
 4. **The magic words** (second way in, kept apart from invite links): a small Cloudflare Worker
-   in `worker/` (setup in `worker/README.md`) holds its own, spend-capped Anthropic key and a few
-   shared party phrases as secrets the owner enters in Cloudflare. A friend types a word or a
+   in `worker/` (setup in `worker/README.md`) uses provider keys and shared party phrases
+   entered as Cloudflare secrets. A friend types a word or a
    few in the magic-words box; the server checks them (case, punctuation, symbols and spacing
    ignored; each distinct word is a guess, and so is the whole phrase when there are two or
    more words, at most 12 per try, and any one matching a magic word lets the phone in, so a
@@ -392,20 +390,20 @@ Three routes, in the order the owner chose to rely on them:
    checking, only as many as the address has left are checked, and a right try gives all of
    its guesses back; right tries are limited to 20 per address per day; `worker/README.md` has the numbers)
    and returns a 30-day pass, kept in `settings.wizardPass`, never in a URL or an invite
-   link. The phone then uses the server as its API address with the pass in place of a key and
-   without model fallback; the server allows only the app's own requests (models from
-   `wizard.ts`, plain text, no fallback or betas, capped tokens and size), counts them against a
-   daily allowance (300 requests for everyone; 60 per pass, a soft cap since the words can
-   be said again), and forwards them with its key. A phone with its own key uses that instead,
-   with fallback as before. Removing a phrase ends its passes ("The magic words have changed.
+   link. With a pass the phone streams from provider-neutral `/v1/generate` (Anthropic or OpenAI),
+   falling back to `/v1/messages` on older servers. A phone with its own Anthropic key uses it directly.
+   The client sends `isPrivate` as `private` (default true). Only explicit false permits the shared
+   OpenAI key. Auto can try another eligible provider on pre-stream failure. An explicit choice
+   stays with that provider. Both routes reserve a request (60 per pass and 300 overall per UTC
+   day) and tokens in the target bucket (request bytes divided by four, rounded up, plus the
+   requested output limit). Removing a phrase ends its passes ("The magic words have changed.
    Ask the host for the new ones."); an old pass says "Fizzwick's pass expired. Say the magic
    words again."; any other refused pass (one signed before the server's key was replaced)
    says "Fizzwick forgot this phone. Say the magic words again."; in each case the
    pass is forgotten, unless a newer one was saved meanwhile. The
    allowance running out says "Fizzwick needs a nap", naming this phone's share or the party's
-   (only when the server says `party`; any other 429 is Anthropic busy: "Fizzwick is swamped").
-   A connection lost after sending, or a 5xx, stays counted (the API may have run it); the
-   Anthropic workspace spend limit is the money cap.
+   (when the server says `party`). Eligible pre-stream failures on `/v1/generate` refund the
+   reservation before failover.
    An unexpected server error (a JSON 500 with the usual CORS headers and `x-wizard-reason:
    server`, no details; when saying the words, any 5xx) says "Fizzwick's tower is having
    trouble. Try again in a little while." and keeps the pass.
@@ -673,6 +671,13 @@ Tank: with its stock answers and finals; Bad Hand: prompts, then answers; Sketch
 ideas; Brain Freeze, Would You Rather and Most Likely To: each item after a dim "Name 3", "Would you rather" or "Who’s most likely to" (Most Likely To adds its "?"); Smarty Pants: each question after its
 category, dim, never the answers). Everything fetched is rebuilt from each game's own
 fields first (`src/lib/libraryShape.ts`, the same rules the server stores by).
+
+Anonymous non-search list and catalog reads can use a 30-second isolate cache. On
+`*.workers.dev` this replaces the edge cache. Search is limited to 40 per address per minute
+and 1,000 overall per UTC day. Star changes cost one of 200 per pass and 5,000 overall per UTC
+day. Repeating the same vote is free. With `WIZARD_SERVER` configured, the daily
+`.github/workflows/library-backup.yml` runs `worker/scripts/library-backup.mjs` to export public
+packs and keeps the artifact for 90 days.
 "Import" saves it through the pack-file import above (same checks, fresh id and name, ticked on
 its own) and leaves out items a built-in pack already has in games whose items must be new
 across packs (Spectrum, Inn Co Hear Ant, Brain Freeze, Don't Say It, Snark Tank, Doodle Brawl,
@@ -710,7 +715,17 @@ preview, past its list too) and ticks the new pack, as before.
 
 - **Home** (`#/`): the pinned header (🎲 Party Box, plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), and **Card Games** ("Everyone plays on their own device"). A "Filter & sort all games" button opens `#/games`, with Install help at the foot.
 - **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows up to 3 unowned, unskipped popular Community packs for that game with one-tap `+ Get` and `Browse all →`.
-- **Host-can-play & Spectators** (`src/lib/room/roles.ts`, Big 2 first): the room creator joins automatically as the first player (and host) via a local `HostLink` seat (`LocalPlay.svelte`), or can toggle to a read-only Spectator (table) view; if the current host leaves, the oldest remaining active human player (`leaderPid`) automatically becomes host and receives Start/Pause/Play-for-them/Rematch controls on their phone (`{ t: 'host', cmd }`). Zero or more devices can join as read-only spectators (`👀 Watch as spectator` in `JoinRoom.svelte`) to view `HostStage.svelte` with no private hands.
+- **Room roles**: Big 2, Go Fish, Texas Hold'em, Spoons, Would You Rather, Most Likely To and
+  Smarty Pants seat the creator automatically and accept remote spectators. Picture Reveal keeps
+  a shared host screen and also accepts spectators. In these eight games the oldest online human
+  player takes over host commands when the leader leaves. The original host device still runs the
+  room and must stay open. Snark Tank, Word Salad, Doodle Brawl, Sketchy and Bad Hand use their
+  own HostLink host-screen and audience flows.
+- **How to play**: the ? opens Quick look or Full rules and remembers the chosen tab across games.
+  The tablist has one tab stop. Left and Right switch tabs and move focus. Quick look lazy-loads the game's entry in
+  `src/components/guide/guides.ts`. `GuideSteps` stacks three numbered pictures with short titles
+  and optional captions. With no entry the popup shows the rules alone. A failed load announces
+  the switch to Full rules and preserves the player's preference.
 - **Games page** (`#/games`, `src/pages/Games.svelte`; Back returns to Home): every game in `GAMES`
   as a large row (emoji, name in its colour, player count; no blurbs). Above them: the order
   (Default, the order of `GAMES`; A–Z; Recent, the games last opened from this page first and the
@@ -903,11 +918,10 @@ preview, past its list too) and ticks the new pack, as before.
   and Smarty Pants: "Question packs"; Most Likely To: "Prompt packs") with what is
   picked under it ("2 picked · 320 words"; Big Board: "25 clues"; "pick one or more" when none),
   then search, sort and a tiles/list switch (one choice for every game, kept on the phone; default
-  tiles). Tiles: a grid of at least 150 px columns (two on a phone); each shows the mark top right,
-  the Heads Down. icon, name, description cut to two lines, a search hit line while searching, and
-  "60 words · Mine" (or Edited; Big Board "5 × 5" and "3 empty"). List: one full-width row each,
-  the mark on the left, the Heads Down. icon, name with a Mine or Edited tag, the whole description,
-  Big Board's category names and "N empty", and the size on the right. In both, tapping a pack
+  tiles). Tiles show the name, size, selection mark and any tag or warning. A local thumbnail
+  fills the tile behind a dark scrim, with the emoji in its own badge. Tiles omit descriptions. A blurb match can appear
+  as the search hit. Rows use a leading thumbnail, the emoji beside the name when both exist,
+  and any pack details below. In both, tapping a pack
   ticks it (several packs; a rounded-square tick) or picks it (Big Board: exactly one, a round
   mark, a radio group), and the pencil (48 px, bottom right of a tile, right end of a row) opens it
   in that game's editor. The last item (not while searching) is "✨ Make a pack", a dashed tile or
@@ -916,10 +930,15 @@ preview, past its list too) and ticks the new pack, as before.
   "✨ Make" (when the game makes packs), "🌍 Community" (for games in the Community library), and
   "⋯" (spoken "More pack actions", opening a small menu holding 📂 Import and, when this phone has
   packs of its own, Export my packs), with a line under them saying how an import or export went.
-  Pack tiles omit descriptions (blurb-only search matches show as the hit line), render local
-  thumbnails full-bleed behind a dark scrim with an independent emoji badge (44 px leading square
-  in rows), and group custom and built-in packs under collapsible "Custom" / "Base" headers
-  when both exist under Suggested sort. The menu grows out of "⋯" upward (downward when there is
+  With both kinds present, Suggested order groups packs under collapsible Custom and Base
+  headings outside search. Single-pick packs share one radiogroup across headings. Tab enters
+  at the selected visible pack or the first visible pack. Arrows wrap, focus and select across
+  expanded groups. In multi-pick lists, “All shown” adds the filtered results and “Only mine”
+  selects just Mine among those results. Both preserve picks outside the filter. “Clear” targets
+  the whole selection. An empty search offers “Ask Fizzwick” and “Browse Community” where
+  available, carrying the query into Community. The dice button opens Pick what to play next
+  with local suggestions and, with wizard access, Community or new-pack suggestions. “Open pack
+  maker” opens the usual maker. The menu grows out of "⋯" upward (downward when there is
   more room below), over everything. A tap
   outside, Escape or choosing closes it, with focus back on the button; it is a proper menu
   (the button says whether it is open; the arrow keys, Home and End move between the items; Tab
@@ -1190,7 +1209,9 @@ are 3–6 categories × 3–5 clues; packs made or edited on the phone may be 1�
   lines; short categories get empty tiles; past 8 × 10 is cut off and the skipped lines are
   counted), or 🧙 Wizard (the request, categories × levels, how hard Fizzwick tries; the model streams one line
   per clue, "Category | level | clue | answer", easiest row first, under the AGENTS.md quality
-  bar, and a live preview fills tile by tile; "Stop" opens what came; a pass refused mid-preview
+  bar. On a fresh board the advance name appears in the live preview and stays in the editor.
+  A remake uses its source-derived name. Only an unnamed fresh board asks for a name and starts
+  with the request-derived fallback. "Stop" opens what came. A pass refused mid-preview
   shows the magic-words box under the error in place of "Try again"). Without a key it shows the
   magic-words box, and suggests asking the host for a built-in pack ("a Big Board about
   <topic>", which the owner's Claude Code chat makes). Every route opens the new
@@ -1285,10 +1306,24 @@ Community: "🌍 Community" is in Add pack under the pack list on setup; prompts
 Static build (`npm run build` → `dist/`), base path `./` so it runs from any folder or host.
 iPhone motion permission, service workers and wake lock need HTTPS.
 
+The injectManifest build injects the precache into `src/sw.ts`. On install the worker tries to
+copy orphaned assets into `partybox-retained-*` so an open page can still load its old chunks.
+Activation prunes generations beyond the newest three or older than 14 days. For an asset absent
+from the current precache it checks retained generations newest first, then the network.
+`refreshApp()` has a 95-second end-to-end deadline. The worker's `refreshCache()` shares an
+in-flight refresh and checks integrity while fetching up to six assets at once within 90 seconds.
+
+Brawl and Sketch store drawings through `bigStore` in IndexedDB. Failed or blocked database
+opens can be retried, and closed or upgraded connections are released. On a failed write,
+`SeatBook` keeps the last safe record and discards one that could restore revoked access.
+History retries after dropping older details first, then the oldest scores.
+
 ## Checks
 
-`npm run check` (types), `npm test` (unit tests for pure logic: tilt, scoring, dealing,
-parsing), `node scripts/shot.mjs <url> <png>` for phone-size screenshots of a running dev server.
+`npm run check`, `npm run worker:check`, `npm test`, `npm run build`, then `npm run check:entry`.
+The last check inspects the built entry and its module preloads for the Anthropic SDK and built-in
+movie pack markers. Both belong outside the startup bundle. `node scripts/shot.mjs <url> <png>`
+takes a phone-size screenshot of a running dev server.
 
 ## Game 7 — Snark Tank (`snark`)
 
@@ -1430,7 +1465,7 @@ games saved before it load as) or "Three-line duels". Rules from Quiplash 3; amo
 
 ## Shared room link (`src/lib/room/`)
 
-Every own-phones game (Snark Tank, Word Salad, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Go Fish, Smarty Pants, Big 2, Most Likely To) uses one link layer: room codes,
+All room games listed under Room roles use one link layer: room codes,
 broker choice (`?peer=`, stored under the existing `snark:broker` key so the setting carries
 over), PeerJS peers, ping/timeout/redial, hello/welcome/reject/ended, the phone's outbox and the
 host's one-view-per-phone sending. Each game supplies its own message reader, view builder and
@@ -2502,6 +2537,16 @@ Amounts marked *house* are ours: the folk game keeps no score.
   and `reveal-full`: an 80-character prompt and twelve players with 20-character names).
 - **Bots** (see Shared room link): tap a player in the game at random (themselves included) after
   1–4 s, once a prompt.
+
+## Game 18 — Texas Hold'em (`holdem`)
+
+Two to eight players share a poker table. Each phone shows its player's two private hole cards.
+
+- **Deal**: the dealer button rotates each hand. Small and big blinds post automatically.
+  Betting starts before the flop, then the table reveals three cards, the turn and the river.
+- **Betting**: fold, check with nothing to match, call or raise, including all-in.
+- **Showdown**: the last player left wins uncontested. Otherwise the best five cards from the
+  board and hand win. Each side pot goes to its eligible winners, with ties splitting that pot.
 
 ## Game 19 — Spoons (`spoons`)
 

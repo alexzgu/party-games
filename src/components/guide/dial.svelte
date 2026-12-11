@@ -1,6 +1,8 @@
 <script lang="ts">
   import GuideSteps, { type VisualStep } from './GuideSteps.svelte';
 
+  const uid = $props.id();
+
   const steps: VisualStep[] = [
     {
       title: 'Peek at the secret spot',
@@ -23,7 +25,7 @@
 {#snippet stepPeek()}
   <svg class="art" viewBox="0 0 280 104" width="280" height="104" fill="none">
     <defs>
-      <clipPath id="guide-dial-clip-1">
+      <clipPath id="{uid}-clip-1">
         <path d="M82 80 A58 58 0 0 1 198 80 Z" />
       </clipPath>
     </defs>
@@ -31,11 +33,11 @@
     <!-- Semicircle base -->
     <path class="arc-bg" d="M82 80 A58 58 0 0 1 198 80 Z" />
 
-    <!-- Secret target wedges (2pt, 3pt, 4pt bullseye around 66%) -->
-    <g clip-path="url(#guide-dial-clip-1)">
-      <path class="band-2" d="M140 22 A58 58 0 0 1 188.97 48.92 L151.82 72.50 A14 14 0 0 0 140 66 Z" />
-      <path class="band-3" d="M150.87 23.03 A58 58 0 0 1 182.28 40.30 L150.21 70.42 A14 14 0 0 0 142.62 66.25 Z" />
-      <path class="band-4" d="M161.35 26.07 A58 58 0 0 1 174.09 33.08 L148.23 68.67 A14 14 0 0 0 145.15 66.98 Z" />
+    <!-- Secret target wedges (2pt, 3pt, 4pt bullseye at 1:3:5 widths around 66%) -->
+    <g clip-path="url(#{uid}-clip-1)">
+      <path class="band-2" d="M146.36 22.35 A58 58 0 0 1 185.26 43.74 L150.93 71.25 A14 14 0 0 0 141.54 66.08 Z" />
+      <path class="band-3" d="M155.30 24.06 A58 58 0 0 1 179.03 37.10 L149.42 69.65 A14 14 0 0 0 143.69 66.50 Z" />
+      <path class="band-4" d="M163.87 27.14 A58 58 0 0 1 171.84 31.52 L147.69 68.30 A14 14 0 0 0 145.76 67.24 Z" />
       <!-- Animated shutter cover peeking open -->
       <path class="shutter" d="M82 80 A58 58 0 0 1 198 80 Z" />
     </g>
@@ -74,16 +76,16 @@
 {#snippet stepSpin()}
   <svg class="art" viewBox="0 0 280 104" width="280" height="104" fill="none">
     <defs>
-      <clipPath id="guide-dial-clip-2">
+      <clipPath id="{uid}-clip-2">
         <path d="M82 80 A58 58 0 0 1 198 80 Z" />
       </clipPath>
     </defs>
 
     <path class="arc-bg" d="M82 80 A58 58 0 0 1 198 80 Z" />
-    <g clip-path="url(#guide-dial-clip-2)">
-      <path class="band-2" d="M140 22 A58 58 0 0 1 188.97 48.92 L151.82 72.50 A14 14 0 0 0 140 66 Z" />
-      <path class="band-3" d="M150.87 23.03 A58 58 0 0 1 182.28 40.30 L150.21 70.42 A14 14 0 0 0 142.62 66.25 Z" />
-      <path class="band-4" d="M161.35 26.07 A58 58 0 0 1 174.09 33.08 L148.23 68.67 A14 14 0 0 0 145.15 66.98 Z" />
+    <g clip-path="url(#{uid}-clip-2)">
+      <path class="band-2" d="M146.36 22.35 A58 58 0 0 1 185.26 43.74 L150.93 71.25 A14 14 0 0 0 141.54 66.08 Z" />
+      <path class="band-3" d="M155.30 24.06 A58 58 0 0 1 179.03 37.10 L149.42 69.65 A14 14 0 0 0 143.69 66.50 Z" />
+      <path class="band-4" d="M163.87 27.14 A58 58 0 0 1 171.84 31.52 L147.69 68.30 A14 14 0 0 0 145.76 67.24 Z" />
     </g>
     <path class="arc-rim" d="M82 80 A58 58 0 0 1 198 80" />
 
@@ -147,12 +149,12 @@
     display: flex; flex-direction: column; justify-content: center; gap: 16px;
   }
   .clue-bubble {
-    position: relative; align-self: flex-end; margin-right: 12%;
+    position: relative; align-self: flex-end; margin-right: 12%; max-width: 100%;
     padding: 6px 13px; border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--accent) 18%, var(--bg-sunk));
     border: 1.5px solid color-mix(in srgb, var(--accent) 60%, transparent);
     color: var(--text); font-family: var(--font-display); font-weight: 800; font-size: 0.88rem;
-    line-height: 1.15;
+    line-height: 1.15; text-align: center;
     animation: clueFloat 2.8s ease-in-out infinite;
   }
   .tail {
@@ -166,7 +168,7 @@
   .side { font-family: var(--font-display); font-weight: 700; font-size: 0.82rem; color: var(--text-dim); }
   .track {
     position: relative; flex: 1; height: 10px; border-radius: var(--r-pill);
-    background: linear-gradient(90deg, var(--c-team-b), var(--accent) 55%, var(--c-team-a));
+    background: linear-gradient(90deg, var(--c-reveal), var(--text-faint) 50%, var(--c-bad));
     opacity: 0.9;
   }
   .spot {

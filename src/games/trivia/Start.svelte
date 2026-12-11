@@ -6,6 +6,7 @@
   import RoomBanner from '../../components/room/RoomBanner.svelte';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
   import { back, go } from '../../lib/router.svelte';
+  import { isSpectatorJoin } from '../../lib/room/roles';
   import { unlockAudio } from '../../lib/sound';
   import { host } from './host.svelte';
   import { phone } from './player.svelte';
@@ -15,6 +16,7 @@
   // A room this screen is still hosting (stepped away, or reloaded): Return goes back to it.
   const openRoom = $derived(host.game ?? loadGame());
   const rejoin = $derived(phone.me?.code && phone.me.joined ? phone.me : null);
+  const rejoinAs = $derived(rejoin && (isSpectatorJoin(rejoin.name) ? 'as a spectator' : `as ${rejoin.name}`));
   function hostHere() {
     unlockAudio();
     go('/trivia/host');
@@ -27,7 +29,7 @@
     {#if openRoom}
       <RoomBanner title="Room {openRoom.code} is open" detail="{openRoom.phase === 'lobby' ? 'In the lobby' : 'Game in progress'} on this device" action="Return" label="Return to room {openRoom.code}" onclick={hostHere} tip="Goes back to the room open on this device" />
     {:else if rejoin}
-      <RoomBanner title="You're in room {rejoin.code}" detail="as {rejoin.name}" action="Rejoin" label="Rejoin room {rejoin.code} as {rejoin.name}" onclick={() => go(`/trivia/join?code=${rejoin.code}`)} tip="Takes you back into that room under your name" />
+      <RoomBanner title="You're in room {rejoin.code}" detail={rejoinAs ?? ''} action="Rejoin" label="Rejoin room {rejoin.code} {rejoinAs}" onclick={() => go(`/trivia/join?code=${rejoin.code}`)} tip="Takes you back into that room" />
     {/if}
     <Button size="lg" onclick={hostHere} tip={openRoom ? 'Goes back to the room open on this device' : 'Opens a room here and shows its code for phones to join'}>{openRoom ? `Room ${openRoom.code}` : 'Host'}</Button>
     <Button size="lg" variant="secondary" onclick={() => go('/trivia/join')} tip="Type in a room code to play on this device">Join</Button>

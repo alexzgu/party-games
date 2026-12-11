@@ -25,6 +25,14 @@ export const LIBRARY = {
   pageMax: 100,
   /** A search looks through this many packs of its order at most. */
   searchScan: 2000,
+  /** Star changes (a new star or one taken back) per pass per UTC day, and everyone together; the same vote again is free. */
+  starChangesPerSessionPerDay: 200,
+  starChangesPerDay: 5000,
+  /** Searches (`?q=`) per address per minute, and everyone together per UTC day. */
+  searchesPerAddressPerMinute: 40,
+  searchesPerDay: 1000,
+  /** The day's search count is written to storage once every this many searches (so a restart loses fewer than this). */
+  searchFlushEvery: 10,
 };
 
 export type LibraryGame = (typeof LIBRARY.games)[number];

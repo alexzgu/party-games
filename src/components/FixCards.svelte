@@ -9,12 +9,13 @@
   import { CardFix } from '../lib/cardFix.svelte';
   import { hasKey, WANTS } from '../lib/claude';
   import { sameCards, type FixContext, type FixGame } from '../lib/fixCards';
+  import type { PackGameId } from '../app.config';
 
   // "🧙 Fix", opened from a saved pack's editor in place of it (as Add more is): the pack's cards,
   // tap the ones to fix, say what is wrong, and Fizzwick rewrites just those; each shows new and
   // old. Save hands the whole list back, replacements in place, and the editor saves it the way it
   // saves any edit. Nothing changes until then.
-  let { name, cards, keyOf, item, game, context, others = () => [], onsave, onclose, accent, initialPicked, initialProblem }: {
+  let { name, cards, keyOf, item, game, context, others = () => [], onsave, onclose, accent, initialPicked, initialProblem, packGame, packId = '' }: {
     /** The pack's name, shown on the screen. */
     name: string;
     /** The pack's cards in its own order. */
@@ -33,13 +34,19 @@
     initialPicked?: string[];
     /** Optional starting "What's wrong?" text. */
     initialProblem?: string;
+    /** The saved pack's game and id (none for one not saved yet): a fix re-reads its live Private mark when sent. */
+    packGame?: PackGameId;
+    packId?: string;
   } = $props();
 
   // svelte-ignore state_referenced_locally
   let list = $state<T[]>(cards.slice());
   let unsaved = $state('');
   // svelte-ignore state_referenced_locally
-  const fix = new CardFix<T, A>({ game, context, others, items: () => list, setItems: (v) => (list = v) });
+  const fix = new CardFix<T, A>({
+    game, context, others, items: () => list, setItems: (v) => (list = v),
+    pack: () => (packGame && packId ? { game: packGame, id: packId } : undefined),
+  });
   fix.on = true;
   // svelte-ignore state_referenced_locally
   if (initialPicked?.length || initialProblem) fix.prefill(initialPicked, initialProblem);

@@ -54,31 +54,34 @@
 
 <style>
   .read-row {
-    width: 100%; height: 100%; padding: 0 14px 0 36px;
-    display: flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%; height: 100%; padding: 8px 10px 8px 36px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
   }
   .phrase-card {
-    padding: 12px 16px; border-radius: var(--r-md);
+    min-width: 0; max-width: 100%;
+    padding: 9px 12px; border-radius: var(--r-md);
     background: var(--bg-sunk); border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
     box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) calc(18% * var(--glow)), transparent);
+    text-align: center;
   }
   .phrase {
-    font-family: var(--font-display); font-weight: 800; font-size: 1rem; color: var(--text);
-    white-space: nowrap;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.84rem, 3vw, 1rem); color: var(--text);
+    line-height: 1.2;
   }
-  .waves { flex: none; }
+  .waves { flex: none; width: 28px; height: 42px; }
   .w { stroke: var(--accent); stroke-width: 2.6; animation: waveOut 1.8s ease-out infinite; }
   .w2 { animation-delay: 0.25s; }
   .w3 { animation-delay: 0.5s; }
 
   .morph-stage {
-    position: relative; width: 100%; height: 100%; padding: 0 14px 0 36px;
+    position: relative; width: 100%; height: 100%; padding: 8px 10px 8px 36px;
     display: grid; place-items: center;
   }
   .morph-pill {
-    grid-area: 1 / 1;
-    padding: 10px 18px; border-radius: var(--r-pill);
-    font-family: var(--font-display); font-weight: 800; font-size: 1rem; white-space: nowrap;
+    grid-area: 1 / 1; max-width: 100%;
+    padding: 8px 14px; border-radius: var(--r-pill);
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.84rem, 3vw, 1rem);
+    line-height: 1.2; text-align: center;
   }
   .morph-pill.weird {
     background: var(--bg-sunk); border: 1.5px dashed var(--line-strong); color: var(--text-dim);
@@ -93,24 +96,26 @@
   .morph-arrow { display: none; color: var(--accent); font-weight: 900; font-size: 1rem; }
 
   .win-row {
-    position: relative; width: 100%; height: 100%; padding: 0 14px 0 36px;
-    display: flex; align-items: center; justify-content: center; gap: 10px;
+    position: relative; width: 100%; height: 100%; padding: 8px 10px 8px 36px;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
   }
   .win-pill {
-    padding: 10px 16px; border-radius: var(--r-pill);
+    min-width: 0; max-width: 100%;
+    padding: 7px 11px; border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--c-good) 18%, var(--bg-sunk));
     border: 1.5px solid var(--c-good); color: var(--c-good);
-    font-family: var(--font-display); font-weight: 800; font-size: 0.96rem; white-space: nowrap;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.8rem, 2.8vw, 0.94rem);
+    line-height: 1.2; text-align: center;
     animation: cheer 2.8s var(--ease-out) infinite;
   }
   .score-badge {
-    width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
     background: var(--c-good); color: var(--on-accent);
-    font-family: var(--font-display); font-weight: 900; font-size: 0.92rem;
+    font-family: var(--font-display); font-weight: 900; font-size: 0.86rem;
     animation: scorePop 2.8s var(--ease-spring) infinite;
   }
   .spark {
-    color: var(--c-gold); font-size: 0.95rem; line-height: 1;
+    flex: none; color: var(--c-gold); font-size: 0.92rem; line-height: 1;
     animation: twinkle 2.8s ease-in-out infinite;
   }
   .s2 { animation-delay: 0.45s; }

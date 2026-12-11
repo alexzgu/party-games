@@ -9,7 +9,7 @@
   import { go } from '../lib/router.svelte';
   import { settings, saveSettings, applyTheme, choose } from '../lib/settings.svelte';
   import MagicWords from '../components/MagicWords.svelte';
-  import { hasKey, viaPass } from '../lib/claude';
+  import { hasKey, viaPass } from '../lib/wizardRoute';
   import { PROVIDERS, type KeyedProvider } from '../lib/providers';
   import { sfx, unlockAudio } from '../lib/sound';
   import { haptic } from '../lib/haptics';

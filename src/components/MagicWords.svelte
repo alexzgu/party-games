@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import Button from './Button.svelte';
-  import { hasKey } from '../lib/claude';
+  import { hasKey } from '../lib/wizardRoute';
   import { sayWords } from '../lib/magicWords';
   import { WIZARD_SERVER } from '../lib/wizardServer';
   import { sfx } from '../lib/sound';

@@ -1,0 +1,195 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LINK_TIMEOUT } from './net';
+import { PhoneLink, type BaseView } from './phone-link.svelte';
+
+type Handlers = Record<string, (x?: unknown) => void>;
+
+/** One dial from the phone: the test plays the host screen on the other end. */
+interface FakeConn {
+  open: boolean;
+  closed: boolean;
+  on_: Handlers;
+  sent: { t: string }[];
+  on(e: string, f: Handlers[string]): void;
+  send(m: unknown): void;
+  close(): void;
+  /** The DataChannel opens. */
+  up(): void;
+  /** The host screen sends a message. */
+  say(m: object): void;
+}
+interface FakePeer { on_: Handlers; open: boolean; destroyed: boolean; disconnected: boolean; dials: FakeConn[] }
+
+const net = vi.hoisted(() => ({ peers: [] as unknown[] }));
+vi.mock('./net', async (original) => ({
+  ...(await original<typeof import('./net')>()),
+  makePeer: () => {
+    const peer = {
+      on_: {} as Handlers, open: false, destroyed: false, disconnected: false, dials: [] as FakeConn[],
+      destroy: () => { peer.destroyed = true; },
+      reconnect: () => {},
+      on: (e: string, f: Handlers[string]) => { peer.on_[e] = f; },
+      connect: () => {
+        const c: FakeConn = {
+          open: false, closed: false, on_: {}, sent: [],
+          on: (e, f) => { c.on_[e] = f; },
+          send: (m) => { c.sent.push(JSON.parse(JSON.stringify(m))); },
+          close: () => {
+            if (c.closed) return;
+            c.closed = true;
+            c.open = false;
+            c.on_.close?.();
+          },
+          up: () => { c.open = true; c.on_.open?.(); },
+          say: (m) => c.on_.data?.(JSON.parse(JSON.stringify(m))),
+        };
+        peer.dials.push(c);
+        return c;
+      },
+    };
+    net.peers.push(peer);
+    return peer;
+  },
+}));
+
+const WATCHDOG_MS = 2000;
+const DIAL_TIMEOUT = 10000;
+
+let visibilityChanged: () => void;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  const store = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => store.set(k, v),
+    removeItem: (k: string) => store.delete(k),
+  });
+  vi.stubGlobal('document', {
+    visibilityState: 'visible',
+    addEventListener: (event: string, listener: () => void) => {
+      if (event === 'visibilitychange') visibilityChanged = listener;
+    },
+  });
+  net.peers.length = 0;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+/** A phone joining room ABCD, its peer registered on the broker and dialling the host. */
+function joining() {
+  const phone = new PhoneLink<{ t: string }, BaseView>('toy', { keep: () => false });
+  phone.join('ABCD', 'Ann');
+  const peer = net.peers.at(-1) as FakePeer;
+  peer.open = true;
+  peer.on_.open?.();
+  expect(peer.dials).toHaveLength(1);
+  return { phone, peer };
+}
+
+describe('PhoneLink handshake watchdog', () => {
+  it('a host that goes quiet after the link opens (no welcome, no sign) is dropped and redialled', async () => {
+    const { phone, peer } = joining();
+    const first = peer.dials[0];
+    first.up();
+    expect(first.sent.map((m) => m.t)).toEqual(['hello']);
+    expect(phone.link).toBe('joining');
+
+    // Silence from the host screen: still waiting just under the timeout...
+    await vi.advanceTimersByTimeAsync(LINK_TIMEOUT - WATCHDOG_MS);
+    expect(first.closed).toBe(false);
+    // ...then the watchdog notices and closes the stalled link.
+    await vi.advanceTimersByTimeAsync(WATCHDOG_MS * 2);
+    expect(first.closed).toBe(true);
+    expect(phone.link).toBe('joining'); // still trying, not stopped
+
+    // Normal reconnect backoff dials again, and this time the host answers.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(peer.dials).toHaveLength(2);
+    const second = peer.dials[1];
+    second.up();
+    expect(second.sent.map((m) => m.t)).toEqual(['hello']);
+    second.say({ t: 'welcome', pid: phone.me!.pid });
+    expect(phone.link).toBe('live');
+    expect(phone.me?.joined).toBe(true);
+  });
+
+  it('a host that keeps pinging during a slow handshake is not dropped', async () => {
+    const { phone, peer } = joining();
+    const conn = peer.dials[0];
+    conn.up();
+    for (let i = 0; i < 6; i++) {
+      await vi.advanceTimersByTimeAsync(2500);
+      conn.say({ t: 'ping' });
+    }
+    expect(conn.closed).toBe(false);
+    expect(phone.link).toBe('joining');
+    expect(conn.sent.filter((m) => m.t === 'pong')).toHaveLength(6);
+  });
+
+  it('before the link opens, only the dial timeout applies, even with an old `heard`', async () => {
+    const { phone, peer } = joining();
+    const first = peer.dials[0];
+    first.up();
+    first.say({ t: 'welcome', pid: phone.me!.pid });
+    expect(phone.link).toBe('live');
+
+    // The link drops; the phone redials with a `heard` that is long out of date.
+    await vi.advanceTimersByTimeAsync(LINK_TIMEOUT * 2);
+    expect(first.closed).toBe(true);
+    expect(phone.link).toBe('lost');
+    const n = peer.dials.length;
+    for (let i = 0; i < 100 && peer.dials.length === n; i++) await vi.advanceTimersByTimeAsync(100);
+    expect(peer.dials.length).toBe(n + 1);
+    const redial = peer.dials.at(-1)!;
+
+    // Unopened, the watchdog leaves it to DIAL_TIMEOUT.
+    await vi.advanceTimersByTimeAsync(DIAL_TIMEOUT - WATCHDOG_MS);
+    expect(redial.closed).toBe(false);
+    redial.up();
+    // Opened, it is now held to a fresh LINK_TIMEOUT from `open`, not the stale one.
+    await vi.advanceTimersByTimeAsync(LINK_TIMEOUT - WATCHDOG_MS);
+    expect(redial.closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(WATCHDOG_MS * 2);
+    expect(redial.closed).toBe(true);
+    expect(phone.link).toBe('lost');
+  });
+
+  it.each(['joining', 'lost'] as const)('on visibility wake keeps a fresh %s link but redials a stale one', async (state) => {
+    const { phone, peer } = joining();
+    let conn = peer.dials[0];
+    conn.up();
+    if (state === 'lost') {
+      conn.say({ t: 'welcome', pid: phone.me!.pid });
+      conn.close();
+      await vi.advanceTimersByTimeAsync(1000);
+      conn = peer.dials.at(-1)!;
+      conn.up();
+    }
+    expect(phone.link).toBe(state);
+    const dials = peer.dials.length;
+    conn.say({ t: 'ping' });
+
+    visibilityChanged();
+    expect(conn.closed).toBe(false);
+    expect(peer.dials).toHaveLength(dials);
+
+    vi.setSystemTime(Date.now() + LINK_TIMEOUT + 1);
+    visibilityChanged();
+    expect(conn.closed).toBe(true);
+    expect(peer.dials).toHaveLength(dials + 1);
+  });
+
+  it('a dial that never opens still ends at DIAL_TIMEOUT and is retried', async () => {
+    const { phone, peer } = joining();
+    const first = peer.dials[0];
+    await vi.advanceTimersByTimeAsync(DIAL_TIMEOUT + 1);
+    expect(first.closed).toBe(true);
+    expect(phone.link).toBe('joining');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(peer.dials).toHaveLength(2);
+  });
+});

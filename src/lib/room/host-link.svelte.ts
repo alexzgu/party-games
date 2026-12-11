@@ -15,6 +15,8 @@ import { own, release } from './owner';
 export type HostStatus = 'connecting' | 'open' | 'trouble';
 
 const HELLO_TIMEOUT = 10000;
+/** A gap between ping ticks longer than this means the host screen slept (timers were frozen). */
+export const SLEEP_GAP = PING_MS * 2.5;
 
 /** A message as JSON carries it (what a phone would send or get), or null. */
 const wire = (msg: unknown): unknown => { try { return JSON.parse(JSON.stringify(msg)); } catch { return null; } };
@@ -70,6 +72,11 @@ export class HostLink {
   private parts = new Map<DataConnection, Assembler>();
   private locals = new Map<string, LocalSeat>();
   private pinger: ReturnType<typeof setInterval> | null = null;
+  /** When the last ping tick ran, to notice a screen that slept between ticks. */
+  private lastTick = 0;
+  /** Until then nobody is dropped for silence: phones get a fresh LINK_TIMEOUT after the screen wakes. */
+  private wakeGraceUntil = 0;
+  private onVisible: (() => void) | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private attempts = 0;
   /** The code is taken and the room is leaving it: nobody is let in until the new peer is up. */
@@ -112,7 +119,14 @@ export class HostLink {
     this.code = code;
     this.book.open(saved, this.sure);
     this.connect();
-    this.pinger ??= setInterval(() => this.ping(), PING_MS);
+    if (!this.pinger) {
+      this.lastTick = Date.now();
+      this.pinger = setInterval(() => this.ping(), PING_MS);
+    }
+    if (!this.onVisible && typeof document !== 'undefined') {
+      this.onVisible = () => { if (document.visibilityState === 'visible') this.woke(); };
+      document.addEventListener('visibilitychange', this.onVisible);
+    }
   }
 
   /** Sends a message to one phone, if it is online. */
@@ -196,6 +210,9 @@ export class HostLink {
     release(this.game);
     if (this.pinger) clearInterval(this.pinger);
     this.pinger = null;
+    if (this.onVisible && typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
+    this.onVisible = null;
+    this.wakeGraceUntil = 0;
     this.status = 'connecting';
     this.trouble = '';
   }
@@ -288,13 +305,18 @@ export class HostLink {
     this.deadline(conn);
   }
 
-  /** A phone without a seat after a while is closed (it tries again), unless the host is being asked about it. */
-  private deadline(conn: DataConnection): void {
+  /** A phone without a seat is closed after a while, unless wake grace or a seat request is active. */
+  private deadline(conn: DataConnection, delay = HELLO_TIMEOUT): void {
     setTimeout(() => {
       if (this.pidOf.has(conn) || !this.heard.has(conn)) return;
-      if (this.desk.asking(conn)) this.deadline(conn);
+      const now = Date.now();
+      // The overdue deadline can run before either the wake event or the next ping.
+      if (now - this.lastTick > SLEEP_GAP) this.woke();
+      const grace = this.wakeGraceUntil - now;
+      if (grace > 0) this.deadline(conn, grace);
+      else if (this.desk.asking(conn)) this.deadline(conn);
       else this.cut(conn, true);
-    }, HELLO_TIMEOUT);
+    }, delay);
   }
 
   /** Stops listening to a connection at once and closes it; `lost`: as if it had dropped by itself. */
@@ -318,9 +340,29 @@ export class HostLink {
 
   private ping(): void {
     const now = Date.now();
+    const gap = now - this.lastTick;
+    this.lastTick = now;
+    // The screen slept (iOS freezes timers in the background): the phones were not silent, this was.
+    if (gap > SLEEP_GAP) return this.woke();
+    const grace = now < this.wakeGraceUntil;
     for (const [conn, at] of this.heard) {
-      if (now - at > LINK_TIMEOUT) { this.drop(conn, true); conn.close(); }
+      if (!grace && now - at > LINK_TIMEOUT) { this.drop(conn, true); conn.close(); }
       else this.write(conn, { t: 'ping' });
+    }
+  }
+
+  /**
+   * The host screen is back from sleep or the background: every link gets a fresh LINK_TIMEOUT to
+   * answer, starting with a ping now, instead of all being dropped for a silence that was ours.
+   */
+  private woke(): void {
+    if (!this.pinger) return;
+    const now = Date.now();
+    this.lastTick = now;
+    this.wakeGraceUntil = now + LINK_TIMEOUT;
+    for (const conn of this.heard.keys()) {
+      this.heard.set(conn, now);
+      this.write(conn, { t: 'ping' });
     }
   }
 

@@ -40,7 +40,8 @@ const needsAct = (g: Game, pid: string): boolean =>
   canAct(g, pid) && (!g.acted.includes(pid) || (g.bets[pid] ?? 0) < g.currentBet);
 
 /** A short all-in can require another action without restoring the right to raise. */
-export const canRaise = (g: Game, pid: string): boolean => !g.acted.includes(pid);
+export const canRaise = (g: Game, pid: string): boolean =>
+  !g.acted.includes(pid) && g.seats.some((other) => other !== pid && canAct(g, other));
 
 function turnMs(g: Game): number | undefined {
   return g.settings.seconds > 0 ? g.settings.seconds * 1000 : undefined;

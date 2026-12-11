@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostLink } from '../../lib/room/host-link.svelte';
 import { newKey, proofOf } from '../../lib/room/seats';
+import { SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
+import { save } from '../../lib/storage';
+import type { View } from './view';
+import afterDark from '../../content/rather/after-dark.json';
 import { loadRoom } from './store';
 
 type Handlers = Record<string, (x?: unknown) => void>;
@@ -74,7 +78,8 @@ function connectPhone(link: HostLink, pid: string, name: string, key?: string) {
   });
   (link as unknown as { accept(c: unknown): void }).accept(far);
   near.send({ t: 'hello', pid, name, keys: 1, tickets: 1 });
-  return { got, conn: near, say: (m: object) => near.send(m) };
+  return { got, conn: near, get key() { return held; },
+    view: () => got.filter((m) => m.t === 'view').at(-1)?.v as View | undefined, say: (m: object) => near.send(m) };
 }
 
 const flushMicrotasks = async () => {
@@ -258,5 +263,93 @@ describe('Would You Rather host local seat', () => {
     expect(host.game).toBeNull();
     expect(host.localPid).toBeNull();
     expect(loadRoom().game).toBeNull();
+  });
+});
+
+describe('Would You Rather room roles', () => {
+  it('sends watchers public views and accepts only leader commands through rematch', async () => {
+    const host = await freshHost();
+    await host.open();
+    const watchers = ['w1', 'w2'].map((pid) => connectPhone(host.link, pid, SPECTATOR_JOIN_NAME));
+    const sam = connectPhone(host.link, 'sam', 'Sam');
+    const dan = connectPhone(host.link, 'dan', 'Dan');
+    expect(host.game!.players).toHaveLength(3);
+    expect(sam.view()?.hostPid).toBe(host.localPid);
+    host.settings({ ...host.game!.settings, packs: ['after-dark'] });
+    for (const phone of [sam, ...watchers]) phone.say({ t: 'host', cmd: 'start' });
+    expect(host.game!.phase).toBe('lobby');
+
+    host.leaveLocal();
+    connectPhone(host.link, 'lee', 'Lee');
+    host.settings({ ...host.game!.settings, packs: [] });
+    expect(sam.view()?.canStart).toBe(false);
+    sam.say({ t: 'host', cmd: 'start' });
+    expect(host.game!.phase).toBe('lobby');
+    host.settings({ ...host.game!.settings, packs: ['after-dark'] });
+    expect(sam.view()?.canStart).toBe(true);
+    sam.say({ t: 'host', cmd: 'start' });
+    expect(host.game!.phase).toBe('vote');
+    expect(host.game!.questions.every((q) => afterDark.prompts.includes(q))).toBe(true);
+    const vote = { t: 'vote', at: host.game!.at, n: 1, side: 1 };
+    dan.say(vote);
+    expect(dan.view()?.mine).toBe(1);
+    for (const watcher of watchers) {
+      watcher.say(vote);
+      watcher.say({ t: 'host', cmd: 'pause' });
+      watcher.say({ t: 'host', cmd: 'skip' });
+      expect(watcher.view()).toMatchObject({ spectator: true, phase: 'vote', voted: ['dan'], paused: false });
+      for (const field of ['mine', 'votes', 'round', 'tally', 'results']) expect(watcher.view()).not.toHaveProperty(field);
+    }
+    expect(host.game!.round!.votes).toEqual({ dan: 1 });
+    sam.say({ t: 'host', cmd: 'skip' });
+    expect(watchers[0].view()?.tally?.voters).toEqual([[], ['dan']]);
+    for (let step = 1; step < 2 * host.game!.questions.length; step++) {
+      vi.advanceTimersByTime(801);
+      sam.say({ t: 'host', cmd: 'skip' });
+    }
+    for (const phone of [dan, ...watchers]) phone.say({ t: 'host', cmd: 'rematch' });
+    expect(host.game!.phase).toBe('over');
+    sam.say({ t: 'host', cmd: 'rematch' });
+    expect(watchers[1].view()).toMatchObject({ phase: 'lobby', spectator: true, hostPid: 'sam' });
+    expect(host.game!.players).toHaveLength(3);
+    host.close();
+  });
+
+  it('transfers control on disconnect and returns it after authenticated seat recovery', async () => {
+    const host = await freshHost();
+    await host.open();
+    host.leaveLocal();
+    host.addBot();
+    const sam = connectPhone(host.link, 'sam', 'Sam');
+    const dan = connectPhone(host.link, 'dan', 'Dan');
+    sam.say({ t: 'host', cmd: 'start' });
+    expect(dan.view()?.hostPid).toBe('sam');
+    sam.conn.close();
+    vi.advanceTimersByTime(250);
+    expect(dan.view()?.hostPid).toBe('dan');
+    dan.say({ t: 'host', cmd: 'pause' });
+    expect(dan.view()?.paused).toBe(true);
+    const back = connectPhone(host.link, 'sam', 'Sam', sam.key);
+    await vi.waitFor(() => expect(back.view()?.hostPid).toBe('sam'));
+    expect(dan.view()?.hostPid).toBe('sam');
+    dan.say({ t: 'host', cmd: 'pause' });
+    expect(back.view()?.paused).toBe(true);
+    back.say({ t: 'host', cmd: 'pause' });
+    expect(dan.view()?.paused).toBe(false);
+    host.close();
+  });
+
+  it('opens a legacy save without local-seat metadata and preserves its seats', async () => {
+    const host = await freshHost();
+    await host.open();
+    const legacy = host.game!;
+    host.close();
+    save('rather:host', legacy);
+    const restored = await freshHost();
+    await restored.open();
+    expect(restored.game!.code).toBe(legacy.code);
+    expect(restored.game!.players).toEqual(legacy.players);
+    expect(restored.localPid).toBeNull();
+    restored.close();
   });
 });

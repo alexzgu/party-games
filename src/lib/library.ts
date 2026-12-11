@@ -5,8 +5,10 @@
 // (libraryShape.ts) before it is shown or kept; an imported pack then goes through the pack-file
 // checks (packfile.ts), so it is saved exactly like a pack file.
 import type { PackGameId } from '../app.config';
-import { madeFromRequest, neutralDescription, slugify } from './content';
-import { viaPass } from './claude';
+import { madeFromRequest, neutralDescription, slugify } from './packTypes';
+import { viaPass } from './wizardRoute';
+import { libraryOn } from './libraryGames';
+import { libraryNote } from './libraryBus';
 import { cleanExtra, cleanItems, cleanPublish, itemCount, SHAPE, text } from './libraryShape';
 import { builtinPacks, FORMAT, isBuiltinPack, itemsField, listFields, markPackShared, NO_ROOM, ownPack, ownPacks, packParts, readFile, savedNames, savePacks, setPackPrivate, unitOf, unsharePack, type AnyPack, type ImportResult } from './packfile';
 import { doneSending, isSending, lastShared, noteShared, startSending, type SharedRecord } from './shareLog.svelte';
@@ -29,13 +31,8 @@ import { ratherKey } from '../games/rather/rules';
 import { triviaKey } from '../games/trivia/rules';
 import { likelyKey } from '../games/likely/rules';
 
-/**
- * Games with a Community entry in their pack list and whose wizard packs are shared. Adding a
- * game here turns both on; its make page (and Add more) then calls `shareWizardPack`.
- */
-export const LIBRARY_GAMES: readonly PackGameId[] = ['forehead', 'dial', 'gibberish', 'quick', 'quiz', 'taboo', 'snark', 'brawl', 'hand', 'sketch', 'rather', 'trivia', 'likely'];
-
-export const libraryOn = (game: string): game is PackGameId => !!WIZARD_SERVER && (LIBRARY_GAMES as readonly string[]).includes(game);
+export { LIBRARY_GAMES, libraryOn } from './libraryGames';
+export { libraryNote, onLibraryNote } from './libraryBus';
 
 /** True when this phone has a magic-words pass (what starring needs). */
 export const hasPass = (): boolean => !!WIZARD_SERVER && settings.wizardPass.trim().length > 0;
@@ -157,7 +154,21 @@ export interface LibraryFull extends LibraryPack {
 
 export type Sort = 'stars' | 'new';
 export type Failure = 'offline' | 'server' | 'missing' | 'pass' | 'limited' | 'big' | 'broken' | 'private' | 'unseen' | 'changed' | 'stopped' | 'madePrivate';
-export type Got<T> = ({ ok: true } & T) | { ok: false; reason: Failure };
+export type Got<T> = ({ ok: true } & T) | { ok: false; reason: Failure; message?: string };
+
+async function limitMessage(res: Response, method = 'GET'): Promise<string | undefined> {
+  const body = await res.json().catch(() => null);
+  const message: unknown = body?.error?.message;
+  if (typeof message === 'string' && message.length <= 160 && message.trim()
+    && !/[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(message)) return message.trim();
+
+  // The Worker sends whole seconds. A daily reset can be less than a minute away.
+  const retry = res.headers.get('Retry-After');
+  if (!retry || !/^\d+$/.test(retry)) return undefined;
+  return method !== 'GET' || Number(retry) > 60
+    ? 'The library has reached its daily limit. Try again after it resets.'
+    : 'The library is busy. Wait a minute, then try again.';
+}
 
 async function call(path: string, init: RequestInit = {}, withPass = false, server = WIZARD_SERVER): Promise<Got<{ body: Record<string, unknown> }>> {
   const headers = new Headers(init.headers);
@@ -176,7 +187,11 @@ async function call(path: string, init: RequestInit = {}, withPass = false, serv
       settings.wizardPass = '';
       saveSettings();
     }
-    const reason: Failure = res.status === 401 ? 'pass' : res.status === 404 ? 'missing' : res.status === 429 ? 'limited' : res.status === 413 ? 'big' : res.status >= 500 ? 'server' : 'broken';
+    if (res.status === 429) {
+      const message = await limitMessage(res, init.method);
+      return message ? { ok: false, reason: 'limited', message } : { ok: false, reason: 'limited' };
+    }
+    const reason: Failure = res.status === 401 ? 'pass' : res.status === 404 ? 'missing' : res.status === 413 ? 'big' : res.status >= 500 ? 'server' : 'broken';
     return { ok: false, reason };
   }
   const body = await res.json().catch(() => null);
@@ -200,11 +215,15 @@ function summaryOf(game: PackGameId, x: unknown): LibraryPack | null {
   };
 }
 
-/** One page of a game's packs: most stars first, or newest; `q` searches names and descriptions. */
-export async function listPacks(game: PackGameId, o: { q?: string; sort?: Sort; page?: number; signal?: AbortSignal } = {}): Promise<Got<{ packs: LibraryPack[]; more: boolean }>> {
+/**
+ * One page of a game's packs: most stars first, or newest; `q` searches names and descriptions.
+ * `pass: false` asks without the pass even when there is one: the list then has no `starred`
+ * marks, and an unsearched page comes from the server's shared edge cache instead of the database.
+ */
+export async function listPacks(game: PackGameId, o: { q?: string; sort?: Sort; page?: number; signal?: AbortSignal; pass?: boolean } = {}): Promise<Got<{ packs: LibraryPack[]; more: boolean }>> {
   const params = new URLSearchParams({ game, sort: o.sort ?? 'stars', page: String(o.page ?? 1) });
   if (o.q?.trim()) params.set('q', o.q.trim());
-  const r = await call(`/library/packs?${params}`, { signal: o.signal }, true);
+  const r = await call(`/library/packs?${params}`, { signal: o.signal }, o.pass ?? true);
   if (!r.ok) return r;
   if (!Array.isArray(r.body.packs)) return { ok: false, reason: 'broken' };
   const packs = r.body.packs.slice(0, 100).map((p) => summaryOf(game, p)).filter((p): p is LibraryPack => p !== null);
@@ -233,7 +252,7 @@ export async function fetchCatalog(game: PackGameId, signal?: AbortSignal): Prom
       return pack ? [select(pack)] : [];
     });
   }
-  const page = await listPacks(game, { sort: 'stars', signal });
+  const page = await listPacks(game, { sort: 'stars', signal, pass: false });
   return page.ok && !signal?.aborted ? page.packs.map(select) : [];
 }
 
@@ -430,19 +449,6 @@ export function shareFailure(game: PackGameId, id: string, reason: Failure): str
 
 // ---- Sharing what the wizard made
 
-const listeners = new Set<(note: string) => void>();
-
-/** Calls `fn` with each note about sharing to show (`libraryNote`); returns the way to stop. */
-export function onLibraryNote(fn: (note: string) => void): () => void {
-  listeners.add(fn);
-  return () => void listeners.delete(fn);
-}
-
-/** Shows a small note about sharing on whatever page the player is (ShareNote.svelte): a failed share, a save that sent nothing, a shared pack's additions waiting for Share changes, where a split put the rest. */
-export function libraryNote(note: string): void {
-  for (const fn of listeners) fn(note);
-}
-
 /**
  * Shares a new pack the wizard made (`made`), whole, with the description on the review screen,
  * when `sharesOnSave` says so; a pack added to (`made` false) is never sent from here: its editor's
@@ -469,7 +475,7 @@ export async function shareWizardPack(game: PackGameId, pack: AnyPack, share: Wi
   // private (that tab could not stop this upload): the copy in Community stays, and the note says so.
   if (!r.ok && r.reason === 'madePrivate') libraryNote(`“${now.name}” is private now. ${STOPS_UPDATES}.`);
   else if (!r.ok && r.reason !== 'stopped') {
-    const why = unsendable(game, ownPack(game, pack.id) ?? pack);
+    const why = r.message ?? unsendable(game, ownPack(game, pack.id) ?? pack);
     libraryNote(why ? `${SHARE_FAILED}. ${why}` : SHARE_FAILED);
   }
   return r.ok;

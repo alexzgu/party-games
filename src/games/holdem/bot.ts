@@ -5,7 +5,7 @@ import type { BetMsg } from './protocol';
 import type { View } from './view';
 
 export function choose(v: View, pid: string, rand: () => number = Math.random): BetMsg | null {
-  if (v.phase !== 'bet' || v.turn !== pid || !v.hole) return null;
+  if (v.phase !== 'bet' || v.paused || v.turn !== pid || !v.hole) return null;
   const me = v.players.find((p) => p.pid === pid);
   if (!me || me.chips <= 0) return null;
 

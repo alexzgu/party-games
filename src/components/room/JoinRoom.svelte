@@ -6,6 +6,7 @@
   import HowTo from '../HowTo.svelte';
   import ConnectionLink from './ConnectionLink.svelte';
   import { back } from '../../lib/router.svelte';
+  import { unlockAudio } from '../../lib/sound';
   import { cleanCode, isCode } from '../../lib/room/code';
   import { joinName } from '../../lib/username';
   import { SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
@@ -28,7 +29,12 @@
 
 <Screen title="Join {gameName(game)}" onback={() => { if (!fixed) phone.leave(); back(`/${game}`); }}>
   {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
-  <form onsubmit={(e) => { e.preventDefault(); if (ready && !fixed) phone.join(code, name.trim()); }}>
+  <form onsubmit={(e) => {
+    e.preventDefault();
+    if (!ready || fixed) return;
+    unlockAudio(); // the join tap is the gesture iOS needs: the game's sounds play on this phone later
+    phone.join(code, name.trim());
+  }}>
     {#if !fixed && (phone.stopped || phone.trouble)}<p role="status">{phone.stopped || phone.trouble}</p>{/if}
     <label>Room code <input value={code} maxlength={6} oninput={(e) => {
       code = cleanCode(e.currentTarget.value);
@@ -37,7 +43,7 @@
     <label>Your name <input bind:value={name} maxlength={nameMax} autocomplete="nickname" /></label>
     <button class="join" disabled={!ready}>{joining ? 'Joining…' : 'Join'}</button>
     {#if allowSpectate}
-      <Button variant="secondary" disabled={!canSpectate} onclick={() => { if (canSpectate && !fixed) phone.join(code, SPECTATOR_JOIN_NAME); }} tip="Watch the table view on this screen without taking a seat">
+      <Button variant="secondary" disabled={!canSpectate} onclick={() => { if (canSpectate && !fixed) { unlockAudio(); phone.join(code, SPECTATOR_JOIN_NAME); } }} tip="Watch the table view on this screen without taking a seat">
         👀 Watch as spectator
       </Button>
     {/if}

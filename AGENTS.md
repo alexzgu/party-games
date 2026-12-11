@@ -4,7 +4,7 @@ Party games web app (Svelte 5 + TypeScript + Vite PWA), published to
 https://alexzgu.github.io/party-games/ by `.github/workflows/deploy.yml` on every push to `main`.
 How the games work: `SPEC.md`. Names shown to players: `src/app.config.ts` only.
 
-Checks: `npm run check` (types), `npm test` (unit tests + content gate), `npm run build`.
+Checks: `npm run check`, `npm run worker:check`, `npm test`, `npm run build`, then `npm run check:entry`.
 Content only: `npm run test:content`; list a game's existing items: `npm run list -- <folder>`.
 
 ## Making a new pack (the main live-content route)
@@ -271,14 +271,21 @@ and cheeky for adults, never explicit, no slurs and no punching down at groups. 
 
 ## Other changes
 
-`worker/` is the wizard server for the magic words (Cloudflare Worker; `worker/README.md`). It
-holds no secrets: the real phrases and its Anthropic key live only in Cloudflare, entered by the
-owner. Never ask for them or put real ones anywhere; tests use obvious fakes. Check it with
-`npm run worker:check` and `npm test`; the owner deploys it.
+The owner deploys the wizard Worker. Keep provider keys and phrases in Cloudflare and use fakes
+in tests. Share model defaults through `src/lib/wizard.ts`. Pass clients use `/v1/generate`
+with `/v1/messages` for older servers. Set `isPrivate` before generation. Only explicit public
+requests qualify for the shared OpenAI key. Preserve request and token reservations, star and
+search limits, the workers.dev isolate read cache and the daily library-backup workflow.
 
 Follow `SPEC.md`. Keep each game in `src/games/<id>/`, shared code in `src/lib/` and
-`src/components/`, colours and sizes in `src/styles/tokens.css`. Run all three checks before
-pushing; every push goes live.
+`src/components/`, colours and sizes in `src/styles/tokens.css`. Give each new game a three-step
+Quick look in `src/components/guide/` and register its lazy loader in `guides.ts`.
+Run the checks above before pushing. Every push to main goes live.
+
+Keep the startup bundle split. The injectManifest worker retains orphan assets on install and
+prunes on activation (three generations, 14 days). Keep refresh bounded end to end (95 seconds
+on the page, 90 in the worker, six assets at once). Use `bigStore` for Brawl and Sketch drawings.
+Keep IndexedDB opens retryable and preserve the quota handling in `SeatBook` and history.
 
 A game, new or old, plays only the packs the player ticked: work out in one function what a whole
 game needs and, when the picks fall short, ask before another pack lends (`src/lib/lend.ts`,

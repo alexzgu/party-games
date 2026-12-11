@@ -1,5 +1,7 @@
 // Local pack thumbnail pictures stored in IndexedDB (outside localStorage pack JSON and never
 // uploaded to Community). Keyed by `<game>:<packId>`.
+import { databaseOpener, idbTransaction } from './idb';
+import { reportPictureQuota } from './quota';
 import { isThumbDataUrl } from './thumbResize';
 
 const DB_NAME = 'partybox-thumbs';
@@ -10,58 +12,29 @@ export const thumbKey = (game: string, id: string): string => `${game}:${id}`;
 
 let cache = $state<Record<string, string>>({});
 let loadPromise: Promise<void> | null = null;
-let dbPromise: Promise<IDBDatabase | null> | null = null;
+const openDb = databaseOpener(() => globalThis.indexedDB, DB_NAME, DB_VERSION, (db) => {
+  if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+});
 
-function openDb(): Promise<IDBDatabase | null> {
-  if (dbPromise) return dbPromise;
-  const idb = globalThis.indexedDB;
-  if (!idb) return (dbPromise = Promise.resolve(null));
-  dbPromise = new Promise((resolve) => {
-    try {
-      const req = idb.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-      req.onblocked = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-  return dbPromise;
-}
-
-/** Loads all saved thumbnails into the reactive in-memory map once. */
+/** Loads all saved thumbnails into the reactive in-memory map once, retrying failed reads. */
 export function ensureThumbs(): Promise<void> {
   if (loadPromise) return loadPromise;
-  loadPromise = (async () => {
+  const attempt = (async () => {
     const db = await openDb();
-    if (!db) return;
-    await new Promise<void>((resolve) => {
-      try {
-        const tx = db.transaction(STORE, 'readonly');
-        const store = tx.objectStore(STORE);
-        const next: Record<string, string> = {};
-        const req = store.openCursor();
-        req.onsuccess = () => {
-          const cur = req.result;
-          if (cur) {
-            if (typeof cur.key === 'string' && isThumbDataUrl(cur.value)) next[cur.key] = cur.value;
-            cur.continue();
-          } else {
-            cache = { ...next, ...cache };
-            resolve();
-          }
-        };
-        req.onerror = () => resolve();
-      } catch {
-        resolve();
-      }
+    if (!db) throw new Error('IndexedDB is unavailable.');
+    const next: Record<string, string> = {};
+    await idbTransaction<void>(db, STORE, 'readonly', (tx) => {
+      const req = tx.objectStore(STORE).openCursor();
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (!cur) return;
+        if (typeof cur.key === 'string' && isThumbDataUrl(cur.value)) next[cur.key] = cur.value;
+        cur.continue();
+      };
     });
-  })();
-  return loadPromise;
+    cache = { ...next, ...cache };
+  })().catch(() => { loadPromise = null; });
+  return (loadPromise = attempt);
 }
 
 /** Reactive lookup of a pack's thumbnail data URL (triggers lazy load on first read). */
@@ -72,23 +45,20 @@ export function thumbFor(game: string, id: string): string | undefined {
 }
 
 /** Saves a validated thumbnail data URL for a pack on this device; false on invalid input or storage error. */
-export async function setThumb(game: string, id: string, dataUrl: string): Promise<boolean> {
+export async function setThumb(game: string, id: string, dataUrl: string, report?: (message: string) => void): Promise<boolean> {
   if (!id || !isThumbDataUrl(dataUrl)) return false;
   const key = thumbKey(game, id);
-  const db = await openDb();
-  if (db) {
-    const ok = await new Promise<boolean>((resolve) => {
-      try {
-        const tx = db.transaction(STORE, 'readwrite');
+  if (globalThis.indexedDB) {
+    const db = await openDb();
+    if (!db) return false;
+    try {
+      await idbTransaction<void>(db, STORE, 'readwrite', (tx) => {
         tx.objectStore(STORE).put(dataUrl, key);
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
-        tx.onabort = () => resolve(false);
-      } catch {
-        resolve(false);
-      }
-    });
-    if (!ok) return false;
+      });
+    } catch (error) {
+      reportPictureQuota(error, report);
+      return false;
+    }
   }
   cache = { ...cache, [key]: dataUrl };
   return true;
@@ -98,22 +68,21 @@ export async function setThumb(game: string, id: string, dataUrl: string): Promi
 export async function clearThumb(game: string, id: string): Promise<void> {
   if (!id) return;
   const key = thumbKey(game, id);
+  if (globalThis.indexedDB) {
+    await ensureThumbs();
+    const db = await openDb();
+    if (!db) return;
+    try {
+      await idbTransaction<void>(db, STORE, 'readwrite', (tx) => {
+        tx.objectStore(STORE).delete(key);
+      });
+    } catch {
+      return;
+    }
+  }
   if (key in cache) {
     const next = { ...cache };
     delete next[key];
     cache = next;
   }
-  const db = await openDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).delete(key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
 }

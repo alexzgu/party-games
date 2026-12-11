@@ -323,6 +323,7 @@ export async function startMotion(learnAxis = false): Promise<boolean> {
       if (edge !== motion.edge) motion.edge = edge;
     }
     const known = tracker.layout;
+    tracker.sideways = foreheadAxis();
     tracker.update({ ...s, g, lin } satisfies MotionSample);
     if (tracker.layout !== known) save('forehead:gyroLayout', tracker.layout);
     const gyro = !s.rot ? 'none' : tracker.layout ? 'learned' : 'learning';

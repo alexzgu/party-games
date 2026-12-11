@@ -15,7 +15,7 @@
   import { back, go, route } from '../../lib/router.svelte';
   import { brokerSetting } from '../../lib/room/broker';
   import { joinLink } from '../../lib/room/look';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { host, content } from './host.svelte';
   import { demo, demoArt } from './demo';
   import { view } from './view';
@@ -70,8 +70,7 @@
   $effect(() => {
     if (fixed) return;
     untrack(() => host.open());
-    keepAwake(true);
-    return () => keepAwake(false);
+    return holdAwake();
   });
 
   function page(dir: 1 | -1) { if (!fixed) host.page(dir); }

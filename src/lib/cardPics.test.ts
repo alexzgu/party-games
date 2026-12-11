@@ -1,3 +1,4 @@
+import { fakeIdb } from './fakeIdb.test-helper';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   _cardPicsInMemory, _forgetCardPicMemory, _setCardPicBackend, CARD_PIC_H, CARD_PIC_MAX_CHARS, CARD_PIC_MAX_DECKS, CARD_PIC_W,
@@ -213,5 +214,51 @@ describe('loadImageBlobFromUrl', () => {
     await expect(loadImageBlobFromUrl('https://example.com/huge-stream.png')).rejects.toThrow(/too large/);
     expect(cancel).toHaveBeenCalledOnce();
     expect(pulls).toBeLessThanOrEqual(7);
+  });
+});
+
+describe('card picture IndexedDB recovery', () => {
+  it.each(['onerror', 'onblocked'] as const)('retries the full deck load after open %s', async (failure) => {
+    const db = fakeIdb();
+    _setCardPicBackend(null);
+    db.fault.open = failure;
+    db.data('pics').set('forehead:movies:jaws', PNG);
+    await loadDeckPics('movies');
+    expect(_cardPicsInMemory()).toBe(0);
+    await loadDeckPics('movies');
+    expect(_cardPicsInMemory()).toBe(1);
+    expect(cardPicFor('movies', 'Jaws')).toBe(PNG);
+    expect(db.open).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not mark a deck loaded after a failed cursor read', async () => {
+    const db = fakeIdb();
+    _setCardPicBackend(null);
+    db.data('pics').set('forehead:movies:jaws', PNG);
+    await ensureCardPicIndex();
+    db.fault.read = true;
+    await loadDeckPics('movies');
+    expect(_cardPicsInMemory()).toBe(0);
+    await loadDeckPics('movies');
+    expect(_cardPicsInMemory()).toBe(1);
+  });
+
+  it.each([
+    ['request', { name: 'QuotaExceededError' }],
+    ['transaction', { name: 'NS_ERROR_DOM_QUOTA_REACHED' }],
+    ['throw', { code: 22 }],
+  ] as const)('reports quota from a %s failure without indexing a failed write', async (source, error) => {
+    const db = fakeIdb();
+    _setCardPicBackend(null);
+    db.fault.write = { source, error };
+    const report = vi.fn();
+    expect(await setCardPic('movies', 'Jaws', PNG, report)).toBe(false);
+    expect(report).toHaveBeenCalledExactlyOnceWith('There is no room left on this device to save this picture.');
+    expect(hasCardPic('movies', 'Jaws')).toBe(false);
+    expect(db.data('pics').size).toBe(0);
+    db.connections[0].onclose?.();
+    expect(await setCardPic('movies', 'Jaws', PNG)).toBe(true);
+    expect(db.open).toHaveBeenCalledTimes(2);
+    expect(hasCardPic('movies', 'Jaws')).toBe(true);
   });
 });

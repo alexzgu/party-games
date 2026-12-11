@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
+    "check:entry": "node scripts/check-entry.mjs",
     "preview": "vite preview --host",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "worker:check": "tsc -p worker/tsconfig.json",

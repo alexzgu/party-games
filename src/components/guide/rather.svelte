@@ -8,13 +8,13 @@
       art: stepChoices,
     },
     {
-      title: 'Everyone picks a side secretly',
-      note: 'Tap your choice on your phone — nobody sees until the reveal.',
+      title: 'Pick by hand or by phone',
+      note: 'One phone: show hands for each side. Own phones: tap your choice in secret.',
       art: stepPick,
     },
     {
-      title: 'Majority side scores a point',
-      note: 'Land on the bigger side to earn +1 pt; a split tie scores nobody.',
+      title: 'Score only on own phones',
+      note: 'On own phones, everyone on the bigger side gets +1 pt. A tie scores nobody. With one phone, just debate your picks.',
       art: stepMajority,
     },
   ];
@@ -38,7 +38,7 @@
   <div class="pick-row">
     <div class="pick-card chosen">
       <span class="pick-title">A · Fly</span>
-      <span class="lock-pill">✓ Locked in</span>
+      <span class="lock-pill">✓ Picked</span>
     </div>
     <div class="pick-card dimmed">
       <span class="pick-title">B · Invisible</span>
@@ -62,17 +62,17 @@
   </div>
 {/snippet}
 
-<GuideSteps summary="Choose between two wild options and try to land with the majority." {steps} />
+<GuideSteps summary="Choose between two wild options, then defend your pick." {steps} />
 
 <style>
   /* Step 1: Split A vs B */
   .split-row {
     width: 100%; height: 100%;
-    padding: 8px 12px 8px 36px;
+    padding: 4px;
     display: flex; align-items: center; justify-content: center; gap: 8px;
   }
   .opt {
-    flex: 1; max-width: 104px; height: 64px;
+    flex: 1; min-width: 0; max-width: 104px; height: 64px;
     padding: 6px 8px; border-radius: var(--r-sm);
     background: var(--bg-sunk); border: 1.5px solid var(--line-strong);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -108,11 +108,11 @@
   /* Step 2: Secretly locking in */
   .pick-row {
     width: 100%; height: 100%;
-    padding: 8px 12px 8px 36px;
+    padding: 4px;
     display: flex; align-items: center; justify-content: center; gap: 10px;
   }
   .pick-card {
-    flex: 1; max-width: 118px; min-height: 68px;
+    flex: 1; min-width: 0; max-width: 118px; min-height: 68px;
     padding: 8px 10px; border-radius: var(--r-sm);
     background: var(--bg-sunk); border: 1.5px solid var(--line-strong);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
@@ -144,7 +144,7 @@
   /* Step 3: Split progress bar */
   .bar-stage {
     width: 100%; height: 100%;
-    padding: 8px 14px 8px 36px;
+    padding: 4px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   }
   .bar-top {

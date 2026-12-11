@@ -43,10 +43,13 @@
     background: var(--bg-sunk); border: 1.5px solid var(--line);
   }
   .stage {
-    position: relative; width: 100%; height: 112px;
+    /* Give the badge its own strip so even wide artwork can stay centered. */
+    position: relative; width: 100%; min-width: 0; height: 144px;
+    container-type: inline-size;
+    padding: 32px 6px 4px;
     border-radius: calc(var(--r-md) - 4px); overflow: hidden;
     background: var(--surface); border: 1px solid var(--line);
-    display: grid; place-items: center;
+    display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center;
   }
   .num {
     position: absolute; top: 8px; left: 8px; z-index: 2;

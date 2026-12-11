@@ -1,0 +1,41 @@
+# Backs up the Community library every day: every public pack from the wizard server's
+# /library/export, kept as a workflow artifact for 90 days. Runs only once the repository
+# variable WIZARD_SERVER (the server's address, e.g. https://party-wizard.example.workers.dev)
+# is set: Settings → Secrets and variables → Actions → Variables. It needs no secret.
+name: Library backup
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: library-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: vars.WIZARD_SERVER != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Export the library
+        env:
+          WIZARD_SERVER: ${{ vars.WIZARD_SERVER }}
+        run: |
+          file="partybox-library-$(date -u +%F).json"
+          node worker/scripts/library-backup.mjs "$WIZARD_SERVER" > "$file"
+          echo "FILE=$file" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: partybox-library-${{ github.run_number }}
+          path: ${{ env.FILE }}
+          retention-days: 90
+          if-no-files-found: error

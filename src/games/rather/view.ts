@@ -3,6 +3,8 @@
 import * as L from './logic';
 
 export type View = {
+  hostPid?: string | null; spectator?: boolean;
+  canStart?: boolean;
   phase: L.Phase; at: number; left: number | null; total: number; paused: boolean;
   /** The question in play (from 1) and how many this game has (at the end: how many it asked). */
   n: number; count: number;

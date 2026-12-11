@@ -1,10 +1,19 @@
 # The wizard server for Jerk Box's "magic words" route. Deploy from this folder:
 #   npx wrangler@4.165.0 deploy
 # Secrets (set in the Cloudflare dashboard or with `npx wrangler@4.165.0 secret put <NAME>`,
-# never written here or anywhere in the repo):
-#   ANTHROPIC_API_KEY  the separate, spend-limited Anthropic key the server uses
-#   PARTY_PHRASES      the accepted magic words, one phrase per line
-#   LIBRARY_ADMIN      optional: lets the owner hide a community library pack (README.md)
+# never written here or anywhere in the repo; all but PARTY_PHRASES are optional):
+#   SESSION_SECRET         a long random secret that signs passes and phrase IDs (if unset, the
+#                          server falls back to ANTHROPIC_API_KEY; setting or rotating it ends
+#                          every existing pass, README.md)
+#   ANTHROPIC_API_KEY      the separate, spend-limited Anthropic key the server uses
+#   OPENAI_API_KEY         an OpenAI key for the ChatGPT route (any request)
+#   OPENAI_SHARED_API_KEY  an OpenAI key whose traffic may be shared: only non-private requests use it
+#   PARTY_PHRASES          the accepted magic words, one phrase per line (required)
+#   LIBRARY_ADMIN          lets the owner hide a community library pack (README.md)
+# Optional plain vars (dashboard, or a [vars] entry below; never secrets):
+#   DEFAULT_PROVIDER       "openai" to try OpenAI before Anthropic for provider "auto"
+#   OPENAI_MODEL_FAST      the OpenAI model for the Fast tier (default: OPENAI_MODELS in src/lib/wizard.ts)
+#   OPENAI_MODEL_THOROUGH  the OpenAI model for the Thorough tier (default: OPENAI_MODELS in src/lib/wizard.ts)
 name = "jerkbox-wizard"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"

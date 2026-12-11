@@ -1,7 +1,7 @@
 // What makes a Snark Tank prompt usable, shared by "Make a pack" (pasted lists) and pack files.
-import { dedupe } from '../../lib/content';
+import { dedupe } from '../../lib/packTypes';
 import { firstCell, pastedLines } from '../../lib/paste';
-import type { SnarkPack } from '../../lib/content';
+import type { SnarkPack } from '../../lib/packTypes';
 import type { PackLines } from '../../lib/packLines';
 
 export const MAX_PROMPT_CHARS = 140;

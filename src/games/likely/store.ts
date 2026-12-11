@@ -22,7 +22,7 @@ export function loadSettings(): Settings {
   const d = DEFAULT_SETTINGS;
   return {
     count: oneOf(COUNTS, s.count, d.count), seconds: oneOf(VOTE_TIMES, s.seconds, d.seconds),
-    packs: Array.isArray(s.packs) && s.packs.length ? s.packs.filter((p) => typeof p === 'string') : d.packs,
+    packs: Array.isArray(s.packs) ? s.packs.filter((p) => typeof p === 'string') : d.packs,
   };
 }
 export const saveSettings = (s: Settings) => save(SETTINGS, s);

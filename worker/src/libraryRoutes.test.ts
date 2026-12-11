@@ -5,8 +5,9 @@ import worker from './index';
 import { LIBRARY } from './library';
 import { untilTomorrow } from './limits';
 import { SITE, fakeCtx, fakeEnv, fakeLibrary, fakeSql } from './testing';
-import { EXPORT_PAGE } from './libraryObject';
+import { DUMP_PAGE, EXPORT_PAGE } from './libraryObject';
 import type { Env, ExecutionContextLike } from './env';
+import { clearCached } from './readCache';
 
 const W = 'https://jerkbox-wizard.test';
 let ip = 0;
@@ -36,7 +37,21 @@ type Listed = { packs: { id: string; name: string; stars: number; count: number;
 const list = (env: Env, query = '', pass?: string) => body<Listed>(call(env, `/library/packs${query}`, { pass }));
 const names = async (env: Env, query = '') => (await list(env, query)).packs.map((p) => p.name);
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  clearCached();
+});
+
+/** Runs `fn` with some LIBRARY settings changed, putting them back after. */
+async function withLimits(over: Partial<typeof LIBRARY>, fn: () => Promise<void>): Promise<void> {
+  const saved = { ...LIBRARY };
+  Object.assign(LIBRARY, over);
+  try {
+    await fn();
+  } finally {
+    Object.assign(LIBRARY, saved);
+  }
+}
 
 describe('library', () => {
   it('publishes with a pass, updates the same pack from the same pass, and lists for anyone', async () => {
@@ -235,7 +250,7 @@ describe('library', () => {
     expect(await star('POST')).toEqual({ stars: 1, starred: true });
     expect(await star('DELETE')).toEqual({ stars: 0, starred: false });
     expect(await star('DELETE')).toEqual({ stars: 0, starred: false });
-    expect(writes.length).toBe(before + 2); // the DELETE and the count, once
+    expect(writes.length).toBe(before + 3); // the DELETE, the count and the day's quotas, once
   });
 
   it(`searches only the first ${LIBRARY.searchScan} packs of the order`, async () => {
@@ -263,6 +278,52 @@ describe('library', () => {
     expect((await call(env, '/library/nothing')).status).toBe(404);
     const listed = await call(env, '/library/packs');
     expect([listed.status, listed.headers.get('access-control-allow-origin')]).toEqual([200, SITE]);
+  });
+});
+
+describe('admin library dump', () => {
+  const path = '/library/admin/dump?table=';
+  const pass = 'fake-admin';
+
+  it('authenticates before validating the table or cursor and never caches errors', async () => {
+    const env = fakeEnv({ LIBRARY_ADMIN: pass });
+    for (const query of ['unknown', 'packs&after=bad', 'stars&after=bad']) {
+      for (const [token, status] of [['', 401], ['wrong', 403], [pass, 400]] as const) {
+        const res = await call(env, path + query, { pass: token });
+        expect([res.status, res.headers.get('cache-control')]).toEqual([status, 'no-store']);
+      }
+    }
+    const unset = await call(fakeEnv({ LIBRARY_ADMIN: undefined }), path + 'packs', { pass });
+    expect([unset.status, unset.headers.get('cache-control')]).toEqual([403, 'no-store']);
+  });
+
+  it('pages every raw pack and star exactly once, including hidden packs and tied keys', async () => {
+    const sql = fakeSql();
+    const env = fakeEnv({ LIBRARY: fakeLibrary(sql), LIBRARY_ADMIN: pass });
+    const id = (i: number) => String(i).padStart(12, '0');
+    for (let i = DUMP_PAGE.packs; i >= 0; i--) {
+      sql.exec(`INSERT INTO packs (id, game, name, blurb, count, items, extra, search, created, updated, hidden, owner, local_id)
+        VALUES (?, 'forehead', 'Cartoons', '', 1, '["Shrek"]', '{"emoji":"📺"}', 'cartoons', 1, 2, ?, 'owner', ?)`,
+        id(i), i % 2, `local-${i}`);
+    }
+    for (let i = 0; i <= DUMP_PAGE.stars; i++) {
+      sql.exec('INSERT INTO stars (pack_id, who) VALUES (?, ?)', id(0), String(i).padStart(22, '0'));
+    }
+    const expected = {
+      packs: sql.exec('SELECT * FROM packs ORDER BY created, id').toArray(),
+      stars: sql.exec('SELECT * FROM stars ORDER BY pack_id, who').toArray(),
+    };
+    for (const table of ['packs', 'stars'] as const) {
+      const page = async (after = '') => {
+        const res = await call(env, path + table + after, { pass });
+        expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-store']);
+        return body<{ table: string; rows: unknown[]; next: string | null }>(res);
+      };
+      const first = await page();
+      expect(first).toEqual({ table, rows: expected[table].slice(0, DUMP_PAGE[table]), next: expect.any(String) });
+      const last = await page('&after=' + encodeURIComponent(first.next!));
+      expect(last).toEqual({ table, rows: expected[table].slice(DUMP_PAGE[table]), next: null });
+    }
   });
 });
 
@@ -346,7 +407,8 @@ describe('public library snapshots', () => {
       const authCatalog = await call(env, '/library/catalog?game=dial', { pass });
       expect(authCatalog.headers.get('cache-control')).toBe('public, max-age=60, s-maxage=300');
       expect((await body<Listed>(authCatalog)).packs[0].stars).toBe(1);
-      expect(match).toHaveBeenCalledTimes(4);
+      // Served from this isolate's cache: no edge lookup.
+      expect(match).toHaveBeenCalledTimes(3);
       expect(put).toHaveBeenCalledTimes(2);
 
       // Hiding a pack purges its game's canonical catalog entry from caches.default.
@@ -380,5 +442,179 @@ describe('public library snapshots', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('library rate limits', () => {
+  it(`takes ${LIBRARY.starChangesPerSessionPerDay} star changes per pass per UTC day; a repeat vote and an unknown pack cost nothing`, async () => {
+    await withLimits({ starChangesPerSessionPerDay: 2 }, async () => {
+      const env = fakeEnv();
+      const pass = await passFor(env);
+      let now = Date.now();
+      vi.spyOn(Date, 'now').mockImplementation(() => now);
+      const { id } = await body<{ id: string }>(publish(env, pass));
+      const star = (method: string, p = pass, which = id) => call(env, `/library/packs/${which}/star`, { method, pass: p });
+      expect((await star('POST')).status).toBe(200);
+      expect((await star('POST')).status).toBe(200); // the same vote again: free
+      expect(await body(star('DELETE'))).toEqual({ stars: 0, starred: false });
+      const refused = await star('POST');
+      expect([refused.status, refused.headers.get('x-wizard-reason'), refused.headers.get('access-control-allow-origin')]).toEqual([429, 'library', SITE]);
+      expect(Number(refused.headers.get('retry-after'))).toBe(Math.ceil(untilTomorrow(now)));
+      expect((await body<{ error: { message: string } }>(refused)).error.message).toBe('This phone has changed enough stars for today.');
+      // Still free past the cap: the same vote again, and a pack that is not there (404 first).
+      expect(await body(star('DELETE'))).toEqual({ stars: 0, starred: false });
+      expect((await star('POST', pass, 'AAAAAAAAAAAA')).status).toBe(404);
+      // Another pass has its own allowance.
+      expect(await body(star('POST', await passFor(env)))).toEqual({ stars: 1, starred: true });
+      now += untilTomorrow(now) * 1000 + 1000;
+      expect(await body(star('POST'))).toEqual({ stars: 2, starred: true });
+    });
+  });
+
+  it(`takes ${LIBRARY.starChangesPerDay} star changes per UTC day from everyone together, and forgets older days`, async () => {
+    await withLimits({ starChangesPerDay: 3 }, async () => {
+      const sql = fakeSql();
+      const env = fakeEnv({ LIBRARY: fakeLibrary(sql) });
+      let now = Date.now();
+      vi.spyOn(Date, 'now').mockImplementation(() => now);
+      const { id } = await body<{ id: string }>(publish(env, await passFor(env)));
+      for (let i = 0; i < 3; i++) expect((await call(env, `/library/packs/${id}/star`, { method: 'POST', pass: await passFor(env) })).status).toBe(200);
+      const late = await passFor(env);
+      const full = await call(env, `/library/packs/${id}/star`, { method: 'POST', pass: late });
+      expect([full.status, full.headers.get('x-wizard-reason')]).toEqual([429, 'library']);
+      expect((await body<{ error: { message: string } }>(full)).error.message).toBe('The library has taken enough stars for today.');
+      expect(await body<Listed>(call(env, '/library/packs'))).toMatchObject({ packs: [{ stars: 3 }] });
+      now += untilTomorrow(now) * 1000 + 1000;
+      expect(await body(call(env, `/library/packs/${id}/star`, { method: 'POST', pass: late }))).toEqual({ stars: 4, starred: true });
+      // Only today's counts are left.
+      const days = sql.exec<{ day: string }>("SELECT DISTINCT day FROM quotas WHERE kind = 'star'").toArray();
+      expect(days).toEqual([{ day: new Date(now).toISOString().slice(0, 10) }]);
+    });
+  });
+
+  it(`takes ${LIBRARY.searchesPerAddressPerMinute} searches per address per minute; plain lists are not counted`, async () => {
+    await withLimits({ searchesPerAddressPerMinute: 3 }, async () => {
+      const env = fakeEnv();
+      await publish(env, await passFor(env));
+      let now = Date.now();
+      vi.spyOn(Date, 'now').mockImplementation(() => now);
+      for (let i = 0; i < 3; i++) expect(await names(env, '?q=road')).toEqual(['Road Trip']);
+      const refused = await call(env, '/library/packs?q=road');
+      expect([refused.status, refused.headers.get('x-wizard-reason'), refused.headers.get('retry-after')]).toEqual([429, 'library', '60']);
+      expect((await body<{ error: { message: string } }>(refused)).error.message).toBe('Too many searches from here. Wait a minute, then try again.');
+      // A list without q, with or without a pass, is never refused or counted.
+      for (let i = 0; i < 5; i++) expect((await call(env, '/library/packs?sort=new')).status).toBe(200);
+      ip++; // another address
+      expect(await names(env, '?q=road')).toEqual(['Road Trip']);
+      ip--;
+      now += 60_001;
+      expect(await names(env, '?q=road')).toEqual(['Road Trip']);
+    });
+  });
+
+  it(`takes ${LIBRARY.searchesPerDay} searches per UTC day from everyone, counted across restarts`, async () => {
+    await withLimits({ searchesPerDay: 5, searchFlushEvery: 2 }, async () => {
+      const sql = fakeSql();
+      const env = fakeEnv({ LIBRARY: fakeLibrary(sql) });
+      await publish(env, await passFor(env));
+      let now = Date.now();
+      vi.spyOn(Date, 'now').mockImplementation(() => now);
+      const search = () => { ip++; return call(env, '/library/packs?q=road'); };
+      for (let i = 0; i < 4; i++) expect((await search()).status).toBe(200);
+      // The object restarts: everyone's count (written every 2 searches) comes back from storage.
+      env.LIBRARY = fakeLibrary(sql);
+      expect((await search()).status).toBe(200);
+      const full = await search();
+      expect([full.status, full.headers.get('x-wizard-reason'), Number(full.headers.get('retry-after'))]).toEqual([429, 'library', Math.ceil(untilTomorrow(now))]);
+      expect((await body<{ error: { message: string } }>(full)).error.message).toMatch(/enough searches for today/);
+      expect((await call(env, '/library/packs')).status).toBe(200);
+      now += untilTomorrow(now) * 1000 + 1000;
+      expect((await search()).status).toBe(200);
+    });
+  });
+});
+
+describe('isolate read cache', () => {
+  it('serves repeated public reads on *.workers.dev from the isolate, without the Library object or caches.default', async () => {
+    const match = vi.fn(async () => undefined);
+    const put = vi.fn(async () => {});
+    const del = vi.fn(async () => true);
+    vi.stubGlobal('caches', { default: { match, put, delete: del } });
+    try {
+      const inner = fakeLibrary();
+      let hits = 0;
+      const LIBRARY_NS = { idFromName: inner.idFromName, get: (id: unknown) => ({ fetch: (u: string, i?: RequestInit) => (hits++, inner.get(id).fetch(u, i)) }) };
+      const env = fakeEnv({ LIBRARY: LIBRARY_NS, LIBRARY_ADMIN: 'fake-admin-secret' });
+      const dev = 'https://party-wizard.example.workers.dev';
+      const read = (path: string) => worker.fetch(new Request(dev + path, { headers: { origin: SITE } }), env, fakeCtx());
+      const pass = await passFor(env);
+      const { id } = await body<{ id: string }>(publish(env, pass));
+      hits = 0;
+      for (const path of ['/library/packs?game=dial', '/library/catalog?game=dial']) {
+        const first = await read(path);
+        expect([first.status, first.headers.get('access-control-allow-origin')]).toEqual([200, SITE]);
+        expect(hits).toBeGreaterThan(0);
+        const before = hits;
+        for (let i = 0; i < 3; i++) {
+          const again = await read(path);
+          expect([again.status, again.headers.get('vary') !== null]).toEqual([200, true]);
+          expect((await body<Listed>(again)).packs[0].stars).toBe(0);
+        }
+        expect(hits).toBe(before);
+      }
+      expect([match, put, del].map((f) => f.mock.calls.length)).toEqual([0, 0, 0]);
+
+      // A star through this isolate clears it, so the next read is fresh.
+      expect((await worker.fetch(new Request(`${dev}/library/packs/${id}/star`, { method: 'POST', headers: { origin: SITE, authorization: `Bearer ${pass}` } }), env, fakeCtx())).status).toBe(200);
+      expect((await body<Listed>(read('/library/catalog?game=dial'))).packs[0].stars).toBe(1);
+      // Hiding there clears it too, and never touches caches.default.
+      const hide = await worker.fetch(new Request(`${dev}/library/packs/${id}/hide`, {
+        method: 'POST', headers: { origin: SITE, authorization: 'Bearer fake-admin-secret' }, body: JSON.stringify({ hidden: true }),
+      }), env, fakeCtx());
+      expect(hide.status).toBe(200);
+      expect((await body<Listed>(read('/library/catalog?game=dial'))).packs).toEqual([]);
+      expect([match, put, del].map((f) => f.mock.calls.length)).toEqual([0, 0, 0]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not refill the isolate from an edge lookup that began before a publish', async () => {
+    const env = fakeEnv();
+    const pass = await passFor(env);
+    const started = Promise.withResolvers<void>();
+    const edgeHit = Promise.withResolvers<Response>();
+    const match = vi.fn<() => Promise<Response | undefined>>()
+      .mockImplementationOnce(() => { started.resolve(); return edgeHit.promise; })
+      .mockResolvedValue(undefined);
+    vi.stubGlobal('caches', { default: { match, put: async () => {} } });
+    try {
+      const pending = names(env);
+      await started.promise;
+      expect((await publish(env, pass)).status).toBe(200);
+      edgeHit.resolve(Response.json({ packs: [], more: false }));
+      expect(await pending).toEqual([]);
+      expect(await names(env)).toEqual(['Road Trip']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('serves an isolate entry for 30 seconds, and a publish clears it at once', async () => {
+    const sql = fakeSql();
+    const env = fakeEnv({ LIBRARY: fakeLibrary(sql) });
+    const pass = await passFor(env);
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    await publish(env, pass);
+    expect(await names(env)).toEqual(['Road Trip']);
+    // Changed behind this isolate's back (as by another isolate): its copy stands until it expires.
+    sql.exec("UPDATE packs SET name = 'Renamed'");
+    now += 29_000;
+    expect(await names(env)).toEqual(['Road Trip']);
+    now += 1_001;
+    expect(await names(env)).toEqual(['Renamed']);
+    await publish(env, pass, { localId: 'two', name: 'Second' });
+    expect(await names(env)).toEqual(['Second', 'Renamed']);
   });
 });

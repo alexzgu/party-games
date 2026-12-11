@@ -6,6 +6,7 @@ import { fakeStream } from '../../worker/src/testing';
 import { settings } from './settings.svelte';
 import { hasKey, route, streamLines, viaPass, type StreamOptions } from './claude';
 import { forgetGenerateMissing, OPENAI_CHAT, PROVIDER_CHOICES, PROVIDERS, sseEvents, tierOf } from './providers';
+import { ANTHROPIC_MODELS, OPENAI_MODELS, OPENAI_REASONING } from './wizard';
 
 const SERVER = 'https://wizard.test';
 vi.mock('./wizardServer', async (actual) => ({ ...(await actual<typeof import('./wizardServer')>()), WIZARD_SERVER: 'https://wizard.test' }));
@@ -80,6 +81,16 @@ describe('provider registry', () => {
     expect(PROVIDERS.openai).toMatchObject({ label: 'ChatGPT (OpenAI)', fast: 'gpt-5.4-mini', thorough: 'gpt-5.4', placeholder: 'sk-…' });
     expect(PROVIDER_CHOICES).toEqual(['auto', 'anthropic', 'openai']);
   });
+
+  it('takes its models from the constants the wizard server shares', () => {
+    expect(PROVIDERS.anthropic).toMatchObject(ANTHROPIC_MODELS);
+    expect(PROVIDERS.openai).toMatchObject(OPENAI_MODELS);
+  });
+
+  it('asks only reasoning models for low reasoning effort, as the wizard server does', () => {
+    for (const m of ['gpt-5.4', 'gpt-5.4-mini', 'o1', 'o3-mini', 'o4-mini']) expect(OPENAI_REASONING.test(m)).toBe(true);
+    for (const m of ['gpt-4.1', 'gpt-4o', 'chatgpt-4o-latest', 'o2']) expect(OPENAI_REASONING.test(m)).toBe(false);
+  });
 });
 
 describe('which way the wizard goes', () => {
@@ -123,7 +134,7 @@ describe('a phone with its own ChatGPT key', () => {
     expect(seen[0].url).toBe(OPENAI_CHAT);
     expect(seen[0].headers.get('authorization')).toBe(`Bearer ${FAKE_OPENAI}`);
     expect(seen[0].body).toMatchObject({
-      model: 'gpt-5.4', stream: true, max_completion_tokens: 9000,
+      model: 'gpt-5.4', stream: true, max_completion_tokens: 9000, reasoning_effort: 'low',
       messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'test prompt' }],
     });
   });
@@ -249,6 +260,25 @@ describe('the magic words through /v1/generate', () => {
     });
     expect((await run()).out).toEqual(['Still works']);
     expect(seen.map((s) => new URL(s.url).pathname)).toEqual(['/v1/generate', '/v1/messages']);
+    // /v1/messages answered, so the server is reachable: skip the failing preflight for a while.
+    await run();
+    expect(seen.map((s) => new URL(s.url).pathname)).toEqual(['/v1/generate', '/v1/messages', '/v1/messages']);
+  });
+
+  it('never marks /v1/generate missing when the phone is simply offline', async () => {
+    settings.wizardPass = FAKE_PASS;
+    let online = false;
+    const seen = stub((url) => {
+      if (!online) throw new TypeError('Failed to fetch');
+      return url.endsWith('/v1/generate') ? generateStream('Back\n') : fakeStream('Old\n');
+    });
+    await expect(run()).rejects.toThrow();
+    expect(new URL(seen[0].url).pathname).toBe('/v1/generate');
+    expect(seen.slice(1).every((s) => new URL(s.url).pathname === '/v1/messages')).toBe(true);
+    online = true;
+    const before = seen.length;
+    expect((await run()).out).toEqual(['Back']);
+    expect(seen.slice(before).map((s) => new URL(s.url).pathname)).toEqual(['/v1/generate']);
   });
 
   it('asks the fallback for the tier’s Claude model', async () => {

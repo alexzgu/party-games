@@ -4,17 +4,17 @@
   const steps: VisualStep[] = [
     {
       title: 'Pick a category & value',
-      note: 'Bigger numbers mean tougher clues — tap any tile to open it.',
+      note: 'Teams take turns picking a category and value. Higher values mean tougher clues.',
       art: stepBoard,
     },
     {
       title: 'Host reads the clue aloud',
-      note: 'Teams race to buzz in or shout out the right answer.',
+      note: 'Listen to the host and say your answer aloud.',
       art: stepClue,
     },
     {
       title: 'Award points to the winning team',
-      note: 'Tap the team that nailed it to add the tile value to their score.',
+      note: 'The host shows the answer and awards the tile value to the team that got it, or picks Nobody.',
       art: stepAward,
     },
   ];
@@ -66,10 +66,7 @@
       <span class="clue-val">300</span>
       <span class="clue-text">Purple Titan who snapped half of life.</span>
     </div>
-    <div class="buzz-col">
-      <span class="buzz-pill">🔔 Buzz!</span>
-      <span class="shout-pill">“Thanos!”</span>
-    </div>
+    <span class="shout-pill">“Thanos!”</span>
   </div>
 {/snippet}
 
@@ -88,7 +85,7 @@
   </div>
 {/snippet}
 
-<GuideSteps summary="Pick clues from the board, read them aloud, and award points to the fastest team." {steps} />
+<GuideSteps summary="Teams pick clues. The host reads them aloud and awards points." {steps} />
 
 <style>
   /* Step 1: 3x3 board */
@@ -143,10 +140,10 @@
     animation: tapDot 3s var(--ease-out) infinite;
   }
 
-  /* Step 2: Clue card + buzz/shout */
+  /* Step 2: Clue card + spoken answer */
   .clue-stage {
     width: 100%; height: 100%;
-    padding: 8px 12px 8px 36px;
+    padding: 4px;
     display: flex; align-items: center; justify-content: center; gap: 10px;
   }
   .clue-card {
@@ -168,21 +165,10 @@
     font-family: var(--font-display); font-weight: 700; font-size: 0.8rem;
     color: var(--text); line-height: 1.22;
   }
-  .buzz-col {
-    display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-  }
-  .buzz-pill, .shout-pill {
+  .shout-pill {
     padding: 4px 10px; border-radius: var(--r-pill);
     font-family: var(--font-display); font-weight: 800; font-size: 0.82rem;
     line-height: 1.15; white-space: nowrap;
-  }
-  .buzz-pill {
-    background: color-mix(in srgb, var(--c-pass) 18%, var(--bg-sunk));
-    border: 1.5px solid color-mix(in srgb, var(--c-pass) 55%, transparent);
-    color: var(--c-pass);
-    animation: buzzBounce 3.4s var(--ease-spring) infinite;
-  }
-  .shout-pill {
     background: color-mix(in srgb, var(--c-good) 18%, var(--bg-sunk));
     border: 1.5px solid color-mix(in srgb, var(--c-good) 55%, transparent);
     color: var(--text);
@@ -192,14 +178,14 @@
   /* Step 3: Team score bump */
   .award-stage {
     width: 100%; height: 100%;
-    padding: 18px 14px 8px 36px;
+    padding: 20px 4px 4px;
     display: flex; align-items: center; justify-content: center; gap: 10px;
   }
   .team-pill {
     position: relative;
-    padding: 9px 12px; border-radius: var(--r-pill);
+    padding: 8px clamp(5px, 3cqi, 12px); border-radius: var(--r-pill);
     background: var(--bg-sunk); border: 1.5px solid var(--line-strong);
-    display: flex; align-items: center; gap: 7px;
+    display: flex; align-items: center; gap: clamp(4px, 2cqi, 7px);
     font-family: var(--font-display); font-weight: 800; font-size: 0.84rem;
     color: var(--text-dim); white-space: nowrap;
   }
@@ -210,7 +196,7 @@
     animation: winnerPulse 3s var(--ease-out) infinite;
   }
   .check-dot {
-    width: 20px; height: 20px; border-radius: 50%;
+    width: 16px; height: 16px; border-radius: 50%;
     display: grid; place-items: center;
     background: var(--c-good); color: var(--on-accent);
     font-size: 0.8rem; font-weight: 900; line-height: 1;
@@ -245,11 +231,6 @@
     24%, 86% { transform: scale(1) translateY(0); opacity: 1; }
     100% { transform: scale(0.92) translateY(4px); opacity: 0.75; }
   }
-  @keyframes buzzBounce {
-    0%, 28% { transform: scale(0.82); opacity: 0.35; }
-    42%, 82% { transform: scale(1); opacity: 1; }
-    96%, 100% { transform: scale(0.82); opacity: 0.35; }
-  }
   @keyframes shoutIn {
     0%, 44% { transform: translateY(5px) scale(0.86); opacity: 0.25; }
     58%, 84% { transform: translateY(0) scale(1); opacity: 1; }
@@ -266,7 +247,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .picked-tile, .tap-ring, .tap-dot, .clue-card, .buzz-pill, .shout-pill, .team-pill.winner, .bump {
+    .picked-tile, .tap-ring, .tap-dot, .clue-card, .shout-pill, .team-pill.winner, .bump {
       animation: none;
     }
     .tap-ring { opacity: 0.55; transform: scale(1.5); }

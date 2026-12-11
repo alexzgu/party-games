@@ -88,27 +88,28 @@
     padding: 2px 7px; border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--c-bad) 15%, var(--surface));
     border: 1px solid color-mix(in srgb, var(--c-bad) 45%, transparent);
-    color: var(--c-bad); font-family: var(--font-display); font-weight: 700; font-size: 0.8rem;
+    color: var(--text); font-family: var(--font-display); font-weight: 700; font-size: 0.8rem;
     line-height: 1.15; text-decoration: line-through;
     animation: banPulse 3.5s ease-in-out infinite;
     animation-delay: calc(var(--i) * 0.45s);
   }
 
   .watch-row {
-    width: 100%; height: 100%; padding: 0 14px 0 36px;
-    display: flex; align-items: center; justify-content: center; gap: 16px;
+    width: 100%; height: 100%; padding: 6px 10px 6px 36px;
+    display: flex; align-items: center; justify-content: center; gap: clamp(8px, 2.5vw, 14px);
   }
   .clue-pill {
-    padding: 9px 13px; border-radius: var(--r-pill);
+    min-width: 0; max-width: 100%;
+    padding: 7px 11px; border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--c-good) 16%, var(--bg-sunk));
     border: 1.5px solid color-mix(in srgb, var(--c-good) 55%, transparent);
-    color: var(--text); font-family: var(--font-display); font-weight: 800; font-size: 0.88rem;
-    white-space: nowrap;
+    color: var(--text); font-family: var(--font-display); font-weight: 800; font-size: clamp(0.78rem, 2.6vw, 0.88rem);
+    line-height: 1.2; text-align: center;
     animation: clueBob 2.8s ease-in-out infinite;
   }
   .check { color: var(--c-good); margin-right: 4px; }
   .buzzer-box {
-    width: 58px; height: 58px; border-radius: var(--r-md);
+    flex: none; width: 52px; height: 52px; border-radius: var(--r-md);
     display: grid; place-items: center;
     background: color-mix(in srgb, var(--c-bad) 14%, var(--bg-sunk));
     border: 1.5px solid color-mix(in srgb, var(--c-bad) 50%, transparent);
@@ -120,8 +121,8 @@
   .base { fill: var(--text-dim); }
 
   .score-scene {
-    width: 100%; height: 100%; padding: 12px 16px 12px 36px;
-    display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px;
+    width: 100%; height: 100%; padding: 10px 10px 10px 36px;
+    display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px;
   }
   .timer-track {
     width: min(210px, 100%); height: 6px; border-radius: var(--r-pill);
@@ -132,26 +133,29 @@
     background: var(--accent); transform-origin: left center;
     animation: tickDown 4s linear infinite;
   }
-  .actions { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .actions {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+    gap: clamp(5px, 2vw, 8px); max-width: 100%;
+  }
   .act {
-    padding: 7px 12px; border-radius: var(--r-pill);
-    font-family: var(--font-display); font-weight: 800; font-size: 0.86rem; line-height: 1.15;
-    white-space: nowrap;
+    padding: 5px 10px; border-radius: var(--r-pill);
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.76rem, 2.5vw, 0.86rem); line-height: 1.15;
+    color: var(--text); white-space: nowrap;
     animation: pillPulse 3.6s ease-in-out infinite;
   }
   .act.good {
     background: color-mix(in srgb, var(--c-good) 18%, var(--bg-sunk));
-    border: 1.5px solid var(--c-good); color: var(--c-good);
+    border: 1.5px solid var(--c-good);
     animation-delay: 0s;
   }
   .act.pass {
     background: color-mix(in srgb, var(--c-pass) 18%, var(--bg-sunk));
-    border: 1.5px solid var(--c-pass); color: var(--c-pass);
+    border: 1.5px solid var(--c-pass);
     animation-delay: 1.2s;
   }
   .act.bad {
     background: color-mix(in srgb, var(--c-bad) 18%, var(--bg-sunk));
-    border: 1.5px solid var(--c-bad); color: var(--c-bad);
+    border: 1.5px solid var(--c-bad);
     animation-delay: 2.4s;
   }
 

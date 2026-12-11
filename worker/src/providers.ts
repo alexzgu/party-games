@@ -1,6 +1,7 @@
 import type { Env } from './env';
 import type { TokenBucket } from './limits';
 import type { GenerateBody } from './validate';
+import { ANTHROPIC_MODELS, OPENAI_MODELS, OPENAI_REASONING } from '../../src/lib/wizard';
 
 export const ANTHROPIC_MESSAGES = 'https://api.anthropic.com/v1/messages';
 const OPENAI_COMPLETIONS = 'https://api.openai.com/v1/chat/completions';
@@ -22,8 +23,8 @@ export function providerTargets(env: Env, body: GenerateBody): ProviderTarget[] 
   const openai = env.OPENAI_API_KEY?.trim();
   const thorough = body.tier === 'thorough';
   const model = thorough
-    ? env.OPENAI_MODEL_THOROUGH?.trim() || 'gpt-5.4'
-    : env.OPENAI_MODEL_FAST?.trim() || 'gpt-5.4-mini';
+    ? env.OPENAI_MODEL_THOROUGH?.trim() || OPENAI_MODELS.thorough
+    : env.OPENAI_MODEL_FAST?.trim() || OPENAI_MODELS.fast;
   // Treat unrecognized model names as flagship, the smaller allowance.
   const mini = /(?:^|-)mini(?:-|$)/.test(model);
   const requested = body.provider ?? 'auto';
@@ -32,7 +33,7 @@ export function providerTargets(env: Env, body: GenerateBody): ProviderTarget[] 
   const targets: ProviderTarget[] = [];
   for (const provider of order) {
     if (provider === 'anthropic' && anthropic) {
-      targets.push({ provider, key: anthropic, model: thorough ? 'claude-opus-5-5' : 'claude-sonnet-5-5', bucket: 'anthropic', shared: false });
+      targets.push({ provider, key: anthropic, model: ANTHROPIC_MODELS[thorough ? 'thorough' : 'fast'], bucket: 'anthropic', shared: false });
     }
     if (provider === 'openai') {
       if (body.private === false && shared) targets.push({ provider, key: shared, model, bucket: mini ? 'openai_shared_mini' : 'openai_shared_flagship', shared: true });
@@ -51,7 +52,7 @@ export function callProvider(target: ProviderTarget, body: GenerateBody, signal:
     model: target.model,
     messages: body.system === undefined ? body.messages : [{ role: 'system', content: body.system }, ...body.messages],
     max_completion_tokens: body.max_tokens, stream: true, stream_options: { include_usage: true },
-    ...(/^(?:o[134]|gpt-5)/.test(target.model) && { reasoning_effort: 'low' }),
+    ...(OPENAI_REASONING.test(target.model) && { reasoning_effort: 'low' }),
   };
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (anthropic) {

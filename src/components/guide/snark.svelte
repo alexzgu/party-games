@@ -73,19 +73,21 @@
 <style>
   /* Step 1: Prompt + animated typing pill */
   .prompt-scene {
-    width: 100%; height: 100%; padding: 8px 12px 8px 36px;
+    width: 100%; height: 100%; padding: 8px 10px 8px 36px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   }
   .prompt-card {
-    padding: 6px 13px; border-radius: var(--r-sm);
+    max-width: 100%;
+    padding: 6px 11px; border-radius: var(--r-sm);
     background: color-mix(in srgb, var(--accent) 16%, var(--bg-sunk));
     border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
-    color: var(--text); font-family: var(--font-display); font-weight: 800; font-size: 0.86rem;
-    line-height: 1.2; text-align: center; white-space: nowrap;
+    color: var(--text); font-family: var(--font-display); font-weight: 800; font-size: clamp(0.78rem, 2.7vw, 0.86rem);
+    line-height: 1.2; text-align: center;
   }
   .type-pill {
+    max-width: 100%;
     display: inline-flex; align-items: center; gap: 2px;
-    padding: 6px 14px; border-radius: var(--r-pill);
+    padding: 5px 12px; border-radius: var(--r-pill);
     background: var(--bg-sunk); border: 1.5px solid var(--line-strong);
     box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) calc(16% * var(--glow)), transparent);
   }
@@ -95,7 +97,7 @@
     animation: typeOut 3.6s steps(16, end) infinite;
   }
   .typed-text {
-    font-family: var(--font-display); font-weight: 800; font-size: 0.88rem;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.8rem, 2.8vw, 0.88rem);
     color: var(--accent); line-height: 1.2;
   }
   .caret {
@@ -107,11 +109,11 @@
   /* Step 2: Head-to-head quote cards + VS badge */
   .duel-scene {
     width: 100%; height: 100%; padding: 8px 10px 8px 36px;
-    display: flex; align-items: center; justify-content: center; gap: 6px;
+    display: flex; align-items: center; justify-content: center; gap: clamp(4px, 1.6vw, 6px);
   }
   .quip-card {
     flex: 1 1 0; min-width: 0; max-width: 118px;
-    padding: 10px 8px; border-radius: var(--r-sm);
+    padding: 8px 6px; border-radius: var(--r-sm);
     background: var(--bg-sunk); border: 1.5px solid var(--line-strong);
     display: grid; place-items: center; text-align: center;
   }
@@ -124,11 +126,11 @@
     animation: clashRight 3.2s var(--ease-out) infinite;
   }
   .quip-text {
-    font-family: var(--font-display); font-weight: 800; font-size: 0.82rem;
-    color: var(--text); line-height: 1.2;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.74rem, 2.4vw, 0.82rem);
+    color: var(--text); line-height: 1.2; overflow-wrap: anywhere;
   }
   .vs-badge {
-    flex: none; width: 32px; height: 32px; border-radius: 50%;
+    flex: none; width: 28px; height: 28px; border-radius: 50%;
     display: grid; place-items: center;
     background: var(--accent); color: var(--on-accent);
     font-family: var(--font-display); font-weight: 900; font-size: 0.8rem; line-height: 1;
@@ -138,7 +140,7 @@
 
   /* Step 3: Vote counters climbing on winning quip */
   .vote-scene {
-    width: 100%; height: 100%; padding: 8px 12px 8px 36px;
+    width: 100%; height: 100%; padding: 8px 10px 8px 36px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   }
   .vote-winner {
@@ -153,7 +155,8 @@
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
   }
   .winner-quip {
-    font-family: var(--font-display); font-weight: 800; font-size: 0.82rem;
+    min-width: 0;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.76rem, 2.5vw, 0.82rem);
     color: var(--text); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .trophy-pill {
@@ -170,7 +173,7 @@
     flex: 1; height: 7px; border-radius: var(--r-pill);
     background: var(--surface); border: 1px solid var(--line); overflow: hidden;
   }
-  .vote-track.mini { max-width: 96px; height: 6px; }
+  .vote-track.mini { flex: 0 1 84px; min-width: 44px; height: 6px; }
   .vote-fill {
     display: block; height: 100%; width: 100%; border-radius: var(--r-pill);
     transform-origin: left center;
@@ -202,8 +205,9 @@
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
   }
   .runner-quip {
-    font-family: var(--font-display); font-weight: 700; font-size: 0.8rem;
-    color: var(--text-dim); line-height: 1.15; white-space: nowrap;
+    min-width: 0;
+    font-family: var(--font-display); font-weight: 700; font-size: clamp(0.74rem, 2.4vw, 0.8rem);
+    color: var(--text-dim); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
 
   @keyframes typeOut {

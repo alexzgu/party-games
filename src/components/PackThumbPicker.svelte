@@ -172,9 +172,9 @@
     try {
       const url = await load();
       if (packId) {
-        const ok = await setThumb(game, packId, url);
+        const ok = await setThumb(game, packId, url, (message) => { error = message; });
         if (!ok) {
-          error = 'Could not save the picture on this device.';
+          error ||= 'Could not save the picture on this device.';
           return false;
         }
       } else {

@@ -65,9 +65,9 @@
   async function createAlbum(e: SubmitEvent) {
     e.preventDefault();
     clearFeedback();
-    const created = await albums.create(newName);
+    const created = await albums.create(newName, (message) => { error = message; });
     if (!created) {
-      error = 'Enter a name for the album.';
+      error ||= newName.trim() ? 'Could not create the album on this device.' : 'Enter a name for the album.';
       return;
     }
     newName = '';
@@ -85,9 +85,9 @@
   async function saveRename(e: SubmitEvent) {
     e.preventDefault();
     if (!selected) return;
-    const ok = await albums.rename(selected.id, renameText);
+    const ok = await albums.rename(selected.id, renameText, (message) => { error = message; });
     if (!ok) {
-      error = 'Enter a new album name.';
+      error ||= renameText.trim() ? 'Could not rename the album on this device.' : 'Enter a new album name.';
       return;
     }
     renaming = false;
@@ -211,9 +211,9 @@
         also: also.length ? also : undefined,
         hint: hint.trim() || undefined,
         dataUrl: croppedUrl,
-      });
+      }, (message) => { error = message; });
       if (!item) {
-        error = 'Could not save photo. Storage may be full.';
+        error ||= 'Could not save the photo on this device.';
         return;
       }
       thumbs = { ...thumbs, [`${selected.id}:${item.id}`]: croppedUrl };

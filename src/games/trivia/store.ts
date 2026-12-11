@@ -22,7 +22,7 @@ export function loadSettings(): Settings {
   return {
     count: resolvePref('trivia', 'count', COUNTS as readonly number[], s.count, d.count),
     seconds: resolvePref('trivia', 'seconds', ANSWER_TIMES as readonly number[], s.seconds, d.seconds, { trait: 'turnSecs' }),
-    packs: Array.isArray(s.packs) && s.packs.length ? s.packs.filter((p) => typeof p === 'string') : d.packs,
+    packs: Array.isArray(s.packs) ? s.packs.filter((p) => typeof p === 'string') : d.packs,
   };
 }
 export function saveSettings(s: Settings): void {

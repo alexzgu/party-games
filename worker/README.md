@@ -134,11 +134,12 @@ phone's id for the pack (so an "Add more" updates the same entry); stars are kep
 | Route | Who | What |
 |---|---|---|
 | `POST /library/packs` | pass | Publish `{game, name, blurb, localId, items, extra, username}`, or update the entry this pass made with that `localId`. Other fields are ignored. `game`: forehead, dial, gibberish, quick, quiz, taboo, snark, brawl, hand, sketch, rather, trivia or likely (`LIBRARY.games` in `src/library.ts`); name 1–60 characters, description up to 140; items rebuilt from that game's own fields only (`src/lib/libraryShape.ts`, shared with the app; anything else is dropped), at most 400 (Big Board: 8 categories of 10 tiles) and 64 KB with `extra` (a Heads Down. icon, kept only when it is exactly one character of at most 32 UTF-16 units, `src/lib/icon.ts`; Snark Tank stock answers for its own prompts and finals of exactly three house lines, both checked). A broken item is a 400. `username` is optional: control and invisible characters dropped, spaces collapsed and trimmed, then kept only when 1–24 characters (`src/lib/usernameShape.ts`, shared with the app); anything else (missing, not text, too long, empty) is dropped, never a reason to refuse the pack. An update stores the username it was sent with. |
-| `GET /library/packs?game=&q=&sort=stars\|new&page=` | anyone | 30 a page, hidden packs left out: id, game, name, description, count, stars, times, `username` (only on packs that have one), and `more`. `q` matches the name or description (never the username) (any case, plain text), looking through the first 2,000 packs of the order; pages stop at 100. Most stars first, newest among equals; `sort=new` newest first. With a pass, each pack also says whether that pass starred it. |
+| `GET /library/packs?game=&q=&sort=stars\|new&page=` | anyone | 30 a page, hidden packs left out: id, game, name, description, count, stars, times, `username` (only on packs that have one), and `more`. `q` matches the name or description (never the username) (any case, plain text), looking through the first 2,000 packs of the order; pages stop at 100. Searches are rate-limited (below). Most stars first, newest among equals; `sort=new` newest first. With a pass, each pack also says whether that pass starred it. |
 | `GET /library/catalog?game=<id>` | anyone | Up to 150 visible packs for one supported game. Returns `{packs: [...]}` with only `id`, `game`, `name`, `blurb`, `stars`, and `count`. Most stars first, then newest, then id. |
 | `GET /library/packs/:id` | anyone | The whole pack, for preview and import, with its `username` when it has one. |
-| `POST` / `DELETE /library/packs/:id/star` | pass | Star it, or take the star back; answers the new count. The same vote again writes nothing. |
+| `POST` / `DELETE /library/packs/:id/star` | pass | Star it, or take the star back; answers the new count. The same vote again writes nothing and costs nothing; real changes are rate-limited (below). |
 | `GET /library/export?after=` | anyone | Every pack not hidden, with its items (and username, when it has one), for your backups (everything in it is public anyway), 16 a page in the order they were first shared: `{"packs": [...], "next": "<cursor>"}`; ask again with `after=<next>` until `next` is `null`. A page stays near 1 MB at most. |
+| `GET /library/admin/dump?table=packs&after=` | `LIBRARY_ADMIN` bearer token | Raw SQLite rows as `{table, rows, next}`. Only `packs` (50 per page, including hidden packs and owners) and `stars` (200 per page, including voter labels) are allowed. Pass `next` unchanged as `after` until it is null. Never cached. |
 | `POST /library/packs/:id/hide` | `LIBRARY_ADMIN` | Body with `{"hidden": true}`, or `{"hidden": false}` to show it again. A missing or non-boolean `hidden` changes nothing (over 256 bytes: 413). |
 
 The 13 shareable games are Heads Down. (`forehead`), Spectrum (`dial`), Inn Co Hear Ant
@@ -146,34 +147,71 @@ The 13 shareable games are Heads Down. (`forehead`), Spectrum (`dial`), Inn Co H
 (`snark`), Doodle Brawl (`brawl`), Bad Hand (`hand`), Sketchy (`sketch`), Would You Rather
 (`rather`), Smarty Pants (`trivia`), and Most Likely To (`likely`).
 
-Anonymous, non-search list reads (`q` empty) are cached at the edge for 60 seconds; search
-queries (`q` non-empty) and list requests carrying either credential header bypass the cache and
-return `no-store`. `/library/catalog` is strictly unpersonalized and is cached for all callers
-(`public, max-age=60, s-maxage=300`), and hiding or unhiding a pack purges that game's catalog
-cache entry. Writes return `no-store`. Direct pack reads and exports are not edge-cached.
+**Caching.** Anonymous, non-search list reads (`q` empty) and `/library/catalog` (strictly
+unpersonalized, so cached for all callers) are served through two caches, keyed by a canonical
+URL with no credential or Origin headers (CORS is added per request, never stored):
 
-Limits: 40 publishes (new or updated) per pass per UTC day, and 600 per day from everyone
-together; past either the server answers 429 with `x-wizard-reason: library`. A pass label is
-per pass, so a friend who says the words again gets a new one (and their next "Add more"
-starts a new entry); the 20 passes a day per address keep that bounded, and the same holds for
-stars.
+1. **The isolate cache** (`src/readCache.ts`): each Worker isolate keeps up to 256 entries
+   (4 MB) for 30 seconds, least recently used dropped first. A hit costs no Library object
+   request at all. A publish, star or hide clears it in the isolate that handled the write;
+   other isolates' copies expire within 30 seconds.
+2. **Cloudflare's edge cache** (`caches.default`): lists `public, max-age=60`, catalogs
+   `public, max-age=60, s-maxage=300`. This works **only on a custom domain** routed to the
+   Worker. On a `*.workers.dev` address the edge cache stores nothing, so the server skips it
+   there entirely (no lookups, puts or purges) and relies on the isolate cache. Hiding or
+   unhiding a pack purges that game's catalog edge entry (custom domain only); other entries
+   expire on their own.
 
-**Backups.** The export comes a page at a time; this, in your own terminal, follows every page
-and writes one file (put the server's address in place of `<the server's address>`):
+Search queries (`q` non-empty) and list requests carrying either credential header bypass both
+caches and return `no-store`. Writes return `no-store`. Direct pack reads and exports are not
+cached.
+
+**Limits.** Past any of these the server answers 429 with `Retry-After`,
+`x-wizard-reason: library` and a message saying which limit it was.
+
+| What | Per | Everyone together |
+|---|---|---|
+| Publishes (new or updated) | 40 per pass per UTC day | 600 per UTC day |
+| Star changes (a new star or one taken back; the same vote again is free, an unknown pack is a 404 first) | 200 per pass per UTC day | 5,000 per UTC day |
+| Searches (`?q=`) | 40 per address per minute | 1,000 per UTC day |
+
+The numbers live in `LIBRARY` in `src/library.ts`. Daily counts are kept in the Library
+object's SQLite (`publishes` and `quotas` tables; earlier days are deleted). A search is counted
+before any pack is read. The per-address search window is kept in memory only (a restart forgets
+at most a minute of it), and everyone's daily search count is written every 10 searches
+(`searchFlushEvery`), so a restart loses fewer than 10. An address is a one-way label of the
+client IP (an IPv4 address or IPv6 /64, `src/address.ts`), never the IP itself. A pass label is
+per pass, so a friend who says the words again gets a new one (and their next "Add more" starts
+a new entry); the 20 passes a day per address keep that bounded, and the same holds for stars.
+
+**Indexes.** Lists and catalogs for one game read in order from `packs_by_stars_id` /
+`packs_by_new_id`, and the export from `packs_by_export`, so none sorts in a temporary B-tree
+(`src/libraryObject.test.ts` checks each plan). The object builds new indexes and drops the
+older `packs_by_stars` / `packs_by_new` when it wakes; no migration step is needed.
+
+**Backups.** The export comes a page at a time. `scripts/library-backup.mjs` follows every
+page's `next` cursor and writes one file, `{"exportedAt", "base", "packs": [...]}`; from the repo
+root, in your own terminal (Node 18 or later):
 
 ```sh
-node -e '
-const base = process.argv[1], packs = [];
-(async () => {
-  let after = "";
-  do {
-    const page = await (await fetch(base + "/library/export" + (after ? "?after=" + after : ""))).json();
-    packs.push(...page.packs);
-    after = page.next || "";
-  } while (after);
-  console.log(JSON.stringify({ packs }));
-})();' https://<the server's address> > partybox-library-$(date +%F).json
+node worker/scripts/library-backup.mjs https://<the server's address> > partybox-library-$(date +%F).json
 ```
+
+It tries a network error or a 5xx again up to 3 times, and stops with exit code 1 (writing
+nothing to stdout) on a 4xx, a page or pack of the wrong shape, or a cursor it has already seen.
+
+**Admin backup.** Add `--admin` to the command above with an HTTPS server address and
+`LIBRARY_ADMIN` set in your environment (never as an argument). The result is
+`{exportedAt, base, admin: true, packs, stars}`. Pack `items` and `extra` are stored JSON
+strings in this dump, not parsed values. Keep this file private. The pages read live data,
+not a point-in-time snapshot.
+
+**Daily automatic backup.** `.github/workflows/library-backup.yml` runs the same script every day
+at 04:23 UTC (and on demand from the Actions tab) and keeps the file as a workflow artifact for
+90 days. It does nothing until you set the repository **variable** (not a secret: the export is
+public) `WIZARD_SERVER` to the server's address, e.g. `https://party-wizard.example.workers.dev`,
+under Settings → Secrets and variables → Actions → Variables. Download a backup from the run's
+summary page under Artifacts.
 
 **Hiding a pack.** Hiding is off until you add the optional secret `LIBRARY_ADMIN`: in
 `~/Projects/party_games/worker`, run `npx wrangler@4.165.0 secret put LIBRARY_ADMIN` and type a
@@ -285,12 +323,14 @@ address to `ALLOWED_ORIGINS` in `wrangler.toml` and redeploy.
 ## For developers
 
 - Code: `src/index.ts` (routes), `pass.ts` (checking a pass), `library.ts` (what a shared pack
-  may hold, list requests), `libraryRoutes.ts` (the `/library` routes), `libraryObject.ts` (the
-  Durable Object storing packs and stars in SQLite), `phrase.ts` (normalising, splitting a try into guesses, matching), `token.ts`, `validate.ts`, `http.ts` (CORS,
+  may hold, list requests), `libraryRoutes.ts` (the `/library` routes), `readCache.ts` (the isolate
+  cache of public library reads), `libraryObject.ts` (the Durable Object storing packs, stars and
+  daily quotas in SQLite), `phrase.ts` (normalising, splitting a try into guesses, matching), `token.ts`, `validate.ts`, `http.ts` (CORS,
   errors), `address.ts` (which address and network a guess counts against, from
-  `cf-connecting-ip`, stored only as one-way labels), `limits.ts` (pure counters),
+  `cf-connecting-ip`, stored only as one-way labels), `limits.ts` (pure counters and sliding windows),
   `providers.ts` (provider selection, adapters and SSE normalization), and `limitsObject.ts`
   (Durable Object storing counters with atomic check-and-count).
+- `scripts/library-backup.mjs` backs up the library's export (above); `.github/workflows/library-backup.yml` runs it daily.
 - Checks from the repo root: `npm run worker:check` (types) and `npm test` (the worker's tests
   run with the app's, against a fake env, fake key and fake phrases, with no network; the
   library runs on Node's own in-memory SQLite in place of the Durable Object's).

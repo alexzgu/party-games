@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onLibraryNote } from '../lib/library';
+  import { onLibraryNote } from '../lib/libraryBus';
 
   // The small note about sharing (a failed Community share, a save that sent nothing, a shared
   // pack's additions waiting for Share changes, where a split put the rest: library.ts

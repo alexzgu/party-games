@@ -66,7 +66,9 @@ class Session {
   async open(): Promise<void> {
     if (this.game || !(await this.link.own()) || this.game) return;
     const { game: old, room } = store.loadRoom();
-    this.art = old ? store.loadArt() : {};
+    const art = old ? await store.loadArt() : {};
+    if (this.game) return;
+    this.art = art;
     this.now = Date.now();
     this.agreed = '';
     this.asked = '';
@@ -101,7 +103,7 @@ class Session {
       next = L.submit(g, pid, m.at, m.name);
       if (t && next !== g) {
         this.art = { ...this.art, [t.id]: m.d };
-        store.saveArt(this.art);
+        void store.saveArt(this.art);
       }
     } else if (m.t === 'vote') next = L.vote(g, pid, m.at, m.side);
     else next = L.tag(g, pid, m.at, m.id);
@@ -198,7 +200,7 @@ class Session {
     this.agreed = '';
     this.asked = '';
     store.saveGame(null, '');
-    store.clearArt();
+    void store.clearArt();
   }
 }
 

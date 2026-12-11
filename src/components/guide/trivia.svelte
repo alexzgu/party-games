@@ -25,7 +25,7 @@
     <div class="q-card">
       <div class="q-head">
         <span class="cat-badge">Science</span>
-        <span class="clock-pill">⏱ 10s</span>
+        <span class="clock-pill">⏱ 20s</span>
       </div>
       <div class="q-text">What gas do plants breathe in?</div>
       <div class="timer-track"><span class="timer-bar"></span></div>
@@ -104,8 +104,8 @@
     color: var(--text-dim); line-height: 1.2;
   }
   .q-text {
-    font-family: var(--font-display); font-weight: 800; font-size: 0.86rem;
-    color: var(--text); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.78rem, 2.6vw, 0.86rem);
+    color: var(--text); line-height: 1.2;
   }
   .timer-track {
     width: 100%; height: 6px; border-radius: var(--r-pill);
@@ -127,8 +127,9 @@
     display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
   }
   .choice {
-    display: flex; align-items: center; gap: 6px;
-    padding: 6px 8px; border-radius: var(--r-sm);
+    min-width: 0;
+    display: flex; align-items: center; gap: 5px;
+    padding: 5px 6px; border-radius: var(--r-sm);
     background: var(--bg-sunk); border: 1.5px solid var(--line-strong);
   }
   .choice.right {
@@ -137,7 +138,7 @@
     animation: lockChoice 3s var(--ease-spring) infinite;
   }
   .key {
-    flex: none; width: 22px; height: 22px; border-radius: 6px;
+    flex: none; width: 20px; height: 20px; border-radius: 6px;
     display: grid; place-items: center;
     font-family: var(--font-display); font-weight: 900; font-size: 0.8rem; line-height: 1;
     color: var(--on-accent);
@@ -147,36 +148,40 @@
   .k-c { background: var(--c-gold); }
   .k-d { background: var(--accent); }
   .ans {
-    font-family: var(--font-display); font-weight: 800; font-size: 0.82rem;
-    color: var(--text); line-height: 1.15; white-space: nowrap;
+    min-width: 0;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.72rem, 2.4vw, 0.82rem);
+    color: var(--text); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .lock-mark {
-    margin-left: auto;
-    font-family: var(--font-display); font-weight: 900; font-size: 0.86rem;
-    color: var(--c-good); line-height: 1;
+    flex: none; margin-left: auto;
+    width: 18px; height: 18px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--c-good); color: var(--on-accent);
+    font-family: var(--font-display); font-weight: 900; font-size: 0.8rem; line-height: 1;
     animation: checkPop 3s var(--ease-spring) infinite;
   }
 
   /* Step 3: Correct badge + speed bonus + leaderboard climb */
   .score-scene {
-    width: 100%; height: 100%; padding: 8px 12px 8px 36px;
-    display: flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%; height: 100%; padding: 8px 10px 8px 36px;
+    display: flex; align-items: center; justify-content: center; gap: clamp(6px, 2vw, 10px);
   }
   .bonus-col {
+    flex: none;
     display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
   }
   .ok-pill {
-    padding: 5px 11px; border-radius: var(--r-pill);
+    padding: 4px 10px; border-radius: var(--r-pill);
     background: var(--c-good); color: var(--on-accent);
-    font-family: var(--font-display); font-weight: 900; font-size: 0.84rem; line-height: 1.15;
+    font-family: var(--font-display); font-weight: 900; font-size: clamp(0.74rem, 2.4vw, 0.84rem); line-height: 1.15;
     white-space: nowrap;
     box-shadow: 0 4px 12px color-mix(in srgb, var(--c-good) calc(34% * var(--glow)), transparent);
   }
   .speed-pill {
-    padding: 3px 10px; border-radius: var(--r-pill);
+    padding: 3px 9px; border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--c-gold) 20%, var(--bg-sunk));
-    border: 1.5px solid var(--c-gold); color: var(--c-gold);
-    font-family: var(--font-display); font-weight: 900; font-size: 0.82rem; line-height: 1.2;
+    border: 1.5px solid var(--c-gold); color: var(--text);
+    font-family: var(--font-display); font-weight: 900; font-size: clamp(0.74rem, 2.4vw, 0.82rem); line-height: 1.2;
     white-space: nowrap;
     animation: bonusPop 3.2s var(--ease-spring) infinite;
   }
@@ -185,8 +190,8 @@
     display: flex; flex-direction: column; gap: 6px;
   }
   .row {
-    display: flex; align-items: center; gap: 5px;
-    padding: 5px 7px; border-radius: 8px;
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px 6px; border-radius: 8px;
     background: var(--bg-sunk); border: 1.5px solid var(--line);
   }
   .row.climber {

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const sent: { system: string; prompt: string; maxTokens?: number }[] = [];
+const sent: { system: string; prompt: string; maxTokens?: number; isPrivate?: boolean }[] = [];
 let reply: string[] = [];
 vi.mock('./claude', async (real) => ({
   ...(await real<typeof import('./claude')>()),
-  streamLines: async (o: { system: string; prompt: string; maxTokens?: number; onLine: (l: string) => void }) => {
+  streamLines: async (o: { system: string; prompt: string; maxTokens?: number; isPrivate?: boolean; onLine: (l: string) => void }) => {
     sent.push(o);
     reply.forEach(o.onLine);
     return 'done';
@@ -12,7 +12,9 @@ vi.mock('./claude', async (real) => ({
 }));
 
 const { fixCards, fixPrompt, fixTokens, fixReader, failedLine, sameCards } = await import('./fixCards');
-const { CardFix } = await import('./cardFix.svelte');
+const { CardFix, fixIsPrivate } = await import('./cardFix.svelte');
+const { customDecks } = await import('./content');
+const { setPackPrivate } = await import('./packfile');
 const { FIX: RATHER } = await import('../games/rather/generate');
 const { FIX: SNARK } = await import('../games/snark/generate');
 const { FIX: TABOO } = await import('../games/taboo/generate');
@@ -251,5 +253,53 @@ describe('every game with a wizard declares how its cards are fixed', () => {
       expect(fix!.role, path).toBeTruthy();
       expect(fix!.tokens, path).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("a fix's privacy, read live when it is sent", () => {
+  const deck = { id: 'my-bakes-abc', name: 'Bakes', emoji: '🥐', blurb: 'Pastries', words: ['Croissant', 'Eclair'], custom: true, added: '2026-12-10T10:00' };
+
+  function saved(isPrivate: boolean) {
+    const mem = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, v), removeItem: (k: string) => mem.delete(k) });
+    customDecks.put({ ...deck, private: isPrivate });
+  }
+
+  it('fails closed: private on screen, private as saved now, or gone, is private', () => {
+    saved(false);
+    const pack = { game: 'forehead' as const, id: deck.id };
+    expect(fixIsPrivate(false, pack)).toBe(false);
+    expect(fixIsPrivate(true, pack)).toBe(true);
+    expect(fixIsPrivate(false)).toBe(false); // not saved yet: the screen's own mark
+    expect(fixIsPrivate(false, { game: 'forehead', id: '' })).toBe(false);
+    setPackPrivate('forehead', deck.id, true);
+    expect(fixIsPrivate(false, pack)).toBe(true);
+    expect(fixIsPrivate(false, { game: 'forehead', id: 'gone-pack' })).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it('never sends a pack made Private in another tab as public, though the screen still says public', async () => {
+    saved(false);
+    const s = { items: ['Croissant', 'Eclair'] };
+    const fix = new CardFix<string>({
+      game: FOREHEAD, context: () => ctx, others: () => [], items: () => s.items, setItems: (v) => (s.items = v),
+      pack: () => ({ game: 'forehead', id: deck.id }),
+    });
+    fix.toggle('Eclair');
+    reply = ['1. Macaron'];
+    await fix.send();
+    expect(sent.at(-1)?.isPrivate).toBe(false);
+    setPackPrivate('forehead', deck.id, true); // the other tab
+    fix.toggle('Croissant');
+    reply = ['1. Baguette'];
+    await fix.send();
+    expect(ctx.isPrivate).toBe(false);
+    expect(sent.at(-1)?.isPrivate).toBe(true);
+    customDecks.remove(deck.id); // deleted elsewhere: still private
+    fix.toggle('Baguette');
+    reply = ['1. Brioche'];
+    await fix.send();
+    expect(sent.at(-1)?.isPrivate).toBe(true);
+    vi.unstubAllGlobals();
   });
 });

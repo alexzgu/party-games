@@ -159,7 +159,7 @@
   </AddMore>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack)}
-  <FixCards name={p.name} cards={p.cards} keyOf={answerKey} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={otherCards}
+  <FixCards name={p.name} cards={p.cards} keyOf={answerKey} game={FIX} packGame="gibberish" packId={p.id} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={otherCards}
     onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(c: GibberishCard)}
       <span class="it">

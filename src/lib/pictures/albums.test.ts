@@ -1,3 +1,4 @@
+import { fakeIdb } from '../fakeIdb.test-helper';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   _setAlbumBackend,
@@ -226,5 +227,43 @@ describe('local photo albums store', () => {
     expect(coverCrop(800, 600, 512, 384)).toEqual({ sx: 0, sy: 0, sw: 800, sh: 600 });
     expect(coverCrop(1600, 600, 512, 384)).toEqual({ sx: 400, sy: 0, sw: 800, sh: 600 });
     expect(coverCrop(400, 900, 512, 384)).toEqual({ sx: 0, sy: 300, sw: 400, sh: 300 });
+  });
+});
+
+describe('photo album IndexedDB recovery', () => {
+  it.each(['onerror', 'onblocked', 'read'] as const)('retries loading after a transient %s failure', async (failure) => {
+    const db = fakeIdb();
+    _setAlbumBackend(null);
+    const existing = { id: 'a1', name: 'Trip', updated: 1, items: [] };
+    db.data('albums').set(existing.id, existing);
+    if (failure === 'read') db.fault.read = true;
+    else db.fault.open = failure;
+    expect(await albums.load()).toEqual([]);
+    expect(albums.loaded).toBe(false);
+    expect(await albums.load()).toEqual([existing]);
+    expect(albums.loaded).toBe(true);
+    expect(db.open).toHaveBeenCalledTimes(failure === 'read' ? 1 : 2);
+  });
+
+  it.each([
+    ['request', { name: 'QuotaExceededError' }],
+    ['transaction', { name: 'NS_ERROR_DOM_QUOTA_REACHED' }],
+    ['throw', { code: 22 }],
+  ] as const)('reports %s quota failure and rolls back both stores', async (source, error) => {
+    const db = fakeIdb();
+    _setAlbumBackend(null);
+    const album = (await albums.create('Trip'))!;
+    const photo = { answer: 'Beach', dataUrl: VALID_PNG };
+    db.fault.write = { store: 'albums', source, error };
+    const report = vi.fn();
+    expect(await albums.addItem(album.id, photo, report)).toBeNull();
+    expect(report).toHaveBeenCalledExactlyOnceWith('There is no room left on this device to save this picture.');
+    expect(albums.list).toEqual([album]);
+    expect(db.data('albums').get(album.id)).toEqual(album);
+    expect(db.data('photos').size).toBe(0);
+    db.connections[0].onclose?.();
+    const item = (await albums.addItem(album.id, photo))!;
+    expect(await albums.getPhoto(album.id, item.id)).toBe(VALID_PNG);
+    expect(db.open).toHaveBeenCalledTimes(2);
   });
 });

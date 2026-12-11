@@ -12,6 +12,8 @@
   import { hasKey, viaPass, WANTS } from '../../lib/claude';
   import { afterRun } from '../../lib/library';
   import MagicWords from '../../components/MagicWords.svelte';
+  import PackNameField from '../../components/PackNameField.svelte';
+  import { PackName } from '../../lib/packName.svelte';
   import WizardRequest from '../../components/WizardRequest.svelte';
   import WizardNote from '../../components/WizardNote.svelte';
   import RemakeSource from '../../components/RemakeSource.svelte';
@@ -24,7 +26,7 @@
   import { loadNewBoard, saveNewAsk, saveNewBoard } from './store';
 
   // "Make a board": start blank at a chosen size, paste one, or tell Fizzwick what you want and
-  // watch the board fill in, easiest row first, under the name he suggests. Every route ends in the
+  // watch the board fill in, easiest row first, under the chosen or suggested name. Every route ends in the
   // editor, where the host names the board and fixes anything before saving. The board in the
   // making is kept in storage, so a reload keeps it.
   // No <form> around the size steppers: their buttons would submit it.
@@ -52,6 +54,8 @@
   // svelte-ignore state_referenced_locally
   let mode = $state<'blank' | 'paste' | 'claude'>(keyed || source ? 'claude' : 'blank');
   let name = $state('');
+  const wizName = new PackName();
+  const advanceName = $derived(source ? '' : wizName.ahead.trim());
   /** What the player asked Fizzwick for. */
   let topic = $state('');
   const block = $derived(source ? sourceBlock(source, 'quiz') : '');
@@ -76,7 +80,7 @@
 
   let isPrivate = $state(opened.source?.pack.private === true);
   const runPrivate = () => isPrivate || source?.pack.private === true;
-  const newAsk = () => ({ request, typed: false, source: block, ...(runPrivate() ? { private: true } : {}) });
+  const newAsk = () => ({ request, typed: !!advanceName, source: block, ...(runPrivate() ? { private: true } : {}) });
 
   /** Opens `b` in the editor; `wizard` for a board Fizzwick wrote. */
   function make(b: QuizBoard, note = '', wizard = false) {
@@ -92,12 +96,12 @@
     byPass = viaPass();
     // A remade board keeps its source's name (Fizzwick is not asked for one) and says where it came from.
     const start = source ? { name: remakeName(source, 'quiz'), ...remakeMade('quiz', topic, source) } : undefined;
-    live = { ...emptyBoardFor(request, cats, len), ...start };
+    live = { ...emptyBoardFor(request, cats, len, advanceName), ...start };
     ctrl = new AbortController();
     const signal = ctrl.signal;
     try {
       const done = await generateBoard({
-        topic: request, source: block, start, cats, levels: len, signal, isPrivate: runPrivate(),
+        topic: request, source: block, start, advanceName, cats, levels: len, signal, isPrivate: runPrivate(),
         // Every update is kept as the draft; only a clue landing ticks, never the name alone.
         // The draft is stored with what Fizzwick was asked, so it is known as his after a reload.
         onBoard: (b, clue) => { live = b; saveNewBoard(draft(b, true)); saveNewAsk(newAsk()); if (clue) sfx.tick(); },
@@ -191,6 +195,7 @@
             <button type="button" class="chip" class:on={topic === t} onclick={() => (topic = t)}>{t}</button>
           {/each}
         </div>{/if}
+        {#if !source}<PackNameField name={wizName} ahead />{/if}
         {@render size()}
         <WizardEffort />
         <PreRunPrivate checked={isPrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => (isPrivate = on)} />

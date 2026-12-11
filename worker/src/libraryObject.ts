@@ -4,18 +4,20 @@
 import type { DurableObjectNamespaceLike, SqlStateLike, SqlStorageLike, SqlValue } from './env';
 import { LIBRARY, searchText, type LibraryGame, type ListQuery, type PublishPack } from './library';
 import { toBase64url } from './crypto';
-import { untilTomorrow, utcDay } from './limits';
+import { pruneWindows, takeWindow, untilTomorrow, utcDay } from './limits';
 
 export type LibraryOp =
   /** `owner` is the publishing pass's session label (pass.ts). */
   | { op: 'publish'; owner: string; pack: PublishPack }
   /** `viewer`, when the request had a valid pass, marks the packs it starred. */
-  | { op: 'list'; query: ListQuery; viewer?: string }
+  /** `from` is the asker's address label (address.ts): a search (`query.q`) counts against it. */
+  | { op: 'list'; query: ListQuery; viewer?: string; from?: string }
   | { op: 'catalog'; game: LibraryGame }
   | { op: 'get'; id: string; viewer?: string }
   | { op: 'star'; id: string; who: string; on: boolean }
   /** One page of the export, after `after` (a cursor from the page before). */
   | { op: 'export'; after: ExportCursor | null }
+  | DumpOp
   | { op: 'hide'; id: string; hidden: boolean };
 
 /** A pack as listed: no items, no owner. */
@@ -44,6 +46,12 @@ export interface FullPack extends PackSummary {
 /** Where an export page ends: packs are exported by creation time, then id, which never change. */
 export interface ExportCursor { created: number; id: string }
 
+export type DumpOp =
+  | { op: 'dump'; table: 'packs'; after: ExportCursor | null }
+  | { op: 'dump'; table: 'stars'; after: { packId: string; who: string } | null };
+
+export const DUMP_PAGE = { packs: 50, stars: 200 } as const;
+
 /** Packs per export page: each holds at most 64 KB of items, so a page stays near 1 MB at most. */
 export const EXPORT_PAGE = 16;
 
@@ -56,7 +64,16 @@ export type LibraryReply =
   | { ok: true; game: LibraryGame }
   | { ok: true }
   | { ok: false; status: 404 }
-  | { ok: false; status: 429; scope: 'phone' | 'everyone'; retryAfter: number };
+  | LibraryLimit;
+
+/** A refusal for a limit: `what` was refused, `scope` whose allowance ran out (a pass, an address or everyone). */
+export interface LibraryLimit {
+  ok: false;
+  status: 429;
+  scope: 'phone' | 'address' | 'everyone';
+  retryAfter: number;
+  what: 'publish' | 'star' | 'search';
+}
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS packs (
@@ -65,11 +82,22 @@ const SCHEMA = [
     created INTEGER NOT NULL, updated INTEGER NOT NULL, stars INTEGER NOT NULL DEFAULT 0,
     hidden INTEGER NOT NULL DEFAULT 0, owner TEXT NOT NULL, local_id TEXT NOT NULL)`,
   'CREATE UNIQUE INDEX IF NOT EXISTS packs_by_owner ON packs (owner, game, local_id)',
-  'CREATE INDEX IF NOT EXISTS packs_by_stars ON packs (game, hidden, stars DESC, updated DESC)',
-  'CREATE INDEX IF NOT EXISTS packs_by_new ON packs (game, hidden, updated DESC)',
+  // The list orders end in id, so the index must too, or SQLite sorts every page in a temporary B-tree.
+  'CREATE INDEX IF NOT EXISTS packs_by_stars_id ON packs (game, hidden, stars DESC, updated DESC, id)',
+  'CREATE INDEX IF NOT EXISTS packs_by_new_id ON packs (game, hidden, updated DESC, id)',
+  // Their forerunners without id, dropped once the replacements exist.
+  'DROP INDEX IF EXISTS packs_by_stars',
+  'DROP INDEX IF EXISTS packs_by_new',
+  'CREATE INDEX IF NOT EXISTS packs_by_export ON packs (hidden, created, id)',
+  'CREATE INDEX IF NOT EXISTS packs_by_dump ON packs (created, id)',
   'CREATE TABLE IF NOT EXISTS stars (pack_id TEXT NOT NULL, who TEXT NOT NULL, PRIMARY KEY (pack_id, who)) WITHOUT ROWID',
   /** Publishes counted per UTC day: by pass label, and '*' for everyone. */
   'CREATE TABLE IF NOT EXISTS publishes (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who)) WITHOUT ROWID',
+  /**
+   * Other uses counted per UTC day, by `kind`: 'star' (star changes, by pass label and '*' for
+   * everyone) and 'search' (everyone's searches, '*' only, written every `searchFlushEvery`).
+   */
+  'CREATE TABLE IF NOT EXISTS quotas (day TEXT NOT NULL, kind TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, kind, who)) WITHOUT ROWID',
 ];
 
 /**
@@ -84,6 +112,36 @@ function hasColumn(sql: SqlStorageLike, name: string): boolean {
 }
 
 const SUMMARY = 'id, game, name, blurb, count, stars, created, updated, username';
+
+/** The fixed queries, exported so tests can check their plans use an index and never a temporary sort. */
+export const SQL = {
+  /** The first export page: `?` is the row limit. */
+  exportFirst: `SELECT ${SUMMARY}, items, extra FROM packs WHERE hidden = 0 ORDER BY created, id LIMIT ?`,
+  /** A later export page, after the cursor's (created, id): `?, ?, ?` are created, id and the row limit. */
+  exportAfter: `SELECT ${SUMMARY}, items, extra FROM packs WHERE hidden = 0 AND (created, id) > (?, ?) ORDER BY created, id LIMIT ?`,
+  dumpPacksFirst: 'SELECT * FROM packs ORDER BY created, id LIMIT ?',
+  dumpPacksAfter: 'SELECT * FROM packs WHERE (created, id) > (?, ?) ORDER BY created, id LIMIT ?',
+  dumpStarsFirst: 'SELECT * FROM stars ORDER BY pack_id, who LIMIT ?',
+  dumpStarsAfter: 'SELECT * FROM stars WHERE (pack_id, who) > (?, ?) ORDER BY pack_id, who LIMIT ?',
+  /** `?` is the game. */
+  catalog: 'SELECT id, game, name, blurb, stars, count FROM packs WHERE game = ? AND hidden = 0 ORDER BY stars DESC, updated DESC, id LIMIT 150',
+};
+
+/**
+ * A list page's query. Bindings: the game (when `game`), then for a search the scan limit and
+ * the search text, then the row limit and offset.
+ */
+export function listSql(q: Pick<ListQuery, 'sort'> & { game: boolean; search: boolean }): string {
+  const where = q.game ? 'game = ? AND hidden = 0' : 'hidden = 0';
+  const order = q.sort === 'new' ? 'updated DESC, id' : 'stars DESC, updated DESC, id';
+  // instr, not LIKE: the search is plain text, so % and _ are just characters.
+  return q.search
+    ? `SELECT ${SUMMARY} FROM (SELECT ${SUMMARY}, search FROM packs WHERE ${where} ORDER BY ${order} LIMIT ?)
+        WHERE instr(search, ?) > 0 ORDER BY ${order} LIMIT ? OFFSET ?`
+    : `SELECT ${SUMMARY} FROM packs WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`;
+}
+
+const MINUTE = 60_000;
 type Row = Record<string, SqlValue>;
 const EVERYONE = '*';
 
@@ -96,6 +154,14 @@ const full = (r: Row): FullPack => ({ ...summary(r), items: JSON.parse(String(r.
 
 export class Library {
   private readonly sql: SqlStorageLike;
+  /** The UTC day older quota rows were last deleted on. */
+  private sweptDay = '';
+  /** Searches kept in memory: each address's in the last minute, and everyone's today (`searchDay`). */
+  private searchTimes = new Map<string, number[]>();
+  private searchPruned = 0;
+  private searchDay = '';
+  private searchesToday = 0;
+  private searchesUnwritten = 0;
 
   constructor(ctx: SqlStateLike) {
     this.sql = ctx.storage.sql;
@@ -107,6 +173,7 @@ export class Library {
     const op = (await request.json()) as LibraryOp;
     // The export is written out as text around the stored JSON, never parsed and re-serialised.
     if (op.op === 'export') return new Response(this.exportPage(op.after), { headers: { 'content-type': 'application/json' } });
+    if (op.op === 'dump') return this.dumpPage(op);
     return Response.json(this.apply(op, Date.now()));
   }
 
@@ -119,9 +186,9 @@ export class Library {
    * its stored items and extras spliced in as they are. `next` is "<created>:<id>" of the last.
    */
   private exportPage(after: ExportCursor | null): string {
-    const from = after ? 'AND (created > ? OR (created = ? AND id > ?))' : '';
-    const args: SqlValue[] = after ? [after.created, after.created, after.id] : [];
-    const rows = this.rows(`SELECT ${SUMMARY}, items, extra FROM packs WHERE hidden = 0 ${from} ORDER BY created, id LIMIT ?`, ...args, EXPORT_PAGE + 1);
+    const rows = after
+      ? this.rows(SQL.exportAfter, after.created, after.id, EXPORT_PAGE + 1)
+      : this.rows(SQL.exportFirst, EXPORT_PAGE + 1);
     const page = rows.slice(0, EXPORT_PAGE);
     const packs = page.map((r) => {
       const head = JSON.stringify(summary(r));
@@ -132,16 +199,28 @@ export class Library {
     return `{"packs":[${packs.join(',')}],"next":${next}}`;
   }
 
-  private apply(op: Exclude<LibraryOp, { op: 'export' }>, now: number): LibraryReply {
+  /** Raw SQLite rows, including hidden packs and the stored JSON text in items and extra. */
+  private dumpPage({ table, after }: DumpOp): Response {
+    const size = DUMP_PAGE[table];
+    const rows = table === 'packs'
+      ? (after ? this.rows(SQL.dumpPacksAfter, after.created, after.id, size + 1) : this.rows(SQL.dumpPacksFirst, size + 1))
+      : (after ? this.rows(SQL.dumpStarsAfter, after.packId, after.who, size + 1) : this.rows(SQL.dumpStarsFirst, size + 1));
+    let next = null;
+    if (rows.length > size) {
+      rows.pop();
+      const last = rows[rows.length - 1];
+      next = table === 'packs' ? `packs:${last.created}:${last.id}` : `stars:${last.pack_id}:${last.who}`;
+    }
+    return Response.json({ table, rows, next });
+  }
+
+  private apply(op: Exclude<LibraryOp, { op: 'export' | 'dump' }>, now: number): LibraryReply {
     switch (op.op) {
       case 'publish': return this.publish(op.owner, op.pack, now);
-      case 'list': return this.list(op.query, op.viewer);
-      case 'catalog': return { ok: true, packs: this.sql.exec<CatalogPack>(
-        'SELECT id, game, name, blurb, stars, count FROM packs WHERE game = ? AND hidden = 0 ORDER BY stars DESC, updated DESC, id LIMIT 150',
-        op.game,
-      ).toArray() };
+      case 'list': return this.list(op.query, op.viewer, op.from ?? '', now);
+      case 'catalog': return { ok: true, packs: this.sql.exec<CatalogPack>(SQL.catalog, op.game).toArray() };
       case 'get': return this.get(op.id, op.viewer);
-      case 'star': return this.star(op.id, op.who, op.on);
+      case 'star': return this.star(op.id, op.who, op.on, now);
       case 'hide': return this.hide(op.id, op.hidden);
     }
   }
@@ -157,8 +236,8 @@ export class Library {
   /** Same pass and same phone id: that entry is replaced, username included (hidden stays hidden); else a new one. */
   private publish(owner: string, p: PublishPack, now: number): LibraryReply {
     const day = utcDay(now);
-    if (this.published(day, EVERYONE) >= LIBRARY.publishesPerDay) return { ok: false, status: 429, scope: 'everyone', retryAfter: untilTomorrow(now) };
-    if (this.published(day, owner) >= LIBRARY.publishesPerSessionPerDay) return { ok: false, status: 429, scope: 'phone', retryAfter: untilTomorrow(now) };
+    if (this.published(day, EVERYONE) >= LIBRARY.publishesPerDay) return refuse('publish', 'everyone', untilTomorrow(now));
+    if (this.published(day, owner) >= LIBRARY.publishesPerSessionPerDay) return refuse('publish', 'phone', untilTomorrow(now));
     this.sql.exec('DELETE FROM publishes WHERE day <> ?', day);
     this.count(day, EVERYONE);
     this.count(day, owner);
@@ -183,17 +262,14 @@ export class Library {
    * has some. A search looks through the first `LIBRARY.searchScan` packs of that order only, so
    * no request reads more rows than that (the order itself comes from an index).
    */
-  private list(q: ListQuery, viewer?: string): LibraryReply {
-    const where = ['hidden = 0'];
-    const args: SqlValue[] = [];
-    if (q.game) { where.push('game = ?'); args.push(q.game); }
-    const order = q.sort === 'new' ? 'updated DESC, id' : 'stars DESC, updated DESC, id';
-    const page: SqlValue[] = [LIBRARY.pageSize + 1, (q.page - 1) * LIBRARY.pageSize];
-    // instr, not LIKE: the search is plain text, so % and _ are just characters.
-    const rows = q.q
-      ? this.rows(`SELECT ${SUMMARY} FROM (SELECT ${SUMMARY}, search FROM packs WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?)
-          WHERE instr(search, ?) > 0 ORDER BY ${order} LIMIT ? OFFSET ?`, ...args, LIBRARY.searchScan, q.q, ...page)
-      : this.rows(`SELECT ${SUMMARY} FROM packs WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`, ...args, ...page);
+  private list(q: ListQuery, viewer: string | undefined, from: string, now: number): LibraryReply {
+    if (q.q) {
+      const refused = this.searchGate(from, now);
+      if (refused) return refused;
+    }
+    const text = listSql({ sort: q.sort, game: q.game !== null, search: q.q !== '' });
+    const args: SqlValue[] = [...(q.game ? [q.game] : []), ...(q.q ? [LIBRARY.searchScan, q.q] : []), LIBRARY.pageSize + 1, (q.page - 1) * LIBRARY.pageSize];
+    const rows = this.rows(text, ...args);
     const packs = rows.slice(0, LIBRARY.pageSize).map(summary);
     return { ok: true, packs: this.markStarred(packs, viewer), more: rows.length > LIBRARY.pageSize };
   }
@@ -209,13 +285,64 @@ export class Library {
     return row ? { ok: true, pack: this.markStarred([full(row)], viewer)[0] } : { ok: false, status: 404 };
   }
 
-  /** One star per pass per pack; the count moves by one only when the vote changes. */
-  private star(id: string, who: string, on: boolean): LibraryReply {
+  /**
+   * Counts one search from `from` before any pack is read: refused past the address's allowance
+   * for the last minute or everyone's for the UTC day, else undefined. The address windows live in
+   * memory only (losing them on a restart costs a minute's allowance at most); everyone's count is
+   * read back from `quotas` on a cold start or a new day and written every `searchFlushEvery`.
+   */
+  private searchGate(from: string, now: number): LibraryLimit | undefined {
+    const day = utcDay(now);
+    if (this.searchDay !== day) {
+      this.searchDay = day;
+      this.searchesToday = this.quota(day, 'search', EVERYONE);
+      this.searchesUnwritten = 0;
+    }
+    if (this.searchesToday >= LIBRARY.searchesPerDay) return refuse('search', 'everyone', untilTomorrow(now));
+    if (now - this.searchPruned >= MINUTE) {
+      this.searchTimes = pruneWindows(this.searchTimes, MINUTE, now);
+      this.searchPruned = now;
+    }
+    const taken = takeWindow(this.searchTimes.get(from) ?? [], LIBRARY.searchesPerAddressPerMinute, MINUTE, now);
+    if (!taken.ok) return refuse('search', 'address', taken.retryAfter);
+    this.searchTimes.set(from, taken.times);
+    this.searchesToday++;
+    if (++this.searchesUnwritten >= LIBRARY.searchFlushEvery) {
+      this.sweep(day);
+      this.sql.exec('INSERT INTO quotas (day, kind, who, n) VALUES (?, ?, ?, ?) ON CONFLICT (day, kind, who) DO UPDATE SET n = max(n, excluded.n)',
+        day, 'search', EVERYONE, this.searchesToday);
+      this.searchesUnwritten = 0;
+    }
+    return undefined;
+  }
+
+  private quota(day: string, kind: string, who: string): number {
+    return Number(this.rows('SELECT n FROM quotas WHERE day = ? AND kind = ? AND who = ?', day, kind, who)[0]?.n ?? 0);
+  }
+
+  /** Deletes quota rows from before `day`, once per UTC day. */
+  private sweep(day: string): void {
+    if (this.sweptDay === day) return;
+    this.sql.exec('DELETE FROM quotas WHERE day < ?', day);
+    this.sweptDay = day;
+  }
+
+  /**
+   * One star per pass per pack; the count moves by one only when the vote changes. A change
+   * counts against the pass's and everyone's daily allowances; the same vote again is free.
+   */
+  private star(id: string, who: string, on: boolean, now: number): LibraryReply {
     const pack = this.rows('SELECT stars FROM packs WHERE id = ? AND hidden = 0', id)[0];
     if (!pack) return { ok: false, status: 404 };
     const had = this.rows('SELECT 1 AS x FROM stars WHERE pack_id = ? AND who = ?', id, who).length > 0;
     // The same vote again writes nothing.
     if (had === on) return { ok: true, stars: Number(pack.stars), starred: on };
+    const day = utcDay(now);
+    if (this.quota(day, 'star', EVERYONE) >= LIBRARY.starChangesPerDay) return refuse('star', 'everyone', untilTomorrow(now));
+    if (this.quota(day, 'star', who) >= LIBRARY.starChangesPerSessionPerDay) return refuse('star', 'phone', untilTomorrow(now));
+    this.sweep(day);
+    this.sql.exec(`INSERT INTO quotas (day, kind, who, n) VALUES (?, 'star', ?, 1), (?, 'star', ?, 1)
+      ON CONFLICT (day, kind, who) DO UPDATE SET n = n + 1`, day, EVERYONE, day, who);
     if (on) this.sql.exec('INSERT INTO stars (pack_id, who) VALUES (?, ?)', id, who);
     else this.sql.exec('DELETE FROM stars WHERE pack_id = ? AND who = ?', id, who);
     const stars = Number(pack.stars) + (on ? 1 : -1);
@@ -230,6 +357,9 @@ export class Library {
     return { ok: true, game: row.game as LibraryGame };
   }
 }
+
+const refuse = (what: LibraryLimit['what'], scope: LibraryLimit['scope'], retryAfter: number): LibraryLimit =>
+  ({ ok: false, status: 429, scope, retryAfter, what });
 
 /** Sends one operation to the library object. */
 export async function libraryOp(ns: DurableObjectNamespaceLike, op: LibraryOp): Promise<LibraryReply> {

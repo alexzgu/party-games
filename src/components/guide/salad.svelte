@@ -13,8 +13,8 @@
       art: stepGuess,
     },
     {
-      title: 'Guess faster for more points',
-      note: 'Both the clue-giver and quick guessers earn points on a hit.',
+      title: 'First correct guess scores',
+      note: 'The first correct guess ends the turn. Guesser and presenter earn the same points, with a base payout falling from 1,000 toward 200.',
       art: stepScore,
     },
   ];
@@ -54,8 +54,8 @@
       <span class="spark sp2">✦</span>
     </div>
     <div class="duo-scores">
-      <span class="pts clue">Clue +100</span>
-      <span class="pts guesser">Guesser +150</span>
+      <span class="pts clue">Presenter +800</span>
+      <span class="pts guesser">Guesser +800</span>
     </div>
   </div>
 {/snippet}
@@ -65,7 +65,7 @@
 <style>
   /* Step 1: Secret tag + chips snapping into blanks */
   .fill-scene {
-    width: 100%; height: 100%; padding: 6px 12px 6px 36px;
+    width: 100%; height: 100%; padding: 4px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   }
   .secret-tag {
@@ -114,7 +114,7 @@
 
   /* Step 2: Clue displayed + guess bubbles popping in */
   .guess-scene {
-    width: 100%; height: 100%; padding: 8px 12px 8px 36px;
+    width: 100%; height: 100%; padding: 4px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   }
   .sent-clue {
@@ -145,7 +145,7 @@
 
   /* Step 3: Green Got it badge + both players score */
   .score-scene {
-    width: 100%; height: 100%; padding: 8px 12px 8px 36px;
+    width: 100%; height: 100%; padding: 4px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px;
   }
   .got-badge {
@@ -167,7 +167,7 @@
     display: flex; align-items: center; justify-content: center; gap: 8px;
   }
   .pts {
-    padding: 4px 11px; border-radius: var(--r-pill);
+    padding: 4px clamp(4px, 3cqi, 11px); border-radius: var(--r-pill);
     font-family: var(--font-display); font-weight: 800; font-size: 0.82rem; line-height: 1.2;
     white-space: nowrap;
   }

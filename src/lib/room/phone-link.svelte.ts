@@ -94,7 +94,9 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         this.check();
-        if (document.visibilityState === 'visible' && (this.link === 'lost' || this.link === 'joining')) this.now();
+        if (document.visibilityState === 'visible' && (this.link === 'lost' || this.link === 'joining') && !this.conn?.open) {
+          this.now();
+        }
       });
     }
   }
@@ -289,9 +291,16 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
     this.connect();
   }
 
-  /** A link that went quiet (phone slept, Wi-Fi changed) is dropped and redialled, a sign with it. */
+  /**
+   * A link that went quiet (phone slept, Wi-Fi changed) is dropped and redialled, a sign with it. So
+   * is a handshake the host never finished: open (`heard` set then), but no welcome or sign since.
+   * Before `open` the dial's own DIAL_TIMEOUT watches it.
+   */
   private check(): void {
-    if ((this.link === 'live' || this.sign) && this.conn && Date.now() - this.heard > LINK_TIMEOUT) this.lose(this.conn);
+    const conn = this.conn;
+    if (!conn) return;
+    const handshake = (this.link === 'joining' || this.link === 'lost') && conn.open;
+    if ((this.link === 'live' || this.sign || handshake) && Date.now() - this.heard > LINK_TIMEOUT) this.lose(conn);
   }
 
   /**

@@ -7,6 +7,7 @@
   import { back } from '../../lib/router.svelte';
   import { cleanCode, isCode } from '../../lib/room/code';
   import { joinName } from '../../lib/username';
+  import { unlockAudio } from '../../lib/sound';
   import { NAME_MAX } from './core';
   import { phone } from './player.svelte';
   import Rules from './Rules.svelte';
@@ -23,7 +24,7 @@
 
 <Screen title="Join {gameName('sketch')}" onback={() => { if (!fixed) phone.leave(); back('/sketch'); }}>
   {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
-  <form onsubmit={(e) => { e.preventDefault(); if (ready && !fixed) phone.join(code, name.trim()); }}>
+  <form onsubmit={(e) => { e.preventDefault(); if (ready && !fixed) { unlockAudio(); phone.join(code, name.trim()); } }}>
     {#if !fixed && (phone.stopped || phone.trouble)}<p role="status">{phone.stopped || phone.trouble}</p>{/if}
     <label>Room code <input value={code} maxlength={6} oninput={(e) => {
       code = cleanCode(e.currentTarget.value);

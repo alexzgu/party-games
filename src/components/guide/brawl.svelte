@@ -8,13 +8,13 @@
       art: drawStep,
     },
     {
-      title: 'Champions face off 1-on-1',
-      note: 'Two fighters enter the arena each match in a knockout bracket.',
+      title: 'Draw a challenger, then vote',
+      note: 'Draw a challenger for someone else’s fighter without seeing its title. Everyone but the two artists votes.',
       art: vsStep,
     },
     {
-      title: 'Room votes the winner to the crown',
-      note: 'Everyone taps their favorite — most votes advances until one fighter wins.',
+      title: 'Split the prize by votes',
+      note: 'Each fighter earns its share of the prize. The challenger gets 10% extra on their share. Highest total wins.',
       art: crownStep,
     },
   ];
@@ -156,7 +156,7 @@
     <div class="vote-col">
       <div class="vote-pill hot">
         <span class="check">✓</span>
-        <span>Winner!</span>
+        <span>Top score</span>
       </div>
       <div class="bar-track">
         <span class="bar-fill"></span>
@@ -165,18 +165,17 @@
   </div>
 {/snippet}
 
-<GuideSteps {steps} />
+<GuideSteps summary="Draw fighters, vote on bouts, and rack up points across two rounds." {steps} />
 
 <style>
   /* Step 1: Sketch pad with animated SVG stroke */
   .draw-wrap {
-    padding-left: 18px;
     display: grid;
     place-items: center;
   }
   .pad {
     position: relative;
-    width: 172px;
+    width: min(172px, 100cqi);
     height: 92px;
     border-radius: var(--r-sm);
     background: var(--bg-sunk);
@@ -199,7 +198,7 @@
     line-height: 1.25;
   }
   .pad-svg {
-    width: 156px;
+    width: min(156px, 100%);
     height: 64px;
     display: block;
     font-family: var(--font-display);
@@ -258,11 +257,10 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding-left: 16px;
     font-family: var(--font-display);
   }
   .fighter-card {
-    width: 72px;
+    width: clamp(46px, 28cqi, 72px);
     height: 68px;
     border-radius: var(--r-sm);
     background: var(--bg-sunk);
@@ -279,7 +277,7 @@
     animation: clashRight 2.4s ease-in-out infinite;
   }
   .mini-doodle {
-    width: 60px;
+    width: min(60px, 100%);
     height: 54px;
     display: block;
   }
@@ -317,7 +315,7 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 10px 0 0 18px;
+    padding-top: 18px;
     font-family: var(--font-display);
   }
   .winner-box {
@@ -356,7 +354,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 12px;
+    padding: 4px 8px;
     border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--c-good) 18%, var(--bg-sunk));
     border: 1.6px solid var(--c-good);

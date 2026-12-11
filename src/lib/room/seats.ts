@@ -4,7 +4,7 @@
 // that cannot prove a seat gets it only through recovery, which the host starts for that one seat;
 // a phone partway through it that says it can (`tickets`) is sent a ticket, which it proves the same way after a redial.
 // The room link (host-link, phone-link) carries the messages; everything about seats is decided here.
-import { load, remove, save, trySave } from '../storage';
+import { load, remove, trySave } from '../storage';
 
 // --- keys and proofs ---
 
@@ -157,10 +157,19 @@ export class SeatBook {
     this.out.clear();
   }
 
-  /** The old record goes first: where a new one will not fit, no seat trusts an old key. */
+  /** Keep the last good record on failure, unless it would restore revoked access. */
   private save(): void {
-    remove(`${this.game}:seats`);
-    save(`${this.game}:seats`, { room: this.room, keys: [...this.keys], kicked: [...this.out] });
+    const key = `${this.game}:seats`;
+    if (trySave(key, { room: this.room, keys: [...this.keys], kicked: [...this.out] })) return;
+    const old = load<{ room?: unknown; keys?: unknown; kicked?: unknown } | null>(key, null);
+    if (!old) return;
+    const oldKeys = pairs(old.keys, ([pid, secret]) => isPid(pid) && isKey(secret));
+    const oldKicked = new Set(Array.isArray(old.kicked) ? old.kicked.filter(isPid) : []);
+    if (old.room !== this.room
+      || oldKeys.some(([pid, secret]) => this.keys.get(pid) !== secret)
+      || [...this.out].some((pid) => !oldKicked.has(pid))) {
+      remove(key);
+    }
   }
 }
 

@@ -28,6 +28,7 @@ import { checked, type ListSpec } from './listSpec';
 import { freshId, freshName, partCount, splitPack } from './splitPack';
 import { newPid as randomId } from './room/code';
 import { SHAPE } from './libraryShape';
+import { unitOf } from './packUnits';
 
 export { freshId, freshName };
 import { BRAWL_LISTS } from '../games/brawl/rules';
@@ -58,14 +59,8 @@ const LISTS: Record<PackGameId, readonly Field[]> = {
   brawl: ['titles'], hand: ['prompts', 'answers'], sketch: ['words', 'ideas'], rather: ['prompts'], trivia: ['questions'], likely: ['prompts'],
 };
 const FIELD = (game: PackGameId): Field => LISTS[game][0];
-/** What the items are called on screen, plural (all of a pack's lists together). */
-const UNIT: Record<PackGameId, string> = {
-  forehead: 'words', dial: 'cards', gibberish: 'cards', quiz: 'clues', quick: 'prompts', snark: 'prompts', taboo: 'cards',
-  brawl: 'titles', hand: 'cards', sketch: 'items', rather: 'questions', trivia: 'questions', likely: 'prompts',
-};
 
-/** What a game's items are called on screen: plural, and one of them ("words", "word"). */
-export const unitOf = (game: PackGameId, n = 2): string => (n === 1 ? UNIT[game].slice(0, -1) : UNIT[game]);
+export { unitOf };
 
 const NOT_A_PACK_FILE = `This isn't a ${APP.name} pack file.`;
 
@@ -117,7 +112,7 @@ export function packPayload(game: PackGameId, pack: AnyPack, brief = false): str
   const { items, extra } = packParts(game, pack);
   const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
   const [main, ...rest] = LISTS[game];
-  const lists: [unknown[], string][] = [[items, rest.length ? main : UNIT[game]], ...rest.map((f): [unknown[], string] => [list(extra[f]), f])];
+  const lists: [unknown[], string][] = [[items, rest.length ? main : unitOf(game)], ...rest.map((f): [unknown[], string] => [list(extra[f]), f])];
   if (game === 'snark') {
     const safety = extra.safety && typeof extra.safety === 'object' ? Object.keys(extra.safety) : [];
     lists.push([safety, brief ? 'answers' : 'stock answers'], [list(extra.finals), 'finals']);
@@ -276,10 +271,10 @@ function readPack(game: PackGameId, raw: unknown): ReadPack {
   const name = text(raw.name).slice(0, 40) || 'My pack';
   // A two-list pack may leave one list out (a Sketchy pack of ideas only); never every list.
   const fields = LISTS[game];
-  if (!fields.some((f) => Array.isArray(raw[f]))) return { problem: `“${name}” has no ${UNIT[game]} in it.` };
+  if (!fields.some((f) => Array.isArray(raw[f]))) return { problem: `“${name}” has no ${unitOf(game)} in it.` };
   const lists = fields.map((f) => items(game, Array.isArray(raw[f]) ? raw[f] : [], f));
   const got = { usable: lists.reduce((n, l) => n + l.usable, 0), skipped: lists.reduce((n, l) => n + l.skipped, 0) };
-  if (!got.usable && got.skipped) return { problem: `None of the ${UNIT[game]} in “${name}” could be used.` };
+  if (!got.usable && got.skipped) return { problem: `None of the ${unitOf(game)} in “${name}” could be used.` };
   // A private pack's file says so; older files and every other pack have no such field.
   const base = { id: slugify(text(raw.id) || name), name, blurb: text(raw.blurb).slice(0, 80), ...(raw.private === true ? { private: true } : {}) };
   const fieldsRead = Object.fromEntries(fields.map((f, i) => [f, lists[i].items]));
@@ -482,7 +477,7 @@ export function importPacks(game: PackGameId, content: string): ImportResult {
 /** "Imported 2 packs: Trip, Office. 12 cards skipped." */
 export function importMessage(game: PackGameId, r: Exclude<ImportResult, { error: string }>): string {
   const n = r.saved.length;
-  const unit = UNIT[game];
+  const unit = unitOf(game);
   const parts = [`Imported ${n} ${n === 1 ? 'pack' : 'packs'}: ${r.saved.map((p) => p.name).join(', ')}.`];
   if (r.skipped) parts.push(`${r.skipped} ${r.skipped === 1 ? unit.slice(0, -1) : unit} skipped.`);
   return [...parts, ...r.problems].join(' ');

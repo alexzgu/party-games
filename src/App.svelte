@@ -8,7 +8,6 @@
   import History from './pages/History.svelte';
   import Crashed from './pages/Crashed.svelte';
   import Joined from './pages/Joined.svelte';
-  import CommunityPage from './pages/CommunityPage.svelte';
   import { communityGames, tabOf } from './lib/communityView';
   import Tooltip from './components/Tooltip.svelte';
   import ShareNote from './components/ShareNote.svelte';
@@ -56,6 +55,7 @@
 
   // The Community page, while the library is on (a wizard server); otherwise its address shows Home.
   const community = communityGames();
+  const communityPage = () => import('./pages/CommunityPage.svelte');
 
   // Text size and spacing follow the settings at once, and the text is Normal on a screen the
   // room reads from across it (lib/farRead.ts), back to the setting when it is left.
@@ -83,7 +83,14 @@
 {:else if segment === 'history'}
   <History />
 {:else if segment === 'community' && community.length}
-  <CommunityPage />
+  <svelte:boundary>
+    {#await communityPage() then mod}
+      <mod.default />
+    {/await}
+    {#snippet failed(error, reset)}
+      <Crashed game={segment} {error} {reset} />
+    {/snippet}
+  </svelte:boundary>
 {:else if games[segment]}
   <svelte:boundary>
     {#await games[segment]() then mod}

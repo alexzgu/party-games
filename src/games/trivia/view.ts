@@ -12,6 +12,9 @@ export type View = {
   /** The reveal: the next step ends the game. */
   last?: boolean;
   players: L.Player[];
+  hostPid?: string | null;
+  spectator?: boolean;
+  canStart?: boolean;
   /** From the category on: the question's category; from the answer phase on: the question and its four answers as shown. */
   category?: string;
   question?: string;
@@ -30,11 +33,12 @@ function own(g: L.Game, pid: string): Partial<View> {
   return L.isActive(g, pid) && (g.phase === 'answer' || g.phase === 'reveal') && a ? { mine: a.choice } : {};
 }
 
-export function view(g: L.Game, now: number, pid?: string): View {
+export function view(g: L.Game, now: number, pid?: string, roles?: Pick<View, 'hostPid' | 'spectator' | 'canStart'>): View {
   const r = g.round;
   const v: View = {
     phase: g.phase, at: g.at, left: L.left(g, now), paused: g.paused !== null, total: g.extra ? L.EXTRA_MS : L.phaseMs(g.phase, g.settings),
     n: r?.n ?? 0, count: g.phase === 'lobby' ? g.settings.count : g.phase === 'over' ? g.results.length : g.questions.length,
+    ...roles,
     players: g.phase === 'over' ? L.standings(g) : L.active(g),
   };
   if (r && (g.phase === 'category' || g.phase === 'answer' || g.phase === 'reveal')) v.category = r.q.category;
@@ -43,5 +47,5 @@ export function view(g: L.Game, now: number, pid?: string): View {
   if (r?.result && g.phase === 'reveal') Object.assign(v, { result: { ...r.result, right: r.q.right }, last: L.lastStep(g) });
   if (g.extra) v.extra = true;
   if (g.phase === 'over') v.results = g.results;
-  return pid ? { ...v, ...own(g, pid) } : v;
+  return pid && !roles?.spectator ? { ...v, ...own(g, pid) } : v;
 }

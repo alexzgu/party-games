@@ -10,7 +10,7 @@
   import { ELSEWHERE } from '../../lib/room/owner';
   import { back, route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { host } from './host.svelte';
   import { demo } from './demo';
   import { view } from './view';
@@ -25,6 +25,8 @@
   const v = $derived(fixed ? demo(fixed, false) : game ? view(game, host.now) : null);
   const code = $derived(fixed ? 'SMRT' : game?.code ?? '');
   const playing = $derived(!!v && v.phase !== 'lobby' && v.phase !== 'over');
+  const canControl = $derived(!!fixed || host.canControlHere);
+  const leader = $derived(game?.players.find((p) => p.pid === host.hostPid)?.name);
   let confirm = $state(false);
   let leavingSeat = $state(false);
   let connection = $state(false);
@@ -40,8 +42,7 @@
   $effect(() => {
     if (fixed) return;
     untrack(() => host.open());
-    keepAwake(true);
-    return () => keepAwake(false);
+    return holdAwake();
   });
 
   let previous = '';
@@ -54,9 +55,9 @@
   });
 
   function shortcuts(e: KeyboardEvent) {
-    if (fixed || e.code !== 'Space' || e.repeat || e.target !== document.body || confirm || leavingSeat || connection || kicking || showPlayers || !playing) return;
+    if (fixed || e.code !== 'Space' || e.repeat || e.target !== document.body || confirm || leavingSeat || connection || kicking || showPlayers || !playing || !canControl) return;
     e.preventDefault();
-    host.pause();
+    host.controlHere('pause');
   }
 </script>
 
@@ -69,9 +70,12 @@
       {#if v && v.phase !== 'lobby'}<span>Room {code} · Question {v.n} of {v.count}</span>{/if}
     </div>
     <div class="controls">
+      {#if !canControl && leader}<span>{leader} is hosting</span>{/if}
+      {#if playing && canControl}
+        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.controlHere('pause'); }} tip={v?.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v?.paused ? 'Resume' : 'Pause'}</Button>
+        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.controlHere('skip'); }} tip={v?.phase === 'category' ? 'Shows the question now' : v?.phase === 'answer' ? 'Shows the right answer now' : 'Moves on without waiting for the timer'}>{v?.phase === 'category' ? 'Show' : v?.phase === 'answer' ? 'Reveal' : v?.last ? 'Results' : 'Next'}</Button>
+      {/if}
       {#if playing}
-        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v?.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v?.paused ? 'Resume' : 'Pause'}</Button>
-        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v?.phase === 'category' ? 'Shows the question now' : v?.phase === 'answer' ? 'Shows the right answer now' : 'Moves on without waiting for the timer'}>{v?.phase === 'category' ? 'Show' : v?.phase === 'answer' ? 'Reveal' : v?.last ? 'Results' : 'Next'}</Button>
         {#if !fixed && host.localPid}
           <Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Step out of playing and just host on this screen">Leave seat</Button>
         {/if}
@@ -88,10 +92,10 @@
   {/if}
   {#if v}
     {#if v.phase === 'lobby'}
-      <HostLobby {v} {code} demo={!!fixed} {brokerChanged} online={fixed ? undefined : host.online} onkick={fixed ? undefined : askKick} onrebroker={rebroker} />
+      <HostLobby {v} {code} {canControl} demo={!!fixed} {brokerChanged} online={fixed ? undefined : host.online} onkick={fixed ? undefined : askKick} onrebroker={rebroker} />
     {:else}
       <HostStage {v} online={fixed ? undefined : host.online}
-        onnext={() => { if (!fixed) host.skip(); }} onagain={() => { if (!fixed) host.rematch(); }} onclose={() => (confirm = true)}>
+        onnext={canControl ? () => { if (!fixed) host.controlHere('skip'); } : undefined} onagain={canControl ? () => { if (!fixed) host.controlHere('rematch'); } : undefined} onclose={() => (confirm = true)}>
         {#snippet local()}
           {#if !fixed && host.localPid && host.localView}
             <LocalPlay v={host.localView} pid={host.localPid} remaining={v.left} onanswer={(choice) => host.answerLocal(choice)} />

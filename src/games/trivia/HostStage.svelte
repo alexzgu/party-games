@@ -14,7 +14,7 @@
   // question and its four answers with who has answered (never what), then the right answer with
   // how many picked each, who got it and the points each gained, and the top five; and the end.
   let { v, online, onnext, onagain, onclose, local }: {
-    v: View; online?: ReadonlySet<string>; onnext: () => void; onagain: () => void; onclose: () => void; local?: Snippet;
+    v: View; online?: ReadonlySet<string>; onnext?: () => void; onagain?: () => void; onclose: () => void; local?: Snippet;
   } = $props();
   const name = $derived(nameIn(v));
   const answered = $derived(v.answered?.length ?? 0);
@@ -57,11 +57,11 @@
           <ol class="top">{#each top as p (p.pid)}<li><span class="place">{placeOf(p.score)}</span><span class="who">{p.name}</span><b>{p.score}</b></li>{/each}</ol>
         </section>
       </div>
-      <div class="next step"><Button size="lg" onclick={onnext}>{v.last ? 'Results' : 'Next'}</Button></div>
+      {#if onnext}<div class="next step"><Button size="lg" onclick={onnext}>{v.last ? 'Results' : 'Next'}</Button></div>{/if}
     {:else if v.phase === 'over'}
       <Standings {v} size="lg" />
       <div class="next">
-        <Button size="lg" onclick={onagain} tip="Back to the lobby with the same players, scores at zero; the next game carries on with new questions">Lobby</Button>
+        {#if onagain}<Button size="lg" onclick={onagain} tip="Back to the lobby with the same players, scores at zero; the next game carries on with new questions">Lobby</Button>{/if}
         <Button size="lg" variant="secondary" onclick={onclose} tip="Sends every phone back to the start, after asking">Close</Button>
       </div>
     {/if}

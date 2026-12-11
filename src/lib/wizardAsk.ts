@@ -5,7 +5,7 @@
 // The request never becomes the pack's description: that is the neutral one until the player
 // writes their own, and the request is kept on this phone only, as what the pack is about.
 import type { GameId } from '../app.config';
-import { neutralDescription } from './content';
+import { neutralDescription } from './packTypes';
 
 /** The most characters a request may have. */
 export const REQUEST_MAX = 300;

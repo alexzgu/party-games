@@ -3,19 +3,19 @@
 
   const steps: VisualStep[] = [
     {
-      title: 'Draw your secret word live',
-      note: 'Sketch your prompt on your phone while every stroke streams to the room.',
+      title: 'Telephone (default): pass the chain',
+      note: 'Write a prompt, pass it to draw, then pass the drawing to describe.',
+      art: chainStep,
+    },
+    {
+      title: 'Draw what you are given',
+      note: 'Sketch a handed-off line in Telephone, or a secret word in Draw & guess.',
       art: drawStep,
     },
     {
-      title: 'Friends race to guess it',
-      note: 'Type guesses fast — earlier right answers score more for guesser and artist.',
+      title: 'Or play Draw & guess for points',
+      note: 'In Draw & guess mode, friends race to type the word while strokes appear.',
       art: guessStep,
-    },
-    {
-      title: 'Or try Telephone mode',
-      note: 'Alternate drawing and guessing down a chain and reveal the chaos at the end.',
-      art: chainStep,
     },
   ];
 </script>
@@ -103,20 +103,22 @@
 
 {#snippet chainStep()}
   <div class="chain-wrap">
-    <div class="node n1">✏️ Draw</div>
+    <div class="node n1">📝 Write</div>
     <span class="arrow a1">→</span>
-    <div class="node n2">💬 Guess</div>
+    <div class="node n2">✏️ Draw</div>
     <span class="arrow a2">→</span>
-    <div class="node n3">✏️ Draw</div>
+    <div class="node n3">💬 Describe</div>
   </div>
 {/snippet}
 
-<GuideSteps {steps} />
+<GuideSteps summary="Pass prompts through Write → Draw → Describe chains in Telephone, or race in Draw & guess." {steps} />
 
 <style>
   /* Step 1: Mini phone canvas drawing a rocket */
   .phone-wrap {
-    padding-left: 16px;
+    width: 100%;
+    height: 100%;
+    padding: 4px 10px 4px 36px;
     display: grid;
     place-items: center;
   }
@@ -187,15 +189,18 @@
 
   /* Step 2: Chat guess pills beside drawing */
   .guess-wrap {
+    width: 100%;
+    height: 100%;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding-left: 16px;
+    justify-content: center;
+    gap: clamp(8px, 2.5vw, 12px);
+    padding: 4px 10px 4px 36px;
     font-family: var(--font-display);
   }
   .mini-canvas {
-    width: 76px;
-    height: 68px;
+    width: clamp(64px, 20vw, 76px);
+    height: 64px;
     border-radius: var(--r-sm);
     background: var(--bg-sunk);
     border: 1.6px solid var(--line-strong);
@@ -203,34 +208,35 @@
     flex: none;
   }
   .chat-feed {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 7px;
   }
   .pill {
+    max-width: 100%;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 11px;
+    padding: 4px 10px;
     border-radius: var(--r-md) var(--r-md) var(--r-md) 4px;
-    font-size: 0.84rem;
+    font-size: clamp(0.76rem, 2.6vw, 0.84rem);
     font-weight: 800;
     line-height: 1.2;
-    white-space: nowrap;
   }
   .pill.wrong {
     background: var(--bg-sunk);
     border: 1.5px solid var(--line-strong);
     color: var(--text-dim);
-    animation: popFirst 3.2s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+    animation: popFirst 3.2s var(--ease-spring) infinite;
   }
   .pill.right {
     background: color-mix(in srgb, var(--c-good) 18%, var(--bg-sunk));
     border: 1.8px solid var(--c-good);
     color: var(--text);
-    box-shadow: 0 0 12px color-mix(in srgb, var(--c-good) 28%, transparent);
-    animation: popSecond 3.2s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+    box-shadow: 0 0 12px color-mix(in srgb, var(--c-good) calc(28% * var(--glow)), transparent);
+    animation: popSecond 3.2s var(--ease-spring) infinite;
   }
   .ok-dot {
     width: 18px;
@@ -258,19 +264,24 @@
 
   /* Step 3: Telephone relay chain */
   .chain-wrap {
+    width: 100%;
+    height: 100%;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 5px;
-    padding-left: 18px;
+    align-content: center;
+    justify-content: center;
+    gap: 5px 4px;
+    padding: 6px 10px 6px 36px;
     font-family: var(--font-display);
   }
   .node {
-    padding: 7px 9px;
+    padding: 6px 8px;
     border-radius: var(--r-sm);
     background: var(--bg-sunk);
     border: 1.6px solid var(--line-strong);
     color: var(--text);
-    font-size: 0.8rem;
+    font-size: clamp(0.75rem, 2.5vw, 0.82rem);
     font-weight: 800;
     line-height: 1.1;
     white-space: nowrap;
@@ -301,7 +312,7 @@
       transform: translateY(-3px) scale(1.06);
       border-color: var(--accent);
       background: color-mix(in srgb, var(--accent) 18%, var(--bg-sunk));
-      box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 30%, transparent);
+      box-shadow: 0 0 12px color-mix(in srgb, var(--accent) calc(30% * var(--glow)), transparent);
     }
   }
   @keyframes arrowGlow {

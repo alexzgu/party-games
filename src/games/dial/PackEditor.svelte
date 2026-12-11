@@ -172,7 +172,7 @@
   </AddMore>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack) as SpectrumPack}
-  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={otherCards}
+  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} packGame="dial" packId={p.id} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={otherCards}
     accent="var(--c-dial)" onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(c: Spectrum)}<span class="scale">{c.left} <span class="sep" aria-label="to">↔</span> {c.right}</span>{/snippet}
   </FixCards>

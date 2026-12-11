@@ -15,7 +15,7 @@
   import { route, go, back } from '../../lib/router.svelte';
   import { brokerSetting } from '../../lib/room/broker';
   import { joinLink } from '../../lib/room/look';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { sfx } from '../../lib/sound';
   import { host, packNames } from './host.svelte';
   import { awayWords, playerView } from './view';
@@ -55,8 +55,7 @@
   onMount(() => {
     if (fixed) return;
     host.open();
-    keepAwake(true);
-    return () => keepAwake(false);
+    return holdAwake();
   });
 
   let previous = '';

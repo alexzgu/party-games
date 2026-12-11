@@ -6,7 +6,9 @@ let ctx: AudioContext | null = null;
 /** Call from a tap handler: iOS only lets audio start inside a user gesture. */
 export function unlockAudio(): void {
   try {
-    // Plays through the iPhone silent switch, like a game should (Safari 16.4+).
+    // Plays through the iPhone silent switch, like a game should (Safari 16.4+). Settings promises
+    // this on iPhone and iPad (device.ts `soundHint`: "Plays even with the silent switch on"). It
+    // can pause other audio, so it is set here, in a game's own tap, never on a menu.
     const session = (navigator as any).audioSession;
     if (session && session.type !== 'playback') session.type = 'playback';
     ctx ??= new AudioContext();

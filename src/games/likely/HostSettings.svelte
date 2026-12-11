@@ -26,11 +26,11 @@
   let seconds = $state(s.seconds);
   // svelte-ignore state_referenced_locally
   let selected = $state(keptPicks(packs, s.packs, DEFAULT_SETTINGS.packs));
-  const locked = host.game !== null && host.game.phase !== 'lobby';
+  const locked = $derived(host.game !== null && host.game.phase !== 'lobby');
 
   $effect(() => {
     const next = { count, seconds, packs: $state.snapshot(selected) };
-    untrack(() => { if (next.packs.length) host.settings(next); });
+    untrack(() => host.settings(next));
   });
 
   // What a game would ask from: the picks' prompts, one per prompt.

@@ -136,7 +136,7 @@
         if (now) reload();
         return;
       }
-      note = r.reason === 'private' || r.reason === 'changed' ? failureWords(r.reason, 'share') : shareFailure(game, pack.id, r.reason);
+      note = r.message ?? (r.reason === 'private' || r.reason === 'changed' ? failureWords(r.reason, 'share') : shareFailure(game, pack.id, r.reason));
       // Changed in another tab: the pack as saved now comes on screen, so the line describes it.
       if (r.reason === 'changed') reload();
       // An expired or refused pass was forgotten (library.ts): the words box comes back here.

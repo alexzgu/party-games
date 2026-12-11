@@ -85,10 +85,10 @@ export function placeClue(b: QuizBoard, s: StreamClue, cats: number, levels: num
   };
 }
 
-/** An empty board of the asked size, for the stream to fill: named from the request's first words until Fizzwick names it. */
-export function emptyBoardFor(request: string, cats: number, levels: number): QuizBoard {
+/** An empty board of the asked size, for the stream to fill: the chosen name or a fallback from the request. */
+export function emptyBoardFor(request: string, cats: number, levels: number, advanceName = ''): QuizBoard {
   return {
-    id: '', name: nameFrom(request, 'My pack'), ...wizardMade('quiz', request),
+    id: '', name: advanceName.trim() || nameFrom(request, 'My pack'), ...wizardMade('quiz', request),
     categories: Array.from({ length: cats }, (_, i) => ({ name: `Category ${i + 1}`, clues: Array.from({ length: levels }, () => ({ clue: '', answer: '' })) })),
   };
 }
@@ -110,25 +110,27 @@ export async function generateBoard(opts: {
    * source. That name stays: Fizzwick is not asked for one.
    */
   start?: Pick<QuizBoard, 'name' | 'blurb' | 'about'>;
+  advanceName?: string;
   /** The request holds a private pack's text. */
   isPrivate: boolean;
 }): Promise<QuizBoard> {
   const cats = Math.min(MAX_CATEGORIES, Math.max(1, opts.cats));
   const levels = Math.min(MAX_LEVELS, Math.max(1, opts.levels));
-  let board = { ...emptyBoardFor(opts.topic, cats, levels), ...opts.start };
+  const wantsName = !opts.start && !opts.advanceName?.trim();
+  let board = { ...emptyBoardFor(opts.topic, cats, levels, opts.advanceName), ...opts.start };
   await streamLines({
     system: SYSTEM,
-    prompt: opts.start ? boardAsk(opts.topic, cats, levels, opts.source) : buildPrompt(opts.topic, cats, levels, opts.source),
+    prompt: wantsName ? buildPrompt(opts.topic, cats, levels, opts.source) : boardAsk(opts.topic, cats, levels, opts.source),
     signal: opts.signal,
     maxTokens: tokensFor(cats, levels),
     isPrivate: opts.isPrivate,
     // Nobody can type in the board's name while it streams: Fizzwick's good name replaces the stand-in.
-    onName: opts.start ? undefined : (raw) => {
+    onName: wantsName ? (raw) => {
       const name = cleanName(raw);
       if (!name) return;
       board = { ...board, name };
       opts.onBoard(board, false);
-    },
+    } : undefined,
     onLine: (line) => {
       const s = parseStreamLine(line);
       if (!s) return;

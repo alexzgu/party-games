@@ -7,7 +7,7 @@ import type { View } from './view';
 let latest: ToHost | null = null;
 
 /** Whether a queued tap still needs to reach the host, given its newest view. */
-const keep = (m: ToHost, v: View): boolean => m === latest && v.phase === 'vote' && m.at === v.at && v.mine !== m.side;
+const keep = (m: ToHost, v: View): boolean => m.t === 'vote' && m === latest && v.phase === 'vote' && m.at === v.at && v.mine !== m.side;
 
 /** The host turned down this phone's last tap (counted, so each one is noticed). */
 class Refusals { count = $state(0); }

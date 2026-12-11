@@ -13,8 +13,8 @@
       art: stepClues,
     },
     {
-      title: 'Tilt down ✓ · Tilt up Pass',
-      note: 'Or tap the right side for Got it, left side to Pass.',
+      title: 'Tilt or tap to score or pass',
+      note: 'Tilt down or tap right for Got it; tilt up or tap left to Pass (choose Tilt, Tap, or Both in Round).',
       art: stepTilt,
     },
   ];
@@ -95,22 +95,23 @@
 
   .clues {
     position: relative; width: 100%; height: 100%;
-    padding: 8px 14px 8px 36px;
-    display: grid; grid-template-columns: 1fr auto 1fr; grid-template-rows: 1fr 1fr;
-    align-items: center; justify-items: center; gap: 4px 8px;
+    padding: 8px 10px 8px 34px;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: 1fr 1fr;
+    align-items: center; justify-items: center; gap: 4px 5px;
   }
   .mystery {
     grid-column: 2; grid-row: 1 / span 2;
-    padding: 6px 12px; border-radius: var(--r-pill);
+    padding: 5px 9px; border-radius: var(--r-pill);
     background: var(--bg-sunk); border: 1.5px dashed var(--line-strong);
-    color: var(--text-dim); font-family: var(--font-display); font-weight: 800; font-size: 0.95rem;
+    color: var(--text-dim); font-family: var(--font-display); font-weight: 800; font-size: clamp(0.82rem, 2.8vw, 0.95rem);
   }
   .bubble {
-    padding: 5px 11px; border-radius: var(--r-pill);
+    max-width: 100%;
+    padding: 4px 8px; border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--accent) 16%, var(--bg-sunk));
     border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
-    color: var(--text); font-family: var(--font-display); font-weight: 800; font-size: 0.84rem;
-    line-height: 1.1; white-space: nowrap;
+    color: var(--text); font-family: var(--font-display); font-weight: 800; font-size: clamp(0.74rem, 2.5vw, 0.84rem);
+    line-height: 1.15; text-align: center;
     animation: bubblePop 3.6s var(--ease-out) infinite;
   }
   .b1 { grid-column: 1; grid-row: 1; animation-delay: 0s; }
@@ -118,11 +119,11 @@
   .b3 { grid-column: 3; grid-row: 2; animation-delay: 1.1s; }
 
   .tilts {
-    width: 100%; height: 100%; padding: 0 12px 0 34px;
-    display: flex; align-items: center; justify-content: center; gap: 16px;
+    width: 100%; height: 100%; padding: 0 10px 0 34px;
+    display: flex; align-items: center; justify-content: center; gap: clamp(10px, 3vw, 16px);
   }
-  .tilt { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  .divider { width: 1.5px; height: 64px; background: var(--line); border-radius: 2px; }
+  .tilt { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+  .divider { flex: none; width: 1.5px; height: 64px; background: var(--line); border-radius: 2px; }
   .mini-phone {
     width: 58px; height: 32px; border-radius: 8px;
     display: grid; place-items: center;
@@ -140,8 +141,10 @@
     animation: tiltUp 2.6s ease-in-out infinite;
   }
   .pill {
-    padding: 3px 10px; border-radius: var(--r-pill);
-    font-family: var(--font-display); font-weight: 800; font-size: 0.82rem; line-height: 1.2;
+    max-width: 100%;
+    padding: 3px 9px; border-radius: var(--r-pill);
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.76rem, 2.5vw, 0.82rem); line-height: 1.2;
+    text-align: center;
   }
   .good-pill {
     background: color-mix(in srgb, var(--c-good) 18%, var(--bg-sunk));

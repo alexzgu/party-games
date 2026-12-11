@@ -3,7 +3,7 @@
 // are plain fetch + a tiny SSE reader, so no SDK is added. Adding a provider later is one entry
 // in PROVIDERS plus, if it has a key of its own on the phone, one adapter here.
 import { WIZARD_SERVER } from './wizardServer';
-import { tierOf, type WizardTier } from './wizard';
+import { ANTHROPIC_MODELS, OPENAI_MODELS, OPENAI_REASONING, tierOf, type WizardTier } from './wizard';
 
 export { tierOf, type WizardTier };
 
@@ -23,8 +23,8 @@ export interface ProviderInfo {
 }
 
 export const PROVIDERS: Record<KeyedProvider, ProviderInfo> = {
-  anthropic: { label: 'Claude (Anthropic)', short: 'Claude', fast: 'claude-sonnet-5-5', thorough: 'claude-opus-5-5', placeholder: 'sk-ant-…' },
-  openai: { label: 'ChatGPT (OpenAI)', short: 'ChatGPT', fast: 'gpt-5.4-mini', thorough: 'gpt-5.4', placeholder: 'sk-…' },
+  anthropic: { label: 'Claude (Anthropic)', short: 'Claude', ...ANTHROPIC_MODELS, placeholder: 'sk-ant-…' },
+  openai: { label: 'ChatGPT (OpenAI)', short: 'ChatGPT', ...OPENAI_MODELS, placeholder: 'sk-…' },
 };
 
 export const PROVIDER_CHOICES = ['auto', ...(Object.keys(PROVIDERS) as KeyedProvider[])] as const satisfies readonly WizardProvider[];
@@ -50,7 +50,12 @@ export class ProviderError extends Error {
  * preflight to it fails outright). claude.ts then sends the request to /v1/messages instead.
  */
 export class WorkerGenerateUnavailable extends Error {
-  constructor() {
+  /**
+   * `unreachable`: the request never got an answer (a failed CORS preflight looks like no
+   * connection). That alone does not prove the path is missing: the phone may be offline. Only a
+   * /v1/messages fallback that then answers does (`markGenerateMissing`).
+   */
+  constructor(readonly unreachable = false) {
     super('The wizard server has no /v1/generate.');
   }
 }
@@ -137,7 +142,8 @@ export async function streamOpenAI(opts: Common & { key: string; model: string }
       stream: true,
       max_completion_tokens: opts.maxTokens,
       // Lists like these need speed more than deep reasoning (the Claude route asks for low effort too).
-      reasoning_effort: 'low',
+      // Only reasoning models take the field (as on the wizard server); others refuse the request.
+      ...(OPENAI_REASONING.test(opts.model) && { reasoning_effort: 'low' }),
       messages: [{ role: 'system', content: opts.system }, ...opts.messages.map((m) => ({ role: m.role, content: m.content }))],
     }),
     cache: 'no-store',
@@ -177,6 +183,15 @@ let missingUntil = 0;
 /** How long a missing /v1/generate is believed before it is tried again (a redeploy adds it). */
 const RECHECK_MS = 10 * 60_000;
 
+/**
+ * /v1/generate failed like no connection, but the same server's /v1/messages then answered: the
+ * server is reachable and only that path is not (an older deploy fails its CORS preflight). Skip
+ * it for a while so each request does not pay a failed preflight first.
+ */
+export function markGenerateMissing(): void {
+  missingUntil = Date.now() + RECHECK_MS;
+}
+
 /** Forgets that /v1/generate was missing (tests). */
 export function forgetGenerateMissing(): void {
   missingUntil = 0;
@@ -213,12 +228,13 @@ export async function streamWorkerGenerate(
   } catch (err) {
     if (opts.signal?.aborted) throw err;
     // An older server fails the browser's CORS preflight for this path, which looks like no
-    // connection at all. /v1/messages is tried next: offline, it fails there too and says so.
-    throw new WorkerGenerateUnavailable();
+    // connection at all. /v1/messages is tried next: offline, it fails there too and says so;
+    // if it answers, claude.ts marks /v1/generate missing (never here, so offline never does).
+    throw new WorkerGenerateUnavailable(true);
   }
   if (res.status === 404) {
     await res.body?.cancel().catch(() => {});
-    missingUntil = Date.now() + RECHECK_MS;
+    markGenerateMissing();
     throw new WorkerGenerateUnavailable();
   }
   if (!res.ok || !res.body) throw new ProviderError(await errorText(res), res.status, res.headers);

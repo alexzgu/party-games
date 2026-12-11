@@ -10,6 +10,7 @@
   import { CODE_LENGTH, cleanCode } from '../../lib/room/code';
   import { NAME_MAX, cleanName } from './logic';
   import { joinName } from '../../lib/username';
+  import { unlockAudio } from '../../lib/sound';
 
   // Room code (filled in from the QR link) and a name, then Join. A reason from the host or
   // the broker (wrong code, name taken, removed) shows above the form.
@@ -27,6 +28,7 @@
   function join(e?: SubmitEvent) {
     e?.preventDefault();
     if (!ready) return;
+    unlockAudio();
     phone.join(code, cleanName(name));
   }
 </script>

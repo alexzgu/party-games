@@ -10,7 +10,7 @@
   import { ELSEWHERE } from '../../lib/room/owner';
   import { back, route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { host } from './host.svelte';
   import { demo } from './demo';
   import { view } from './view';
@@ -40,8 +40,7 @@
   $effect(() => {
     if (fixed) return;
     untrack(() => host.open());
-    keepAwake(true);
-    return () => keepAwake(false);
+    return holdAwake();
   });
 
   let previous = '';

@@ -130,13 +130,13 @@
 
 {#snippet edgeStep()}
   <div class="edge-wrap">
-    <!-- Walls mode: bump & stop -->
+    <!-- Walls mode: bump & game over -->
     <div class="mode-card walls">
       <div class="mode-box walls-box">
         <span class="mini-s s-wall"></span>
         <span class="bump-x">✕</span>
       </div>
-      <span class="mode-lbl bad">Walls · Stop</span>
+      <span class="mode-lbl bad">Walls · Game over</span>
     </div>
 
     <!-- Wrap mode: loop around -->
@@ -150,7 +150,7 @@
   </div>
 {/snippet}
 
-<GuideSteps {steps} />
+<GuideSteps summary="Steer across the grid, eat apples to grow and score, and avoid your tail." {steps} />
 
 <style>
   .scene {
@@ -267,13 +267,19 @@
 
   /* Step 3: Walls vs Wrap contrast badges */
   .edge-wrap {
+    width: 100%;
+    height: 100%;
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding-left: 18px;
+    justify-content: center;
+    gap: clamp(8px, 2.5vw, 14px);
+    padding: 4px 10px 4px 36px;
     font-family: var(--font-display);
   }
   .mode-card {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 112px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -281,8 +287,9 @@
   }
   .mode-box {
     position: relative;
-    width: 96px;
-    height: 46px;
+    width: 100%;
+    max-width: 96px;
+    height: 44px;
     border-radius: var(--r-sm);
     background: var(--bg-sunk);
     overflow: hidden;
@@ -297,13 +304,13 @@
   }
   .mini-s {
     position: absolute;
-    width: 34px;
+    width: 30px;
     height: 11px;
     border-radius: var(--r-pill);
     background: var(--c-good);
   }
   .s-wall {
-    left: 14px;
+    left: 10px;
     animation: hitWall 2.4s ease-in-out infinite;
   }
   .bump-x {
@@ -323,14 +330,15 @@
     animation-delay: -1.2s;
   }
   .mode-lbl {
-    padding: 2px 9px;
+    max-width: 100%;
+    padding: 2px 7px;
     border-radius: var(--r-pill);
     background: var(--bg-sunk);
     border: 1.4px solid var(--line-strong);
-    font-size: 0.8rem;
+    font-size: clamp(0.72rem, 2.3vw, 0.8rem);
     font-weight: 800;
-    line-height: 1.2;
-    white-space: nowrap;
+    line-height: 1.15;
+    text-align: center;
   }
   .mode-lbl.bad {
     color: var(--c-bad);
@@ -343,8 +351,8 @@
 
   @keyframes hitWall {
     0%, 15% { transform: translateX(0); }
-    48% { transform: translateX(40px); }
-    56% { transform: translateX(35px); }
+    48% { transform: translateX(34px); }
+    56% { transform: translateX(30px); }
     72%, 100% { transform: translateX(0); }
   }
   @keyframes bumpFlash {

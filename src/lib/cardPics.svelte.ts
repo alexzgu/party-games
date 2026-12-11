@@ -5,6 +5,8 @@
 // `deckHasPics` answer at once without loading image bytes. The pictures themselves load per deck
 // (`loadDeckPics`) or per card (`getCardPic`, or `cardPicFor` on first read) into a bounded
 // in-memory map that holds only the few decks in use.
+import { databaseOpener, idbRead, idbTransaction } from './idb';
+import { reportPictureQuota } from './quota';
 import { fetchImageBlob, THUMB_MAX_INPUT_BYTES } from './thumbResize';
 
 /** Stored card picture size: 4:3 landscape, like the phone held sideways. */
@@ -77,83 +79,36 @@ export function memoryCardPicBackend(): CardPicBackend & { data: Map<string, str
 }
 
 function idbBackend(idb: IDBFactory): CardPicBackend {
-  let dbPromise: Promise<IDBDatabase | null> | null = null;
-  const open = (): Promise<IDBDatabase | null> =>
-    (dbPromise ??= new Promise((resolve) => {
-      try {
-        const req = idb.open(DB_NAME, DB_VERSION);
-        req.onupgradeneeded = () => {
-          if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-        req.onblocked = () => resolve(null);
-      } catch {
-        resolve(null);
-      }
-    }));
+  const open = databaseOpener(() => idb, DB_NAME, DB_VERSION, (db) => {
+    if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+  });
 
-  /** Reads one request's result in a readonly transaction; `fallback` on any failure. */
-  async function read<T>(fallback: T, make: (s: IDBObjectStore) => IDBRequest, pick: (r: unknown) => T): Promise<T> {
-    const db = await open();
-    if (!db) return fallback;
-    return new Promise<T>((resolve) => {
-      try {
-        const tx = db.transaction(STORE, 'readonly');
-        const req = make(tx.objectStore(STORE));
-        let value = fallback;
-        req.onsuccess = () => { value = pick(req.result); };
-        tx.oncomplete = () => resolve(value);
-        tx.onerror = () => resolve(fallback);
-        tx.onabort = () => resolve(fallback);
-      } catch {
-        resolve(fallback);
-      }
-    });
-  }
-
-  /** Runs writes in one transaction; true once it committed. */
   async function write(fn: (s: IDBObjectStore) => void): Promise<boolean> {
     const db = await open();
     if (!db) return false;
-    return new Promise<boolean>((resolve) => {
-      try {
-        const tx = db.transaction(STORE, 'readwrite');
-        fn(tx.objectStore(STORE));
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
-        tx.onabort = () => resolve(false);
-      } catch {
-        resolve(false);
-      }
-    });
+    await idbTransaction<void>(db, STORE, 'readwrite', (tx) => fn(tx.objectStore(STORE)));
+    return true;
   }
 
   return {
-    keys: () => read<string[]>([], (s) => s.getAllKeys(), (r) => (r as IDBValidKey[]).filter((k): k is string => typeof k === 'string')),
+    keys: async () => (await idbRead(open, STORE, (s) => s.getAllKeys()))
+      .filter((k): k is string => typeof k === 'string'),
     range: async (prefix) => {
       const db = await open();
-      if (!db) return [];
-      return new Promise((resolve) => {
-        const out: [string, unknown][] = [];
-        try {
-          const tx = db.transaction(STORE, 'readonly');
-          const req = tx.objectStore(STORE).openCursor(IDBKeyRange.bound(prefix, prefix + '\uffff'));
-          req.onsuccess = () => {
-            const cur = req.result;
-            if (!cur) return;
-            if (typeof cur.key === 'string') out.push([cur.key, cur.value]);
-            cur.continue();
-          };
-          tx.oncomplete = () => resolve(out);
-          tx.onerror = () => resolve(out);
-          tx.onabort = () => resolve(out);
-        } catch {
-          resolve(out);
-        }
+      if (!db) throw new Error('IndexedDB is unavailable.');
+      const out: [string, unknown][] = [];
+      await idbTransaction<void>(db, STORE, 'readonly', (tx) => {
+        const req = tx.objectStore(STORE).openCursor(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+        req.onsuccess = () => {
+          const cur = req.result;
+          if (!cur) return;
+          if (typeof cur.key === 'string') out.push([cur.key, cur.value]);
+          cur.continue();
+        };
       });
+      return out;
     },
-    get: (key) => read<unknown>(undefined, (s) => s.get(key), (r) => r),
+    get: (key) => idbRead(open, STORE, (s) => s.get(key)),
     put: (key, value) => write((s) => { s.put(value, key); }),
     del: async (keys) => {
       if (keys.length) await write((s) => { for (const k of keys) s.delete(k); });
@@ -252,20 +207,20 @@ function forget(keys: readonly string[]): void {
 
 /** Reads every picture key once (no image bytes) so `hasCardPic`/`deckHasPics` answer at once. */
 export function ensureCardPicIndex(): Promise<void> {
-  return (indexPromise ??= (async () => {
-    let keys: string[] = [];
-    try {
-      keys = await store().keys();
-    } catch {
-      return;
-    }
+  if (indexPromise) return indexPromise;
+  const attempt = Promise.resolve().then(async () => {
+    const keys = await store().keys();
+    if (indexPromise !== attempt) return;
     const next: Record<string, Set<string>> = {};
     for (const k of keys) {
       const p = splitKey(k);
       if (p) (next[p.deckId] ??= new Set()).add(p.word);
     }
     deckKeys = next;
-  })());
+  }).catch(() => {
+    if (indexPromise === attempt) indexPromise = null;
+  });
+  return (indexPromise = attempt);
 }
 
 /** True when any card of this deck has a picture saved on this device (reactive, no bytes loaded). */
@@ -340,10 +295,11 @@ export function loadDeckPics(deckId: string): Promise<void> {
     let entries: [string, unknown][] = [];
     try {
       await ensureCardPicIndex();
+      if (!indexPromise) return; // The index read failed. Let the next deck load retry.
       // Nothing indexed for this deck: no need to read storage at all.
       if (deckKeys[deckId]?.size) entries = await store().range(`${PREFIX}${deckId}:`);
     } catch {
-      entries = [];
+      return;
     } finally {
       if (deckLoads.get(deckId) === p) deckLoads.delete(deckId);
     }
@@ -360,15 +316,15 @@ export function loadDeckPics(deckId: string): Promise<void> {
 }
 
 /** Saves a validated card picture on this device; false on invalid input or a storage error. */
-export async function setCardPic(deckId: string, word: string, dataUrl: string): Promise<boolean> {
+export async function setCardPic(deckId: string, word: string, dataUrl: string, report?: (message: string) => void): Promise<boolean> {
   if (!deckId || !word.trim() || !isCardPicDataUrl(dataUrl)) return false;
   const key = cardPicKey(deckId, word);
   await ensureCardPicIndex();
   let ok = false;
   try {
     ok = await store().put(key, dataUrl);
-  } catch {
-    ok = false;
+  } catch (error) {
+    reportPictureQuota(error, report);
   }
   if (!ok) return false;
   setIndex(deckId, word, true);
@@ -413,6 +369,10 @@ export async function clearDeckPics(deckId: string): Promise<void> {
     // Also any key the index missed (saved in another tab).
     const stored = (await store().keys()).filter((k) => deckOfKey(k) === deckId);
     keys = [...new Set([...keys, ...stored])];
+  } catch {
+    // Still try deleting the known keys if the fresh lookup failed.
+  }
+  try {
     await store().del(keys);
   } catch {
     // Storage is unavailable.
@@ -431,14 +391,15 @@ export async function pruneCardPics(deckId: string, words: readonly string[]): P
  * Moves a card's picture to its new word after a rename. When the new word already has a
  * picture of its own, that one is kept and the old one is dropped. True when a picture moved.
  */
-export async function renameCardPic(deckId: string, from: string, to: string): Promise<boolean> {
+export async function renameCardPic(deckId: string, from: string, to: string, report?: (message: string) => void): Promise<boolean> {
   if (!deckId || !from.trim() || !to.trim()) return false;
   if (cardPicKey(deckId, from) === cardPicKey(deckId, to)) return false;
   await ensureCardPicIndex();
   if (!hasCardPic(deckId, from)) return false;
   const url = await getCardPic(deckId, from);
-  const moved = !!url && !hasCardPic(deckId, to) && (await setCardPic(deckId, to, url));
-  if (moved || !url || hasCardPic(deckId, to)) await clearCardPic(deckId, from);
+  const alreadyHasPicture = hasCardPic(deckId, to);
+  const moved = !!url && !alreadyHasPicture && (await setCardPic(deckId, to, url, report));
+  if (moved || alreadyHasPicture) await clearCardPic(deckId, from);
   return moved;
 }
 

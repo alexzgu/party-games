@@ -1,5 +1,6 @@
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
+import { isSpectatorJoin, leaderPid } from '../../lib/room/roles';
 import { seatIn } from '../../lib/room/seats';
 import { triviaPacks } from '../../lib/content';
 import { record } from '../../lib/history';
@@ -8,7 +9,7 @@ import { Bots, isBot } from '../../lib/room/bots';
 import { triviaBrain } from './bot';
 import * as L from './logic';
 import { pickedPacks, roomQuestions } from './pack';
-import { readToHost } from './protocol';
+import { readToHost, type HostCmd } from './protocol';
 import { view, type View } from './view';
 import * as store from './store';
 
@@ -23,6 +24,8 @@ class Session {
   now = $state(Date.now());
   localPid = $state<string | null>(null);
   localView = $state.raw<View | null>(null);
+  private spectators = new Set<string>();
+  private sentOnline?: ReadonlySet<string>;
   private timer?: ReturnType<typeof setInterval>;
   private lastSkip = -Infinity;
   private lastLocalPid: string | null = null;
@@ -30,16 +33,27 @@ class Session {
   readonly link = new HostLink('trivia', {
     hello: (pid, name, online) => {
       if (!this.game) return { error: 'This room is closed.' };
+      if (isSpectatorJoin(name)) {
+        if (isBot(pid) || this.knownPlayer(pid)) return { error: 'That seat already belongs to a player.' };
+        if (!this.spectators.has(pid) && this.spectators.size >= 16) return { error: 'Too many spectators.' };
+        return { pid, name: 'Spectator', fresh: !this.spectators.has(pid), then: () => {
+          this.spectators.add(pid);
+          this.broadcast();
+        } };
+      }
       const joined = L.join(this.game, pid, name, online);
       if (joined.error !== undefined) return { error: joined.error };
       return { ...seatIn(this.game.players, joined), then: () => {
-        if (joined.game === this.game) this.send(joined.pid);
+        this.spectators.delete(pid);
+        this.spectators.delete(joined.pid);
+        if (joined.game === this.game) this.broadcast();
         else this.commit(joined.game);
       } };
     },
     message: (pid, raw) => this.receive(pid, raw),
-    known: (pid) => !!this.game && (this.game.players.some((p) => p.pid === pid) || this.game.kicked.includes(pid) || this.game.left.includes(pid)),
+    known: (pid) => this.spectators.has(pid) || this.knownPlayer(pid),
     left: (pid) => {
+      if (this.spectators.delete(pid)) { this.broadcast(); return; }
       if (!this.game) return;
       this.commit(L.leave(this.game, pid));
       this.tick();
@@ -54,6 +68,17 @@ class Session {
     (pid) => this.kick(pid));
 
   get online() { return this.link.online; }
+  get hostPid() {
+    const g = this.game;
+    if (!g) return null;
+    const pid = leaderPid(g.players, g.kicked, isBot, this.online);
+    return pid && this.online.has(pid) ? pid : null;
+  }
+  get canControlHere() { return this.hostPid === null || this.hostPid === this.localPid; }
+  private knownPlayer(pid: string) {
+    const g = this.game;
+    return !!g && (g.players.some((p) => p.pid === pid) || g.kicked.includes(pid) || g.left.includes(pid));
+  }
   get status() { return this.link.status; }
   get trouble() { return this.link.trouble; }
 
@@ -67,7 +92,8 @@ class Session {
     this.game = old ? L.afterReload(old, this.now) : L.newGame(newPid(), newCode(), store.loadSettings());
     this.link.open(this.game.code, room);
     if (gen !== this.openGen) return;
-    if (old && savedLocalPid && L.isActive(this.game, savedLocalPid)) {
+    if (!old) this.joinLocal();
+    else if (savedLocalPid && L.isActive(this.game, savedLocalPid)) {
       this.seatLocal(savedLocalPid);
     }
     store.saveGame(this.game, this.link.room, this.localPid);
@@ -87,15 +113,11 @@ class Session {
     return this.seatLocal(pid, name);
   }
 
-  seatLocal(pid: string, name?: string): string | null {
+  private seatLocal(pid: string, name?: string): string | null {
     if (!this.game) return 'This room is closed.';
     const seatName = name ?? this.game.players.find((p) => p.pid === pid)?.name ?? joinName(L.NAME_MAX);
-    const res = this.link.seat(pid, seatName, {
-      deliver: (m) => {
-        if (this.localPid !== pid) return;
-        if (m.t === 'view') this.localView = m.v as View;
-      },
-    });
+    // The reserved watcher name must never turn a local seat into a spectator.
+    const res = this.link.seat(pid, isSpectatorJoin(seatName) ? 'Host' : seatName, { deliver: () => {} });
     if ('error' in res) return res.error;
     this.localPid = res.pid;
     this.lastLocalPid = res.pid;
@@ -124,7 +146,15 @@ class Session {
   }
 
   private send(pid: string, now = Date.now()) {
-    if (this.game) this.link.send(pid, { t: 'view', v: view(this.game, now, pid) });
+    const g = this.game;
+    if (!g) return;
+    const spectator = this.spectators.has(pid);
+    const hostPid = this.hostPid;
+    const canStart = pid === hostPid && L.canStart(g) && g.settings.packs.length > 0 && chosenPacks(g.settings.packs).some((p) => p.questions.length > 0);
+    const v = view(g, now, spectator ? undefined : pid, { spectator, hostPid, canStart });
+    // The shared display and its local answer pad update in the same turn.
+    if (pid === this.localPid) this.localView = v;
+    else this.link.send(pid, { t: 'view', v });
   }
 
   private broadcast() {
@@ -132,21 +162,41 @@ class Session {
       this.localView = null;
       return;
     }
+    this.sentOnline = this.online;
+    for (const pid of this.spectators) if (!this.online.has(pid)) this.spectators.delete(pid);
     const now = Date.now();
     for (const pid of this.link.pids()) this.send(pid, now);
-    this.localView = this.localPid ? view(this.game, now, this.localPid) : null;
   }
 
   private receive(pid: string, raw: unknown) {
     const m = readToHost(raw);
     const g = this.game;
-    if (!m || !g) return;
+    if (!m || !g || this.spectators.has(pid) || !this.online.has(pid)) return;
+    if (m.t === 'host') {
+      if (pid === this.hostPid && m.at === g.at) this.command(m.cmd);
+      return;
+    }
     const { game, refused } = L.tap(g, pid, m.at, m.n, m.choice, Date.now());
     if (game !== g) this.commit(game);
     else this.send(pid);
     // The phone showed its tap at once: tell it this one did not count.
     if (refused) this.link.send(pid, { t: 'refused', m: m.t });
     this.tick();
+  }
+
+  /** Gameplay controls on the room-running device, or no-op while a phone leads. */
+  controlHere(cmd: HostCmd) {
+    const g = this.game;
+    if (!g || !this.canControlHere) return;
+    if (this.localPid) this.link.act(this.localPid, { t: 'host', cmd, at: g.at });
+    else this.command(cmd); // Keep the table operable when only bots (or no players) are online.
+  }
+
+  private command(cmd: HostCmd) {
+    if (cmd === 'start') this.start();
+    else if (cmd === 'pause') this.pause();
+    else if (cmd === 'skip') this.skip();
+    else if (cmd === 'rematch' && this.game?.phase === 'over') this.rematch();
   }
 
   private history(g: L.Game, finished: boolean) {
@@ -169,11 +219,12 @@ class Session {
   private tick() {
     this.now = Date.now();
     if (this.game) this.commit(L.tick(this.game, this.now, this.online));
+    if (this.game && this.sentOnline !== this.online) this.broadcast();
   }
 
-  start() {
+  private start() {
     const g = this.game;
-    if (!g || !L.canStart(g)) return;
+    if (!g || !g.settings.packs.length || !L.canStart(g)) return;
     this.commit(L.start(g, roomQuestions(triviaPacks(), g.settings.packs), Date.now()));
   }
 
@@ -182,13 +233,13 @@ class Session {
     if (this.game?.phase === 'lobby') this.commit({ ...this.game, settings });
   }
 
-  pause() {
+  private pause() {
     const g = this.game;
     if (!g) return;
     this.commit(g.paused === null ? L.pause(g, Date.now()) : L.resume(g, Date.now()));
   }
 
-  skip() {
+  private skip() {
     const now = Date.now();
     if (!this.game || now - this.lastSkip < 800) return;
     this.lastSkip = now;
@@ -210,7 +261,7 @@ class Session {
   /** Seats a bot (a pretend phone this screen plays); why not, when the room refuses it. */
   addBot(): string | null { return this.game ? this.bots.add() : null; }
 
-  rematch() {
+  private rematch() {
     if (this.game) this.commit(L.rematch(this.game, newPid(), store.loadSettings()));
   }
 
@@ -232,6 +283,8 @@ class Session {
     this.lastLocalPid = null;
     this.localView = null;
     this.lastSkip = -Infinity;
+    this.spectators.clear();
+    this.sentOnline = undefined;
     if (hadGame) store.saveGame(null, '', null);
   }
 }

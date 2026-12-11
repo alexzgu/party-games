@@ -1,7 +1,7 @@
 // Reading prompts people type or paste ("Name 3 pizza toppings", "- things in a fridge."):
 // the "Name 3" lead-in, list markers, quotes and end punctuation are dropped, so every
 // prompt is stored the same way the built-in packs store theirs.
-import { cleanItem } from '../../lib/claude';
+import { cleanItem } from '../../lib/cleanItem';
 import { firstCell, pastedLines } from '../../lib/paste';
 import { promptKey } from './logic';
 import type { QuickPack } from '../../lib/content';

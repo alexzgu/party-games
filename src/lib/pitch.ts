@@ -63,7 +63,10 @@ export function pitchOf(v: Vec3): number | null {
   return Math.asin(Math.max(-1, Math.min(1, v[2] / m))) * DEG;
 }
 
-/** Which device edge points up: +x, -x (sideways), +y, -y (upright). */
+/** The sensor axis along gravity when the display is held sideways (wide) on a forehead. */
+export type SidewaysAxis = 'x' | 'y' | 'either';
+
+/** Which device edge points up: +x, -x (sideways on a natural-portrait phone), +y, -y (upright there). */
 export type Edge = 'x+' | 'x-' | 'y+' | 'y-';
 
 /**
@@ -106,8 +109,13 @@ export class PitchTracker {
   private errors = GYRO_LAYOUTS.map(() => 0);
   private evidence = 0;
 
-  /** `layout`: the one this phone was found to use before, if any. */
-  constructor(public layout: GyroLayout | null = null) {}
+  /**
+   * `layout`: the one this phone was found to use before, if any. `sideways`: the sensor axis that
+   * points up when this display is held sideways on a forehead (motion.ts `sidewaysAxis`): 'x' on
+   * natural-portrait phones, 'y' on natural-landscape foldables and tablets, 'either' when the
+   * display is near square. Only that edge counts as on a forehead while learning the layout.
+   */
+  constructor(public layout: GyroLayout | null = null, public sideways: SidewaysAxis = 'x') {}
 
   update(s: MotionSample): boolean {
     if (!Number.isFinite(s.t) || s.t <= this.lastT) return false; // a repeated or backwards time
@@ -176,7 +184,7 @@ export class PitchTracker {
    * Returns true when it switched to a different layout.
    */
   private learn(rot: Vec3, edge: Edge, ref: number, dt: number): boolean {
-    const onForehead = Math.abs(ref) < 50 && edge.startsWith('x');
+    const onForehead = Math.abs(ref) < 50 && (this.sideways === 'either' || edge.startsWith(this.sideways));
     const a = BLEND_S / (BLEND_S + dt);
     const keep = Math.exp(-dt / LEARN_S);
     GYRO_LAYOUTS.forEach((l, i) => {

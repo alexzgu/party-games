@@ -23,6 +23,13 @@ export const FACT_REASON_MAX = 140;
 /** Max items per fact-check request, keeping every batch well inside request and output token caps. */
 export const FACT_BATCH = 30;
 
+/**
+ * Output tokens reserved for one fact-check batch: a short fixed overhead plus about one flag line
+ * per item (only flagged items are written), never above the server's cap. A full 30-item batch
+ * reserves 2,200 tokens rather than the whole server cap.
+ */
+export const factCheckMaxTokens = (items: number): number => Math.min(SERVER_MAX_TOKENS, 400 + Math.max(0, items) * 60);
+
 const bytes = (s: string) => new TextEncoder().encode(JSON.stringify(s)).length;
 
 /** Explains a game's line format to the fact-checker so it knows which cell is the marked right answer. */
@@ -167,7 +174,7 @@ export async function runFactCheck<T>(o: FactCheckRun<T>): Promise<FactFlag[]> {
       system,
       prompt,
       tier: 'thorough',
-      maxTokens: SERVER_MAX_TOKENS,
+      maxTokens: factCheckMaxTokens(batchLines.length),
       isPrivate: batchPrivate,
       signal: o.signal,
       onLine: (raw) => {

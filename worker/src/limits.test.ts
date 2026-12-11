@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyGuesses, LIMITS, refundBudget, refundGuess, takeBudget, takeGuess, takeRedeem, untilTomorrow, type BudgetState, type GuessState, type RedeemState } from './limits';
+import { emptyGuesses, LIMITS, pruneWindows, refundBudget, refundGuess, takeBudget, takeGuess, takeRedeem, takeWindow, untilTomorrow, type BudgetState, type GuessState, type RedeemState } from './limits';
 
 const T0 = Date.UTC(2026, 10, 20, 12);
 
@@ -217,5 +217,32 @@ describe('daily token budgets', () => {
     const fresh = takeBudget(old, 'phone', next, extra);
     expect(fresh.state).toMatchObject({ total: 1, tokens: { [bucket]: 1 } });
     expect(refundBudget(fresh.state, 'phone', old.day, next, full)).toEqual(fresh.state);
+  });
+});
+
+describe('takeWindow and pruneWindows', () => {
+  it('lets `max` uses through per window, then says when the next fits, without changing its input', () => {
+    const times: number[] = [];
+    let t = times;
+    for (let i = 0; i < 3; i++) {
+      const r = takeWindow(t, 3, 60_000, 1_000 + i * 1_000);
+      expect(r.ok).toBe(true);
+      t = r.times;
+    }
+    expect(times).toEqual([]);
+    expect(t).toEqual([1_000, 2_000, 3_000]);
+    const refused = takeWindow(t, 3, 60_000, 10_000);
+    expect(refused).toEqual({ ok: false, times: [1_000, 2_000, 3_000], retryAfter: 51 });
+    // The oldest falls out of the window, so one more fits.
+    const later = takeWindow(t, 3, 60_000, 61_000);
+    expect(later).toEqual({ ok: true, times: [2_000, 3_000, 61_000] });
+    expect(takeWindow([], 0, 60_000, 0)).toMatchObject({ ok: false });
+  });
+
+  it('drops times outside the window and keys left with none, in a copy', () => {
+    const map = new Map([['a', [1_000, 50_000]], ['b', [2_000]], ['c', [70_000]]]);
+    const out = pruneWindows(map, 60_000, 65_000);
+    expect([...out]).toEqual([['a', [50_000]], ['c', [70_000]]]);
+    expect(map.get('b')).toEqual([2_000]);
   });
 });

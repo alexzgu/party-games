@@ -8,13 +8,13 @@
       art: stepPrompt,
     },
     {
-      title: 'Everyone votes for one player',
-      note: 'Tap who fits best on your phone — your last tap counts.',
+      title: 'Point or tap to vote',
+      note: 'One phone: count to three, then point. Own phones: tap a player. Your last tap counts.',
       art: stepVote,
     },
     {
-      title: 'Reveal who got the most votes',
-      note: 'Votes stay secret; everyone who picked the top player scores +1.',
+      title: 'Score only on own phones',
+      note: 'One phone: tell the story, no score. Own phones: votes stay secret and anyone who picks a top-voted player gets +1 pt.',
       art: stepReveal,
     },
   ];
@@ -61,13 +61,13 @@
   </div>
 {/snippet}
 
-<GuideSteps summary="Vote for the friend who fits the prompt best — match the room to score." {steps} />
+<GuideSteps summary="Vote for the friend who fits the prompt best." {steps} />
 
 <style>
   /* Step 1: Prompt card */
   .prompt-wrap {
     width: 100%; height: 100%;
-    padding: 8px 14px 8px 36px;
+    padding: 4px;
     display: grid; place-items: center;
   }
   .prompt-card {
@@ -92,11 +92,11 @@
   /* Step 2: Player chips */
   .chips-row {
     width: 100%; height: 100%;
-    padding: 8px 12px 8px 36px;
-    display: flex; align-items: center; justify-content: center; gap: 9px;
+    padding: 4px;
+    display: flex; align-items: center; justify-content: center; gap: clamp(4px, 3cqi, 9px);
   }
   .chip {
-    padding: 9px 14px; border-radius: var(--r-pill);
+    padding: 8px clamp(4px, 3cqi, 14px); border-radius: var(--r-pill);
     background: var(--bg-sunk); border: 1.5px solid var(--line-strong);
     color: var(--text-dim);
     font-family: var(--font-display); font-weight: 800; font-size: 0.88rem;
@@ -120,7 +120,7 @@
   /* Step 3: Vote bars + crown */
   .bars-stage {
     width: 100%; height: 100%;
-    padding: 6px 16px 6px 38px;
+    padding: 8px 4px;
     display: flex; align-items: flex-end; justify-content: center; gap: 22px;
   }
   .col {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { callProvider, normalizeStream, providerTargets } from './providers';
 import { FAKE_KEY, fakeEnv, fakeStream } from './testing';
 import type { GenerateBody } from './validate';
+import { ANTHROPIC_MODELS, OPENAI_MODELS } from '../../src/lib/wizard';
 
 const BODY: GenerateBody = { tier: 'fast', private: false, system: 'system', messages: [{ role: 'user', content: 'prompt' }], max_tokens: 80, stream: true };
 const OPENAI_FAKE = 'fake-openai-key';
@@ -26,6 +27,26 @@ describe('provider routing', () => {
     // Empty or whitespace-only model overrides fall back to defaults instead of sending model: "".
     expect(providerTargets({ ...env, OPENAI_MODEL_FAST: '   ', OPENAI_MODEL_THOROUGH: '' }, { ...BODY, provider: 'openai' })[0].model).toBe('gpt-5.4-mini');
     expect(providerTargets({ ...env, OPENAI_MODEL_FAST: '   ', OPENAI_MODEL_THOROUGH: '' }, { ...BODY, provider: 'openai', tier: 'thorough' })[0].model).toBe('gpt-5.4');
+  });
+
+  it("runs the same default models per tier as the phone (shared constants, so they never drift)", () => {
+    const env = fakeEnv({ OPENAI_API_KEY: OPENAI_FAKE });
+    for (const tier of ['fast', 'thorough'] as const) {
+      const models = providerTargets(env, { ...BODY, tier }).map((t) => [t.provider, t.model]);
+      expect(models).toEqual([['anthropic', ANTHROPIC_MODELS[tier]], ['openai', OPENAI_MODELS[tier]]]);
+    }
+  });
+
+  it('asks only reasoning OpenAI models for low reasoning effort', async () => {
+    const upstream = vi.fn(async (_url: string, _init: RequestInit) => new Response());
+    vi.stubGlobal('fetch', upstream);
+    const signal = new AbortController().signal;
+    const models = ['o1', 'o3-mini', 'o4-mini', 'gpt-5.4', 'gpt-4o', 'gpt-4.1-mini'];
+    for (const m of models) {
+      await callProvider(providerTargets(fakeEnv({ OPENAI_API_KEY: OPENAI_FAKE, OPENAI_MODEL_FAST: m }), { ...BODY, provider: 'openai', private: true })[0], BODY, signal);
+    }
+    const efforts = upstream.mock.calls.map(([, init]) => JSON.parse(String(init.body)).reasoning_effort);
+    expect(efforts).toEqual(['low', 'low', 'low', 'low', undefined, undefined]);
   });
 
   it('posts only adapter-owned fields and credentials and never follows redirects', async () => {

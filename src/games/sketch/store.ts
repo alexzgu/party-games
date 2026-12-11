@@ -1,4 +1,5 @@
-import { load, save, remove, trySave } from '../../lib/storage';
+import { load, save, remove } from '../../lib/storage';
+import { bigStore } from '../../lib/bigStore';
 import { recordPrefs, resolvePref } from '../../lib/prefLearn';
 import { keepGame, loadSaved } from '../../lib/room/saved';
 import type { Drawing } from '../../lib/ink';
@@ -21,14 +22,14 @@ const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
  * record from before drawings carried their room belongs to the one game saved then, which has no
  * room id either (`room` empty); a game with a room id never takes it.
  */
-export function loadArt(room: string): Record<string, Drawing> {
+export async function loadArt(room: string): Promise<Record<string, Drawing>> {
   if (!room) return isObject(load<unknown>(OLD_ART, null)) ? load<Record<string, Drawing>>(OLD_ART, {}) : {};
-  const s = load<unknown>(ART, null);
+  const s = await bigStore.get<unknown>(ART);
   return isObject(s) && s.room === room && isObject(s.art) ? s.art as Record<string, Drawing> : {};
 }
 /** Whether it was stored. */
-export const saveArt = (a: Record<string, Drawing>, room: string): boolean => trySave(ART, { room, art: a });
-export const clearArt = () => { remove(ART); remove(OLD_ART); };
+export const saveArt = (a: Record<string, Drawing>, room: string): Promise<boolean> => bigStore.set(ART, { room, art: a });
+export const clearArt = (): Promise<void> => { remove(OLD_ART); return bigStore.remove(ART); };
 
 export function loadSettings(): Settings {
   const s = load<Partial<Settings>>('sketch:settings', {});

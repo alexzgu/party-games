@@ -86,6 +86,7 @@
     error = '';
     progress = { done: 0, total: queue.length };
     let saved = 0;
+    let quotaMessage = '';
     const failed: string[] = [];
 
     for (let i = 0; i < queue.length; i++) {
@@ -93,7 +94,8 @@
       const { file, word } = queue[i];
       try {
         const dataUrl = await cropFileToCardPic(file);
-        const ok = await setCardPic(deckId, word, dataUrl);
+        const ok = await setCardPic(deckId, word, dataUrl, (message) => { quotaMessage = message; });
+        if (quotaMessage) break;
         if (ok) saved++;
         else failed.push(file.name);
       } catch {
@@ -105,6 +107,11 @@
     progress = null;
     if (saved > 0) sfx.tick();
 
+    if (quotaMessage) {
+      error = saved ? `Saved ${saved} of ${queue.length}. ${quotaMessage}` : quotaMessage;
+      onsaved?.(saved);
+      return;
+    }
     if (failed.length > 0) {
       const sample = failed.slice(0, 3).join(', ') + (failed.length > 3 ? '…' : '');
       error = saved > 0

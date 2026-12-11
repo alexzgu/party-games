@@ -62,6 +62,10 @@
   const lifecycle = new AbortController();
   onDestroy(() => lifecycle.abort());
 
+  function recommendationKey(pick: Recommendation) {
+    return pick.kind === 'conjure' ? `conjure:${pick.topic.toLowerCase()}` : `${pick.kind}:${pick.id}`;
+  }
+
   async function ask() {
     if (!hasKey() || asking || getting) return;
     asking = true;
@@ -96,7 +100,7 @@
           if (signal.aborted || results.length >= 4) return;
           const pick = parseRecommendLine(line, localIds, communityIds);
           if (!pick || (pick.kind === 'conjure' && !onmake)) return;
-          const key = pick.kind === 'conjure' ? `conjure:${pick.topic.toLowerCase()}` : `${pick.kind}:${pick.id}`;
+          const key = recommendationKey(pick);
           if (seen.has(key)) return;
           seen.add(key);
           results = [...results, pick];
@@ -161,7 +165,7 @@
         <div class="pick">
           <div><strong>{pack.name}</strong><p>{pick.reason}</p></div>
           <button type="button" disabled={selected.includes(pack.id)} onclick={() => ontick(pack.id)}>
-            {selected.includes(pack.id) ? 'Selected ✓' : 'Select'}
+            {selected.includes(pack.id) ? 'Ticked ✓' : 'Tick'}
           </button>
         </div>
       {/if}
@@ -181,7 +185,7 @@
         maxlength="240"
         enterkeyhint="send"
         oninput={() => { offset = 0; growPrompt(); }}
-        onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(); } }}
+        onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void ask(); } }}
       ></textarea>
       <div class="chips">
         {#each chips as chip (chip)}
@@ -198,11 +202,11 @@
   </div>
   {#if results.length}
     <section aria-label="Fizzwick’s suggestions">
-      {#each results as pick}
+      {#each results as pick (recommendationKey(pick))}
         {#if pick.kind === 'conjure'}
           <div class="pick">
             <div><small>New pack idea</small><strong>{pick.topic}</strong><p>{pick.reason}</p></div>
-            <button type="button" onclick={make}>✨ Make this pack</button>
+            <button type="button" onclick={make}>✨ Open pack maker</button>
           </div>
         {:else if pick.kind === 'local'}
           {@const pack = byId.get(pick.id)}

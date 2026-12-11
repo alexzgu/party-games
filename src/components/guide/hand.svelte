@@ -120,14 +120,14 @@
 
   /* Step 3: Revealed winning card glowing gold */
   .crown-scene {
-    width: 100%; height: 100%; padding: 12px 14px 8px 36px;
-    display: flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%; height: 100%; padding: 14px 10px 8px 36px;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
   }
   .win-card {
-    position: relative;
-    padding: 16px 18px 12px; border-radius: var(--r-sm);
+    position: relative; min-width: 0; max-width: 100%;
+    padding: 14px 14px 10px; border-radius: var(--r-sm);
     background: color-mix(in srgb, var(--c-gold) 14%, var(--bg-sunk));
-    border: 2px solid var(--c-gold);
+    border: 2px solid var(--c-gold); text-align: center;
     box-shadow: 0 0 18px color-mix(in srgb, var(--c-gold) calc(38% * var(--glow)), transparent);
     animation: cardShine 2.8s ease-in-out infinite;
   }
@@ -140,11 +140,11 @@
     animation: crownBounce 2.8s var(--ease-spring) infinite;
   }
   .win-text {
-    font-family: var(--font-display); font-weight: 800; font-size: 0.94rem;
-    color: var(--text); white-space: nowrap; line-height: 1.2;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.82rem, 2.8vw, 0.94rem);
+    color: var(--text); line-height: 1.2;
   }
   .star {
-    color: var(--c-gold); font-size: 0.96rem; line-height: 1;
+    flex: none; color: var(--c-gold); font-size: 0.96rem; line-height: 1;
     animation: starTwinkle 2.8s ease-in-out infinite;
   }
   .st2 { animation-delay: 0.45s; }

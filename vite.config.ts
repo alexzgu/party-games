@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
-import { APP } from './src/app.config';
+import { APP } from './src/app.config.ts';
 
 // base './' keeps the build portable: GitHub Pages subpath, a laptop, anywhere.
 export default defineConfig({

@@ -13,8 +13,8 @@
       art: beatStep,
     },
     {
-      title: 'First empty hand wins',
-      note: 'Shed every card first — leftover cards score points against you.',
+      title: 'First empty hand wins the deal',
+      note: 'Shed all 13 cards first; fewest penalty points across 1, 3, or 5 deals wins.',
       art: winStep,
     },
   ];
@@ -72,30 +72,33 @@
       <span class="fcard f3"></span>
       <span class="fcard f4"></span>
     </div>
-    <div class="win-pill">0 cards · Winner! 🏆</div>
+    <div class="win-pill">0 cards · Deal won! 🏆</div>
   </div>
 {/snippet}
 
-<GuideSteps {steps} />
+<GuideSteps summary="Empty your hand first each deal — fewest total penalty points wins the match." {steps} />
 
 <style>
   /* Step 1: 2s highest, 3♦ starts */
   .rank-wrap {
+    width: 100%;
+    height: 100%;
     display: flex;
     align-items: center;
-    gap: 7px;
-    padding: 12px 0 0 18px;
+    justify-content: center;
+    gap: clamp(3px, 1.4vw, 7px);
+    padding: 12px 10px 4px 36px;
     font-family: var(--font-display);
   }
   .sep, .dots {
     color: var(--text-dim);
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     font-weight: 800;
   }
   .rank-card {
     position: relative;
-    width: 38px;
-    height: 52px;
+    width: clamp(32px, 9vw, 38px);
+    height: 48px;
     border-radius: 8px;
     background: var(--bg-sunk);
     border: 1.6px solid var(--line-strong);
@@ -105,7 +108,7 @@
     align-items: center;
     justify-content: center;
     line-height: 1.05;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
   }
   .rank-card .suit.red { color: var(--c-bad); }
   .rank-card.start {
@@ -126,11 +129,11 @@
     line-height: 1.1;
   }
   .rank-card.king {
-    width: 42px;
-    height: 56px;
+    width: clamp(35px, 10vw, 42px);
+    height: 52px;
     background: color-mix(in srgb, var(--accent) 20%, var(--bg-sunk));
     border: 2px solid var(--accent);
-    box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 34%, transparent);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--accent) calc(34% * var(--glow)), transparent);
     animation: crownFloat 2.4s ease-in-out infinite;
   }
   .crown {
@@ -149,15 +152,18 @@
 
   /* Step 2: Beat the table or pass */
   .table-wrap {
+    width: 100%;
+    height: 100%;
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding-left: 18px;
+    justify-content: center;
+    gap: clamp(8px, 2.5vw, 14px);
+    padding: 6px 10px 6px 36px;
     font-family: var(--font-display);
   }
   .felt {
     position: relative;
-    width: 124px;
+    width: min(124px, 60%);
     height: 76px;
     border-radius: var(--r-md);
     background: color-mix(in srgb, var(--bg-sunk) 78%, var(--surface));
@@ -175,7 +181,7 @@
     animation: baseDim 3.4s ease-in-out infinite;
   }
   .pair.topper {
-    animation: slamTop 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    animation: slamTop 3.4s var(--ease-out) infinite;
   }
   .tcard {
     width: 34px;
@@ -195,7 +201,7 @@
   .tcard.hi {
     background: color-mix(in srgb, var(--accent) 16%, var(--bg-sunk));
     border-color: var(--accent);
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 26%, transparent);
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) calc(26% * var(--glow)), transparent);
   }
   .pass-pill {
     padding: 5px 12px;
@@ -226,11 +232,12 @@
   /* Step 3: Empty hand wins */
   .win-wrap {
     position: relative;
-    width: 220px;
+    width: min(220px, 100%);
+    max-width: 100%;
     height: 84px;
     display: grid;
     place-items: center;
-    padding-left: 14px;
+    padding: 0 10px 0 36px;
   }
   .fan {
     position: relative;
@@ -255,18 +262,23 @@
   .f4 { transform: translateX(22px) rotate(16deg); animation: shed4 3.6s ease-in-out infinite; }
 
   .win-pill {
-    position: absolute;
-    padding: 6px 14px;
+    position: relative;
+    grid-area: 1 / 1;
+    max-width: 100%;
+    padding: 6px 12px;
     border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--c-good) 18%, var(--bg-sunk));
     border: 1.8px solid var(--c-good);
     color: var(--text);
     font-family: var(--font-display);
-    font-size: 0.86rem;
+    font-size: clamp(0.78rem, 2.8vw, 0.86rem);
     font-weight: 800;
-    white-space: nowrap;
-    box-shadow: 0 0 16px color-mix(in srgb, var(--c-good) 28%, transparent);
-    animation: winPop 3.6s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+    text-align: center;
+    box-shadow: 0 0 16px color-mix(in srgb, var(--c-good) calc(28% * var(--glow)), transparent);
+    animation: winPop 3.6s var(--ease-spring) infinite;
+  }
+  .fan {
+    grid-area: 1 / 1;
   }
 
   @keyframes shed1 {

@@ -3,8 +3,8 @@
 
   const steps: VisualStep[] = [
     {
-      title: 'Picture sharpens step by step',
-      note: 'Hidden tiles and blur clear over 5 stages until the scene clicks.',
+      title: 'Picture reveals step by step',
+      note: 'Your chosen style (tiles, blur, or zoom) clears over 5 stages.',
       art: sharpenStep,
     },
     {
@@ -14,7 +14,7 @@
     },
     {
       title: 'Guess earlier for more points',
-      note: 'Solve on an early stage for top points, plus a +50 first-solve bonus.',
+      note: 'In own-phones mode, earlier stages score 500 → 100 pts (+50 first-solve bonus).',
       art: pointsStep,
     },
   ];
@@ -41,7 +41,7 @@
     <rect x="74" y="21" width="8" height="7" rx="1" fill="var(--c-gold)" />
     <polygon points="72,21 78,15 84,21" fill="var(--accent)" />
     <!-- Water & wave lines -->
-    <rect x="0" y="70" width="120" height="20" fill="color-mix(in srgb, var(--accent) 24%, var(--bg-sunk))" />
+    <rect class="water" x="0" y="70" width="120" height="20" />
     <path d="M8 77 Q18 74 28 77 T48 77 M66 83 Q78 80 90 83 T112 83" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" opacity="0.7" />
   </svg>
 {/snippet}
@@ -101,15 +101,18 @@
   </div>
 {/snippet}
 
-<GuideSteps {steps} />
+<GuideSteps summary="Guess the hidden picture as it clears across five stages — earlier solves score more on phones." {steps} />
 
 <style>
-  /* Step 1: Picture sharpens step by step */
+  /* Step 1: Picture reveals step by step (tiles style) */
   .sharpen-wrap {
+    width: 100%;
+    height: 100%;
+    padding: 4px 10px 4px 36px;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding-left: 16px;
+    justify-content: center;
+    gap: clamp(8px, 2.5vw, 12px);
   }
   .frame {
     position: relative;
@@ -125,10 +128,12 @@
     height: 100%;
     display: block;
   }
+  .water {
+    fill: color-mix(in srgb, var(--accent) 24%, var(--bg-sunk));
+  }
   .pic-layer {
     width: 100%;
     height: 100%;
-    animation: unblur 4.2s ease-in-out infinite;
   }
   .tiles {
     position: absolute;
@@ -170,12 +175,6 @@
   .d2 { animation: dot2 4.2s ease-in-out infinite; }
   .d3 { animation: dot3 4.2s ease-in-out infinite; }
 
-  @keyframes unblur {
-    0%, 24% { filter: blur(4px); }
-    44%, 56% { filter: blur(1.6px); }
-    72%, 90% { filter: blur(0px); }
-    100% { filter: blur(4px); }
-  }
   @keyframes tileEarly {
     0%, 22% { opacity: 0.96; transform: scale(1); }
     38%, 90% { opacity: 0; transform: scale(0.75); }
@@ -203,39 +202,44 @@
 
   /* Step 2: Guess bubble */
   .guess-wrap {
+    width: 100%;
+    height: 100%;
+    padding: 4px 10px 4px 36px;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding-left: 16px;
+    justify-content: center;
+    gap: clamp(8px, 2.5vw, 12px);
     font-family: var(--font-display);
   }
   .mini-frame {
-    width: 84px;
-    height: 63px;
+    width: clamp(68px, 22vw, 84px);
+    aspect-ratio: 4 / 3;
     border-radius: var(--r-sm);
     overflow: hidden;
     border: 1.6px solid var(--line-strong);
     flex: none;
   }
   .phone-bubble {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
   }
   .bubble {
+    max-width: 100%;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 12px;
+    padding: 5px 10px;
     border-radius: var(--r-md) var(--r-md) var(--r-md) 4px;
     background: color-mix(in srgb, var(--c-good) 16%, var(--bg-sunk));
     border: 1.8px solid var(--c-good);
     color: var(--text);
-    font-size: 0.88rem;
+    font-size: clamp(0.78rem, 2.7vw, 0.88rem);
     font-weight: 800;
     line-height: 1.2;
-    animation: popGuess 2.8s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+    animation: popGuess 2.8s var(--ease-spring) infinite;
   }
   .check {
     width: 20px;
@@ -264,18 +268,21 @@
 
   /* Step 3: Tiered score pills */
   .tiers {
+    width: 100%;
+    height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 5px;
-    padding-left: 16px;
+    padding: 4px 12px 4px 36px;
     font-family: var(--font-display);
   }
   .tier {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px;
     padding: 3px 12px;
     border-radius: var(--r-pill);
     background: var(--bg-sunk);
@@ -286,16 +293,16 @@
     line-height: 1.2;
   }
   .tier.best {
-    min-width: 176px;
+    width: min(176px, 100%);
     background: color-mix(in srgb, var(--accent) 20%, var(--bg-sunk));
     border-color: var(--accent);
     color: var(--text);
-    box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 32%, transparent);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--accent) calc(32% * var(--glow)), transparent);
     animation: tierGlow 2.4s ease-in-out infinite;
   }
   .tier.best .pts { color: var(--c-gold); }
-  .tier.mid { min-width: 158px; border-color: var(--line-strong); color: var(--text); }
-  .tier.low { min-width: 140px; }
+  .tier.mid { width: min(158px, 100%); border-color: var(--line-strong); color: var(--text); }
+  .tier.low { width: min(140px, 100%); }
 
   @keyframes tierGlow {
     0%, 100% { transform: scale(1); }
@@ -303,10 +310,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .pic-layer, .tile, .sdot, .bubble, .tier.best {
+    .tile, .sdot, .bubble, .tier.best {
       animation: none;
     }
-    .pic-layer { filter: none; }
     .t1, .t4, .t6 { opacity: 0; }
     .t2, .t3, .t5 { opacity: 0.7; }
     .d2 { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

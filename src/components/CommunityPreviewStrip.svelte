@@ -43,8 +43,11 @@
     const g = game;
     previewing = null;
     if (!communityGames().includes(g)) { packs = []; return; }
-    const key = listingKey(g, '', 'stars');
-    const cached = cachedListing(key);
+    // The strip shows no star marks, so it asks without the pass: the server then answers from its
+    // shared edge cache. Community's own (personalized) list is reused when already loaded, but the
+    // strip keeps its unpersonalized list under a key of its own so it never replaces that one.
+    const publicKey = JSON.stringify([g, '', 'stars', 'public']);
+    const cached = cachedListing(listingKey(g, '', 'stars')) ?? cachedListing(publicKey);
     if (cached) {
       packs = cached.packs;
       return;
@@ -52,10 +55,10 @@
     ctrl?.abort();
     const ac = new AbortController();
     ctrl = ac;
-    void listPacks(g, { sort: 'stars', signal: ac.signal }).then((res) => {
+    void listPacks(g, { sort: 'stars', signal: ac.signal, pass: false }).then((res) => {
       if (ac.signal.aborted || !res.ok) return;
       const next = withPage(null, res);
-      keepListing(key, next);
+      keepListing(publicKey, next);
       packs = next.packs;
     });
     return () => ac.abort();

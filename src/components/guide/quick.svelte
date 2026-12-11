@@ -4,7 +4,7 @@
   const steps: VisualStep[] = [
     {
       title: 'Read the Name 3 prompt',
-      note: 'Hit start and a five-second countdown begins immediately.',
+      note: 'Tap Start clock to reveal the prompt and start your 5-, 7-, or 10-second timer.',
       art: stepPrompt,
     },
     {
@@ -13,8 +13,8 @@
       art: stepShout,
     },
     {
-      title: 'Beat the clock to score',
-      note: 'All three in time earns a point; run out of time and pass the phone.',
+      title: 'The room makes the call',
+      note: 'Tap All 3 to stop the clock early and score a point. If time runs out, tap Got 3 for a point or Didn’t for a miss. Steal is on by default, so the next player gets the same prompt and can steal with three different answers.',
       art: stepResult,
     },
   ];
@@ -29,7 +29,7 @@
     <svg class="clock" viewBox="0 0 56 56" width="54" height="54" fill="none">
       <circle class="ring-track" cx="28" cy="28" r="22" />
       <circle class="ring-arc" cx="28" cy="28" r="22" transform="rotate(-90 28 28)" />
-      <text class="sec" x="28" y="33" text-anchor="middle">5s</text>
+      <path class="hands" d="M28 17v11l7 4" />
     </svg>
   </div>
 {/snippet}
@@ -45,24 +45,24 @@
 {#snippet stepResult()}
   <div class="result-row">
     <div class="outcome win">
-      <span class="badge good-badge">✓ Got all 3!</span>
+      <span class="badge good-badge">✓ Got 3</span>
       <span class="sub good-sub">+1 pt</span>
     </div>
     <span class="divider"></span>
     <div class="outcome miss">
-      <span class="badge pass-badge">⏰ Time's up!</span>
-      <span class="sub pass-sub">Buzzer</span>
+      <span class="badge pass-badge">✗ Didn’t</span>
+      <span class="sub pass-sub">Steal if on</span>
     </div>
   </div>
 {/snippet}
 
-<GuideSteps summary="Name three things in five seconds flat before the buzzer catches you." {steps} />
+<GuideSteps summary="Name three things before time runs out. Play out the round after someone reaches the target, and play another round if the lead is tied." {steps} />
 
 <style>
-  /* Step 1: Prompt card + 5s countdown ring */
+  /* Step 1: Prompt card + countdown ring */
   .prompt-row {
     width: 100%; height: 100%;
-    padding: 8px 14px 8px 36px;
+    padding: 8px 4px;
     display: flex; align-items: center; justify-content: center; gap: 12px;
   }
   .prompt-card {
@@ -91,19 +91,19 @@
     stroke-linecap: round;
     stroke-dasharray: 138.2;
     stroke-dashoffset: 0;
-    animation: countdown 5s linear infinite;
+    animation: countdown 3.6s linear infinite;
   }
-  .sec {
-    font-family: var(--font-display);
-    font-weight: 900;
-    font-size: 14px;
-    fill: var(--text);
+  .hands {
+    stroke: var(--text);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   /* Step 2: 3 staggered answer bubbles */
   .bubbles {
     width: 100%; height: 100%;
-    padding: 10px 14px 10px 36px;
+    padding: 6px 4px;
     display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
     align-content: center; gap: 7px 8px;
   }
@@ -127,18 +127,18 @@
   .a2 { animation-delay: 0.55s; }
   .a3 { animation-delay: 1.1s; }
 
-  /* Step 3: Got all 3 vs time-up buzzer */
+  /* Step 3: The room judges the answer */
   .result-row {
     width: 100%; height: 100%;
-    padding: 8px 12px 8px 36px;
-    display: flex; align-items: center; justify-content: center; gap: 12px;
+    padding: 8px 4px;
+    display: flex; align-items: center; justify-content: center; gap: clamp(6px, 4cqi, 12px);
   }
   .outcome {
     display: flex; flex-direction: column; align-items: center; gap: 5px;
   }
   .divider { width: 1.5px; height: 58px; background: var(--line); border-radius: 2px; }
   .badge {
-    padding: 7px 11px; border-radius: var(--r-pill);
+    padding: 7px clamp(5px, 3cqi, 11px); border-radius: var(--r-pill);
     font-family: var(--font-display); font-weight: 800; font-size: 0.84rem;
     line-height: 1.15; white-space: nowrap;
   }

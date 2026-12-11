@@ -5,7 +5,25 @@
 // time (`running`), leaving the screen stops a fix, a fix that fails or is stopped changes nothing,
 // and Undo is offered only while nothing has been changed by hand since.
 import { onDestroy } from 'svelte';
+import type { PackGameId } from '../app.config';
 import { cleanProblem, fixCards, fixMax, type FixContext, type FixGame } from './fixCards';
+import { ownPack } from './packfile';
+
+/**
+ * Whether a fix may only go to a private route, read at the moment it is sent: private when the
+ * screen says so, and, for a saved pack, when the pack as saved now is private or is gone (another
+ * tab may have switched it to Private, or deleted it, while this screen was open). Fails closed.
+ */
+export function fixIsPrivate(screenPrivate: boolean, pack?: { game: PackGameId; id: string }): boolean {
+  if (screenPrivate !== false) return true;
+  if (!pack?.id) return false;
+  try {
+    const saved = ownPack(pack.game, pack.id);
+    return !saved || saved.private === true;
+  } catch {
+    return true;
+  }
+}
 
 /** What a screen hands its fixer. */
 export interface FixTarget<T, A> {
@@ -20,6 +38,8 @@ export interface FixTarget<T, A> {
   setDropped?: (keys: Set<string>) => void;
   /** Whether another run on the screen is writing. */
   running?: () => boolean;
+  /** The saved pack being fixed, if any: its live Private mark is re-read when a fix is sent (`fixIsPrivate`). */
+  pack?: () => { game: PackGameId; id: string } | undefined;
 }
 
 /** A card fixed by the last fix: where it is, the card it replaced and the new one, and which shows. */
@@ -130,7 +150,9 @@ export class CardFix<T, A = T> {
     this.busy = true;
     const ctrl = (this.#ctrl = new AbortController());
     try {
-      const got = await fixCards(t.game, { ...t.context(), picked, problem: this.problem, kept, dropped: off, others: t.others(), signal: ctrl.signal, onCut: () => (this.cut = true) });
+      const ctx = t.context();
+      const isPrivate = fixIsPrivate(ctx.isPrivate, t.pack?.());
+      const got = await fixCards(t.game, { ...ctx, isPrivate, picked, problem: this.problem, kept, dropped: off, others: t.others(), signal: ctrl.signal, onCut: () => (this.cut = true) });
       if (ctrl.signal.aborted) return;
       this.#apply(before, picked, got);
     } catch (e) {

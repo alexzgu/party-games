@@ -22,7 +22,7 @@
   const rules = $derived(`${s.count} questions · ${s.seconds ? `${s.seconds} s to vote` : 'No time limit'}`);
   const need = $derived(Math.max(0, MIN_PLAYERS - v.players.length));
   // The packs Start asks from, so Start is off exactly when they hold no question.
-  const chosen = $derived(chosenPacks(s.packs));
+  const chosen = $derived(s.packs.length ? chosenPacks(s.packs) : []);
   const none = $derived(!chosen.some((p) => p.prompts.length));
   const packLine = $derived(chosen.map((p) => p.name).join(', '));
   const localSeat = $derived(!demo && host.localPid ? v.players.find((p) => p.pid === host.localPid) : null);
@@ -58,7 +58,7 @@
     {:else}<p class="empty muted">Waiting for players. Scan the code or type it on the join screen.</p>{/if}
     {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} />{/if}
     <div class="summary">
-      <span>{packLine} · {rules}</span>
+      <span>{packLine || 'No packs'} · {rules}</span>
       <Button size="sm" variant="secondary" onclick={() => go('/rather/settings')} tip="Pick question packs, questions per game and time to vote">Settings</Button>
     </div>
     <StartButton size="lg" players={v.players} {online} disabled={need > 0 || none} onstart={() => { if (!demo) host.start(); }}>

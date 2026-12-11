@@ -16,15 +16,19 @@
   import PlayerPlay from './PlayerPlay.svelte';
   import Rules from './Rules.svelte';
 
+  import { demo } from './demo';
+
+  const fixed = $derived(route.params.get('demo'));
   const code = $derived(route.params.get('code') ?? '');
-  const v = $derived(phone.view);
+  const v = $derived(fixed ? fixed === 'join' ? null : demo(fixed, true) : phone.view);
   let now = $state(Date.now());
-  const remaining = $derived(phone.left(now));
+  const remaining = $derived(fixed ? v?.left ?? null : phone.left(now));
   let leaving = $state(false);
-  const pid = $derived(phone.me?.pid ?? '');
-  const isHost = $derived(!!v && !v.spectator && !!pid && v.hostPid === pid);
+  const pid = $derived(fixed ? 'a' : phone.me?.pid ?? '');
+  const isHost = $derived(!fixed && !!v && !v.spectator && !!pid && v.hostPid === pid);
 
   $effect(() => {
+    if (fixed) return;
     const requested = code;
     untrack(() => {
       if (requested && phone.me?.code !== requested) phone.leave();
@@ -33,25 +37,26 @@
   });
 
   $effect(() => {
+    if (fixed) return;
     const interval = setInterval(() => { now = Date.now(); }, 250);
     return () => clearInterval(interval);
   });
 
   $effect(() => {
-    keepAwake(['live', 'joining', 'lost'].includes(phone.link));
+    keepAwake(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
     return () => keepAwake(false);
   });
 </script>
 
-<SeatWait link={phone} />
+{#if !fixed}<SeatWait link={phone} />{/if}
 
-{#if !v || phone.stopped}
-  {#key code}<JoinRoom game="holdem" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={false} allowSpectate />{/key}
+{#if !v || (!fixed && phone.stopped)}
+  {#key code}<JoinRoom game="holdem" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={!!fixed} allowSpectate />{/key}
 {:else if v.spectator}
   <Screen title={gameName('holdem')} onback={() => (leaving = true)}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
     <div class="spec-bar">
-      <span>👀 Spectating · Room {phone.me?.code ?? ''}</span>
+      <span>👀 Spectating · Room {fixed ? 'HOLD' : phone.me?.code ?? ''}</span>
       <Button size="sm" variant="ghost" onclick={() => (leaving = true)}>Leave</Button>
     </div>
     {#if v.phase === 'lobby'}
@@ -65,7 +70,7 @@
 {:else}
   <Screen title={gameName('holdem')} onback={() => (leaving = true)}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
-    {#if phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
+    {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
     {#if isHost && (v.phase === 'bet' || v.phase === 'showdown')}
       <div class="host-bar">
         <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>{v.paused ? 'Resume' : 'Pause'}</Button>
@@ -84,7 +89,7 @@
       <Button variant="ghost" size="sm" onclick={() => (leaving = true)}>Leave room</Button>
     {:else}
       <PlayerPlay {v} {pid} {remaining} refusals={refusals.count}
-        onbet={sendBet}
+        onbet={(m) => { if (!fixed) sendBet(m); }}
         onnext={isHost ? () => hostCmd('skip') : undefined}
         onagain={isHost ? () => hostCmd('rematch') : undefined}
         showHostEnd={isHost} />
@@ -107,7 +112,7 @@
 {#if leaving}
   <Popup title="Leave the room?" onclose={() => (leaving = false)}>
     <p>{v && v.phase !== 'lobby' && v.phase !== 'over' ? 'You will fold out of the current hand. You can rejoin with the same code.' : 'You can rejoin with the same code.'}</p>
-    <Button variant="danger" onclick={() => { phone.leave(); back('/holdem'); }}>Leave</Button>
+    <Button variant="danger" onclick={() => { if (!fixed) phone.leave(); back('/holdem'); }}>Leave</Button>
     <Button variant="secondary" onclick={() => (leaving = false)}>Stay</Button>
   </Popup>
 {/if}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ASK_HOST, HOLD_MS, KeyRing, OLD_PAGE, OPEN_MS, SIGNS, drawSign, ends, isKey, newKey, nextStep, proofOf, signAt, type Claim, type Step } from './seats';
+import { ASK_HOST, HOLD_MS, KeyRing, SeatBook, OLD_PAGE, OPEN_MS, SIGNS, drawSign, ends, isKey, newKey, nextStep, proofOf, signAt, type Claim, type Step } from './seats';
 import { LINK_TIMEOUT } from './net';
 import type { HostLink } from './host-link.svelte';
 import type { PhoneLink, BaseView } from './phone-link.svelte';
@@ -181,6 +181,7 @@ const GAMES = {
   holdem: () => import('../../games/holdem/host.svelte'),
   spoons: () => import('../../games/spoons/host.svelte'),
   likely: () => import('../../games/likely/host.svelte'),
+  rather: () => import('../../games/rather/host.svelte'),
   reveal: () => import('../../games/reveal/host.svelte'),
 };
 interface Host { link: HostLink; game: { phase: string; code: string; id?: string } | null; open(): Promise<void>; kick(pid: string): void; rematch(): void; addBot(): string | null; start(): void }
@@ -1363,7 +1364,7 @@ describe('Sketchy drawings', () => {
     const d = { 'x/1/0': [{ c: 0, w: 1, p: [0, 0] }] };
     const inner = first as unknown as { art: object; saveArt(): void };
     inner.art = d;
-    inner.saveArt();
+    await inner.saveArt();
     await tab('sketch'); // the same saved game, opened again
     expect(first.addBot()).toBeNull(); // the first tab saves its game, not its drawings
     const host = await tab('sketch');
@@ -1374,9 +1375,9 @@ describe('Sketchy drawings', () => {
   it('are read only in the room that saved them; a room that moves gets a new game id', async () => {
     const store = await import('../../games/sketch/store');
     const d = [{ c: 0, w: 1, p: [0, 0] }] as never;
-    store.saveArt({ 'g/1/0': d }, 'roomA');
-    expect(store.loadArt('roomA')).toEqual({ 'g/1/0': d });
-    expect([store.loadArt('roomB'), store.loadArt('')]).toEqual([{}, {}]);
+    await store.saveArt({ 'g/1/0': d }, 'roomA');
+    expect(await store.loadArt('roomA')).toEqual({ 'g/1/0': d });
+    expect([await store.loadArt('roomB'), await store.loadArt('')]).toEqual([{}, {}]);
 
     const host = await load('sketch');
     const [id, room] = [host.game!.id, host.link.room];
@@ -1384,9 +1385,62 @@ describe('Sketchy drawings', () => {
     expect([host.game!.id, host.link.room].some((x, i) => x === [id, room][i])).toBe(false);
     const art = host as unknown as { art: Record<string, unknown>; saveArt(): void };
     art.art = { 'x/1/0': d };
-    art.saveArt();
-    expect(store.loadArt(room)).toEqual({});
-    expect(store.loadArt(host.link.room)).toEqual({ 'x/1/0': d });
+    await art.saveArt();
+    expect(await store.loadArt(room)).toEqual({});
+    expect(await store.loadArt(host.link.room)).toEqual({ 'x/1/0': d });
     close(host);
+  });
+});
+
+describe('SeatBook at storage quota', () => {
+  function fullBook() {
+    const book = new SeatBook('snark');
+    const key = newKey();
+    book.bind('alice', key);
+    const stored = localStorage.getItem('hr:snark:seats');
+    const write = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    const remove = vi.spyOn(localStorage, 'removeItem');
+    return { book, key, stored, write, remove };
+  }
+
+  it('keeps the last valid record when adding a seat fails', () => {
+    const { book, key, stored, remove } = fullBook();
+    const newSecret = newKey();
+    book.bind('bob', newSecret);
+    expect(book.key('bob')).toBe(newSecret);
+    expect(localStorage.getItem('hr:snark:seats')).toBe(stored);
+    const reopened = new SeatBook('snark');
+    reopened.open(book.room);
+    expect(reopened.key('alice')).toBe(key);
+    expect(reopened.key('bob')).toBeUndefined();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['kicking', (book: SeatBook) => book.kick('alice')],
+    ['removing', (book: SeatBook) => book.bind('alice', undefined)],
+    ['re-keying', (book: SeatBook) => book.bind('alice', newKey())],
+    ['kicking an unkeyed player', (book: SeatBook) => book.kick('bob')],
+    ['discarding untrusted keys', (book: SeatBook) => book.open(book.room, false)],
+    ['changing rooms', (book: SeatBook) => book.fork()],
+  ] as const)('removes the stale record when %s cannot be persisted', (_operation, change) => {
+    const { book, write, remove } = fullBook();
+    change(book);
+    expect(write).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledExactlyOnceWith('hr:snark:seats');
+    expect(write.mock.invocationCallOrder[0]).toBeLessThan(remove.mock.invocationCallOrder[0]);
+    expect(localStorage.getItem('hr:snark:seats')).toBeNull();
+  });
+
+  it('overwrites successfully without first deleting the record', () => {
+    const book = new SeatBook('snark');
+    book.bind('alice', newKey());
+    const remove = vi.spyOn(localStorage, 'removeItem');
+    const replacement = newKey();
+    book.bind('alice', replacement);
+    expect(remove).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem('hr:snark:seats')!).keys).toEqual([['alice', replacement]]);
   });
 });

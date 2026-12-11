@@ -10,7 +10,7 @@
   import CommunityMake from './CommunityMake.svelte';
   import PinnedPanel from './PinnedPanel.svelte';
   import type { PackGameId } from '../app.config';
-  import { hasKey } from '../lib/claude';
+  import { hasKey } from '../lib/wizardRoute';
   import { failureWords, getPack, hasPass, importLibraryPack, listPacks, namesIfImported, namesNote, ownedIds, starPack, type Failure, type LibraryFull, type LibraryPack, type Sort } from '../lib/library';
   import { cachedListing, keepListing, listingKey, starInListings, type Listing } from '../lib/communityCache';
   import { isSkipped, rereadMarks, setSkipped } from '../lib/communityMarks.svelte';
@@ -76,8 +76,8 @@
   // before shows at once, so the router can put its scroll back.
   // svelte-ignore state_referenced_locally
   let listing = $state.raw<Listing | null>(cachedListing(key) ?? null);
-  let failure = $state<Failure | null>(null);
-  let moreFailure = $state<Failure | null>(null);
+  let failure = $state<string | null>(null);
+  let moreFailure = $state<string | null>(null);
   let loadingMore = $state(false);
   /** What the Community page says after an import, until the next search, game or preview. */
   let note = $state('');
@@ -109,12 +109,17 @@
     if (first) listing = null;
     failure = moreFailure = null;
     loadingMore = true;
-    const reason = await loadPages(base, (page) => listPacks(game, { q, sort, page, signal: c.signal }),
+    let message: string | undefined;
+    const reason = await loadPages(base, async (page) => {
+      const result = await listPacks(game, { q, sort, page, signal: c.signal });
+      if (!result.ok) message = result.message;
+      return result;
+    },
       (l) => fitting(l.packs).length >= want, (l) => { listing = l; keepListing(k, l); }, () => c.signal.aborted);
     if (c.signal.aborted) return;
     loadingMore = false;
     if (!reason) return;
-    const f = reason === 'missing' ? 'server' : reason; // no list at all: a server without the library
+    const f = message ?? failureWords(reason === 'missing' ? 'server' : reason); // no list at all: a server without the library
     if (listing) moreFailure = f; else failure = f;
   }
 
@@ -219,7 +224,7 @@
     starring = false;
     if (gone.signal.aborted) return;
     if (!r.ok) {
-      starNote = failureWords(r.reason);
+      starNote = r.message ?? failureWords(r.reason);
       // An expired or refused pass was forgotten (library.ts): the words box comes back here.
       if (r.reason === 'pass') askWords = true;
       return;
@@ -329,7 +334,7 @@
 {#snippet list()}
     {#if failure}
       <div class="state">
-        <p>{failureWords(failure)}</p>
+        <p>{failure}</p>
         <Button variant="secondary" size="sm" onclick={() => load(true)}>Try again</Button>
       </div>
     {:else if !listing || (loadingMore && !shown.length)}
@@ -345,7 +350,7 @@
           </li>
         {/each}
       </ul>
-      {#if moreFailure}<p class="bad small" role="status">{failureWords(moreFailure)}</p>{/if}
+      {#if moreFailure}<p class="bad small" role="status">{moreFailure}</p>{/if}
       {#if hasMore(listing)}
         <Button variant="secondary" onclick={() => load(false, shown.length + ENOUGH)} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Show more'}</Button>
       {/if}

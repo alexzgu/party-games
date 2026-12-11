@@ -188,6 +188,28 @@ export function refundGuess(state: Partial<GuessState>, address: string, at: num
   };
 }
 
+/**
+ * A sliding-window limit: `times` (when each earlier use happened) kept to the window ending at
+ * `now`, plus `now` when fewer than `max` are left in it; else refused with the seconds until one
+ * more fits. Never changes `times`.
+ */
+export function takeWindow(times: readonly number[], max: number, windowMs: number, now: number):
+  { ok: true; times: number[] } | { ok: false; times: number[]; retryAfter: number } {
+  const kept = times.filter((t) => t > now - windowMs);
+  if (kept.length >= max) return { ok: false, times: kept, retryAfter: opensIn(kept, max, windowMs, now) };
+  return { ok: true, times: [...kept, now] };
+}
+
+/** A copy of `map` with each key's times kept to the window ending at `now`, and keys left with none dropped. */
+export function pruneWindows(map: ReadonlyMap<string, readonly number[]>, windowMs: number, now: number): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  for (const [k, times] of map) {
+    const kept = times.filter((t) => t > now - windowMs);
+    if (kept.length) out.set(k, kept);
+  }
+  return out;
+}
+
 export const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 /** Seconds to the next UTC midnight, when the allowance starts again. */

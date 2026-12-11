@@ -261,7 +261,7 @@
   </FactCheck>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack) as Pack}
-  <FixCards name={p.name} cards={packItems(specs, p)} {keyOf} game={fix} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={others}
+  <FixCards name={p.name} cards={packItems(specs, p)} {keyOf} game={fix} packGame={game} packId={p.id} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={others}
     initialPicked={fixInit.picked} initialProblem={fixInit.problem}
     onsave={fixed} onclose={() => { fixing = false; fixInit = {}; }}>
     {#snippet item(i: ListItem)}{@render tagged(i)}{/snippet}

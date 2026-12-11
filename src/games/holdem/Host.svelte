@@ -8,10 +8,11 @@
   import SeatAsk from '../../components/room/SeatAsk.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
-  import { back } from '../../lib/router.svelte';
+  import { back, route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { host } from './host.svelte';
+  import { demo } from './demo';
   import { view } from './view';
   import { active } from './logic';
   import HostLobby from './HostLobby.svelte';
@@ -19,10 +20,11 @@
   import PlayerPlay from './PlayerPlay.svelte';
   import Rules from './Rules.svelte';
 
-  const game = $derived(host.game);
-  const v = $derived(game ? view(game, host.now, undefined, { spectators: host.spectatorCount, online: host.online }) : null);
+  const fixed = $derived(route.params.get('demo'));
+  const game = $derived(fixed ? null : host.game);
+  const v = $derived(fixed ? demo(fixed, false) : game ? view(game, host.now, undefined, { spectators: host.spectatorCount, online: host.online }) : null);
   const localV = $derived(host.localPid && game ? view(game, host.now, host.localPid, { spectators: host.spectatorCount, online: host.online }) : null);
-  const code = $derived(game?.code ?? '');
+  const code = $derived(fixed ? 'HOLD' : game?.code ?? '');
   const playing = $derived(!!v && v.phase !== 'lobby' && v.phase !== 'over');
   let confirm = $state(false);
   let leavingSeat = $state(false);
@@ -38,14 +40,14 @@
   }
 
   $effect(() => {
+    if (fixed) return;
     untrack(() => host.open());
-    keepAwake(true);
-    return () => keepAwake(false);
+    return holdAwake();
   });
 
   let previous = '';
   $effect(() => {
-    if (!v) return;
+    if (!v || fixed) return;
     const key = `${v.phase}:${v.at}`;
     if (previous && key !== previous && v.phase === 'showdown') sfx.correct();
     if (previous && key !== previous && v.phase === 'over') sfx.win();
@@ -61,7 +63,7 @@
       {#if v && v.phase !== 'lobby'}<span>Room {code}</span>{/if}
     </div>
     <div class="controls">
-      {#if playing}
+      {#if playing && !fixed}
         <Button size="sm" variant="secondary" onclick={() => host.pause()}>{v?.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => host.skip()}>{v?.phase === 'bet' ? 'Skip turn' : 'Next hand'}</Button>
         {#if host.localPid}
@@ -75,7 +77,7 @@
     </div>
   </header>
 
-  {#if host.status !== 'open'}
+  {#if !fixed && host.status !== 'open'}
     <p class="connection" role="status">{host.trouble || (host.link.elsewhere ? ELSEWHERE : `Opening room ${code}…`)}
       {#if host.trouble}<Button size="sm" variant="secondary" onclick={() => (connection = true)}>Trouble connecting?</Button>{/if}
     </p>
@@ -83,12 +85,12 @@
 
   {#if v}
     {#if v.phase === 'lobby'}
-      <HostLobby {v} {code} {brokerChanged} online={host.online} onkick={askKick} onrebroker={rebroker} />
+      <HostLobby {v} {code} {brokerChanged} demo={!!fixed} online={fixed ? undefined : host.online} onkick={fixed ? undefined : askKick} onrebroker={rebroker} />
     {:else if localV && host.localPid}
       <PlayerPlay v={localV} pid={host.localPid} remaining={localV.left} refusals={host.localRefusals}
         onbet={(m) => host.actLocal(m)} onnext={() => host.skip()} onagain={() => host.rematch()} onclose={() => (confirm = true)} showHostEnd />
     {:else}
-      <HostStage {v} isController onnext={() => host.skip()} onagain={() => host.rematch()} onclose={() => (confirm = true)} />
+      <HostStage {v} isController={!fixed} onnext={() => host.skip()} onagain={() => host.rematch()} onclose={() => (confirm = true)} />
     {/if}
   {:else}
     <p>{host.link.elsewhere ? ELSEWHERE : 'Opening room…'}</p>
@@ -98,7 +100,7 @@
 {#if confirm}
   <Popup title="Close the room?" onclose={() => (confirm = false)}>
     <p>This closes room {code} and sends everyone’s phone back to the start.{playing ? ' The game ends.' : ''}</p>
-    <Button variant="danger" onclick={() => { host.close(); back('/holdem'); }}>Close</Button>
+    <Button variant="danger" onclick={() => { if (!fixed) host.close(); back('/holdem'); }}>Close</Button>
     <Button variant="secondary" onclick={() => (confirm = false)}>{playing ? 'Keep playing' : 'Stay'}</Button>
   </Popup>
 {/if}
@@ -125,7 +127,7 @@
     <Button variant="secondary" onclick={() => (kicking = null)}>Cancel</Button>
   </Popup>
 {/if}
-<SeatAsk link={host.link} />
+{#if !fixed}<SeatAsk link={host.link} />{/if}
 
 <style>
   .host {

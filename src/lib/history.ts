@@ -1,6 +1,6 @@
 // A log of finished rounds and games, newest first, kept on this phone for scorekeeping.
 import { GAMES, type GameId } from '../app.config';
-import { load, save } from './storage';
+import { load, trySave } from './storage';
 
 export interface HistoryEntry {
   id: string;
@@ -31,22 +31,38 @@ export function history(): HistoryEntry[] {
   return load<HistoryEntry[]>(KEY, []).filter((e) => inApp.has(e.game));
 }
 
+/** Keep as many scores as possible, sacrificing older details before any entries. */
+function save(entries: HistoryEntry[]): void {
+  if (trySave(KEY, entries)) return;
+  const next = [...entries];
+  for (let i = next.length - 1; i >= 0; i--) {
+    if (next[i].details === undefined) continue;
+    const { details: _details, ...summary } = next[i];
+    next[i] = summary;
+    if (trySave(KEY, next)) return;
+  }
+  while (next.length > 1) {
+    next.pop();
+    if (trySave(KEY, next)) return;
+  }
+}
+
 /** Adds an entry and returns its id. */
 export function record(entry: Omit<HistoryEntry, 'id' | 'at'>): string {
   const full: HistoryEntry = { ...entry, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now() };
-  save(KEY, [full, ...history()].slice(0, MAX));
+  save([full, ...history()].slice(0, MAX));
   return full.id;
 }
 
 /** Rewrites fields of an entry in place (e.g. a score fixed after the round). */
 export function updateEntry(id: string, patch: Partial<Omit<HistoryEntry, 'id' | 'game'>>): void {
-  save(KEY, history().map((e) => (e.id === id ? { ...e, ...patch } : e)));
+  save(history().map((e) => (e.id === id ? { ...e, ...patch } : e)));
 }
 
 export function removeEntry(id: string): void {
-  save(KEY, history().filter((e) => e.id !== id));
+  save(history().filter((e) => e.id !== id));
 }
 
 export function clearHistory(): void {
-  save(KEY, []);
+  save([]);
 }

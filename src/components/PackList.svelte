@@ -1,3 +1,28 @@
+<script module lang="ts">
+  import type { PackHit } from '../lib/packList';
+
+  export function visibleRadioIds(sections: PackHit[][]) {
+    return sections.flatMap(section => section.map(hit => hit.entry.id));
+  }
+
+  export function radioTabStop(visible: string[], selected: string[]) {
+    return visible.find(id => selected.includes(id)) ?? visible[0];
+  }
+
+  export function arrowTarget(visible: string[], current: string, key: string) {
+    const index = visible.indexOf(current);
+    if (index < 0) return;
+    switch (key) {
+      case 'ArrowDown':
+      case 'ArrowRight':
+        return visible[(index + 1) % visible.length];
+      case 'ArrowUp':
+      case 'ArrowLeft':
+        return visible[(index + visible.length - 1) % visible.length];
+    }
+  }
+</script>
+
 <script lang="ts">
   import type { PackGameId } from '../app.config';
   import PickNext from './PickNext.svelte';
@@ -105,6 +130,20 @@
   const mineHits = $derived(shown.filter((h) => h.entry.tag === 'Mine'));
   const builtinHits = $derived(shown.filter((h) => h.entry.tag !== 'Mine'));
   const grouped = $derived(!searching && sort === 'suggested' && mineHits.length > 0 && builtinHits.length > 0);
+  const visible = $derived(visibleRadioIds(grouped
+    ? [collapsed.mine ? [] : mineHits, collapsed.builtin ? [] : builtinHits]
+    : [shown]));
+  const tabStop = $derived(radioTabStop(visible, selected));
+  let group = $state<HTMLDivElement>();
+
+  function navigate(event: KeyboardEvent, current: string) {
+    const target = arrowTarget(visible, current, event.key);
+    if (target === undefined) return;
+    event.preventDefault();
+    group?.querySelector<HTMLButtonElement>(`[data-pack-id="${CSS.escape(target)}"]`)?.focus();
+    tap(target);
+  }
+
   const pickedIn = (list: typeof shown) => list.filter((h) => selected.includes(h.entry.id)).length;
   const bulk = $derived(bulkTargets(shown.map((h) => ({ id: h.entry.id, custom: h.entry.tag === 'Mine' })), selected));
   const showBulk = $derived(
@@ -176,8 +215,11 @@
   {@const on = selected.includes(e.id)}
   {@const thumb = thumbFor(game, e.id)}
   {@const photo = !!thumb && !rows}
-  <li class="item" class:photo>
-    <button class="pack" class:on class:photo role={single ? 'radio' : undefined} aria-checked={single ? on : undefined} aria-pressed={single ? undefined : on} onclick={() => tap(e.id)}>
+  <li role={single ? 'presentation' : undefined} class="item" class:photo>
+    <button class="pack" class:on class:photo role={single ? 'radio' : undefined} data-pack-id={single ? e.id : undefined}
+      tabindex={single ? (e.id === tabStop ? 0 : -1) : undefined}
+      onkeydown={single ? (event) => navigate(event, e.id) : undefined}
+      aria-checked={single ? on : undefined} aria-pressed={single ? undefined : on} onclick={() => tap(e.id)}>
       {#if photo}<img class="tile-bg" src={thumb} alt="" /><span class="scrim" aria-hidden="true"></span>{/if}
       <span class="mark" class:round={single} aria-hidden="true">
         {#if single}<span class="dot"></span>{:else}<svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>{/if}
@@ -197,7 +239,7 @@
 
 {#snippet makeItem()}
   {#if !searching && onmake}
-    <li class="item">
+    <li role={single ? 'presentation' : undefined} class="item">
       <button class="pack make" onclick={() => ready() && onmake()} data-tip="Make a new pack yourself or with Fizzwick">
         <span class="mark spark" aria-hidden="true">✨</span>
         <span class="txt">
@@ -206,6 +248,41 @@
         </span>
       </button>
     </li>
+  {/if}
+{/snippet}
+
+{#snippet choices()}
+  {#if grouped}
+    {@const minePicked = pickedIn(mineHits)}
+    {@const builtinPicked = pickedIn(builtinHits)}
+    <div class="sec">
+      <button type="button" class="sec-head" aria-expanded={!collapsed.mine} onclick={() => (collapsed.mine = !collapsed.mine)}>
+        <span class="chev" aria-hidden="true">{collapsed.mine ? '▸' : '▾'}</span>
+        <span>Custom ({mineHits.length}){#if collapsed.mine && minePicked} · {minePicked} picked{/if}</span>
+      </button>
+      {#if !collapsed.mine}
+        <ul class="items" class:rows role={single ? 'presentation' : 'list'} aria-label={single ? undefined : 'Custom packs'}>
+          {#each mineHits as { entry: e, hit } (e.id)}{@render packItem(e, hit)}{/each}
+          {@render makeItem()}
+        </ul>
+      {/if}
+    </div>
+    <div class="sec">
+      <button type="button" class="sec-head" aria-expanded={!collapsed.builtin} onclick={() => (collapsed.builtin = !collapsed.builtin)}>
+        <span class="chev" aria-hidden="true">{collapsed.builtin ? '▸' : '▾'}</span>
+        <span>Base ({builtinHits.length}){#if collapsed.builtin && builtinPicked} · {builtinPicked} picked{/if}</span>
+      </button>
+      {#if !collapsed.builtin}
+        <ul class="items" class:rows role={single ? 'presentation' : 'list'} aria-label={single ? undefined : 'Base packs'}>
+          {#each builtinHits as { entry: e, hit } (e.id)}{@render packItem(e, hit)}{/each}
+        </ul>
+      {/if}
+    </div>
+  {:else}
+    <ul class="items" class:rows role={single ? 'presentation' : 'list'} aria-labelledby={single ? undefined : headId}>
+      {#each shown as { entry: e, hit } (e.id)}{@render packItem(e, hit)}{/each}
+      {@render makeItem()}
+    </ul>
   {/if}
 {/snippet}
 
@@ -257,37 +334,10 @@
       {/if}
     </div>
   {/if}
-  {#if grouped}
-    {@const minePicked = pickedIn(mineHits)}
-    {@const builtinPicked = pickedIn(builtinHits)}
-    <div class="sec">
-      <button type="button" class="sec-head" aria-expanded={!collapsed.mine} onclick={() => (collapsed.mine = !collapsed.mine)}>
-        <span class="chev" aria-hidden="true">{collapsed.mine ? '▸' : '▾'}</span>
-        <span>Custom ({mineHits.length}){#if collapsed.mine && minePicked} · {minePicked} picked{/if}</span>
-      </button>
-      {#if !collapsed.mine}
-        <ul class="items" class:rows role={single ? 'radiogroup' : 'list'} aria-label="Custom packs">
-          {#each mineHits as { entry: e, hit } (e.id)}{@render packItem(e, hit)}{/each}
-          {@render makeItem()}
-        </ul>
-      {/if}
-    </div>
-    <div class="sec">
-      <button type="button" class="sec-head" aria-expanded={!collapsed.builtin} onclick={() => (collapsed.builtin = !collapsed.builtin)}>
-        <span class="chev" aria-hidden="true">{collapsed.builtin ? '▸' : '▾'}</span>
-        <span>Base ({builtinHits.length}){#if collapsed.builtin && builtinPicked} · {builtinPicked} picked{/if}</span>
-      </button>
-      {#if !collapsed.builtin}
-        <ul class="items" class:rows role={single ? 'radiogroup' : 'list'} aria-label="Base packs">
-          {#each builtinHits as { entry: e, hit } (e.id)}{@render packItem(e, hit)}{/each}
-        </ul>
-      {/if}
-    </div>
+  {#if single}
+    <div role="radiogroup" aria-labelledby={headId} bind:this={group}>{@render choices()}</div>
   {:else}
-    <ul class="items" class:rows role={single ? 'radiogroup' : 'list'} aria-labelledby={headId}>
-      {#each shown as { entry: e, hit } (e.id)}{@render packItem(e, hit)}{/each}
-      {@render makeItem()}
-    </ul>
+    {@render choices()}
   {/if}
   {#if !searching}<CommunityPreviewStrip {game} {ownedKey} onimported={fromStrip} onbrowse={() => browse()} />{/if}
   {#if footNote}<p class="note">{footNote}</p>{/if}

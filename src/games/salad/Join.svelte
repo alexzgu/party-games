@@ -8,6 +8,7 @@
   import { back } from '../../lib/router.svelte';
   import { CODE_LENGTH, cleanCode } from '../../lib/room/code';
   import { joinName } from '../../lib/username';
+  import { unlockAudio } from '../../lib/sound';
   import { NAME_MAX } from './protocol';
   import Rules from './Rules.svelte';
 
@@ -23,7 +24,9 @@
 
   function join(e: SubmitEvent) {
     e.preventDefault();
-    if (ready) onjoin(code, name.trim());
+    if (!ready) return;
+    unlockAudio();
+    onjoin(code, name.trim());
   }
 </script>
 

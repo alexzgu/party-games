@@ -30,6 +30,7 @@ const {
   FACT_BATCH,
   FACT_FORMATS,
   FACT_REASON_MAX,
+  factCheckMaxTokens,
   factCheckPrompt,
   parseFactLine,
   problemSummaryFrom,
@@ -213,7 +214,20 @@ describe('runFactCheck', () => {
     ]);
   });
 
-  it('forwards tier thorough, SERVER_MAX_TOKENS, and isPrivate (both true and false) to streamLines', async () => {
+  it('reserves a tight output budget per batch, capped at SERVER_MAX_TOKENS', () => {
+    expect(factCheckMaxTokens(1)).toBe(460);
+    expect(factCheckMaxTokens(FACT_BATCH)).toBe(2200);
+    expect(factCheckMaxTokens(0)).toBe(400);
+    expect(factCheckMaxTokens(1000)).toBe(SERVER_MAX_TOKENS);
+  });
+
+  it('sends each batch its own dynamic maxTokens', async () => {
+    const items = Array.from({ length: FACT_BATCH + 5 }, (_, i) => `Q${i + 1}`);
+    await runFactCheck({ gameLabel: 'Smarty Pants', items, lineOf: (s) => s, context: baseCtx });
+    expect(sent.map((c) => c.maxTokens)).toEqual([400 + FACT_BATCH * 60, 400 + 5 * 60]);
+  });
+
+  it('forwards tier thorough, the dynamic maxTokens, and isPrivate (both true and false) to streamLines', async () => {
     await runFactCheck({
       gameLabel: 'Big Board',
       items: ['Clue 1'],
@@ -228,8 +242,8 @@ describe('runFactCheck', () => {
     });
 
     expect(sent).toHaveLength(2);
-    expect(sent[0]).toMatchObject({ tier: 'thorough', maxTokens: SERVER_MAX_TOKENS, isPrivate: true });
-    expect(sent[1]).toMatchObject({ tier: 'thorough', maxTokens: SERVER_MAX_TOKENS, isPrivate: false });
+    expect(sent[0]).toMatchObject({ tier: 'thorough', maxTokens: 460, isPrivate: true });
+    expect(sent[1]).toMatchObject({ tier: 'thorough', maxTokens: 460, isPrivate: false });
   });
 
   it('stops cleanly when aborted mid-run and does not start subsequent batches', async () => {

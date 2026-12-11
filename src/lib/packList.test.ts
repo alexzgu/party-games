@@ -1,9 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { render } from 'svelte/server';
+import PackList, { arrowTarget, radioTabStop, visibleRadioIds } from '../components/PackList.svelte';
 import type { WordDeck } from './content';
 import { afterImport, counted, findEntries, hitLine, pickedLine, tapped } from './packList';
 import { deckEntry } from '../games/forehead/find';
 import { packEntry as gibberishEntry } from '../games/gibberish/find';
 import { boardEntry } from '../games/quiz/find';
+
+vi.mock('../components/PackFile.svelte', () => ({ default: () => {}, openCommunityOverlay: vi.fn() }));
+vi.mock('../components/CommunityPreviewStrip.svelte', () => ({ default: () => {} }));
+vi.mock('../components/PickNext.svelte', () => ({ default: () => {} }));
 
 // Moved here from the games' own find tests when the pack lists became one shared list.
 const deck = (id: string, name: string, words: string[], added?: string): WordDeck => ({ id, name, emoji: '🃏', blurb: 'Big screen hits', words, added });
@@ -92,5 +98,55 @@ describe('picking packs', () => {
     expect(pickedLine(decks, ['movies'], 'clues', true)).toBe('3 clues');
     expect(pickedLine(decks, [], 'clues', true)).toBe('pick one');
     expect(counted(1, 'prompts')).toBe('1 prompt');
+  });
+});
+
+describe('single-pick keyboard navigation', () => {
+  const hits = findEntries(decks, '', 'suggested');
+  const custom = [hits[1]];
+  const base = [hits[0], hits[2]];
+  const all = visibleRadioIds([custom, base]);
+
+  it('renders one named group and one tab stop across Custom and Base', () => {
+    vi.stubGlobal('innerHeight', 800);
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    const { body } = render(PackList, { props: {
+      game: 'quiz', entries: decks.map(e => e.id === 'mine' ? { ...e, tag: 'Mine' as const } : e),
+      single: true, selected: ['tv'], noun: 'clues', placeholder: 'Search', makeHint: '', onimported() {},
+    } });
+    expect(body.match(/role="radiogroup"/g)).toHaveLength(1);
+    expect(body).toContain('role="radiogroup" aria-labelledby="quiz-packs-h"');
+    expect(body.match(/<ul[^>]*role="presentation"/g)).toHaveLength(2);
+    const radios = body.match(/<button[^>]*role="radio"[^>]*>/g) ?? [];
+    expect(radios.map(tag => tag.match(/tabindex="(-?\d+)"/)?.[1])).toEqual(['-1', '-1', '0']);
+    expect(radios[2]).toContain('data-pack-id="tv"');
+  });
+
+  it('uses the first search result when the selection is filtered out', () => {
+    const visible = visibleRadioIds([findEntries(decks, 'shrek', 'suggested')]);
+    expect(radioTabStop(visible, ['tv'])).toBe('movies');
+  });
+
+  it('moves the tab stop and skips Custom when that section is collapsed', () => {
+    const visible = visibleRadioIds([[], base]);
+    expect(radioTabStop(visible, ['mine'])).toBe('movies');
+    expect(arrowTarget(visible, 'movies', 'ArrowUp')).toBe('tv');
+  });
+
+  it('crosses sections and wraps in both directions', () => {
+    for (const key of ['ArrowDown', 'ArrowRight']) {
+      expect(arrowTarget(all, 'mine', key)).toBe('movies');
+      expect(arrowTarget(all, 'tv', key)).toBe('mine');
+    }
+    for (const key of ['ArrowUp', 'ArrowLeft']) {
+      expect(arrowTarget(all, 'mine', key)).toBe('tv');
+    }
+    expect(arrowTarget(all, 'mine', 'Tab')).toBeUndefined();
+  });
+
+  it('has no tab stop or arrow target with zero visible choices', () => {
+    const visible = visibleRadioIds([[], []]);
+    expect(radioTabStop(visible, ['mine'])).toBeUndefined();
+    expect(arrowTarget(visible, 'mine', 'ArrowRight')).toBeUndefined();
   });
 });

@@ -13,7 +13,7 @@
   import { sfx } from '../../lib/sound';
   import { keepAwake } from '../../lib/wakelock';
   import { demo } from './demo';
-  import { phone, refusals, vote } from './player.svelte';
+  import { hostCmd, phone, refusals, vote } from './player.svelte';
   import { headline, nameIn, shortNames } from './labels';
   import { NAME_MAX } from './logic';
   import Bars from './Bars.svelte';
@@ -35,6 +35,7 @@
    * before the host answers. A phase counter starts again in a new room, so the tap belongs to its seat.
    */
   let sent = $state<{ seat: string; at: number; to: string } | null>(null);
+  const isHost = $derived(!fixed && phone.link === 'live' && !!pid && !v?.spectator && v?.hostPid === pid);
   const me = $derived(v?.players.find((p) => p.pid === pid));
   // The reveal's bars use the vote buttons' short names, so a full room fits a phone.
   const name = $derived.by(() => {
@@ -90,36 +91,46 @@
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}
-  {#key code}<JoinRoom game="likely" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={!!fixed} />{/key}
+  {#key code}<JoinRoom game="likely" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={!!fixed} allowSpectate />{/key}
 {:else}
   <Screen title={gameName('likely')} onback={() => fixed ? back('/likely') : (leaving = true)}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
     <div class="play" inert={v.paused}>
       {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
+      {#if v.spectator}<p>👀 Spectating</p>{/if}
       <div class="me">
         <p>{#if me}<b>{me.name}</b> · {v.score ?? 0} {v.score === 1 ? 'point' : 'points'}{' · '}{/if}{v.n ? `Prompt ${v.n} of ${v.count}` : `Room ${fixed ? 'MLTZ' : phone.me?.code ?? ''}`}</p>
         <Timer left={remaining} total={v.total} paused={v.paused} size={40} />
       </div>
       {#if v.phase === 'lobby'}
-        <h2>You’re in!</h2>
-        <p class="muted">The game starts from the host screen. Keep this screen open.</p>
+        <h2>{v.spectator ? 'Watching the room' : 'You’re in!'}</h2>
+        {#if isHost}
+          <Button disabled={!v.canStart} onclick={() => hostCmd('start')}>Start game</Button>
+        {:else}<p class="muted">Waiting for the host to start.</p>{/if}
         <LobbySeats players={v.players} />
       {:else if v.phase === 'vote' && v.prompt}
         <h2 class="ask">Who’s most likely to {v.prompt}?</h2>
-        <Picker players={v.players} picked={mine} me={pid} onpick={pick} disabled={v.paused} />
-        <p class="hint" role="status">{mine === undefined ? 'Tap someone (you too, if it fits).' : 'Changed your mind? Tap another: your last tap counts.'}
-          {v.voted?.length ?? 0} of {v.players.length} voted.</p>
+        {#if !v.spectator}
+          <Picker players={v.players} picked={mine} me={pid} onpick={pick} disabled={v.paused} />
+          <p class="hint" role="status">{mine === undefined ? 'Tap someone (you too, if it fits).' : 'Changed your mind? Tap another: your last tap counts.'}</p>
+        {/if}
+        <p class="hint">{v.voted?.length ?? 0} of {v.players.length} voted.</p>
       {:else if v.phase === 'reveal' && v.prompt && v.tally}
-        <h2 class:win={scored}>{verdict()}</h2>
+        {#if !v.spectator}<h2 class:win={scored}>{verdict()}</h2>{/if}
         <p class="top">{headline(v)}</p>
         <p class="muted">Who’s most likely to {v.prompt}?</p>
         <Bars tally={v.tally} {name} mine={v.mine} size="sm" />
       {:else if v.phase === 'over'}
         <Standings {v} you={pid} />
+        {#if isHost}<Button onclick={() => hostCmd('rematch')}>Play again</Button>{/if}
+      {/if}
+      {#if isHost && (v.phase === 'vote' || v.phase === 'reveal')}
+        <Button variant="secondary" onclick={() => hostCmd('pause')}>Pause</Button>
+        <Button variant="secondary" onclick={() => hostCmd('skip')}>{v.phase === 'vote' ? 'Reveal' : v.last ? 'Results' : 'Next'}</Button>
       {/if}
       <Button variant="ghost" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>
     </div>
-    {#if v.paused}<div class="paused" role="status"><div><h2>Paused</h2><p>Waiting for the host to resume.</p></div></div>{/if}
+    {#if v.paused}<div class="paused" role="status"><div><h2>Paused</h2>{#if isHost}<Button onclick={() => hostCmd('pause')}>Resume</Button>{:else}<p>Waiting for the host to resume.</p>{/if}</div></div>{/if}
   </Screen>
 {/if}
 {#if leaving}

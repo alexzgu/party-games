@@ -1,7 +1,7 @@
 // The Community library's phone side without a browser: a fake fetch and a fake pass only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settings } from './settings.svelte';
-import { afterRun, canShare, markWizardSave, failureWords, getPack, importLibraryPack, listPacks, namesIfImported, onLibraryNote, ownedIds, packPrint, passedSoFar, publishPack, SHARE_FAILED, shareByHand, shareFailure, shareProblem, shareStatus, shareStatusNow, shareWizardPack, starPack, type LibraryFull } from './library';
+import { afterRun, canShare, markWizardSave, failureWords, fetchCatalog, getPack, importLibraryPack, listPacks, namesIfImported, onLibraryNote, ownedIds, packPrint, passedSoFar, publishPack, SHARE_FAILED, shareByHand, shareFailure, shareProblem, shareStatus, shareStatusNow, shareWizardPack, starPack, type LibraryFull } from './library';
 import { lastShared, noteShared } from './shareLog.svelte';
 import { WIZARD_SERVER } from './wizardServer';
 import { setUsername } from './username';
@@ -29,6 +29,17 @@ function server(reply: () => Response = () => Response.json({ id: 'AAAAAAAAAAAA'
   vi.stubGlobal('fetch', fetch);
   return fetch;
 }
+
+it('keeps the limited code while surfacing a safe library 429 message or retry hint', async () => {
+  const message = 'Too many searches from here. Wait a minute, then try again.';
+  const headers = { 'Retry-After': '45' };
+  server(() => Response.json({ error: { type: 'rate_limit_error', message } }, { status: 429, headers }));
+  expect(await listPacks('forehead', { q: 'cartoons' })).toEqual({ ok: false, reason: 'limited', message });
+
+  server(() => Response.json({ error: { message: '<html>Gateway error</html>' } }, { status: 429, headers }));
+  expect(await listPacks('forehead', { q: 'cartoons' })).toMatchObject({ reason: 'limited', message: expect.stringMatching(/wait a minute/i) });
+  expect(await starPack('AAAAAAAAAAAA', true)).toMatchObject({ reason: 'limited', message: expect.stringMatching(/daily limit/i) });
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -229,6 +240,30 @@ describe('browsing and importing', () => {
     expect(new Headers(fetch.mock.calls[1][1]?.headers).get('authorization')).toBe(`Bearer ${PASS}`);
     server(() => new Response('', { status: 503 }));
     expect(await listPacks('dial')).toEqual({ ok: false, reason: 'server' });
+  });
+
+  it('asks without the pass when told to, so the list comes from the shared edge cache', async () => {
+    const fetch = server(() => Response.json({ packs: [], more: false }));
+    settings.wizardPass = PASS;
+    await listPacks('dial', { sort: 'stars', pass: false });
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).has('authorization')).toBe(false);
+    // A refusal never forgets a pass that was not sent.
+    server(() => new Response('', { status: 401 }));
+    expect(await listPacks('dial', { pass: false })).toEqual({ ok: false, reason: 'pass' });
+    expect(settings.wizardPass).toBe(PASS);
+  });
+
+  it('reads the catalog, and falls back to the first page, both without the pass', async () => {
+    settings.wizardPass = PASS;
+    const row = { id: 'AAAAAAAAAAAA', game: 'dial', name: 'Road Trip', blurb: 'Snacks', count: 3, stars: 2, created: 1, updated: 2, username: 'Otter' };
+    let fetch = server(() => Response.json({ packs: [row] }));
+    expect(await fetchCatalog('dial')).toEqual([{ id: 'AAAAAAAAAAAA', game: 'dial', name: 'Road Trip', blurb: 'Snacks', stars: 2, count: 3 }]);
+    expect(fetch.mock.calls[0][0]).toBe(`${WIZARD_SERVER}/library/catalog?game=dial`);
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).has('authorization')).toBe(false);
+    fetch = server(() => (fetch.mock.calls.length === 1 ? new Response('', { status: 404 }) : Response.json({ packs: [row], more: false })));
+    expect(await fetchCatalog('dial')).toHaveLength(1);
+    expect(fetch.mock.calls[1][0]).toBe(`${WIZARD_SERVER}/library/packs?game=dial&sort=stars&page=1`);
+    expect(new Headers(fetch.mock.calls[1][1]?.headers).has('authorization')).toBe(false);
   });
 
   it('rebuilds a fetched pack from its known fields only, before anything reads it', async () => {

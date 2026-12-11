@@ -13,17 +13,17 @@
   import StartButton from '../../components/room/StartButton.svelte';
   import type { View } from './view';
 
-  let { v, code, brokerChanged, online, onkick, onrebroker }: {
-    v: View; code: string; brokerChanged: number; online?: ReadonlySet<string>;
+  let { v, code, demo = false, brokerChanged, online, onkick, onrebroker }: {
+    v: View; code: string; demo?: boolean; brokerChanged: number; online?: ReadonlySet<string>;
     onkick?: (pid: string) => void; onrebroker: () => void;
   } = $props();
 
   const link = $derived.by(() => { void brokerChanged; return joinLink('holdem', code, brokerSetting()); });
-  const s = $derived(host.game?.settings ?? DEFAULT_SETTINGS);
+  const s = $derived(demo ? DEFAULT_SETTINGS : host.game?.settings ?? DEFAULT_SETTINGS);
   const rules = $derived(`${s.chips} chips · ${s.blind}/${s.blind * 2} blinds · ${s.seconds ? `${s.seconds} s` : 'No limit'}`);
   const need = $derived(Math.max(0, MIN_PLAYERS - v.players.length));
   const localSeat = $derived(host.localPid ? v.players.find((p) => p.pid === host.localPid) : null);
-  const remoteSpecs = $derived(host.spectators.size);
+  const remoteSpecs = $derived(demo ? 0 : host.spectators.size);
   let joinErr = $state('');
 
   function joinHere() {
@@ -40,6 +40,7 @@
   </section>
   <section class="room">
     <h2>Players · {v.players.length} / {MAX_PLAYERS}{#if remoteSpecs} · 👀 {remoteSpecs}{/if}</h2>
+    {#if !demo}
     <div class="self">
       {#if localSeat}
         <span>Playing here as <b>{localSeat.name}</b>{#if v.hostPid === localSeat.pid} (Host){/if}</span>
@@ -49,18 +50,19 @@
         <Button size="sm" variant="secondary" disabled={v.players.length >= MAX_PLAYERS} onclick={joinHere} tip="Take a seat and play right from this device">Join as player</Button>
       {/if}
     </div>
+    {/if}
     {#if joinErr}<p class="bad" role="alert">{joinErr}</p>{/if}
     {#if v.players.length}<LobbySeats players={v.players} {online} {onkick} />
     {:else}<p class="empty muted">Waiting for players. Scan the code or type it on the join screen.</p>{/if}
-    <AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} />
+    {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} />{/if}
     <div class="summary">
       <span>{rules}</span>
       <Button size="sm" variant="secondary" onclick={() => go('/holdem/settings')} tip="Pick starting chips, blinds and turn timer">Settings</Button>
     </div>
-    <StartButton size="lg" players={v.players} {online} disabled={need > 0} onstart={() => host.start()}>
+    <StartButton size="lg" players={v.players} {online} disabled={demo || need > 0} onstart={() => host.start()}>
       {need ? `Need ${need} more ${need === 1 ? 'player' : 'players'}` : `Deal for ${v.players.length} players`}
     </StartButton>
-    <ConnectionLink onchange={onrebroker} />
+    {#if !demo}<ConnectionLink onchange={onrebroker} />{/if}
   </section>
 </main>
 

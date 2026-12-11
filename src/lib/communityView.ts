@@ -4,8 +4,10 @@
 // history entry). The same names work on the Community page
 // (`#/community/<game>`) and on the overlay over a game's pack list (`?community=1`).
 import { gameName, type PackGameId } from '../app.config';
-import { LIBRARY_GAMES, libraryOn, type Sort } from './library';
-import { unitOf, type ImportResult } from './packfile';
+import { LIBRARY_GAMES, libraryOn } from './libraryGames';
+import type { Sort } from './library';
+import { unitOf } from './packUnits';
+import type { ImportResult } from './packfile';
 
 export type CommunityView = { q: string; sort: Sort; pack: string | null };
 

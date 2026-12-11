@@ -52,6 +52,8 @@
   let editing = $state<number | null>(null);
   let confirm = $state<'restore' | 'delete' | null>(null);
   let pendingThumb = $state<string | null>(null);
+  let savingThumb = $state(false);
+  let thumbError = $state('');
   let pasting = $state(false);
   let pasteText = $state('');
   let pasteNote = $state('');
@@ -90,19 +92,27 @@
     if (isNew) plain.id = newId(plain.name);
     unsaved = !customTaboo.put(plain);
     if (unsaved) return false;
-    if (pendingThumb && plain.id) {
-      const pic = pendingThumb;
-      pendingThumb = null;
-      void setThumb('taboo', plain.id, pic);
-    }
     pack = find(plain.id);
     edited = customTaboo.isEdited(plain.id);
     if (isNew) {
       selectPack(plain.id);
       // Same address as a saved pack, without rebuilding the editor (its details stay shown).
       history.replaceState(history.state, '', '#/taboo/pack?id=' + encodeURIComponent(plain.id));
+      void savePicture();
     }
     return true;
+  }
+
+  async function savePicture() {
+    const pid = pack?.id;
+    const pic = pendingThumb;
+    if (!pid || !pic || savingThumb) return;
+    savingThumb = true;
+    let failure = 'Pack saved. Could not save the picture on this device.';
+    const ok = await setThumb('taboo', pid, pic, (message) => { failure = message; });
+    savingThumb = false;
+    thumbError = ok ? '' : failure;
+    if (ok) pendingThumb = null;
   }
 
   /** Index of a card with the same word, ignoring `skip`; -1 when there is none. */
@@ -253,7 +263,7 @@
   </AddMore>
 {:else if fixing && pack}
   {@const p = $state.snapshot(pack) as TabooPack}
-  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={otherWords}
+  <FixCards name={p.name} cards={p.cards} keyOf={cardId} game={FIX} packGame="taboo" packId={p.id} context={() => ({ request: '', name: p.name, blurb: p.blurb, about: p.about, isPrivate: p.private === true })} others={otherWords}
     accent="var(--c-taboo)" onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
   </FixCards>
@@ -269,6 +279,14 @@
     <Wizard taken={otherWords} bind:reviewing {source} onsave={conjured} />
   {:else}
     <PinnedPanel kind="editor" label="taboo-cards-h" foldId="taboo-details" foldName="details" foldSpoken="pack details" needed={pack.cards.length === 0} keep="items">
+      {#snippet notice()}
+        {#if thumbError && pendingThumb}
+          <div class="picture-warning">
+            <p class="err" role="alert">{thumbError}</p>
+            <Button size="sm" variant="secondary" disabled={savingThumb} onclick={savePicture}>{savingThumb ? 'Saving picture…' : 'Retry picture'}</Button>
+          </div>
+        {/if}
+      {/snippet}
       {#snippet top()}
         {#if pack}
           {#if pack.shared}<SharedPill />{/if}
@@ -277,9 +295,9 @@
             <input type="text" maxlength="40" autocomplete="off" bind:value={name} onchange={rename} />
           </label>
           {#if unsaved && clean(name) !== pack?.name}<p class="err" role="alert">{NO_ROOM}</p>{/if}
-          <div class="field">
+          <div class="field" inert={savingThumb}>
             <span class="faint">Picture</span>
-            <PackThumbPicker game="taboo" packId={pack.id} pending={pendingThumb} onpending={(u) => (pendingThumb = u)}
+            <PackThumbPicker game="taboo" packId={pendingThumb ? '' : pack.id} pending={pendingThumb} onpending={(u) => (pendingThumb = u)}
               packName={clean(name) || pack.name} isPrivate={pack.private === true} />
           </div>
           <p class="status">
@@ -380,6 +398,7 @@
   .hint { font-size: 0.88rem; }
   .note { font-weight: 700; color: var(--text-dim); }
   .err { margin: 0; color: var(--bad-ink); font-weight: 600; font-size: 0.92rem; }
+  .picture-warning { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); padding: var(--s-2); background: var(--bg-raised); border-radius: var(--r-md); }
   .bad { margin: 0; padding-left: 1.2em; color: var(--bad-ink); font-size: 0.88rem; display: flex; flex-direction: column; gap: 2px; }
   .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
   .card {

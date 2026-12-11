@@ -13,8 +13,8 @@
   import StartButton from '../../components/room/StartButton.svelte';
   import type { View } from './view';
 
-  let { v, code, demo, brokerChanged, online, onkick, onrebroker }: {
-    v: View; code: string; demo: boolean; brokerChanged: number; online?: ReadonlySet<string>;
+  let { v, code, demo, canControl, brokerChanged, online, onkick, onrebroker }: {
+    v: View; code: string; demo: boolean; canControl: boolean; brokerChanged: number; online?: ReadonlySet<string>;
     onkick?: (pid: string) => void; onrebroker: () => void;
   } = $props();
   const link = $derived.by(() => { void brokerChanged; return joinLink('trivia', code, brokerSetting()); });
@@ -22,7 +22,7 @@
   const rules = $derived(`${s.count} questions · ${s.seconds} s to answer`);
   const need = $derived(Math.max(0, MIN_PLAYERS - v.players.length));
   // The packs Start asks from, so Start is off exactly when they hold no question.
-  const chosen = $derived(chosenPacks(s.packs));
+  const chosen = $derived(s.packs.length ? chosenPacks(s.packs) : []);
   const none = $derived(!chosen.some((p) => p.questions.length));
   const packLine = $derived(chosen.map((p) => p.name).join(', '));
   const localSeat = $derived(!demo && host.localPid ? v.players.find((p) => p.pid === host.localPid) : null);
@@ -61,9 +61,11 @@
       <span>{packLine || 'No packs'} · {rules}</span>
       <Button size="sm" variant="secondary" onclick={() => go('/trivia/settings')} tip="Pick question packs, questions per game and time to answer">Settings</Button>
     </div>
-    <StartButton size="lg" players={v.players} {online} disabled={need > 0 || none} onstart={() => { if (!demo) host.start(); }}>
-      {need ? `Need ${need} more ${need === 1 ? 'player' : 'players'}` : none ? 'No questions: pick packs in Settings' : `Start with ${v.players.length} players`}
-    </StartButton>
+    {#if canControl}
+      <StartButton size="lg" players={v.players} {online} disabled={need > 0 || none} onstart={() => { if (!demo) host.controlHere('start'); }}>
+        {need ? `Need ${need} more ${need === 1 ? 'player' : 'players'}` : none ? 'No questions: pick packs in Settings' : `Start with ${v.players.length} players`}
+      </StartButton>
+    {/if}
     <ConnectionLink onchange={onrebroker} />
   </section>
 </main>

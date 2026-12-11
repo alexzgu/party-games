@@ -39,6 +39,7 @@ class Session {
   private unsaved = false;
   private savedAt = 0;
   private timer?: ReturnType<typeof setInterval>;
+  private generation = 0;
   private lastSkip = -Infinity;
   /**
    * The room id the game is saved with: the one its drawings are stored under. It becomes the
@@ -65,7 +66,9 @@ class Session {
     vacant: () => this.game?.phase === 'lobby' && this.game.players.every((p) => isBot(p.pid)),
     // A new room: its own game id too, so its drawings' ids are never another room's.
     move: (code) => {
-      this.saveArt();
+      // An empty lobby has no drawings to file, and a read for its new room returns {}.
+      if (!Object.keys(this.art).length) this.tag = this.link.room;
+      void this.saveArt();
       this.commit({ ...this.game!, code, id: newPid() });
     },
   });
@@ -79,17 +82,23 @@ class Session {
 
   /** Only in the tab that owns the game's saved room (owner.ts); another tab opens nothing. */
   async open(): Promise<void> {
+    const generation = this.generation;
     if (this.game || !(await this.link.own()) || this.game) return;
     const { game: old, room } = store.loadRoom();
-    this.art = old ? store.loadArt(room) : {};
+    const art = old ? await store.loadArt(room) : {};
+    if (this.game || this.generation !== generation) return;
+    this.art = art;
     this.now = Date.now();
     this.agreed = '';
     this.asked = '';
     this.game = old ? L.afterReload(old, this.now) : newGame(newPid(), newCode(), store.loadSettings());
     this.link.open(this.game.code, room);
     this.tag = room;
-    this.saveArt(); // drawings first, under the room's id (new for an old save or a lost seat record)
-    store.saveGame(this.game, this.tag);
+    // Drawings first, under the room's id (new for an old save or a lost seat record).
+    await this.saveArt();
+    if (!this.game || this.generation !== generation) return;
+    // A changed tag was already saved by saveArt. Do not retry that game write here.
+    if (this.tag === room) store.saveGame(this.game, this.tag);
     this.bots.open();
     this.timer = setInterval(() => this.tick(), 250);
   }
@@ -142,13 +151,20 @@ class Session {
   private keep(id: string, d: Drawing, now: boolean) {
     this.art = { ...this.art, [id]: d };
     this.unsaved = true;
-    if (now) this.saveArt();
+    if (now) void this.saveArt();
   }
 
-  private saveArt() {
-    if (store.saveArt(this.art, this.link.room)) this.tag = this.link.room;
+  private async saveArt(): Promise<boolean> {
+    const room = this.link.room;
+    const generation = this.generation;
     this.unsaved = false;
     this.savedAt = Date.now();
+    const saved = await store.saveArt(this.art, room);
+    if (saved && this.generation === generation && this.game && this.link.room === room && room !== this.tag) {
+      this.tag = room;
+      store.saveGame(this.game, this.tag);
+    }
+    return saved;
   }
 
   private history(g: Game, finished: boolean) {
@@ -177,7 +193,7 @@ class Session {
     if (next.dg && next.phase !== 'guess' && next.phase !== 'reveal' && Object.keys(this.art).length) {
       this.art = {};
       this.seq.clear();
-      this.saveArt();
+      void this.saveArt();
     }
     for (const pid of this.link.pids()) this.send(pid);
   }
@@ -185,7 +201,7 @@ class Session {
   private tick() {
     this.now = Date.now();
     if (this.game) this.commit(L.tick(this.game, this.now, this.online));
-    if (this.unsaved && this.now - this.savedAt >= SAVE_INK_MS) this.saveArt();
+    if (this.unsaved && this.now - this.savedAt >= SAVE_INK_MS) void this.saveArt();
   }
 
   /**
@@ -251,7 +267,7 @@ class Session {
     if (!g) return;
     this.art = {};
     this.seq.clear();
-    this.saveArt();
+    void this.saveArt();
     this.commit({ ...newGame(newPid(), g.code, store.loadSettings()), at: g.at + 1,
       players: active(g).map((p) => ({ ...p, score: 0 })), kicked: g.kicked, left: g.left });
   }
@@ -263,6 +279,7 @@ class Session {
   }
 
   close() {
+    this.generation++;
     if (this.game && this.game.phase !== 'over' && this.game.phase !== 'album') this.history(this.game, false);
     this.link.close();
     this.bots.close();
@@ -273,7 +290,7 @@ class Session {
     this.art = {};
     this.seq.clear();
     store.saveGame(null, '');
-    store.clearArt();
+    void store.clearArt();
   }
 }
 

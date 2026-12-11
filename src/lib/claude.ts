@@ -3,57 +3,20 @@
 // ChatGPT key typed in Settings, called directly (providers.ts); or the session token the magic
 // words earned, sent to the wizard server (wizardServer.ts), which holds its own keys: first its
 // provider-neutral /v1/generate, and when an older server has none, its /v1/messages.
-// The SDK is imported statically so a background PWA deploy never breaks Generate with a missing
-// lazy chunk ("Importing a module script failed").
+// The SDK loads with this module, so Generate needs no separate import when tapped.
 import Anthropic from '@anthropic-ai/sdk';
 import { settings, saveSettings } from './settings.svelte';
 import { canFallBack, modelFor, SERVER_MAX_TOKENS, tierOf, WIZARD_BETAS, type WizardTier } from './wizard';
 import { SERVER_TROUBLE, WIZARD_SERVER } from './wizardServer';
 import { liftName } from './wizardAsk';
-import { modelOf, ProviderError, streamOpenAI, streamWorkerGenerate, WorkerGenerateUnavailable, type StreamEnd } from './providers';
+import { markGenerateMissing, modelOf, ProviderError, streamOpenAI, streamWorkerGenerate, WorkerGenerateUnavailable, type StreamEnd } from './providers';
+import { NOT_HERE, route } from './wizardRoute';
 
 export class ClaudeError extends Error {}
 
-/** Which way a request goes: a phone's own key (Claude or ChatGPT), or the magic-words pass. */
-export type Route = { kind: 'anthropic'; key: string } | { kind: 'openai'; key: string } | { kind: 'pass'; pass: string };
-
-/**
- * The way in for the provider chosen in Settings: its own key on this phone first, then the
- * magic-words pass, then the other provider's key. 'auto' takes a Claude key, then a ChatGPT key,
- * then the pass. Null when the wizard is not on this phone.
- */
-export function route(): Route | null {
-  const claude = settings.apiKey.trim();
-  const openai = settings.openaiApiKey.trim();
-  const pass = WIZARD_SERVER ? settings.wizardPass.trim() : '';
-  const ways: Record<'anthropic' | 'openai' | 'pass', Route | null> = {
-    anthropic: claude ? { kind: 'anthropic', key: claude } : null,
-    openai: openai ? { kind: 'openai', key: openai } : null,
-    pass: pass ? { kind: 'pass', pass } : null,
-  };
-  const order = settings.provider === 'openai' ? (['openai', 'pass', 'anthropic'] as const)
-    : settings.provider === 'anthropic' ? (['anthropic', 'pass', 'openai'] as const)
-    : (['anthropic', 'openai', 'pass'] as const);
-  for (const k of order) if (ways[k]) return ways[k];
-  return null;
-}
-
-/** True when the wizard goes through the server: no key of its own for the chosen provider, but the magic words were said. */
-export function viaPass(): boolean {
-  return route()?.kind === 'pass';
-}
-
-export function hasKey(): boolean {
-  return route() !== null;
-}
-
-/** What a make page says above the magic words box when the wizard is not on this phone yet. */
-export const WANTS = '🧙 Fizzwick the Wizard can make this for you. Say the magic words the host told you:';
-
-/** What a make page says when the wizard is not on this phone. */
-export const NOT_HERE = WIZARD_SERVER
-  ? "Fizzwick isn't on this phone yet: say the magic words in Settings."
-  : "Fizzwick isn't on this phone yet. Ask the host.";
+export { route, viaPass, hasKey, WANTS, NOT_HERE } from './wizardRoute';
+export type { Route } from './wizardRoute';
+export { cleanItem } from './cleanItem';
 
 /**
  * The wizard's words for an API status, or null to fall through to the general cases. `reason`
@@ -174,6 +137,9 @@ export async function streamLines(opts: StreamOptions): Promise<Stop> {
         if (!(err instanceof WorkerGenerateUnavailable)) throw err;
         // An older wizard server: the same request through its Anthropic-only /v1/messages.
         end = await streamAnthropic(opts, common, pass, tier);
+        // /v1/generate never connected, yet /v1/messages on the same server answered: it is the
+        // path that is missing, not the network. Offline, the fallback throws first and nothing is marked.
+        if (err.unreachable && !opts.signal?.aborted) markGenerateMissing();
       }
     } else {
       end = await streamAnthropic(opts, common, '', tier);
@@ -225,12 +191,4 @@ async function streamAnthropic(
   const message = await stream.finalMessage();
   if (message.stop_reason === 'max_tokens' || message.stop_reason === 'model_context_window_exceeded') return 'cut';
   return message.stop_reason === 'refusal' ? 'refusal' : 'done';
-}
-
-/** Strips list markers and quotes Claude sometimes adds despite instructions. */
-export function cleanItem(line: string): string {
-  return line
-    .replace(/^\s*(?:[-*•–—]|\d+[.)])\s+/, '')
-    .replace(/^["“']|["”']$/g, '')
-    .trim();
 }

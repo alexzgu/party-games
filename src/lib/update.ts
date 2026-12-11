@@ -3,6 +3,7 @@
 // reloads the page in the middle of a game. Something on those pages holding unsaved work (the
 // Games page's category editor) holds an update back while it is open (`holdUpdates`).
 import { registerSW } from 'virtual:pwa-register';
+import { withRefreshDeadline } from './refreshDeadline';
 import { route } from './router.svelte';
 
 const CHECK_EVERY_MS = 60_000;
@@ -52,10 +53,10 @@ export function holdUpdates(): () => void {
   };
 }
 
-function waitForActivation(worker: ServiceWorker): Promise<void> {
+function waitForActivation(worker: ServiceWorker, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     function finish(ok: boolean) {
-      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
       worker.removeEventListener('statechange', check);
       if (ok) resolve();
       else reject(new Error('The app update did not finish'));
@@ -64,23 +65,29 @@ function waitForActivation(worker: ServiceWorker): Promise<void> {
       if (worker.state === 'activated') finish(true);
       if (worker.state === 'redundant') finish(false);
     }
-    const timer = setTimeout(() => finish(false), 45_000);
+    function cancel() { finish(false); }
+    signal.addEventListener('abort', cancel);
     worker.addEventListener('statechange', check);
     check();
   });
 }
 
-function refreshFrom(worker: ServiceWorker): Promise<void> {
+function refreshFrom(worker: ServiceWorker, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const { port1, port2 } = new MessageChannel();
     function finish(ok: boolean) {
-      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+      port1.onmessage = null;
+      port1.onmessageerror = null;
       port1.close();
+      port2.close();
       if (ok) resolve();
       else reject(new Error('The app cache could not be refreshed'));
     }
-    const timer = setTimeout(() => finish(false), 50_000);
+    function cancel() { finish(false); }
+    signal.addEventListener('abort', cancel);
     port1.onmessage = (event) => finish(event.data === true);
+    port1.onmessageerror = cancel;
     try {
       worker.postMessage('refresh-app-cache', [port2]);
     } catch {
@@ -91,17 +98,29 @@ function refreshFrom(worker: ServiceWorker): Promise<void> {
 
 export const canRefreshApp = import.meta.env.PROD && 'serviceWorker' in navigator;
 
-export async function refreshApp(): Promise<void> {
-  const reg = await navigator.serviceWorker.getRegistration();
-  if (!reg) throw new Error('The app cache is still getting ready');
-  await reg.update();
-  const worker = reg.installing ?? reg.waiting ?? reg.active;
-  if (!worker) throw new Error('The app cache is still getting ready');
-  await waitForActivation(worker);
-  await refreshFrom(worker);
-  pending = true;
-  if (route.path === '/settings') location.reload();
-  else reloadIfIdle();
+let manualRefresh: Promise<void> | undefined;
+
+export function refreshApp(): Promise<void> {
+  if (manualRefresh) return manualRefresh;
+  const attempt = withRefreshDeadline(95_000, async (signal, check) => {
+    const reg = await navigator.serviceWorker.getRegistration();
+    check();
+    if (!reg) throw new Error('The app cache is still getting ready');
+    await reg.update();
+    check();
+    const worker = reg.installing ?? reg.waiting ?? reg.active;
+    if (!worker) throw new Error('The app cache is still getting ready');
+    await waitForActivation(worker, signal);
+    check();
+    await refreshFrom(worker, signal);
+    check();
+    pending = true;
+    if (route.path === '/settings') location.reload();
+    else reloadIfIdle();
+  }).finally(() => {
+    if (manualRefresh === attempt) manualRefresh = undefined;
+  });
+  return manualRefresh = attempt;
 }
 
 export function startUpdates(): void {

@@ -115,7 +115,7 @@
   </div>
 {/snippet}
 
-<GuideSteps {steps} />
+<GuideSteps summary="Pass one card per beat until you hit four of a kind, then race to grab a spoon." {steps} />
 
 <style>
   .scene {
@@ -138,10 +138,10 @@
   .card-in {
     transform-box: fill-box;
     transform-origin: center;
-    animation: slideFresh 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    animation: slideFresh 3.2s var(--ease-out) infinite;
   }
   .shift-right {
-    animation: shiftOver 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    animation: shiftOver 3.2s var(--ease-out) infinite;
   }
 
   @keyframes dashFlow {
@@ -167,11 +167,14 @@
 
   /* Step 2: Four of a kind */
   .match-wrap {
+    width: 100%;
+    height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 6px;
-    padding-left: 14px;
+    padding: 4px 10px 4px 36px;
   }
   .spark-pill {
     padding: 2px 10px;
@@ -202,7 +205,7 @@
     line-height: 1.05;
     font-family: var(--font-display);
     font-size: 0.88rem;
-    box-shadow: 0 0 12px color-mix(in srgb, var(--c-gold) 28%, transparent);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--c-gold) calc(28% * var(--glow)), transparent);
     animation: cardPop 2.4s ease-in-out infinite;
   }
   .mini-card.red { color: var(--c-bad); }
@@ -223,11 +226,14 @@
 
   /* Step 3: Race to grab a spoon */
   .grab-wrap {
+    width: 100%;
+    height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 8px;
-    padding-left: 16px;
+    padding: 4px 10px 4px 36px;
   }
   .spoons-row {
     display: flex;
@@ -252,7 +258,7 @@
   .spoon-slot.hot {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 18%, var(--bg-sunk));
-    box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 32%, transparent);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--accent) calc(32% * var(--glow)), transparent);
   }
   .spoon-icon {
     font-size: 1.25rem;

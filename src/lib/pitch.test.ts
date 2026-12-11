@@ -175,3 +175,56 @@ describe('PitchTracker with broken timing or partial readings', () => {
     expect(tr.rate).toBe(-300);
   });
 });
+
+// Synthetic forehead nods: the edge `edge` up, the screen tipping ±30° about level at 0.67 Hz,
+// with a gyroscope in the spec's layout (the rate on gamma for an x edge, on beta for a y edge).
+describe('PitchTracker learns the layout on the forehead edge of this display', () => {
+  const SPEC = { map: 'spec', sign: 1 } as const;
+  function nods(edge: 'x' | 'y', seconds = 10): MotionSample[] {
+    const out: MotionSample[] = [];
+    const amp = 30;
+    const w = (2 * Math.PI) / 1.5;
+    for (let t = 0; t <= seconds * 1000; t += 16) {
+      const s = t / 1000;
+      const th = (amp * Math.sin(w * s) * Math.PI) / 180;
+      const rate = amp * w * Math.cos(w * s); // °/s
+      const up = 9.81 * Math.cos(th);
+      const g: [number, number, number] = edge === 'x' ? [up, 0, 9.81 * Math.sin(th)] : [0, up, 9.81 * Math.sin(th)];
+      const rot: [number, number, number] = edge === 'x' ? [0, 0, rate] : [0, -rate, 0];
+      out.push({ t, g, lin: [0, 0, 0], rot });
+    }
+    return out;
+  }
+  const run = (tracker: PitchTracker, samples: MotionSample[]) => { for (const s of samples) tracker.update(s); return tracker; };
+
+  it('natural-portrait phone (sideways axis x): learns from nods with an x edge up', () => {
+    expect(run(new PitchTracker(), nods('x')).layout).toEqual(SPEC); // 'x' is the default
+    expect(run(new PitchTracker(null, 'x'), nods('x')).layout).toEqual(SPEC);
+  });
+
+  it('natural-portrait phone: an upright (y edge up) phone is not on a forehead, so nothing is learned', () => {
+    expect(run(new PitchTracker(null, 'x'), nods('y')).layout).toBeNull();
+  });
+
+  it('natural-landscape foldable or tablet (sideways axis y): learns from nods with a y edge up', () => {
+    expect(run(new PitchTracker(null, 'y'), nods('y')).layout).toEqual(SPEC);
+  });
+
+  it('natural-landscape device: an x edge up is its upright pose, so nothing is learned', () => {
+    expect(run(new PitchTracker(null, 'y'), nods('x')).layout).toBeNull();
+  });
+
+  it('near-square display (either): learns from whichever edge is up', () => {
+    expect(run(new PitchTracker(null, 'either'), nods('x')).layout).toEqual(SPEC);
+    expect(run(new PitchTracker(null, 'either'), nods('y')).layout).toEqual(SPEC);
+  });
+
+  it('follows a change of display (fold or unfold) between readings', () => {
+    const tracker = new PitchTracker(null, 'x');
+    run(tracker, nods('y', 5));
+    expect(tracker.layout).toBeNull();
+    tracker.sideways = 'y';
+    const later = nods('y', 10).map((s) => ({ ...s, t: s.t + 5016 }));
+    expect(run(tracker, later).layout).toEqual(SPEC);
+  });
+});

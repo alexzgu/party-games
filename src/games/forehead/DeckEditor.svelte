@@ -57,6 +57,7 @@
   const builtin = customDecks.isBuiltin(openId);
   let deck = $state<WordDeck>(existing ?? { id: '', name: '', emoji: DEFAULT_ICON, blurb: '', words: [] });
   let edited = $state(customDecks.isEdited(openId));
+  let thumbSaveError = $state('');
   let pendingThumb = $state<string | null>(null);
   const thumb = $derived(deck.id ? thumbFor('forehead', deck.id) : (pendingThumb ?? undefined));
   /**
@@ -115,7 +116,10 @@
     if (pendingThumb && deck.id) {
       const pic = pendingThumb;
       pendingThumb = null;
-      void setThumb('forehead', deck.id, pic);
+      thumbSaveError = '';
+      void setThumb('forehead', deck.id, pic, (message) => { thumbSaveError = message; }).then((ok) => {
+        if (!ok) thumbSaveError ||= 'Could not save the picture on this device.';
+      });
     }
     edited = builtin;
     confirmRestore = false;
@@ -157,13 +161,19 @@
     if (removed === entry) removed = { ...entry, pic };
     await clearCardPic(id, w);
   }
+  let restorePicError = $state('');
   function undoRemove() {
     if (!removed) return;
     const { word, at, pic } = removed;
     if (!deck.words.includes(word)) deck.words = [...deck.words.slice(0, at), word, ...deck.words.slice(at)];
     removed = null;
     persist();
-    if (pic && deck.id) void setCardPic(deck.id, word, pic);
+    restorePicError = '';
+    if (pic && deck.id) {
+      void setCardPic(deck.id, word, pic, (message) => { restorePicError = message; }).then((ok) => {
+        if (!ok) restorePicError ||= 'Could not restore the picture on this device.';
+      });
+    }
   }
 
   // ---- Card pictures (saved on this device only) ----
@@ -231,8 +241,8 @@
     picError = '';
     try {
       const dataUrl = await renderCardCoverPic(liveCardCover);
-      if (!(await setCardPic(deck.id, picWord, dataUrl))) {
-        picError = 'Could not save the picture on this device.';
+      if (!(await setCardPic(deck.id, picWord, dataUrl, (message) => { picError = message; }))) {
+        picError ||= 'Could not save the picture on this device.';
         return;
       }
       coverOpen = false;
@@ -298,7 +308,8 @@
   }
   async function framed(dataUrl: string) {
     if (!picWord || !deck.id) return;
-    if (!(await setCardPic(deck.id, picWord, dataUrl))) throw new Error('Could not save the picture on this device.');
+    let failure = 'Could not save the picture on this device.';
+    if (!(await setCardPic(deck.id, picWord, dataUrl, (message) => { failure = message; }))) throw new Error(failure);
     cropFile = null;
     sfx.tick();
   }
@@ -360,19 +371,30 @@
     const before = $state.snapshot(deck);
     deck.words = list;
     if (!persist()) { deck = before; return NO_ROOM; }
+    fixedPicError = '';
     void moveFixedPics(deck.id, before.words, list);
     fixing = false;
     sfx.correct();
   }
 
+  let fixedPicError = $state('');
+
   /** Fix rewrites words in place: each rewritten word keeps its card picture; dropped words lose theirs. */
   async function moveFixedPics(id: string, from: readonly string[], to: readonly string[]) {
+    const keep = [...to];
     if (from.length === to.length) {
       for (let i = 0; i < from.length; i++) {
-        if (!sameWord(from[i], to[i]) && !to.some((w) => sameWord(w, from[i]))) await renameCardPic(id, from[i], to[i]);
+        if (sameWord(from[i], to[i]) || to.some((w) => sameWord(w, from[i]))) continue;
+        let failure = '';
+        const moved = await renameCardPic(id, from[i], to[i], (message) => { failure = message; });
+        if (!moved && hasCardPic(id, from[i])) {
+          keep.push(from[i]);
+          if (failure) fixedPicError = failure;
+          else fixedPicError ||= 'Could not move a card picture. The original is still saved on this device.';
+        }
       }
     }
-    await pruneCardPics(id, to);
+    await pruneCardPics(id, keep);
   }
 
   function paste() {
@@ -392,7 +414,7 @@
   </AddMore>
 {:else if fixing && deck.id}
   {@const d = $state.snapshot(deck)}
-  <FixCards name={d.name} cards={d.words} keyOf={(s: string) => s} game={FIX} context={() => ({ request: '', name: d.name, blurb: d.blurb, about: d.about, isPrivate: d.private === true })} others={() => []}
+  <FixCards name={d.name} cards={d.words} keyOf={(s: string) => s} game={FIX} packGame="forehead" packId={d.id} context={() => ({ request: '', name: d.name, blurb: d.blurb, about: d.about, isPrivate: d.private === true })} others={() => []}
     accent="var(--c-forehead)" onsave={fixed} onclose={() => (fixing = false)}>
     {#snippet item(s: string)}<span class="word">{s}</span>{/snippet}
   </FixCards>
@@ -429,6 +451,7 @@
               placeholder={DEFAULT_ICON} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Pack icon" />
           </span>
           <span class="faint hint">Type or paste one emoji or letter; a picture below shows behind it on the pack</span>
+          {#if thumbSaveError && !thumb}<p class="bad" role="alert">{thumbSaveError}</p>{/if}
           <PackThumbPicker game="forehead" packId={deck.id} showPreview={false} pending={pendingThumb} onpending={(u) => (pendingThumb = u)}
             packName={deck.name.trim().replace(/\s+/g, ' ')} packEmoji={deck.emoji} isPrivate={deck.private === true} />
         </div>
@@ -442,6 +465,8 @@
     <!-- Typing words in is this page's main job: the box stays pinned, never folded away. -->
     {#snippet row(toggle)}
       <div class="stack words">
+        {#if fixedPicError}<p class="bad" role="alert">{fixedPicError}</p>{/if}
+        {#if restorePicError}<p class="bad" role="alert">{restorePicError}</p>{/if}
         <div class="head">
           <ListTools key="forehead:words" bind:query bind:sort placeholder="Search words" shown={words.length} total={deck.words.length}>
             {#snippet title()}<h3 id="forehead-words-h">Words <span class="faint n">{deck.words.length}{#if deck.id && !builtin && deck.words.length} · <LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}</span></h3>{/snippet}

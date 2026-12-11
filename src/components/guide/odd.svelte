@@ -83,7 +83,7 @@
     font-family: var(--font-display); font-weight: 900; font-size: 0.8rem; line-height: 1;
   }
   .secret-word {
-    font-family: var(--font-display); font-weight: 800; font-size: 0.86rem;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.76rem, 2.5vw, 0.86rem);
     color: var(--text); line-height: 1.1;
   }
   .secret-card.imposter {
@@ -95,23 +95,25 @@
   }
   .spy { font-size: 1.15rem; line-height: 1; }
   .spy-label {
-    font-family: var(--font-display); font-weight: 900; font-size: 0.8rem;
+    font-family: var(--font-display); font-weight: 900; font-size: clamp(0.72rem, 2.4vw, 0.8rem);
     color: var(--text); line-height: 1.08;
   }
 
   /* Step 2: 1-word clue bubbles */
   .clue-row {
     width: 100%; height: 100%;
-    padding: 8px 12px 8px 36px;
-    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 8px 10px 8px 36px;
+    display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center;
+    gap: clamp(5px, 2vw, 8px);
   }
   .clue-chip {
-    padding: 7px 12px; border-radius: var(--r-pill);
+    max-width: 100%;
+    padding: 5px 10px; border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--c-good) 14%, var(--bg-sunk));
     border: 1.5px solid color-mix(in srgb, var(--c-good) 45%, transparent);
     color: var(--text);
-    font-family: var(--font-display); font-weight: 800; font-size: 0.86rem;
-    line-height: 1.15; white-space: nowrap;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.76rem, 2.6vw, 0.86rem);
+    line-height: 1.15;
     animation: clueStep 3.6s var(--ease-out) infinite;
   }
   .k1 { animation-delay: 0s; }
@@ -126,39 +128,41 @@
   /* Step 3: Vote badges + last-chance kicker */
   .vote-stage {
     width: 100%; height: 100%;
-    padding: 8px 12px 8px 36px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    padding: 8px 10px 8px 36px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   }
   .accuse-row {
-    display: flex; align-items: center; justify-content: center; gap: 8px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(4px, 1.6vw, 8px);
+    max-width: 100%;
   }
   .vote-tag {
-    padding: 4px 9px; border-radius: var(--r-pill);
+    padding: 3px 8px; border-radius: var(--r-pill);
     background: var(--bg-sunk); border: 1.5px solid var(--line-strong);
-    color: var(--text); font-family: var(--font-display); font-weight: 800; font-size: 0.8rem;
-    line-height: 1.15; white-space: nowrap;
+    color: var(--text); font-family: var(--font-display); font-weight: 800; font-size: clamp(0.74rem, 2.4vw, 0.8rem);
+    line-height: 1.15;
   }
   .v1 { animation: pointRight 2.8s ease-in-out infinite; }
   .v2 { animation: pointLeft 2.8s ease-in-out infinite; }
   .suspect {
-    padding: 5px 11px; border-radius: var(--r-pill);
+    padding: 4px 9px; border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--c-bad) 18%, var(--bg-sunk));
     border: 1.5px solid var(--c-bad);
-    display: flex; align-items: center; gap: 5px;
+    display: flex; align-items: center; gap: 4px;
     animation: caughtPop 2.8s ease-in-out infinite;
   }
-  .suspect-icon { font-size: 1rem; line-height: 1; }
+  .suspect-icon { font-size: 0.95rem; line-height: 1; }
   .suspect-x {
-    font-family: var(--font-display); font-weight: 900; font-size: 0.82rem;
+    font-family: var(--font-display); font-weight: 900; font-size: clamp(0.74rem, 2.4vw, 0.82rem);
     color: var(--c-bad); line-height: 1;
   }
   .kicker-pill {
-    padding: 3px 11px; border-radius: var(--r-pill);
+    max-width: 100%;
+    padding: 3px 10px; border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--c-gold) 18%, var(--bg-sunk));
     border: 1.5px solid color-mix(in srgb, var(--c-gold) 55%, transparent);
     color: var(--text);
-    font-family: var(--font-display); font-weight: 800; font-size: 0.8rem;
-    line-height: 1.2; white-space: nowrap;
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(0.74rem, 2.5vw, 0.8rem);
+    line-height: 1.2; text-align: center;
     animation: kickerGlow 2.8s ease-in-out infinite;
   }
 

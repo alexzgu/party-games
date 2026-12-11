@@ -1,4 +1,5 @@
-import { load, save, remove } from '../../lib/storage';
+import { load, save } from '../../lib/storage';
+import { bigStore } from '../../lib/bigStore';
 import { recordPrefs, resolvePref } from '../../lib/prefLearn';
 import { keepGame, loadSaved } from '../../lib/room/saved';
 import { DEFAULT_SETTINGS, DRAW_TIMES, type Game, type Settings } from './logic';
@@ -7,9 +8,10 @@ import type { Drawing } from '../../lib/ink';
 export const loadRoom = () => loadSaved('brawl:host', (x) => x as Game);
 export const loadGame = () => loadRoom().game;
 export const saveGame = (g: Game | null, room: string) => keepGame('brawl:host', g, room);
-export const loadArt = () => load<Record<string, Drawing>>('brawl:art', {});
-export const saveArt = (a: Record<string, Drawing>) => save('brawl:art', a);
-export const clearArt = () => remove('brawl:art');
+const ART = 'brawl:art';
+export const loadArt = async (): Promise<Record<string, Drawing>> => (await bigStore.get<Record<string, Drawing>>(ART)) ?? {};
+export const saveArt = (a: Record<string, Drawing>): Promise<boolean> => bigStore.set(ART, a);
+export const clearArt = (): Promise<void> => bigStore.remove(ART);
 
 export function loadSettings(): Settings {
   const s = load<Partial<Settings>>('brawl:settings', {});

@@ -12,7 +12,6 @@
   import LinkButton from '../../components/LinkButton.svelte';
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
   import { clearThumb, setThumb } from '../../lib/packThumbs.svelte';
-  import { hasKey } from '../../lib/claude';
   import { fixMax } from '../../lib/fixCards';
   import { boardTiles, FIX } from './generate';
   import PinnedPanel from '../../components/PinnedPanel.svelte';
@@ -62,6 +61,9 @@
   let ci = $state(Math.max(0, Math.min(category, (board?.categories.length ?? 1) - 1)));
   let confirm = $state<'' | 'restore' | 'delete' | 'leave' | 'level' | 'category'>('');
   let pendingThumb = $state<string | null>(null);
+  let savedId = $state('');
+  let savingThumb = $state(false);
+  let thumbError = $state('');
 
   const cats = $derived(board?.categories ?? []);
   const len = $derived(board ? edit.levels(board) : 0);
@@ -272,22 +274,35 @@
   const told = $derived(share.shows && !share.isPrivate);
 
   function saveNew() {
-    if (!board) return;
+    if (!board || savedId) return;
     const clean = edit.tidyBoard(board);
     const saved = share.stamp({ ...clean, id: newBoardId(clean.name) });
     // No room: nothing is saved or shared, and the board stays here as it is, still not saved.
     unsaved = !customQuiz.put(saved);
     if (unsaved) return;
-    if (pendingThumb) {
-      const pic = pendingThumb;
-      pendingThumb = null;
-      void setThumb('quiz', saved.id, pic);
-    }
+    savedId = saved.id;
+    confirm = '';
     void share.saved(saved.id); // shared, and so marked, only when its line was on screen and the upload lands; a failed save shares nothing
     saveNewBoard(null);
     pickBoard(saved.id);
     sfx.correct();
-    onsaved(saved.id);
+    if (pendingThumb) void savePicture();
+    else onsaved(saved.id);
+  }
+
+  async function savePicture() {
+    const pic = pendingThumb;
+    if (!savedId || !pic || savingThumb) return;
+    savingThumb = true;
+    let failure = 'Could not save the picture on this device.';
+    const ok = await setThumb('quiz', savedId, pic, (message) => { failure = message; });
+    savingThumb = false;
+    if (!ok) {
+      thumbError = failure;
+      return;
+    }
+    pendingThumb = null;
+    onsaved(savedId);
   }
 
   function discard() {
@@ -307,7 +322,19 @@
   }
 </script>
 
-{#if adding && board}
+{#if savedId}
+  <Screen title="Pack saved" hideBack>
+    {#if savingThumb}
+      <p class="muted" role="status">Saving the picture…</p>
+    {:else}
+      <p class="bad" role="alert">{thumbError}</p>
+    {/if}
+    {#snippet actions()}
+      <Button size="lg" disabled={savingThumb} onclick={savePicture}>Retry picture</Button>
+      <Button size="lg" variant="secondary" disabled={savingThumb} onclick={() => onsaved(savedId)}>Done without picture</Button>
+    {/snippet}
+  </Screen>
+{:else if adding && board}
   {@const b = board}
   <AddMore game="quiz" pack={b} name={b.name} noun="clues" steerHint="e.g. more about the 90s, harder"
     cta={shape === 'category' ? '✨ Conjure a new category' : '✨ Conjure a harder level'}
@@ -331,7 +358,7 @@
   </FactCheck>
 {:else if fixing && board}
   {@const b = board}
-  <FixCards name={b.name} cards={fixing.cards} keyOf={FIX.keyOf} game={FIX}
+  <FixCards name={b.name} cards={fixing.cards} keyOf={FIX.keyOf} game={FIX} packGame="quiz" packId={fresh ? '' : b.id}
     context={() => ({ request: asked?.request ?? '', name: b.name, blurb: b.blurb, about: b.about, source: asked?.source, isPrivate: b.private === true || (fresh && share.isPrivate) || asked?.private === true })}
     initialPicked={fixing.picked} initialProblem={fixing.problem}
     onsave={fixed} onclose={() => (fixing = null)}>
@@ -437,7 +464,7 @@
               </li>
             {/each}
           </ol>
-          <p class="faint small">Easiest at the top, hardest at the bottom.{#if (asked || (!fresh && !builtin)) && hasKey() && board && boardTiles(board).length > 0} · <LinkButton onclick={() => openFix()} tip="Mark clues for Fizzwick to rewrite">🧙 Fix</LinkButton> · <LinkButton onclick={openCheck} tip="Have Fizzwick check clues for mistakes or outdated claims">🔍 Fact-check</LinkButton>{/if}</p>
+          <p class="faint small">Easiest at the top, hardest at the bottom.{#if (asked || (!fresh && !builtin)) && board && boardTiles(board).length > 0} · <LinkButton onclick={() => openFix()} tip="Mark clues for Fizzwick to rewrite">🧙 Fix</LinkButton> · <LinkButton onclick={openCheck} tip="Have Fizzwick check clues for mistakes or outdated claims">🔍 Fact-check</LinkButton>{/if}</p>
         </div>
       {/if}
       {#if changes}<WizardChanges {changes} />{/if}

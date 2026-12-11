@@ -32,7 +32,7 @@ describe('Ask Claude for a board', () => {
       return fakeStream(ANSWER);
     }));
     const seen: number[] = [];
-    const board = await generateBoard({ topic: 'space and snacks', cats: 2, levels: 2, isPrivate: false, onBoard: (b) => seen.push(b.categories.flatMap((c) => c.clues).filter((k) => k.clue).length) });
+    const board = await generateBoard({ topic: 'space and snacks', advanceName: '  ', cats: 2, levels: 2, isPrivate: false, onBoard: (b) => seen.push(b.categories.flatMap((c) => c.clues).filter((k) => k.clue).length) });
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toMatch(/\/v1\/messages/);
     expect(calls[0].body.system).toBe(SYSTEM);
@@ -53,7 +53,7 @@ describe('Ask Claude for a board', () => {
     }));
     const request = 'space and snacks for a crowd that loves sci-fi movies, '.repeat(5).trim();
     const names: string[] = [];
-    const board = await generateBoard({ topic: request, cats: 2, levels: 2, isPrivate: false, onBoard: (b) => names.push(b.name) });
+    const board = await generateBoard({ topic: request, advanceName: '', cats: 2, levels: 2, isPrivate: false, onBoard: (b) => names.push(b.name) });
     expect(sent[0]).toContain(`The player asks for: ${request}`);
     expect(sent[0]).toMatch(/"Name: "/);
     expect(names[0]).toBe('Out of This World');
@@ -62,6 +62,28 @@ describe('Ask Claude for a board', () => {
     expect(board.blurb.length).toBeLessThanOrEqual(80);
     // The request is never its description: it is kept on this phone as what the board is about.
     expect([board.blurb, board.about]).toEqual(['A Big Board pack', request]);
+  });
+  it.each([
+    { start: undefined, expected: 'NASA night' },
+    { start: { name: 'Original board', blurb: 'Source description' }, expected: 'Original board' },
+  ])('keeps "$expected" on the partial draft without asking for a name', async ({ start, expected }) => {
+    settings.apiKey = 'sk-test';
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo, init?: RequestInit) => {
+      prompts.push(JSON.parse(String(init?.body)).messages[0].content);
+      return fakeStream('Name: Model pick\nSpace | 1 | The red planet. | Mars');
+    }));
+    const updates: string[] = [];
+    const board = await generateBoard({
+      topic: 'space', cats: 1, levels: 2, advanceName: '  NASA night  ', start, isPrivate: true,
+      onBoard: (draft) => updates.push(draft.name),
+    });
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).not.toContain(NAME_ASK);
+    expect(updates).toEqual([expected]);
+    expect(board.name).toBe(expected);
+    expect(board.about).toBe('space');
+    expect(board.categories[0].clues.map((tile) => tile.answer)).toEqual(['Mars', '']);
   });
   it('keeps a category whose name starts with "Name-", and makes no sound for the name alone', async () => {
     settings.apiKey = 'sk-test';

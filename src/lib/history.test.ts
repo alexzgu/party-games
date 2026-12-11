@@ -24,3 +24,53 @@ describe('history', () => {
     expect(older.packIds).toBeUndefined();
   });
 });
+
+describe('history at storage quota', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function storage(quota: () => number) {
+    const mem = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => mem.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (value.length > quota()) throw new DOMException('Full', 'QuotaExceededError');
+        mem.set(key, value);
+      },
+    });
+    return mem;
+  }
+
+  const entry = (title: string) => ({ game: 'quick' as const, scores: [], packs: [], title });
+
+  it('strips oldest details first and retains all scores when they fit', () => {
+    let max = Infinity;
+    storage(() => max);
+    record({ ...entry('Old'), details: ['x'.repeat(500)] });
+    record({ ...entry('Middle'), details: ['Keep these'] });
+    max = 450;
+    record({ ...entry('New'), details: ['Keep these too'] });
+    expect(history().map(({ title, details }) => [title, details])).toEqual([
+      ['New', ['Keep these too']], ['Middle', ['Keep these']], ['Old', undefined],
+    ]);
+  });
+
+  it('drops oldest entries only after trying summaries', () => {
+    let max = Infinity;
+    storage(() => max);
+    record({ ...entry('Old'), details: ['x'.repeat(500)] });
+    record({ ...entry('Middle'), details: ['x'.repeat(500)] });
+    max = 250;
+    record({ ...entry('New'), details: ['x'.repeat(500)] });
+    expect(history().map(({ title, details }) => [title, details])).toEqual([
+      ['New', undefined], ['Middle', undefined],
+    ]);
+  });
+
+  it('leaves the exact stored log intact when even the newest summary cannot fit', () => {
+    const mem = storage(() => 250);
+    record({ ...entry('Old'), details: ['Keep me'] });
+    const stored = mem.get('hr:history');
+    record(entry('x'.repeat(500)));
+    expect(mem.get('hr:history')).toBe(stored);
+  });
+});

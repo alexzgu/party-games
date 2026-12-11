@@ -1,7 +1,7 @@
 <script lang="ts">
   import Screen from '../components/Screen.svelte';
   import Button from '../components/Button.svelte';
-  import { clearPrefix } from '../lib/storage';
+  import { bigStore } from '../lib/bigStore';
   import { go } from '../lib/router.svelte';
   import { isChunkError } from '../lib/update';
 
@@ -9,8 +9,12 @@
   let { game, error, reset }: { game: string; error: unknown; reset: () => void } = $props();
   const stale = $derived(isChunkError(error));
 
-  function startFresh() {
-    clearPrefix(game + ':');
+  async function startFresh() {
+    try {
+      if (game === 'brawl') (await import('../games/brawl/host.svelte')).host.close();
+      if (game === 'sketch') (await import('../games/sketch/host.svelte')).host.close();
+    } catch { /* a stale chunk must not prevent clearing saved progress */ }
+    await bigStore.clearPrefix(game + ':');
     go('/' + game, true);
     reset();
   }

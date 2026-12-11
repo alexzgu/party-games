@@ -1,3 +1,4 @@
+import { fakeIdb } from './fakeIdb.test-helper';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isThumbDataUrl, squareCrop, THUMB_MAX_DATA_CHARS, THUMB_PX } from './thumbResize';
 
@@ -41,5 +42,53 @@ describe('packThumbs store', () => {
 
     await clearThumb('forehead', 'movies');
     expect(thumbFor('forehead', 'movies')).toBeUndefined();
+  });
+});
+
+describe('thumbnail IndexedDB recovery', () => {
+  it.each(['onerror', 'onblocked', 'throw'] as const)('does not cache a failed write after open %s', async (failure) => {
+    const db = fakeIdb();
+    db.fault.open = failure;
+    vi.resetModules();
+    const { setThumb, thumbFor } = await import('./packThumbs.svelte');
+    expect(await setThumb('dial', 'custom', SAMPLE_PNG)).toBe(false);
+    expect(thumbFor('dial', 'custom')).toBeUndefined();
+    expect(await setThumb('dial', 'custom', SAMPLE_PNG)).toBe(true);
+    expect(db.open).toHaveBeenCalledTimes(2);
+    expect(db.data('thumbs').get('dial:custom')).toBe(SAMPLE_PNG);
+    if (failure === 'onblocked') expect(db.connections[0].close).toHaveBeenCalledOnce();
+  });
+
+  it('retries cursor reads and reopens on close', async () => {
+    const db = fakeIdb();
+    db.data('thumbs').set('dial:custom', SAMPLE_PNG);
+    db.fault.read = true;
+    vi.resetModules();
+    const { ensureThumbs, setThumb, thumbFor } = await import('./packThumbs.svelte');
+    await ensureThumbs();
+    expect(thumbFor('dial', 'custom')).toBeUndefined();
+    await ensureThumbs();
+    expect(thumbFor('dial', 'custom')).toBe(SAMPLE_PNG);
+    db.connections[0].onclose?.();
+    expect(await setThumb('dial', 'other', SAMPLE_PNG)).toBe(true);
+    expect(db.open).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['request', { name: 'NS_ERROR_DOM_QUOTA_REACHED' }, true],
+    ['transaction', { name: 'QuotaExceededError' }, true],
+    ['throw', { code: 22 }, true],
+    ['request', { name: 'UnknownError' }, false],
+  ] as const)('does not replace a saved thumbnail on %s write failure (%j)', async (source, error, quota) => {
+    const db = fakeIdb();
+    vi.resetModules();
+    const { setThumb, thumbFor } = await import('./packThumbs.svelte');
+    expect(await setThumb('dial', 'custom', SAMPLE_PNG)).toBe(true);
+    db.fault.write = { source, error };
+    const report = vi.fn();
+    expect(await setThumb('dial', 'custom', 'data:image/png;base64,AAAA', report)).toBe(false);
+    expect(thumbFor('dial', 'custom')).toBe(SAMPLE_PNG);
+    expect(db.data('thumbs').get('dial:custom')).toBe(SAMPLE_PNG);
+    expect(report.mock.calls).toEqual(quota ? [['There is no room left on this device to save this picture.']] : []);
   });
 });

@@ -3,7 +3,7 @@
   // current step. Works as a TV/laptop screen and as a phone on the table.
   import { onMount } from 'svelte';
   import { route, go, back } from '../../lib/router.svelte';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { sfx } from '../../lib/sound';
   import HowTo from '../../components/HowTo.svelte';
   import Popup from '../../components/Popup.svelte';
@@ -44,8 +44,7 @@
 
   onMount(() => {
     if (!fixed) host.open();
-    keepAwake(true);
-    return () => keepAwake(false);
+    return holdAwake();
   });
 
 

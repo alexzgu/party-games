@@ -15,21 +15,39 @@
   let tab = $state<HowToTab>(loadHowToTab());
   let Guide = $state.raw<Component | null>(null);
   let failed = $state(false);
+  let visualTab = $state<HTMLButtonElement>();
+  let textTab = $state<HTMLButtonElement>();
+  const id = $props.id();
 
   const gameId = $derived(game ?? gameFromRoute(route.path));
   const hasVisual = $derived(hasVisualGuide(gameId));
 
   function openPopup() {
+    failed = false;
     tab = loadHowToTab();
     open = true;
   }
 
   function pickTab(next: HowToTab) {
     if (next === tab) return;
+    failed = false;
     tab = next;
     saveHowToTab(next);
     sfx.tick();
     haptic.light();
+  }
+
+  function moveTab(e: KeyboardEvent, next: HowToTab) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    pickTab(next);
+    (next === 'visual' ? visualTab : textTab)?.focus();
+  }
+
+  function showFallback() {
+    failed = true;
+    tab = 'text';
+    if (document.activeElement === visualTab) textTab?.focus();
   }
 
   $effect(() => {
@@ -42,15 +60,14 @@
     }
     let cancelled = false;
     Guide = null;
-    failed = false;
     void loadVisualGuide(gameId).then(
       (comp) => {
         if (cancelled) return;
         if (comp) Guide = comp;
-        else failed = true;
+        else showFallback();
       },
       () => {
-        if (!cancelled) failed = true;
+        if (!cancelled) showFallback();
       },
     );
     return () => {
@@ -69,7 +86,12 @@
           class="tab"
           class:on={tab === 'visual'}
           role="tab"
+          id={`${id}-visual`}
+          aria-controls={`${id}-panel`}
           aria-selected={tab === 'visual'}
+          tabindex={tab === 'visual' ? 0 : -1}
+          bind:this={visualTab}
+          onkeydown={(e) => moveTab(e, 'text')}
           onclick={() => pickTab('visual')}
         >
           <span aria-hidden="true">✨</span> Quick look
@@ -79,7 +101,12 @@
           class="tab"
           class:on={tab === 'text'}
           role="tab"
+          id={`${id}-text`}
+          aria-controls={`${id}-panel`}
           aria-selected={tab === 'text'}
+          tabindex={tab === 'text' ? 0 : -1}
+          bind:this={textTab}
+          onkeydown={(e) => moveTab(e, 'visual')}
           onclick={() => pickTab('text')}
         >
           <span aria-hidden="true">📖</span> Full rules
@@ -87,20 +114,33 @@
       </div>
     {/if}
 
-    {#if hasVisual && tab === 'visual' && !failed}
-      <div class="panel" role="tabpanel">
-        {#if Guide}
+    {#if failed}
+      <p class="fallback" role="status">Quick look couldn’t load. Showing Full rules.</p>
+    {/if}
+
+    {#if hasVisual}
+      <div
+        id={`${id}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${id}-${tab}`}
+        tabindex="0"
+        class:rules={tab === 'text'}
+      >
+        {#if tab === 'text'}
+          {@render children()}
+        {:else if Guide}
           <Guide />
         {:else}
-          <div class="loading" aria-label="Loading visual guide">
-            <span class="skel"></span>
-            <span class="skel"></span>
-            <span class="skel"></span>
+          <div class="loading" role="status" aria-busy="true">
+            <span class="loading-copy">Loading visual guide…</span>
+            <span class="skel" aria-hidden="true"></span>
+            <span class="skel" aria-hidden="true"></span>
+            <span class="skel" aria-hidden="true"></span>
           </div>
         {/if}
       </div>
     {:else}
-      <div class="rules" role={hasVisual ? 'tabpanel' : undefined}>{@render children()}</div>
+      <div class="rules">{@render children()}</div>
     {/if}
   </Popup>
 {/if}
@@ -125,6 +165,8 @@
   .tab:active { transform: scale(0.97); }
   .tab.on { background: var(--accent); color: var(--on-accent); }
   .loading { display: flex; flex-direction: column; gap: var(--s-3); }
+  .fallback, .loading-copy { color: var(--text-dim); }
+  .fallback { margin: 0 0 var(--s-3); }
   .skel {
     display: block; height: 112px; border-radius: var(--r-md);
     background: var(--bg-sunk); border: 1.5px solid var(--line);

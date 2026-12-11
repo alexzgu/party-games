@@ -100,6 +100,7 @@
     </div>
     <div class="actions">
       <span class="act fold">Fold</span>
+      <span class="act check">Check</span>
       <span class="act call">Call</span>
       <span class="act raise">Raise</span>
     </div>
@@ -119,7 +120,7 @@
   </div>
 {/snippet}
 
-<GuideSteps {steps} />
+<GuideSteps summary="Combine your two hole cards with five community cards to take the pot." {steps} />
 
 <style>
   .scene {
@@ -158,16 +159,18 @@
 
   /* Step 2: Betting actions + chips */
   .bet-wrap {
+    width: 100%;
+    max-width: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
-    padding-left: 16px;
+    gap: 5px;
+    padding: 4px 10px 4px 36px;
     font-family: var(--font-display);
   }
   .pot-zone {
-    width: 220px;
-    height: 50px;
+    width: min(220px, 100%);
+    height: 44px;
   }
   .chips-svg {
     width: 100%;
@@ -175,10 +178,10 @@
     display: block;
   }
   .chip-l {
-    animation: slideLeft 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    animation: slideLeft 2.8s var(--ease-out) infinite;
   }
   .chip-r {
-    animation: slideRight 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    animation: slideRight 2.8s var(--ease-out) infinite;
   }
   .pot-pile {
     transform-box: fill-box;
@@ -187,15 +190,18 @@
   }
   .actions {
     display: flex;
-    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: clamp(4px, 1.6vw, 7px);
+    max-width: 100%;
   }
   .act {
-    padding: 4px 12px;
+    padding: 3px 9px;
     border-radius: var(--r-pill);
     background: var(--bg-sunk);
     border: 1.5px solid var(--line-strong);
     color: var(--text-dim);
-    font-size: 0.8rem;
+    font-size: clamp(0.74rem, 2.5vw, 0.8rem);
     font-weight: 800;
     line-height: 1.2;
   }
@@ -203,7 +209,7 @@
     color: var(--c-bad);
     border-color: color-mix(in srgb, var(--c-bad) 45%, var(--line));
   }
-  .act.call {
+  .act.check, .act.call {
     color: var(--text);
   }
   .act.raise {
@@ -238,11 +244,12 @@
 
   /* Step 3: Royal flush showdown */
   .showdown-wrap {
+    width: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    padding-left: 14px;
+    padding: 4px 10px 4px 36px;
     font-family: var(--font-display);
   }
   .pot-badge {
@@ -258,11 +265,12 @@
   }
   .royal {
     display: flex;
-    gap: 5px;
+    gap: clamp(3px, 1.4vw, 5px);
+    max-width: 100%;
   }
   .rcard {
-    width: 34px;
-    height: 48px;
+    width: clamp(28px, 8.5vw, 34px);
+    height: 46px;
     border-radius: 7px;
     background: color-mix(in srgb, var(--accent) 16%, var(--bg-sunk));
     border: 1.8px solid var(--accent);
@@ -272,8 +280,8 @@
     align-items: center;
     justify-content: center;
     line-height: 1.05;
-    font-size: 0.84rem;
-    box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 26%, transparent);
+    font-size: clamp(0.76rem, 2.5vw, 0.84rem);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--accent) calc(26% * var(--glow)), transparent);
     animation: waveCard 2.6s ease-in-out infinite;
   }
   .r1 { animation-delay: 0s; }
