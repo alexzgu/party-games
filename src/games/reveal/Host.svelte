@@ -16,23 +16,42 @@
   import { host } from './host.svelte';
   import HostLobby from './HostLobby.svelte';
   import HostStage from './HostStage.svelte';
-  import { active } from './logic';
   import Rules from './Rules.svelte';
+  import { GUESS_MAX } from './state';
   import { hostView, type HostView } from './view';
 
   const fixed = $derived(route.params.get('demo'));
   const game = $derived(host.game);
   const v = $derived<HostView | null>(
-    fixed ? (demo(fixed, false) as HostView) : game ? hostView(game, host.now, host.online) : null,
+    fixed ? (demo(fixed, false) as HostView) : game ? hostView(game, host.now, host.online, host.localPid) : null,
   );
   const code = $derived(fixed ? 'DEMO' : game?.code ?? '');
   const playing = $derived(!!v && v.phase !== 'lobby' && v.phase !== 'over');
+
+  const local = $derived(fixed ? null : host.localView);
+  let guess = $state('');
+
+  $effect(() => {
+    void host.localPid;
+    void local?.round;
+    void local?.phase;
+    guess = '';
+  });
+
+  function submitGuess(event: SubmitEvent) {
+    event.preventDefault();
+    if (local?.phase !== 'reveal' || local.paused || local.you.solved || local.you.isAuthor) return;
+    const text = guess.trim();
+    guess = '';
+    if (text) host.guessLocal(text, local.round);
+  }
 
   let confirm = $state(false);
   let connection = $state(false);
   let showPlayers = $state(false);
   let brokerChanged = $state(0);
-  let kicking = $state<{ pid: string; name: string } | null>(null);
+  let kickingPid = $state<string | null>(null);
+  const kicking = $derived(v?.players.find((p) => p.pid === kickingPid));
 
   function rebroker() {
     brokerChanged++;
@@ -40,8 +59,7 @@
   }
 
   function askKick(pid: string) {
-    const p = game && active(game).find((x) => x.pid === pid);
-    if (p) kicking = p;
+    if (v?.players.some((p) => p.pid === pid)) kickingPid = pid;
   }
 
   $effect(() => {
@@ -91,7 +109,10 @@
         </Button>
         <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
       {/if}
-      {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
+      {#if !fixed && host.localPid && v?.phase !== 'lobby'}
+        <Button size="sm" variant="ghost" onclick={() => { guess = ''; host.leaveLocal(); }}>Step out</Button>
+      {/if}
+      {#if !fixed && v}<NewPhone link={host.link} players={v.players} />{/if}
       <HowTo><Rules /></HowTo>
       {#if v}
         <Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and closes the room' : 'Closes the room'}>Close</Button>
@@ -112,6 +133,21 @@
     {#if v.phase === 'lobby'}
       <HostLobby {v} {code} demo={!!fixed} {brokerChanged} online={fixed ? undefined : host.online} onkick={fixed ? undefined : askKick} onrebroker={rebroker} />
     {:else}
+      {#if local?.phase === 'reveal' && !local.you.isAuthor}
+        <form class="local-guess" onsubmit={submitGuess} inert={local.paused}>
+          {#if !local.you.solved}
+            <input type="password" aria-label="Masked TV guess" placeholder="Your guess" maxlength={GUESS_MAX}
+              autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} bind:value={guess} />
+            <Button size="sm" type="submit" disabled={!guess.trim()}>Guess</Button>
+          {/if}
+          <span role="status">
+            {#if local.you.solved}Correct!
+            {:else if local.you.lastNote === 'close'}Close!
+            {:else if local.you.lastNote === 'miss'}Try again
+            {/if}
+          </span>
+        </form>
+      {/if}
       <HostStage
         {v}
         online={fixed ? undefined : host.online}
@@ -148,10 +184,10 @@
 
 {#if kicking}
   {@const p = kicking}
-  <Popup title="Remove {p.name}?" onclose={() => (kicking = null)}>
+  <Popup title="Remove {p.name}?" onclose={() => (kickingPid = null)}>
     <p>Their phone leaves the game and can’t rejoin this room.</p>
-    <Button variant="danger" onclick={() => { host.kick(p.pid); kicking = null; }}>Remove {p.name}</Button>
-    <Button variant="secondary" onclick={() => (kicking = null)}>Cancel</Button>
+    <Button variant="danger" onclick={() => { host.kick(p.pid); kickingPid = null; }}>Remove {p.name}</Button>
+    <Button variant="secondary" onclick={() => (kickingPid = null)}>Cancel</Button>
   </Popup>
 {/if}
 
@@ -162,7 +198,9 @@
     width: min(100%, 1600px); min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s-2);
     padding: calc(var(--safe-top) + var(--s-2)) calc(var(--safe-right) + var(--s-4)) calc(var(--safe-bottom) + var(--s-3)) calc(var(--safe-left) + var(--s-4));
   }
-  .bar, .where, .controls, .connection { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .bar, .where, .controls, .connection, .local-guess { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .local-guess { justify-content: center; }
+  .local-guess input { width: min(14rem, 60%); }
   .bar { justify-content: space-between; }
   .where span { color: var(--text-dim); }
   .bar .controls { justify-content: flex-end; }

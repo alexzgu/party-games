@@ -2,7 +2,7 @@
 // streamed `Word: one, two, three, four, five` line becomes a card the moment it arrives, kept
 // only when it passes the same rules as every other card (cards.ts) and its word is new.
 import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
-import type { TabooCard, TabooPack } from '../../lib/content';
+import type { TabooCard, TabooPack } from '../../lib/packTypes';
 import { cardId, cardLine, key, parseCards } from './cards';
 import type { ChangeGame } from '../../lib/wizardChange';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';

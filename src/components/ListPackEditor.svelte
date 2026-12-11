@@ -16,7 +16,7 @@
   import { clearThumb } from '../lib/packThumbs.svelte';
   import { fixMax, type FixGame } from '../lib/fixCards';
   import type { SortKey } from '../lib/listing';
-  import type { PackMeta } from '../lib/content';
+  import type { PackMeta } from '../lib/packTypes';
   import { sfx } from '../lib/sound';
   import { withMarksOf } from '../lib/library';
   import type { ShareChoice } from '../lib/shareChoice.svelte';

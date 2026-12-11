@@ -6,7 +6,7 @@
 // screen's packs (its own packs included).
 import { pickOne, quick, slow, type Brain } from '../../lib/room/bots';
 import { doodle } from '../../lib/doodle';
-import { sketchPacks } from '../../lib/content';
+import { sketchPacks } from '../../lib/packs/sketch';
 import type { Drawing } from '../../lib/ink';
 import { pickedOr } from '../../lib/lend';
 import { DEFAULT_SETTINGS } from './core';

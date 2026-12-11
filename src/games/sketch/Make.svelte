@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackMake from '../../components/ListPackMake.svelte';
-  import { sketchPacks } from '../../lib/content';
+  import { sketchPacks } from '../../lib/packs/sketch';
   import { SKETCH_LISTS } from './rules';
   import { FIX, MAKE_RANGE, THEME_CHIPS, WIZARD } from './generate';
 

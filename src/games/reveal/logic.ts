@@ -7,7 +7,7 @@ import * as T from '../../lib/room/table';
 import { isClose, isMatch, normalise } from '../sketch/match';
 import {
   DRAW_MS, DRAW_PROMPTS, FEED_MAX, GUESS_MAX, MAX_PLAYERS, MIN_PLAYERS, NAME_MAX, ROUND_END_MS,
-  newGame, pictureAt, scoredPlayers, stagePoints, type Game, type Phase, type Settings,
+  assignedDrawers, newGame, pictureAt, scoredPlayers, stagePoints, type Game, type Phase, type Settings,
 } from './state';
 
 export * from './state';
@@ -52,26 +52,47 @@ function distinctPrompts(items: readonly PictureItem[]): string[] {
   return [...words.values()];
 }
 
-export function canStart(g: Game, items?: readonly PictureItem[]): boolean {
-  const seats = S.active(g).length;
-  if (g.phase !== 'lobby' || seats < MIN_PLAYERS) return false;
-  if (items === undefined) return true;
-  return g.settings.source === 'draw'
-    ? !items.length || distinctPrompts(items).length >= seats
-    : validItems(items).length >= g.settings.rounds;
+const drawers = (g: Game, localPid?: string | null) => S.active(g).filter((p) => p.pid !== localPid);
+
+/** Shared by the TV lobby and both routes for starting the game. */
+export function startBlock(g: Game, items?: readonly PictureItem[], localPid?: string | null): string | null {
+  if (g.phase !== 'lobby') return 'This game has already started.';
+  const need = MIN_PLAYERS - S.active(g).length;
+  if (need > 0) return `Need ${need} more ${need === 1 ? 'player' : 'players'}`;
+  if (g.settings.source === 'draw') {
+    const count = drawers(g, localPid).length;
+    if (!count) return 'Need at least one drawer on a phone';
+    if (items?.length && distinctPrompts(items).length < count) return 'Not enough distinct drawing prompts';
+  } else if (items !== undefined) {
+    const count = validItems(items).length;
+    if (g.settings.source === 'photos' && !count) return 'Add at least 1 photo to start';
+    if (count < g.settings.rounds) return g.settings.source === 'photos'
+      ? 'Add more photos to start' : 'Pick more decks in Settings';
+  }
+  return null;
+}
+
+export const canStart = (g: Game, items?: readonly PictureItem[], localPid?: string | null): boolean =>
+  startBlock(g, items, localPid) === null;
+
+/** Own-phones rooms may play a shorter photo album without changing the saved settings. */
+export function prepareStart(g: Game, items: readonly PictureItem[]): Game {
+  if (g.settings.source !== 'photos') return g;
+  const rounds = Math.min(g.settings.rounds, validItems(items).length);
+  return rounds > 0 && rounds !== g.settings.rounds ? { ...g, settings: { ...g.settings, rounds } } : g;
 }
 
 /** The host supplies only the selected pictures. This helper never fills from a different deck. */
 export const dealPictures = (items: readonly PictureItem[], rounds: number, seed: number): PictureItem[] =>
   shuffle(validItems(items), seeded(seed)).slice(0, rounds);
 
-export function start(g: Game, items: readonly PictureItem[], now: number): Game {
-  if (!canStart(g, items)) return g;
+export function start(g: Game, items: readonly PictureItem[], now: number, localPid?: string | null): Game {
+  if (!canStart(g, items, localPid)) return g;
   const roster = S.active(g).map((p) => p.pid);
   const base = { ...g, roster };
   if (g.settings.source === 'draw') {
     const offered = shuffle(items.length ? distinctPrompts(items) : DRAW_PROMPTS, seeded(hash(g.id)));
-    const drawPrompts = Object.fromEntries(roster.map((pid, i) => [pid, offered[i]]));
+    const drawPrompts = Object.fromEntries(drawers(g, localPid).map(({ pid }, i) => [pid, offered[i]]));
     return enter({ ...base, drawPrompts, drawWords: Object.values(drawPrompts) }, 'draw', now, DRAW_MS);
   }
   return startPictures(base, items, now);
@@ -96,7 +117,7 @@ function nextRound(g: Game, now: number): Game {
 }
 
 function finishDraw(g: Game, now: number): Game {
-  const pictures = g.roster.flatMap((pid, i): PictureItem[] => Object.hasOwn(g.drawings, pid) ? [{
+  const pictures = g.roster.flatMap((pid, i): PictureItem[] => Object.hasOwn(g.drawPrompts, pid) && Object.hasOwn(g.drawings, pid) ? [{
     id: `drawing-${i + 1}`, answer: g.drawPrompts[pid], authorPid: pid,
     ref: { kind: 'ink', drawing: g.drawings[pid] },
   }] : []);
@@ -106,12 +127,12 @@ function finishDraw(g: Game, now: number): Game {
 }
 
 function drawsDone(g: Game, now: number): Game {
-  const pending = g.roster.some((pid) => S.isActive(g, pid) && !Object.hasOwn(g.drawings, pid));
+  const pending = assignedDrawers(g).some((pid) => !Object.hasOwn(g.drawings, pid));
   return pending ? g : finishDraw(g, now);
 }
 
 export function submitDraw(g: Game, pid: string, drawing: Drawing, now: number): Game {
-  if (g.phase !== 'draw' || g.paused !== null || !g.roster.includes(pid) ||
+  if (g.phase !== 'draw' || g.paused !== null || !Object.hasOwn(g.drawPrompts, pid) ||
     !S.isActive(g, pid) || Object.hasOwn(g.drawings, pid)) return g;
   if (g.deadline !== null && now >= g.deadline) return finishDraw(g, now);
   const validated = readDrawing(drawing, INKS.length);
@@ -166,6 +187,7 @@ export function guess(
   now: number,
   online?: ReadonlySet<string>,
   round?: number,
+  masked = false,
 ): GuessResult {
   if (round !== undefined && round !== g.round) return { game: g, refused: false };
   if (g.phase !== 'reveal' || g.paused !== null || !eligible(g, online).includes(pid) ||
@@ -186,7 +208,7 @@ export function guess(
     }, now, online) };
   }
   const close = answers.some((answer) => isClose(line, answer));
-  const publicText = close ? 'Close!' : containsSecret(g, line) ? '' : line;
+  const publicText = masked ? '' : close ? 'Close!' : containsSecret(g, line) ? '' : line;
   return { refused: false, game: {
     ...g, notes: { ...g.notes, [pid]: close ? 'close' : 'miss' },
     guesses: publicText ? [...g.guesses, { pid, text: publicText, close, at: now }].slice(-FEED_MAX) : g.guesses,

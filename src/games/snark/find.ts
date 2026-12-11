@@ -1,5 +1,6 @@
 // Snark Tank's packs in the shared pack list, and search and sort for a pack's prompts.
-import { customSnark, type SnarkPack } from '../../lib/content';
+import { customSnark } from '../../lib/packs/snark';
+import type { SnarkPack } from '../../lib/packTypes';
 import { matches, sorted, type SortKey } from '../../lib/listing';
 import { counted, packTag, type PackEntry } from '../../lib/packList';
 

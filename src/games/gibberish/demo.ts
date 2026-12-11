@@ -1,5 +1,5 @@
 // Fixed states for screenshots and design review: #/gibberish?demo=<screen>. Never saved.
-import type { GibberishCard } from '../../lib/content';
+import type { GibberishCard } from '../../lib/packTypes';
 import { newGame, type GameState } from './logic';
 
 export const DEMO_CARDS: GibberishCard[] = [

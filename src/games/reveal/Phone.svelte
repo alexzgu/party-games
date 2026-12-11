@@ -13,7 +13,7 @@
   import type { Drawing } from '../../lib/ink';
   import { back, route } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { demo } from './demo';
   import { phaseLabel, progress } from './labels';
   import { hostCmd, phone, refusals, sendDraw, sendGuess } from './player.svelte';
@@ -77,8 +77,7 @@
   });
 
   $effect(() => {
-    keepAwake(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
-    return () => keepAwake(false);
+    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
   });
 
   function submitGuess(e: SubmitEvent) {
@@ -134,6 +133,13 @@
         <Timer left={remaining} total={v.total} paused={v.paused} size={46} />
       </div>
 
+      {#if !fixed && isLeader && v.phase !== 'lobby' && v.phase !== 'over'}
+        <div class="leader-controls">
+          <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>Pause</Button>
+          <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>Skip</Button>
+        </div>
+      {/if}
+
       {#if v.phase === 'lobby'}
         <h2>{v.spectator ? 'Watching the room' : 'You’re in!'}</h2>
         <p class="muted">Watch the shared host screen. The game starts from the host.</p>
@@ -145,7 +151,7 @@
       {:else if v.phase === 'draw'}
         {#if v.spectator}
           <h2>Players are drawing…</h2>
-          <p class="muted">{v.drawnCount} of {v.players.length} drawings submitted.</p>
+          <p class="muted">Drawings submitted · {v.drawnCount}</p>
         {:else if v.drawPrompt && !drawSubmitted}
           <div class="prompt-box">
             <span class="muted">Your secret word</span>
@@ -155,7 +161,7 @@
           <Button size="lg" disabled={!draft.length || v.paused} onclick={submitDrawing}>Submit drawing</Button>
         {:else}
           <h2>Drawing sent!</h2>
-          <p class="muted">Waiting for everyone else to finish ({v.drawnCount} of {v.players.length} ready).</p>
+          <p class="muted">Waiting for everyone else to finish ({v.drawnCount} submitted).</p>
         {/if}
 
       {:else if v.phase === 'reveal'}
@@ -252,7 +258,11 @@
       <div class="paused" role="status">
         <div>
           <h2>Paused</h2>
-          <p>Waiting for the host to resume.</p>
+          {#if !fixed && isLeader}
+            <Button onclick={() => hostCmd('pause')}>Resume</Button>
+          {:else}
+            <p>Waiting for the host to resume.</p>
+          {/if}
         </div>
       </div>
     {/if}
@@ -328,6 +338,7 @@
   .mini-scores li.solved span { color: var(--c-good); font-weight: 700; }
   .mini-scores small { font-size: 0.85rem; }
 
+  .leader-controls { display: flex; gap: var(--s-2); }
   .paused {
     position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center;
     background: color-mix(in srgb, var(--bg) 85%, transparent);

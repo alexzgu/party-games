@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Two packs that share an answer, as built-in packs sometimes do.
 const card = (phrase: string, answer: string) => ({ phrase, answer, hint: '' });
-vi.mock('../../lib/content', () => ({
+vi.mock('../../lib/packs/gibberish', () => ({
   gibberishPacks: () => [
     { id: 'a', name: 'A', blurb: '', cards: [card('Eye Scream', 'Ice Cream'), card('Sand A Claws', 'Santa Claus'), card('Bee Yawn Say', 'Beyoncé')] },
     { id: 'b', name: 'B', blurb: '', cards: [card('I Scream', 'Ice cream'), card('Hair Eye Pot Her', 'Harry Potter')] },

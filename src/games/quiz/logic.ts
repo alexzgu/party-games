@@ -3,7 +3,7 @@
 // sum of the log (plus wrong marks on the clue that is open), so undo is just "drop the last entry".
 import type { HistoryEntry } from '../../lib/history';
 import type { Reseat } from '../../lib/players';
-import type { QuizBoard, QuizCategory } from '../../lib/content';
+import type { QuizBoard, QuizCategory } from '../../lib/packTypes';
 import { emptyTiles, sizeProblem } from './board';
 
 /** One team is a solo player; 20 fills a big room. */

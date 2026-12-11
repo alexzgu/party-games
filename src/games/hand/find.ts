@@ -1,5 +1,6 @@
 // Bad Hand's packs in the shared pack list.
-import { customHand, type HandPack } from '../../lib/content';
+import { customHand } from '../../lib/packs/hand';
+import type { HandPack } from '../../lib/packTypes';
 import { listEntry } from '../../lib/listPack';
 import type { PackEntry } from '../../lib/packList';
 import { HAND_LISTS } from './rules';

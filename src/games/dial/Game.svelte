@@ -13,7 +13,7 @@
   import Win from './Win.svelte';
   import { route, go, back, backHome } from '../../lib/router.svelte';
   import { unlockAudio } from '../../lib/sound';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { drawCard, gamePacks, roomDeck } from './deck';
   import LendAsk from '../../components/room/LendAsk.svelte';
   import { consent, type Ask } from '../../lib/lend';
@@ -22,7 +22,7 @@
   import { demoGame, demoItems } from './demo';
   import { summarize, summarizeEarly } from './summary';
   import { record } from '../../lib/history';
-  import { spectrumPacks } from '../../lib/content';
+  import { spectrumPacks } from '../../lib/packs/dial';
   import {
     beginRound, callSide, lockIn, markRevealed, newGame, nextTurn, redraw, rematch, setClue, setGuess, showTeam,
     type Config, type Game,
@@ -43,8 +43,7 @@
   }
 
   $effect(() => {
-    keepAwake(!!game && sub !== 'make');
-    return () => keepAwake(false);
+    if (!!game && sub !== 'make') return holdAwake();
   });
 
   let unlocked = false;

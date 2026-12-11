@@ -3,7 +3,7 @@
 // Classic's when none of the picks exists. When they are too few for a whole game in this room,
 // other packs would lend, a whole pack at a time (src/lib/lend.ts), but only once the host says
 // yes. Pure.
-import type { SketchPack } from '../../lib/content';
+import type { SketchPack } from '../../lib/packTypes';
 import { ask, count, lenders, pickedOr, type Ask } from '../../lib/lend';
 import { DEFAULT_SETTINGS, MAX_PLAYERS, type Settings } from './core';
 

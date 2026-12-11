@@ -6,7 +6,7 @@
 import { morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
 import { packBlock, packText } from '../../lib/packText';
-import type { QuizBoard } from '../../lib/content';
+import type { QuizBoard } from '../../lib/packTypes';
 import * as edit from './board';
 import { givesAway, key, SYSTEM } from './generate';
 import { parseStreamLine, type StreamClue } from './parse';

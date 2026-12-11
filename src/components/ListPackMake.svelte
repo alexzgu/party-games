@@ -18,7 +18,7 @@
   import { PackName } from '../lib/packName.svelte';
   import { remakeAsk, remakeMade, remakeChange, remakeName, remakeOpen, sourceBlock } from '../lib/remake';
   import { route as here } from '../lib/router.svelte';
-  import { slugify, type PackMeta } from '../lib/content';
+  import { slugify, type PackMeta } from '../lib/packTypes';
   import { hasKey, WANTS } from '../lib/claude';
   import { sfx } from '../lib/sound';
   import { ShareChoice } from '../lib/shareChoice.svelte';

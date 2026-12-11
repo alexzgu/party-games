@@ -1,7 +1,7 @@
 // Deals prompts from the chosen packs. Each pack keeps its own "already seen" history, so
 // switching pack combinations never resets what a group has already played.
 import { makeBag } from '../../lib/bag';
-import { quickPacks } from '../../lib/content';
+import { quickPacks } from '../../lib/packs/quick';
 import { promptKey } from './logic';
 
 /** How many draws to spend looking for a prompt not yet dealt this game before giving up. */

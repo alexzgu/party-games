@@ -184,3 +184,35 @@ it('advertises MIN_PLAYERS–MAX_PLAYERS in app.config.ts', () => {
   const info = GAMES.find((g) => g.id === 'reveal')!;
   expect(info.players).toContain(`${L.MIN_PLAYERS}–${L.MAX_PLAYERS}`);
 });
+
+describe('guess-only TV seat', () => {
+  it('needs two players but only enough distinct prompts for the phone drawers', () => {
+    const items = photos.slice(0, 1);
+    expect(L.canStart(room('draw', 1), items, 'a')).toBe(false);
+    expect(L.canStart(room('draw', 2), items)).toBe(false);
+    expect(L.canStart(room('draw', 2), items, 'a')).toBe(true);
+    expect(L.canStart(room('draw'), [items[0], { ...items[0], id: 'duplicate' }], 'a')).toBe(false);
+    let g = L.start(room('draw', 2), items, 0, 'a');
+    expect(g.roster).toEqual(['a', 'b']);
+    expect(g.drawPrompts).toEqual({ b: items[0].answer });
+    expect(L.submitDraw(g, 'a', ink, 1)).toBe(g);
+    g = L.submitDraw(g, 'b', ink, 2);
+    expect(g.phase).toBe('reveal');
+    expect(L.guess(g, 'b', items[0].answer, 3).refused).toBe(true);
+    g = L.guess(g, 'a', items[0].answer, 4).game;
+    expect(g).toMatchObject({ phase: 'roundEnd', solved: { a: { points: 550 } } });
+  });
+
+  it('waits only for phone drawers, even if the TV seat steps out', () => {
+    let g = L.start(room('draw'), [], 0, 'a');
+    expect(Object.keys(g.drawPrompts)).toEqual(['b', 'c']);
+    expect(L.tick(g, L.DRAW_MS)).toMatchObject({ phase: 'over', items: [] });
+    g = L.submitDraw(g, 'b', ink, 1);
+    expect(g.phase).toBe('draw');
+    g = L.leave(g, 'a', 2);
+    expect(g.phase).toBe('draw');
+    g = L.submitDraw(g, 'c', ink, 3);
+    expect(g.phase).toBe('reveal');
+    expect(L.guess(g, 'a', L.pictureAt(g)!.answer, 4).refused).toBe(true);
+  });
+});

@@ -1,7 +1,8 @@
 // Deals a round's word from Heads Down.'s packs. Each pack keeps its own "already seen" bag on
 // this phone, under this game's own keys, so Heads Down.'s own rotation is never touched.
 import { makeBag } from '../../lib/bag';
-import { wordDecks, type WordDeck } from '../../lib/content';
+import { wordDecks } from '../../lib/packs/forehead';
+import type { WordDeck } from '../../lib/packTypes';
 import { wordKey, type Secret } from './logic';
 
 /** How many draws to spend looking for a word not yet dealt this game before giving up. */

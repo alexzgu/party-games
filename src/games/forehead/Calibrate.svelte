@@ -9,7 +9,7 @@
   import { back } from '../../lib/router.svelte';
   import { SteadyDetector } from '../../lib/tilt';
   import { GestureCatcher, thresholdsFrom, tooSmall, type Direction, type Gesture } from '../../lib/calibration';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { calibration, saveCalibration, clearCalibration } from './calibration.svelte';
   import { foreheadAxis, motion, onGravity, claimMotion, enterPlayMode, exitPlayMode, type MotionClaim } from './sensors.svelte';
   import { unlockVoice, say, hush, tone } from './voice';
@@ -32,6 +32,7 @@
   let unhook: (() => void) | null = null;
   /** This screen's motion stream; a Start still waiting on the iOS prompt checks it is still current. */
   let claim: MotionClaim | null = null;
+  let releaseAwake: (() => void) | undefined;
 
   const downs = $derived(kept.filter((g) => g.dir === 'down').length);
   const ups = $derived(kept.filter((g) => g.dir === 'up').length);
@@ -42,7 +43,7 @@
     claim = mine; // an older Start still waiting on the prompt now sees it is stale
     unlockVoice();
     enterPlayMode();
-    keepAwake(true);
+    releaseAwake ??= holdAwake();
     denied = false;
     noMotion = '';
     const ok = await mine.ready;
@@ -106,7 +107,8 @@
     claim = null;
     hush();
     exitPlayMode();
-    keepAwake(false);
+    releaseAwake?.();
+    releaseAwake = undefined;
   }
 
   /** What is still missing before Done can save, in plain words, or '' when there is enough. */

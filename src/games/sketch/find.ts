@@ -1,5 +1,6 @@
 // Sketchy's packs in the shared pack list.
-import { customSketch, type SketchPack } from '../../lib/content';
+import { customSketch } from '../../lib/packs/sketch';
+import type { SketchPack } from '../../lib/packTypes';
 import { listEntry } from '../../lib/listPack';
 import type { PackEntry } from '../../lib/packList';
 import type { Mode } from './core';

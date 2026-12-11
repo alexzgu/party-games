@@ -8,7 +8,7 @@
   import Players from './Players.svelte';
   import PackList from '../../components/PackList.svelte';
   import { packEntry } from './find';
-  import { gibberishPacks } from '../../lib/content';
+  import { gibberishPacks } from '../../lib/packs/gibberish';
   import { keptPicks } from '../../lib/lend';
   import { unlockAudio } from '../../lib/sound';
   import { loadPlayers, loadSetup, savePlayers, saveSetup } from './store';

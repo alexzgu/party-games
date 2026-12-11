@@ -5,7 +5,8 @@
   import { sfx } from '../../lib/sound';
   import { haptic } from '../../lib/haptics';
   import { hasKey } from '../../lib/claude';
-  import { customDecks, wordDecks, type WordDeck } from '../../lib/content';
+  import { customDecks, wordDecks } from '../../lib/packs/forehead';
+  import type { WordDeck } from '../../lib/packTypes';
   import { mergeOnTop } from '../../lib/addMore';
   import { NO_ROOM } from '../../lib/packfile';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';

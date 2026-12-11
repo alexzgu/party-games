@@ -1,5 +1,6 @@
 // Big Board's boards in the shared pack list: a board matches on its name, blurb, categories or clues.
-import { customQuiz, type QuizBoard } from '../../lib/content';
+import { customQuiz } from '../../lib/packs/quiz';
+import type { QuizBoard } from '../../lib/packTypes';
 import { counted, packTag, type PackEntry } from '../../lib/packList';
 import { emptyTiles } from './board';
 

@@ -3,7 +3,7 @@
 // `boardChange`). While he writes, the new board is only shown (`show`); the stored unsaved board
 // (`store`) stays the whole board from before until the change has finished, so a reload
 // mid-change finds it untouched. The board's name follows every pack name's rule (PackName).
-import type { QuizBoard } from '../../lib/content';
+import type { QuizBoard } from '../../lib/packTypes';
 import { afterRun } from '../../lib/library';
 import { viaPass } from '../../lib/claude';
 import { PackName, type NameSnapshot } from '../../lib/packName.svelte';

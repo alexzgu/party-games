@@ -1,6 +1,6 @@
 // Pure round logic: what was shown, the score, fixing mis-tilts, and dealing words.
 import { makeBag } from '../../lib/bag';
-import type { WordDeck } from '../../lib/content';
+import type { WordDeck } from '../../lib/packTypes';
 
 export interface Shown { word: string; ok: boolean; packId?: string }
 export type Phase = 'ready' | 'play' | 'results';

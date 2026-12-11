@@ -1,7 +1,8 @@
 // Deals spectrum cards from the chosen packs without repeats across games: each pack keeps
 // its own "seen" list, so changing the pack selection never wipes another pack's history.
 import { makeBag } from '../../lib/bag';
-import { spectrumPacks, type Spectrum, type SpectrumPack } from '../../lib/content';
+import { spectrumPacks } from '../../lib/packs/dial';
+import type { Spectrum, SpectrumPack } from '../../lib/packTypes';
 import { ask, lenders, pickedOr, type Ask } from '../../lib/lend';
 import { cardId } from './state';
 

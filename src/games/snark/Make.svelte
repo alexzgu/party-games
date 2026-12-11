@@ -18,7 +18,8 @@
   import { PackName } from '../../lib/packName.svelte';
   import { remakeAsk, remakeMade, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
-  import { customSnark, slugify, snarkPacks } from '../../lib/content';
+  import { customSnark, snarkPacks } from '../../lib/packs/snark';
+  import { slugify } from '../../lib/packTypes';
   import { NO_ROOM } from '../../lib/packfile';
   import { hasKey, WANTS } from '../../lib/claude';
   import { sfx } from '../../lib/sound';

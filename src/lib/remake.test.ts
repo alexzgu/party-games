@@ -1,3 +1,4 @@
+import './content';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { exactly } from './cap';
 import { GAMES, type PackGameId } from '../app.config';
@@ -10,12 +11,39 @@ import { WIZARD as RATHER, MAKE_RANGE as RATHER_RANGE } from '../games/rather/ge
 import { generateCards as tabooCards, SYSTEM as TABOO_SYSTEM } from '../games/taboo/generate';
 import { generateBoard, SYSTEM as QUIZ_SYSTEM } from '../games/quiz/generate';
 import { NAME_ASK } from './wizardAsk';
-import type { SketchPack, TabooPack, WordDeck } from './content';
+import type { SketchPack, TabooPack, WordDeck } from './packTypes';
 
 const cartoons: RemakeSource = {
   game: 'forehead',
   pack: { id: 'cartoons-2000s', name: '2000s Cartoons', emoji: '📺', blurb: 'Saturday mornings, 2000–2009', words: ['SpongeBob', 'Danny Phantom', 'Kim Possible'] } satisfies WordDeck,
 };
+
+it('uses built-in metadata before loading only the requested game’s packs', async () => {
+  vi.resetModules();
+  const { builtinsNow, ensureBuiltins } = await import('./packs/builtins');
+  const { customSpectra } = await import('./packs/stores');
+  expect(customSpectra.isBuiltin('classic')).toBe(true);
+  expect(customSpectra.isBuiltin('deep')).toBe(true); // Another pack in the same JSON file.
+  expect(customSpectra.names()).toContain('Classic');
+  expect(() => customSpectra.builtins()).toThrow('built-in dial packs not loaded');
+  await ensureBuiltins('toString'); // Unknown, including inherited object keys.
+  await ensureBuiltins('dial');
+  expect(customSpectra.original('deep')?.id).toBe('deep');
+  expect((await import('./packs/dial')).customSpectra).toBe(customSpectra);
+  expect(() => builtinsNow('forehead')).toThrow('built-in forehead packs not loaded');
+});
+
+it('falls back when a remake source is unloaded and finds it after loading', async () => {
+  vi.resetModules();
+  const { ensureBuiltins, hasBuiltins } = await import('./packs/builtins');
+  const { remakeFrom } = await import('./remake');
+  const params = new URLSearchParams('from=quick&pack=classic');
+
+  expect(hasBuiltins('quick')).toBe(false);
+  expect(remakeFrom(params, 'dial')).toBeNull();
+  await ensureBuiltins('quick');
+  expect(remakeFrom(params, 'dial')).toMatchObject({ game: 'quick', pack: { id: 'classic' } });
+});
 
 /** Every request body sent while `run` goes, as parsed JSON. */
 async function sent(run: () => Promise<unknown>): Promise<{ system: string; messages: { content: string }[] }[]> {

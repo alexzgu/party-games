@@ -9,10 +9,13 @@
 // nothing on the phone uses yet, so an import never overwrites a pack and never comes in marked shared.
 import { APP, gameName, GAMES, RETIRED_GAMES, type PackGameId } from '../app.config';
 import {
-  customBrawl, customDecks, customGibberish, customHand, customQuick, customQuiz, customLikely, customRather, customSketch, customSnark, customSpectra, customTaboo, customTrivia, slugify,
-  type BrawlPack, type GibberishCard, type HandPack, type SketchPack, type GibberishPack, type QuickPack, type QuizBoard, type QuizCategory, type RatherPack, type SnarkPack, type TriviaPack, type LikelyPack,
-  type Spectrum, type SpectrumPack, type TabooCard, type TabooPack, type WordDeck, madeFromRequest, neutralDescription, type Marks,
-} from './content';
+  customBrawl, customDecks, customGibberish, customHand, customQuick, customQuiz, customLikely, customRather, customSketch, customSnark, customSpectra, customTaboo, customTrivia,
+} from './packs/stores';
+import { slugify, madeFromRequest, neutralDescription } from './packTypes';
+import type {
+  BrawlPack, GibberishCard, HandPack, SketchPack, GibberishPack, QuickPack, QuizBoard, QuizCategory, RatherPack, SnarkPack, TriviaPack, LikelyPack,
+  Spectrum, SpectrumPack, TabooCard, TabooPack, WordDeck, Marks,
+} from './packTypes';
 import { MAX_ITEM_CHARS, MAX_WORDS_PER_ITEM } from '../games/forehead/words';
 import { DEFAULT_ICON, oneIcon } from './icon';
 import { parsePair } from '../games/dial/generate';

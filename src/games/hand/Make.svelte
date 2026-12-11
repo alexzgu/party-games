@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackMake from '../../components/ListPackMake.svelte';
-  import { handPacks } from '../../lib/content';
+  import { handPacks } from '../../lib/packs/hand';
   import { cardList, HAND_LISTS } from './rules';
   import { FIX, MAKE_RANGE, THEME_CHIPS, WIZARD } from './generate';
 

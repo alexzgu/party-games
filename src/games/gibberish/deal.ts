@@ -1,7 +1,8 @@
 // Deals cards from the chosen packs. Each pack keeps its own "already seen" history, so
 // switching pack combinations never resets what a group has already played.
 import { makeBag } from '../../lib/bag';
-import { gibberishPacks, type GibberishCard } from '../../lib/content';
+import { gibberishPacks } from '../../lib/packs/gibberish';
+import type { GibberishCard } from '../../lib/packTypes';
 import { answerKey } from './parse';
 
 const cardId = (c: GibberishCard) => (c.phrase + '|' + c.answer).toLowerCase();

@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackEditor from '../../components/ListPackEditor.svelte';
-  import { customSketch, sketchPacks } from '../../lib/content';
+  import { customSketch, sketchPacks } from '../../lib/packs/sketch';
   import { SKETCH_LISTS } from './rules';
   import { FIX, MORE_RANGE, WIZARD } from './generate';
 

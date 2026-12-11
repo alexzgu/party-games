@@ -11,8 +11,10 @@
   import { brokerSetting } from '../../lib/room/broker';
   import { joinLink } from '../../lib/room/look';
   import { go } from '../../lib/router.svelte';
+  import { joinName } from '../../lib/username';
+  import { prepareStart, startBlock } from './logic';
   import { host, itemsFor } from './host.svelte';
-  import { DEFAULT_SETTINGS, MAX_PLAYERS, MIN_PLAYERS } from './state';
+  import { DEFAULT_SETTINGS, MAX_PLAYERS, NAME_MAX } from './state';
   import type { HostView } from './view';
 
   let { v, code, demo, brokerChanged, online, onkick, onrebroker }: {
@@ -31,10 +33,14 @@
     void albums.list;
     return itemsFor(s);
   });
-  const need = $derived(Math.max(0, MIN_PLAYERS - v.players.length));
-  const photosEmpty = $derived(s.source === 'photos' && items.length < 1);
-  const builtinShort = $derived(s.source === 'builtin' && items.length < s.rounds);
-  const cannotStart = $derived(need > 0 || photosEmpty || builtinShort);
+  const blocked = $derived(host.game ? startBlock(prepareStart(host.game, items), items, host.localPid) : null);
+  const photosEmpty = $derived(s.source === 'photos' && items.length === 0);
+  let seatName = $state('');
+  let joinError = $state('');
+  function joinLocal(event: SubmitEvent) {
+    event.preventDefault();
+    joinError = host.joinLocal(joinName(NAME_MAX, seatName)) ?? '';
+  }
 
   const sourceLine = $derived.by(() => {
     if (s.source === 'draw') return 'Draw & Reveal';
@@ -64,6 +70,20 @@
       <p class="empty muted">Waiting for players. Scan the code or type it on the join screen.</p>
     {/if}
     {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} />{/if}
+    {#if !demo}
+      {#if host.localPid}
+        <div class="summary">
+          <span>You’re playing on this screen. In Draw & Reveal, you only guess.</span>
+          <Button size="sm" variant="secondary" onclick={() => host.leaveLocal()}>Step out</Button>
+        </div>
+      {:else}
+        <form class="summary" onsubmit={joinLocal}>
+          <input aria-label="TV player name" placeholder="Player name (optional)" maxlength={NAME_MAX} bind:value={seatName} />
+          <Button size="sm" variant="secondary" type="submit" disabled={v.players.length >= MAX_PLAYERS}>Play on this screen</Button>
+        </form>
+        {#if joinError}<p role="status">{joinError}</p>{/if}
+      {/if}
+    {/if}
     <div class="summary">
       <span>{summary}</span>
       <Button size="sm" variant="secondary" onclick={() => go('/reveal/settings')} tip="Choose picture source, reveal style, rounds and pace">Settings</Button>
@@ -78,18 +98,10 @@
       size="lg"
       players={v.players}
       {online}
-      disabled={cannotStart}
+      disabled={blocked !== null}
       onstart={() => { if (!demo) host.start(); }}
     >
-      {#if need > 0}
-        Need {need} more {need === 1 ? 'player' : 'players'}
-      {:else if photosEmpty}
-        Add at least 1 photo to start
-      {:else if builtinShort}
-        Pick more decks in Settings
-      {:else}
-        Start with {v.players.length} players
-      {/if}
+      {blocked ?? `Start with ${v.players.length} players`}
     </StartButton>
     <ConnectionLink onchange={onrebroker} />
   </section>
@@ -105,6 +117,8 @@
     display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
     padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--bg-sunk); color: var(--text-dim);
   }
+  form.summary { flex-wrap: wrap; }
+  form input { min-width: 0; max-width: 100%; }
   .photo-warn { color: var(--bad-ink); font-weight: 600; }
   @media (max-width: 760px) { .lobby { grid-template-columns: 1fr; } }
 </style>

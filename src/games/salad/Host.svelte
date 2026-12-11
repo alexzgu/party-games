@@ -18,7 +18,7 @@
   import { holdAwake } from '../../lib/wakelock';
   import { sfx } from '../../lib/sound';
   import { host, packNames } from './host.svelte';
-  import { awayWords, playerView } from './view';
+  import { awayWords, publicView } from './view';
   import { demoHost } from './demo';
   import Rules from './Rules.svelte';
   import HostLobby from './HostLobby.svelte';
@@ -32,7 +32,7 @@
   const game = $derived(fixed?.game ?? host.game);
   const online = $derived(fixed?.online ?? host.online);
   const now = $derived(fixed?.now ?? host.now);
-  const view = $derived(game && playerView(game, '', now));
+  const view = $derived(game && publicView(game, '', now));
   const presenter = $derived(view?.players.find((p) => p.pid === view?.presenter));
   const selectedPacks = $derived(game ? packNames(game.packIds) : []);
   const playing = $derived(!!game && game.phase !== 'lobby' && game.phase !== 'over');

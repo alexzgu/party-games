@@ -11,7 +11,7 @@
   import { setupPicks } from './store';
   import { sfx, unlockAudio } from '../../lib/sound';
   import { haptic } from '../../lib/haptics';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { record } from '../../lib/history';
   import * as rules from './logic';
   import type { GameState } from './logic';
@@ -32,8 +32,7 @@
   let error = $state('');
 
   onMount(() => {
-    keepAwake(true);
-    return () => keepAwake(false);
+    return holdAwake();
   });
 
   function show() {

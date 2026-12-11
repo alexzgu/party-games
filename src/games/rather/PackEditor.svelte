@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackEditor from '../../components/ListPackEditor.svelte';
-  import { customRather, ratherPacks } from '../../lib/content';
+  import { customRather, ratherPacks } from '../../lib/packs/rather';
   import { RATHER_LISTS } from './rules';
   import { FIX, MORE_RANGE, WIZARD } from './generate';
 

@@ -3,7 +3,8 @@
 // none of the picks exists). When the picks are too few for a whole game in this room, other
 // packs would lend the kind that is short, a whole pack at a time (src/lib/lend.ts), but only
 // once the host says yes. Pure.
-import { dedupe, type SnarkFinal, type SnarkPack } from '../../lib/content';
+import { dedupe } from '../../lib/packTypes';
+import type { SnarkFinal, SnarkPack } from '../../lib/packTypes';
 import { ask, count, lenders, pickedOr, type Ask } from '../../lib/lend';
 import { DEFAULT_SETTINGS, MAX_PLAYERS, type Settings } from './logic';
 

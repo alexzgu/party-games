@@ -2,7 +2,7 @@
 // question before Start and Start itself: the picked packs' titles (Classic's when none of the
 // picks exists). When they are too few for a whole game in this room, other packs would lend,
 // a whole pack at a time (src/lib/lend.ts), but only once the host says yes.
-import type { BrawlPack } from '../../lib/content';
+import type { BrawlPack } from '../../lib/packTypes';
 import { ask, count, lenders, pickedOr, type Ask } from '../../lib/lend';
 import { DEFAULT_SETTINGS, MAX_PLAYERS } from './logic';
 import { titleKey } from './rules';

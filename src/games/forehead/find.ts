@@ -1,5 +1,6 @@
 // Heads Down.'s decks in the shared pack list, and search and order for a deck's word list.
-import { customDecks, type WordDeck } from '../../lib/content';
+import { customDecks } from '../../lib/packs/forehead';
+import type { WordDeck } from '../../lib/packTypes';
 import { matches, sorted, type SortKey } from '../../lib/listing';
 import { counted, packTag, type PackEntry } from '../../lib/packList';
 

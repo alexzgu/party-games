@@ -1,7 +1,8 @@
 // Heads Down's saved state: setup choices, the round in progress (survives reloads) and the
 // scores of this sitting so the group can compare.
 import { load, save, remove } from '../../lib/storage';
-import { wordDecks, type WordDeck } from '../../lib/content';
+import { wordDecks } from '../../lib/packs/forehead';
+import type { WordDeck } from '../../lib/packTypes';
 import { resolvePref } from '../../lib/prefLearn';
 import { isValidSeconds, ROUND_LENGTHS, type Round } from './round';
 

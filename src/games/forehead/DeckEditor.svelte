@@ -36,7 +36,9 @@
   import { shareWaitNow } from '../../lib/shareWait';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import type { SortKey } from '../../lib/listing';
-  import { customDecks, dedupe, slugify, wordDecks, type WordDeck } from '../../lib/content';
+  import { customDecks, wordDecks } from '../../lib/packs/forehead';
+  import { dedupe, slugify } from '../../lib/packTypes';
+  import type { WordDeck } from '../../lib/packTypes';
   import { back, go } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
   import { prefs, savePrefs } from './state.svelte';

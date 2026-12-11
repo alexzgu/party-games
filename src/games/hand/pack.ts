@@ -3,7 +3,7 @@
 // picks exists). When the picks alone would stall the game (no prompt to read, or too few answers
 // for every hand of ten), other packs would lend the kind that is short, a whole pack at a time
 // (src/lib/lend.ts), but only once the host says yes.
-import type { HandPack } from '../../lib/content';
+import type { HandPack } from '../../lib/packTypes';
 import { ask, count, lenders, pickedOr, type Ask } from '../../lib/lend';
 import { DEFAULT_SETTINGS, HAND, MAX_PLAYERS } from './state';
 import type { Content } from './round';

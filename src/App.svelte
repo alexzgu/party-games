@@ -41,6 +41,16 @@
 
   const segment = $derived(route.path.split('/').filter(Boolean)[0] ?? '');
 
+  const remakeFromGame = $derived(route.params.get('from'));
+
+  function openGame(game: string, from: string | null) {
+    const page = games[game]();
+    if (!from) return page;
+    // Remake makers read their source synchronously when they mount.
+    const source = import('./lib/packs/builtins').then((b) => b.ensureBuiltins(from)).catch(() => {});
+    return Promise.all([page, source]).then(([mod]) => mod);
+  }
+
   // An invite link (#/join/<key>): the key is stored and wiped from the address bar at once,
   // then a short page says whether it worked, until its button or any other page closes it.
   let invite = $state<'ok' | 'broken' | null>(null);
@@ -93,9 +103,11 @@
   </svelte:boundary>
 {:else if games[segment]}
   <svelte:boundary>
-    {#await games[segment]() then mod}
-      <mod.default />
-    {/await}
+    {#key remakeFromGame}
+      {#await openGame(segment, remakeFromGame) then mod}
+        <mod.default />
+      {/await}
+    {/key}
     {#snippet failed(error, reset)}
       <Crashed game={segment} {error} {reset} />
     {/snippet}

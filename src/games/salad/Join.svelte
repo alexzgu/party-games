@@ -9,6 +9,7 @@
   import { CODE_LENGTH, cleanCode } from '../../lib/room/code';
   import { joinName } from '../../lib/username';
   import { unlockAudio } from '../../lib/sound';
+  import { SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
   import { NAME_MAX } from './protocol';
   import Rules from './Rules.svelte';
 
@@ -19,7 +20,7 @@
 
   let code = $state(untrack(() => cleanCode(initialCode)));
   // The phone's username, or after a refused join what was typed for it, so it can be fixed.
-  let name = $state(untrack(() => joinName(NAME_MAX, stopped ? initialName : '')));
+  let name = $state(untrack(() => joinName(NAME_MAX, stopped && initialName !== SPECTATOR_JOIN_NAME ? initialName : '')));
   const ready = $derived(code.length === CODE_LENGTH && !!name.trim());
 
   function join(e: SubmitEvent) {
@@ -47,6 +48,8 @@
     </label>
     <p class="muted">Scanning the host’s QR code fills in the room code.</p>
     <Button type="submit" size="lg" disabled={!ready}>Join</Button>
+    <Button variant="secondary" disabled={code.length !== CODE_LENGTH}
+      onclick={() => { unlockAudio(); onjoin(code, SPECTATOR_JOIN_NAME); }}>Watch as spectator</Button>
   </form>
 
   <ConnectionLink />

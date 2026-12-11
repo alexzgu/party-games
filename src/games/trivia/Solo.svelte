@@ -6,10 +6,10 @@
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
   import Confetti from '../../components/room/Confetti.svelte';
-  import { triviaPacks } from '../../lib/content';
+  import { triviaPacks } from '../../lib/packs/trivia';
   import { back, go } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { CATEGORY_MS, type Choice } from './logic';
   import { roomQuestions } from './pack';
   import { current, shown, SOLO_COUNT, soloLeft, soloNext, soloPick, soloStart, soloTick, type Solo } from './solo';
@@ -57,8 +57,7 @@
     return () => clearInterval(t);
   });
   $effect(() => {
-    keepAwake(true);
-    return () => keepAwake(false);
+    return holdAwake();
   });
 
   function pick(c: Choice) {

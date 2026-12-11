@@ -1,8 +1,8 @@
 // Turns Claude's "Phrase | Answer | Category" lines into cards, dropping anything that
 // would make a bad card: headers, missing parts, or a phrase that gives the answer away.
-import type { GibberishCard } from '../../lib/content';
+import type { GibberishCard } from '../../lib/packTypes';
 import { dropNumberCells, pastedLines } from '../../lib/paste';
-import type { GibberishPack } from '../../lib/content';
+import type { GibberishPack } from '../../lib/packTypes';
 import type { PackLines } from '../../lib/packLines';
 
 const FILLER = new Set(['a', 'an', 'the', 'of', 'and', 'in', 'on', 'to', 'for', 'at', 'by', 'or']);

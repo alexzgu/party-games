@@ -1,7 +1,8 @@
 // Deals cards from the chosen packs without repeats across games: each pack keeps its own
 // "seen" list (lib/bag), so changing the selection never wipes another pack's history.
 import { makeBag } from '../../lib/bag';
-import { tabooPacks, type TabooCard } from '../../lib/content';
+import { tabooPacks } from '../../lib/packs/taboo';
+import type { TabooCard } from '../../lib/packTypes';
 import { cardId } from './cards';
 
 /** Index chosen with probability proportional to its weight; `r` in [0, 1). */

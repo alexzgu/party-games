@@ -5,7 +5,7 @@ import { left } from '../../lib/room/table';
 import { hintPlaces, shape } from '../sketch/hint';
 import { containsSecret } from './logic';
 import {
-  DRAW_MS, ROUND_END_MS, pictureAt, scoredPlayers,
+  DRAW_MS, ROUND_END_MS, assignedDrawers, pictureAt, scoredPlayers,
   type Game, type Note, type PublicGuess, type ScoredPlayer, type Solve,
 } from './state';
 
@@ -41,10 +41,14 @@ export type HostView = PhoneView & {
   roundSeed: number;
   paused: boolean;
   stageAt: number | null;
+  drawerPids: string[];
   drawnPids: string[];
 };
 
-export type ViewOpts = { spectator?: boolean; spectators?: number; online?: ReadonlySet<string> };
+export type ViewOpts = { spectator?: boolean; spectators?: number; online?: ReadonlySet<string>; localPid?: string | null };
+
+export const phoneLeader = (g: Game, online?: ReadonlySet<string>, localPid?: string | null) =>
+  leaderPid(g.players.filter((p) => p.pid !== localPid), g.kicked, undefined, online);
 
 export function phoneView(g: Game, now: number, pid?: string, opts?: ViewOpts): PhoneView {
   const item = pictureAt(g);
@@ -59,7 +63,7 @@ export function phoneView(g: Game, now: number, pid?: string, opts?: ViewOpts): 
   const total = g.phase === 'draw' ? DRAW_MS
     : g.phase === 'reveal' ? g.settings.stepSec * 1000
     : g.phase === 'roundEnd' ? ROUND_END_MS : 0;
-  const hostPid = leaderPid(g.players, g.kicked, undefined, opts?.online);
+  const hostPid = phoneLeader(g, opts?.online, opts?.localPid);
   const base: Summary = {
     at: g.at,
     left: remaining,
@@ -102,7 +106,9 @@ export function phoneView(g: Game, now: number, pid?: string, opts?: ViewOpts): 
   }
 }
 
-export function hostView(g: Game, now: number, online?: ReadonlySet<string>): HostView {
-  return { ...phoneView(g, now, undefined, { online }), picture: pictureAt(g), style: g.settings.style,
-    roundSeed: g.roundSeed, paused: g.paused !== null, stageAt: g.stageAt, drawnPids: Object.keys(g.drawings) };
+export function hostView(g: Game, now: number, online?: ReadonlySet<string>, localPid?: string | null): HostView {
+  const drawerPids = assignedDrawers(g);
+  return { ...phoneView(g, now, undefined, { online, localPid }), picture: pictureAt(g), style: g.settings.style,
+    roundSeed: g.roundSeed, paused: g.paused !== null, stageAt: g.stageAt, drawerPids,
+    drawnPids: drawerPids.filter((pid) => Object.hasOwn(g.drawings, pid)) };
 }

@@ -12,9 +12,9 @@
   import TapToFinish from './TapToFinish.svelte';
   import { route, back, backHome } from '../../lib/router.svelte';
   import { sfx, unlockAudio } from '../../lib/sound';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { record } from '../../lib/history';
-  import { tabooPacks } from '../../lib/content';
+  import { tabooPacks } from '../../lib/packs/taboo';
   import { drawCard } from './deck';
   import { clearGame, loadConfig, loadGame, saveGame } from './persist';
   import { demoGame } from './demo';
@@ -41,8 +41,7 @@
   }
 
   $effect(() => {
-    keepAwake(!!game && sub === '');
-    return () => keepAwake(false);
+    if (!!game && sub === '') return holdAwake();
   });
 
   let unlocked = false;

@@ -13,7 +13,7 @@
   // The shared screen during play, made to read from across a room: the prompt, then the
   // answers, the judge's spotlight, the winner and the end.
   let { v, online, onnext, onagain, onclose }: {
-    v: View; online?: ReadonlySet<string>; onnext: () => void; onagain: () => void; onclose: () => void;
+    v: View; online?: ReadonlySet<string>; onnext?: () => void; onagain?: () => void; onclose?: () => void;
   } = $props();
   const name = $derived(nameIn(v));
   const judge = $derived(v.judge ? name(v.judge) : '');
@@ -51,17 +51,17 @@
         <Answers prompt={v.prompt} answers={v.answers} {name} size="lg" />
       {/if}
     {:else if v.phase === 'reveal' && v.prompt && v.answers && won}
-      {@render head(`${name(won.by ?? '')} ${won.by === 'house' ? 'wins' : 'wins the point'}`,
+      {@render head(won.by ? `${name(won.by)} ${won.by === 'house' ? 'wins' : 'wins the point'}` : 'Winning answer',
         v.answers.length === 1 ? 'The only answer this round.' : v.voted ? 'Picked by the room’s vote.' : `Picked by ${judge}.`)}
       <div class="center pop-in"><PromptCard prompt={v.prompt} answers={won.texts} size="xl" /></div>
       {#if v.answers.length > 1}<Answers prompt={v.prompt} answers={v.answers} winner={v.winner} votes={v.votes} {name} size="lg" />{/if}
-      <div class="next"><Button size="lg" onclick={onnext}>Next</Button></div>
+      {#if onnext}<div class="next"><Button size="lg" onclick={onnext}>Next</Button></div>{/if}
     {:else if v.phase === 'over'}
       <Standings {v} {name} size="lg" />
-      <div class="next">
+      {#if onagain && onclose}<div class="next">
         <Button size="lg" onclick={onagain} tip="Back to the lobby with the same players, scores at zero">Lobby</Button>
         <Button size="lg" variant="secondary" onclick={onclose} tip="Sends every phone back to the start, after asking">Close</Button>
-      </div>
+      </div>{/if}
     {/if}
   </TapToFinish>
 </main>

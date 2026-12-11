@@ -8,7 +8,7 @@
   import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import BoardPreview from './BoardPreview.svelte';
-  import type { QuizBoard } from '../../lib/content';
+  import type { QuizBoard } from '../../lib/packTypes';
   import { hasKey, viaPass, WANTS } from '../../lib/claude';
   import { afterRun } from '../../lib/library';
   import MagicWords from '../../components/MagicWords.svelte';

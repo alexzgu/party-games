@@ -7,7 +7,7 @@
   import { sfx, unlockAudio } from '../../lib/sound';
   import { haptic } from '../../lib/haptics';
   import { record } from '../../lib/history';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import Button from '../../components/Button.svelte';
   import Rules from './Rules.svelte';
   import { BONUS_POINTS, SPEEDS, type Dir, type Game, type Settings, type Speed } from './state';
@@ -381,8 +381,7 @@
 
   // Keep the screen awake during an active run.
   $effect(() => {
-    keepAwake(playing);
-    return () => keepAwake(false);
+    if (playing) return holdAwake();
   });
 </script>
 

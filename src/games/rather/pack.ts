@@ -1,6 +1,6 @@
 // Would You Rather's questions for a room or the one-phone mode: only the picked packs', read as
 // they are now, shuffled, one per question (the same choices in either order are one question).
-import type { RatherPack } from '../../lib/content';
+import type { RatherPack } from '../../lib/packTypes';
 import { shuffle } from '../../lib/random';
 import { ratherKey } from './rules';
 import { DEFAULT_SETTINGS } from './state';

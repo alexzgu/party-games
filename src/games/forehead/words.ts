@@ -1,7 +1,7 @@
 // Cleaning for generated lines: Claude is asked for bare Title Case items, one per line,
 // but a stray bullet, number, quote or chatty preface must never reach a card.
 import { firstCell, pastedLines } from '../../lib/paste';
-import type { WordDeck } from '../../lib/content';
+import type { WordDeck } from '../../lib/packTypes';
 import type { PackLines } from '../../lib/packLines';
 
 export const MAX_WORDS_PER_ITEM = 4;

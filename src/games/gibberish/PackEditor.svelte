@@ -23,7 +23,8 @@
   import { tick } from 'svelte';
   import { cardMatches, findCards } from './find';
   import type { SortKey } from '../../lib/listing';
-  import { customGibberish, gibberishPacks, type GibberishCard, type GibberishPack } from '../../lib/content';
+  import { customGibberish, gibberishPacks } from '../../lib/packs/gibberish';
+  import type { GibberishCard, GibberishPack } from '../../lib/packTypes';
   import { sfx } from '../../lib/sound';
 
   // One pack, every card listed: rename, add, edit, delete. Every change saves at once. Editing

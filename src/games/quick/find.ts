@@ -1,5 +1,6 @@
 // Brain Freeze's packs in the shared pack list, and search and sort for a pack's prompts.
-import { customQuick, type QuickPack } from '../../lib/content';
+import { customQuick } from '../../lib/packs/quick';
+import type { QuickPack } from '../../lib/packTypes';
 import { matches, sorted, type SortKey } from '../../lib/listing';
 import { counted, packTag, type PackEntry } from '../../lib/packList';
 

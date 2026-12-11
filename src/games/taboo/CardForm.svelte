@@ -2,7 +2,7 @@
   // One card's fields: the word and its five banned words. Checked with the same rules as the
   // built-in packs (cards.ts) when saved; `onsave` may refuse it with a reason (e.g. a repeat).
   import Button from '../../components/Button.svelte';
-  import type { TabooCard } from '../../lib/content';
+  import type { TabooCard } from '../../lib/packTypes';
   import { BANNED_COUNT, cardProblems, clean, draftOf, tidy, type CardDraft } from './cards';
 
   let { card, submit, onsave, oncancel, ondelete, focusId, draft = $bindable() }: {

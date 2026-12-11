@@ -5,7 +5,7 @@
 // each game's own duplicate check reads every pack.
 import {
   customBrawl, customDecks, customGibberish, customHand, customLikely, customQuick, customQuiz, customRather, customSketch, customSnark, customSpectra, customTaboo, customTrivia,
-} from './content';
+} from './packs/stores';
 import { packText } from './packText';
 
 /** Every store of the player's packs, for every game with packs of its own. */

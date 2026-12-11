@@ -27,12 +27,12 @@
       <div class="draw-head">
         <div>
           <h2>Draw your secret word!</h2>
-          <p class="muted">{v.drawnPids.length} of {v.players.length} drawings submitted</p>
+          <p class="muted">{v.drawnPids.length} of {v.drawerPids.length} drawings submitted</p>
         </div>
         <Timer left={v.left} total={v.total} paused={v.paused} size={76} />
       </div>
       <ul class="draw-roster">
-        {#each v.players as p, i (p.pid)}
+        {#each v.players.filter((p) => v.drawerPids.includes(p.pid)) as p, i (p.pid)}
           {@const done = v.drawnPids.includes(p.pid)}
           {@const away = online ? !online.has(p.pid) : false}
           <li class:done>

@@ -10,7 +10,7 @@
   import Players from './Players.svelte';
   import { rulesSummary } from './rulesSummary';
   import { deckEntry } from '../forehead/find';
-  import { wordDecks } from '../../lib/content';
+  import { wordDecks } from '../../lib/packs/forehead';
   import { defaultPicks } from './deal';
   import { keptPicks } from '../../lib/lend';
   import { unlockAudio } from '../../lib/sound';

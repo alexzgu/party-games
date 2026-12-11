@@ -23,7 +23,7 @@
   const game = $derived(host.game);
   const v = $derived(fixed ? demo(fixed, false) : game ? view(game, host.now) : null);
   const code = $derived(fixed ? 'HNDZ' : game?.code ?? '');
-  const skipLabel = $derived(({ answer: 'End answering', judge: 'Let the room vote', vote: 'End voting', reveal: 'Next' } as Record<string, string>)[v?.phase ?? ''] ?? '');
+  const skipLabel = $derived(({ answer: 'End answering', judge: 'Switch to room vote', vote: 'End voting', reveal: 'Next' } as Record<string, string>)[v?.phase ?? ''] ?? '');
   const playing = $derived(!!v && v.phase !== 'lobby' && v.phase !== 'over');
   let confirm = $state(false);
   let connection = $state(false);

@@ -1,5 +1,5 @@
 // Demonstrate both sides by running the same room logic with fixed players and a fixed clock.
-import { saladPacks } from '../../lib/content';
+import { saladPacks } from '../../lib/packs/salad';
 import type { Link } from '../../lib/room/phone-link.svelte';
 import * as L from './logic';
 import type { Action } from './protocol';

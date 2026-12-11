@@ -1,5 +1,6 @@
 // Inn Co Hear Ant's packs in the shared pack list, and search and sort for a pack's cards.
-import { customGibberish, type GibberishCard, type GibberishPack } from '../../lib/content';
+import { customGibberish } from '../../lib/packs/gibberish';
+import type { GibberishCard, GibberishPack } from '../../lib/packTypes';
 import { matches, sorted, type SortKey } from '../../lib/listing';
 import { counted, packTag, type PackEntry } from '../../lib/packList';
 

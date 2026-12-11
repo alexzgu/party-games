@@ -4,7 +4,7 @@
 // to every Snark pack on the phone; anything else is dropped before anyone sees it.
 import { headLines, packBlock, packText } from '../../lib/packText';
 import { aboutOf, inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
-import type { SnarkPack } from '../../lib/content';
+import type { SnarkPack } from '../../lib/packTypes';
 import { ANSWER_MAX, LINE_MAX, LINES_EACH } from './logic';
 import { MAX_PROMPT_CHARS } from './prompts';
 import { itemKey, missingStock, packTexts, promptKey, type SnarkItem, type Stock } from './pack';

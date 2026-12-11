@@ -9,7 +9,7 @@
   import JoinRoom from '../../components/room/JoinRoom.svelte';
   import LobbySeats from '../../components/room/LobbySeats.svelte';
   import { back, route } from '../../lib/router.svelte';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { demo } from './demo';
   import { MIN_PLAYERS, NAME_MAX } from './logic';
   import { hostCmd, phone, refusals, sendGrab, sendPass } from './player.svelte';
@@ -24,7 +24,7 @@
   const remaining = $derived(fixed ? v?.left ?? null : phone.left(now));
   let leaving = $state(false);
   const pid = $derived(fixed ? '1' : phone.me?.pid ?? '');
-  const isHost = $derived(!fixed && !!v && !v.spectator && !!pid && v.hostPid === pid);
+  const isHost = $derived(!fixed && phone.link === 'live' && !!v && !v.spectator && !!pid && v.hostPid === pid);
   const playing = $derived(!!v && (v.phase === 'passing' || v.phase === 'grab' || v.phase === 'result'));
 
   $effect(() => {
@@ -43,8 +43,7 @@
   });
 
   $effect(() => {
-    keepAwake(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
-    return () => keepAwake(false);
+    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
   });
 
   const skipLabel = $derived(v?.phase === 'passing' ? 'Force pass' : v?.phase === 'grab' ? 'End grab' : 'Next round');

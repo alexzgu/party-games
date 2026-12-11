@@ -1,6 +1,6 @@
 // Most Likely To's prompts for a room or the one-phone mode: only the picked packs', read as they
 // are now, shuffled, one per prompt.
-import type { LikelyPack } from '../../lib/content';
+import type { LikelyPack } from '../../lib/packTypes';
 import { pickedOr } from '../../lib/lend';
 import { shuffle } from '../../lib/random';
 import { likelyKey } from './rules';

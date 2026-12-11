@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackEditor from '../../components/ListPackEditor.svelte';
-  import { customTrivia, triviaPacks } from '../../lib/content';
+  import { customTrivia, triviaPacks } from '../../lib/packs/trivia';
   import { TRIVIA_LISTS } from './rules';
   import { FIX, MORE_RANGE, WIZARD } from './generate';
 

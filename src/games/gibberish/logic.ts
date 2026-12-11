@@ -1,6 +1,6 @@
 // Pure game rules for Inn Co Hear Ant: every step takes a state and returns the next one,
 // so the screens stay thin and each step can be saved and unit-tested.
-import type { GibberishCard } from '../../lib/content';
+import type { GibberishCard } from '../../lib/packTypes';
 import type { HistoryEntry } from '../../lib/history';
 import { answerKey } from './parse';
 import { nextKept, type Reseat } from '../../lib/players';

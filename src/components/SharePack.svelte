@@ -28,7 +28,7 @@
   import ShareLine from './ShareLine.svelte';
   import { hasKey } from '../lib/claude';
   import { canShare, cleanDescription, failureWords, hasPass, neutralDescription, shareByHand, shareFailure, shareProblem, shareStatusNow } from '../lib/library';
-  import { madeFromRequest } from '../lib/content';
+  import { madeFromRequest } from '../lib/packTypes';
   import { NO_ROOM, ownPack, packPayload, setPackPrivate, type AnyPack } from '../lib/packfile';
   import { editorChoice } from '../lib/shareChoice.svelte';
   import { FINISH_EDITING, waitNote, type ShareWait } from '../lib/shareWait';

@@ -9,9 +9,9 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import HowTo from '../../components/HowTo.svelte';
-  import { likelyPacks } from '../../lib/content';
+  import { likelyPacks } from '../../lib/packs/likely';
   import { back, go } from '../../lib/router.svelte';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { likelyKey } from './rules';
   import { roomPrompts } from './pack';
   import { loadSettings } from './store';
@@ -31,8 +31,7 @@
   const done = $derived(reading.i >= reading.order.length);
   $effect(() => { kept = { ...reading }; });
   $effect(() => {
-    keepAwake(true);
-    return () => keepAwake(false);
+    return holdAwake();
   });
 
   const move = (by: number) => { reading.i = Math.max(0, Math.min(reading.order.length, reading.i + by)); };

@@ -7,7 +7,7 @@
   import RulesCard from '../../components/RulesCard.svelte';
   import { settingsSummary } from './settingsSummary';
   import { packEntry } from './find';
-  import { snarkPacks } from '../../lib/content';
+  import { snarkPacks } from '../../lib/packs/snark';
   import { ANSWER_CHOICES, DEFAULT_SETTINGS, MIN_PLAYERS, VOTE_CHOICES, present, type FinalStyle } from './logic';
   import { roomPrompts } from './room';
   import { keptPicks, nameList } from '../../lib/lend';

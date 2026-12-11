@@ -23,7 +23,8 @@
   import { tick } from 'svelte';
   import { findPrompts } from './find';
   import { matches, type SortKey } from '../../lib/listing';
-  import { customQuick, quickPacks, type QuickPack } from '../../lib/content';
+  import { customQuick, quickPacks } from '../../lib/packs/quick';
+  import type { QuickPack } from '../../lib/packTypes';
   import { sfx } from '../../lib/sound';
 
   // One pack, every prompt listed: rename, add, edit, delete. Every change saves at once. Editing

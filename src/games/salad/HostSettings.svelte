@@ -3,7 +3,7 @@
   import Button from '../../components/Button.svelte';
   import ListTools from '../../components/ListTools.svelte';
   import Segmented from '../../components/Segmented.svelte';
-  import { saladPacks } from '../../lib/content';
+  import { saladPacks } from '../../lib/packs/salad';
   import { matches, sorted, type SortKey } from '../../lib/listing';
   import { back } from '../../lib/router.svelte';
   import { host } from './host.svelte';

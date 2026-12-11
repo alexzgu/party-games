@@ -1,5 +1,6 @@
 // Most Likely To's packs in the shared pack list.
-import { customLikely, type LikelyPack } from '../../lib/content';
+import { customLikely } from '../../lib/packs/likely';
+import type { LikelyPack } from '../../lib/packTypes';
 import { listEntry } from '../../lib/listPack';
 import type { PackEntry } from '../../lib/packList';
 import { LIKELY_LISTS } from './rules';

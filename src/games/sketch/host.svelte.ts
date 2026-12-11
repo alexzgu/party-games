@@ -2,7 +2,7 @@
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
 import { seatIn } from '../../lib/room/seats';
-import { sketchPacks } from '../../lib/content';
+import { sketchPacks } from '../../lib/packs/sketch';
 import { record } from '../../lib/history';
 import { Bots, isBot } from '../../lib/room/bots';
 import { sketchBrain } from './bot';

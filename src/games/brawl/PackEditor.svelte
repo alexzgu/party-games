@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackEditor from '../../components/ListPackEditor.svelte';
-  import { brawlPacks, customBrawl } from '../../lib/content';
+  import { brawlPacks, customBrawl } from '../../lib/packs/brawl';
   import { BRAWL_LISTS } from './rules';
   import { FIX, MORE_RANGE, WIZARD } from './generate';
 

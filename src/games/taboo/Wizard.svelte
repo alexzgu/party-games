@@ -14,7 +14,7 @@
   import { PackName } from '../../lib/packName.svelte';
   import { remakeAsk, remakeChange, remakeName, sourceBlock, type RemakeSource as Source } from '../../lib/remake';
   import { hasKey, WANTS } from '../../lib/claude';
-  import type { TabooCard } from '../../lib/content';
+  import type { TabooCard } from '../../lib/packTypes';
   import { sfx } from '../../lib/sound';
   import { cardId } from './cards';
   import { ShareChoice } from '../../lib/shareChoice.svelte';

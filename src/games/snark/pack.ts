@@ -1,7 +1,7 @@
 // A Snark pack's prompts, stock answers and finals changed together: the pack editor, the
 // wizard's kept items and "Fill in stock answers" all go through here, so a stock answer always
 // belongs to one of the pack's own prompts (moved when its prompt is reworded, gone with it).
-import type { SnarkFinal, SnarkPack } from '../../lib/content';
+import type { SnarkFinal, SnarkPack } from '../../lib/packTypes';
 
 /** How two prompts are compared: lower case, spaces collapsed. */
 export const promptKey = (q: string): string => q.trim().toLowerCase().replace(/\s+/g, ' ');

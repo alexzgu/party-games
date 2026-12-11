@@ -7,6 +7,7 @@
     "dev": "vite --host",
     "build": "vite build",
     "check:entry": "node scripts/check-entry.mjs",
+    "check:chunks": "node scripts/check-chunks.mjs",
     "preview": "vite preview --host",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "worker:check": "tsc -p worker/tsconfig.json",

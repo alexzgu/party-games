@@ -10,7 +10,7 @@ import { playerView } from './view';
 import { readToHost } from './protocol';
 import { loadRoom, loadSettings, saveGame, saveSettings } from './store';
 import { gameRecord } from './record';
-import { snarkPacks } from '../../lib/content';
+import { snarkPacks } from '../../lib/packs/snark';
 import { consent, stillAsked } from '../../lib/lend';
 import { lending, pools, poolNames, roomPrompts, type RoomPrompts } from './room';
 import { drawFinals, drawPrompts } from './deal';

@@ -17,7 +17,8 @@
   import PinnedPanel from '../../components/PinnedPanel.svelte';
   import { addClues, moreClues, moreShapes, type MoreShape } from './more';
   import type { StreamClue } from './parse';
-  import { customQuiz, quizBoards, type QuizBoard } from '../../lib/content';
+  import { customQuiz, quizBoards } from '../../lib/packs/quiz';
+  import type { QuizBoard } from '../../lib/packTypes';
   import { sfx } from '../../lib/sound';
   import * as edit from './board';
   import { loadNewAsk, loadNewBoard, newBoardId, pickBoard, saveNewAsk, saveNewBoard } from './store';

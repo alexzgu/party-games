@@ -9,9 +9,9 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import HowTo from '../../components/HowTo.svelte';
-  import { ratherPacks } from '../../lib/content';
+  import { ratherPacks } from '../../lib/packs/rather';
   import { back, go } from '../../lib/router.svelte';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { ratherKey } from './rules';
   import { roomQuestions } from './pack';
   import { loadSettings } from './store';
@@ -32,8 +32,7 @@
   const done = $derived(reading.i >= reading.order.length);
   $effect(() => { kept = { ...reading }; });
   $effect(() => {
-    keepAwake(true);
-    return () => keepAwake(false);
+    return holdAwake();
   });
 
   const move = (by: number) => { reading.i = Math.max(0, Math.min(reading.order.length, reading.i + by)); };

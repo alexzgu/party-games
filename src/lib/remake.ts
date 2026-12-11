@@ -8,6 +8,7 @@ import { GAMES, gameName, type PackGameId } from '../app.config';
 import { aboutOf, within } from './addMore';
 import type { PickOption } from './gamePicker';
 import type { PackLines } from './packLines';
+import { hasBuiltins } from './packs/builtins';
 import { builtinPacks, freshPackName, savedPacks, type AnyPack } from './packfile';
 import { askedFor, BLURB_MAX, cleanRequest, NAME_MAX, wizardMade } from './wizardAsk';
 import type { ChangeGame } from './wizardChange';
@@ -56,7 +57,8 @@ export function remakeFrom(params: URLSearchParams, to: PackGameId): RemakeSourc
   const game = params.get('from') ?? '';
   const id = params.get('pack') ?? '';
   if (!remakeable(game) || game === to || !id) return null;
-  const pack = savedPacks(game).find((p) => p.id === id) ?? builtinPacks(game).find((p) => p.id === id);
+  const pack = savedPacks(game).find((p) => p.id === id)
+    ?? (hasBuiltins(game) ? builtinPacks(game).find((p) => p.id === id) : undefined);
   return pack ? { game, pack } : null;
 }
 

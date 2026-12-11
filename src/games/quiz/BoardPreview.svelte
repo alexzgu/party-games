@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { QuizBoard } from '../../lib/content';
+  import type { QuizBoard } from '../../lib/packTypes';
 
   // A small picture of a board while Claude writes it: categories across, levels down, each tile
   // lighting up with its answer the moment its clue arrives.

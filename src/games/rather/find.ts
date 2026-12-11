@@ -1,5 +1,6 @@
 // Would You Rather's packs in the shared pack list.
-import { customRather, type RatherPack } from '../../lib/content';
+import { customRather } from '../../lib/packs/rather';
+import type { RatherPack } from '../../lib/packTypes';
 import { listEntry } from '../../lib/listPack';
 import type { PackEntry } from '../../lib/packList';
 import { RATHER_LISTS } from './rules';

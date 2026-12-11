@@ -1,14 +1,15 @@
+import { isSpectatorJoin, leaderPid } from '../../lib/room/roles';
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
 import { seatIn } from '../../lib/room/seats';
-import { handPacks } from '../../lib/content';
+import { handPacks } from '../../lib/packs/hand';
 import { record } from '../../lib/history';
 import { consent, stillAsked } from '../../lib/lend';
 import { Bots, isBot } from '../../lib/room/bots';
 import { handBrain } from './bot';
 import { filled } from './cards';
 import * as L from './logic';
-import { view } from './view';
+import { spectatorView, view } from './view';
 import { readToHost, type ToHost } from './protocol';
 import * as store from './store';
 import { deal, roomCards, type RoomCards } from './pack';
@@ -16,7 +17,11 @@ import { deal, roomCards, type RoomCards } from './pack';
 /** The room's cards for `players` players: the picks', and the packs that would lend when they would stall (pack.ts). */
 export const content = (ids: string[], players: number): RoomCards => roomCards(handPacks(), ids, players);
 
+const MAX_SPECTATORS = 16;
+
 class Session {
+  private readonly spectators = new Set<string>();
+  private sentOnline?: ReadonlySet<string>;
   game = $state.raw<L.Game | null>(null);
   now = $state(Date.now());
   /** The question about lending packs the host said yes to in this room (its key), or ''. */
@@ -27,22 +32,54 @@ class Session {
   private lastSkip = -Infinity;
   readonly link = new HostLink('hand', {
     hello: (pid, name, online) => {
-      if (!this.game) return { error: 'This room is closed.' };
-      const joined = L.join(this.game, pid, name, online);
+      const g = this.game;
+      if (!g) return { error: 'This room is closed.' };
+      if (isSpectatorJoin(name)) {
+        if (pid === L.HOUSE || isBot(pid) || pid in Object.prototype || g.players.some((p) => p.pid === pid) || g.kicked.includes(pid) || g.left.includes(pid)) {
+          return { error: 'That seat already belongs to a player.' };
+        }
+        if (!this.spectators.has(pid) && this.spectators.size >= MAX_SPECTATORS) {
+          return { error: 'Too many spectators.' };
+        }
+        return {
+          pid,
+          name: 'Spectator',
+          fresh: !this.spectators.has(pid),
+          then: () => {
+            this.spectators.add(pid);
+            this.broadcast();
+          },
+        };
+      }
+      const joined = L.join(g, pid, name, online);
       if (joined.error !== undefined) return { error: joined.error };
-      return { ...seatIn(this.game.players, joined), then: () => {
-        if (joined.game === this.game) this.send(joined.pid);
-        else this.commit(joined.game);
-      } };
+      return {
+        ...seatIn(g.players, joined),
+        then: () => {
+          this.spectators.delete(joined.pid);
+          if (joined.game === this.game) this.broadcast();
+          else this.commit(joined.game);
+        },
+      };
     },
     message: (pid, raw) => this.receive(pid, raw),
-    known: (pid) => !!this.game && (this.game.players.some((p) => p.pid === pid) || this.game.kicked.includes(pid) || this.game.left.includes(pid)),
+    known: (pid) =>
+      this.spectators.has(pid) ||
+      (!!this.game && (
+        this.game.players.some((p) => p.pid === pid) ||
+        this.game.kicked.includes(pid) ||
+        this.game.left.includes(pid)
+      )),
     left: (pid) => {
+      if (this.spectators.delete(pid)) {
+        this.broadcast();
+        return;
+      }
       if (!this.game) return;
       this.commit(L.leave(this.game, pid));
       this.tick();
     },
-    vacant: () => this.game?.phase === 'lobby' && this.game.players.every((p) => isBot(p.pid)),
+    vacant: () => this.game?.phase === 'lobby' && !this.spectators.size && this.game.players.every((p) => isBot(p.pid)),
     move: (code) => this.commit({ ...this.game!, code }),
   });
 
@@ -68,11 +105,27 @@ class Session {
     this.timer = setInterval(() => this.tick(), 250);
   }
 
-  private send(pid: string) {
-    if (this.game) this.link.send(pid, { t: 'view', v: view(this.game, Date.now(), pid) });
+  private leader(g: L.Game) {
+    return leaderPid(g.players, [...g.kicked, ...g.left], (pid) => pid === L.HOUSE || isBot(pid), this.online);
   }
 
-  private apply(g: L.Game, pid: string, m: ToHost): L.Game {
+  private send(pid: string) {
+    const g = this.game;
+    if (!g) return;
+    const spectator = this.spectators.has(pid);
+    const v = spectator ? spectatorView(g, Date.now()) : view(g, Date.now(), pid);
+    const hostPid = this.leader(g);
+    this.link.send(pid, { t: 'view', v: { ...v, spectator, spectators: this.spectators.size, hostPid,
+      confirmPacks: pid === hostPid && !!this.asked } });
+  }
+
+  private broadcast() {
+    this.sentOnline = this.online;
+    for (const pid of this.spectators) if (!this.online.has(pid)) this.spectators.delete(pid);
+    for (const pid of this.link.pids()) this.send(pid);
+  }
+
+  private apply(g: L.Game, pid: string, m: Exclude<ToHost, { t: 'host' }>): L.Game {
     const now = Date.now();
     switch (m.t) {
       case 'play': return L.play(g, pid, m.at, m.cards, m.texts);
@@ -84,8 +137,21 @@ class Session {
   }
 
   private receive(pid: string, raw: unknown) {
+    if (!this.online.has(pid) || this.spectators.has(pid)) return;
     const m = readToHost(raw);
-    if (!m || !this.game) return;
+    if (!m || !this.game || !L.isActive(this.game, pid)) return;
+    const g = this.game;
+    if (m.t === 'host') {
+      if (m.at !== g.at || pid !== this.leader(g)) return;
+      if (g.phase === 'lobby' && m.cmd === 'start') this.start();
+      else if (g.phase === 'over' && m.cmd === 'rematch') this.rematch();
+      else if (g.phase !== 'lobby' && g.phase !== 'over') {
+        if (m.cmd === 'next' && g.paused === null) this.skip();
+        if (m.cmd === 'pause') this.commit(L.pause(g, Date.now()));
+        if (m.cmd === 'resume') this.commit(L.resume(g, Date.now()));
+      }
+      return;
+    }
     const next = this.apply(this.game, pid, m);
     if (next !== this.game) this.commit(next);
     else {
@@ -109,16 +175,18 @@ class Session {
   private commit(next: L.Game) {
     if (next === this.game) return;
     const finished = next.phase === 'over' && this.game?.phase !== 'over';
+    if (next.players !== this.game?.players || next.settings !== this.game?.settings) this.asked = '';
     this.game = next;
     this.asked = stillAsked(this.asked, next.phase === 'lobby' ? content(next.settings.packs, L.active(next).length).ask : null);
     store.saveGame(next, this.link.room);
     if (finished) this.history(next, true);
-    for (const pid of this.link.pids()) this.send(pid);
+    this.broadcast();
   }
 
   private tick() {
     this.now = Date.now();
     if (this.game) this.commit(L.tick(this.game, this.now, this.online));
+    if (this.sentOnline !== this.online) this.broadcast();
   }
 
   /**
@@ -129,9 +197,11 @@ class Session {
     const g = this.game;
     const c = g && content(g.settings.packs, L.active(g).length);
     if (!g || !c || !L.canStart(g) || c.problem) return;
+    if (yes && yes !== this.asked) return;
     const agreed = consent(c.ask, this.agreed, yes);
     if (agreed === null) {
       this.asked = c.ask!.key;
+      this.broadcast();
       return;
     }
     this.agreed = agreed;
@@ -139,7 +209,7 @@ class Session {
   }
 
   /** The host closed the question without an answer. */
-  dismiss() { this.asked = ''; }
+  dismiss() { this.asked = ''; this.broadcast(); }
 
   settings(settings: L.Settings) {
     store.saveSettings(settings);
@@ -186,6 +256,9 @@ class Session {
     this.link.close();
     this.bots.close();
     clearInterval(this.timer);
+    this.spectators.clear();
+    this.sentOnline = undefined;
+    this.lastSkip = -Infinity;
     this.game = null;
     this.agreed = '';
     this.asked = '';

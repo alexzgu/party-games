@@ -6,7 +6,7 @@
   import PackList from '../../components/PackList.svelte';
   import RulesCard from '../../components/RulesCard.svelte';
   import RoundSettings from './RoundSettings.svelte';
-  import { wordDecks } from '../../lib/content';
+  import { wordDecks } from '../../lib/packs/forehead';
   import { back, go } from '../../lib/router.svelte';
   import { DEFAULT_DECKS, prefs, savePrefs, selectedDecks } from './state.svelte';
   import { keptPicks } from '../../lib/lend';

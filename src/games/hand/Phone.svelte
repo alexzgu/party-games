@@ -8,12 +8,14 @@
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
   import { back, route } from '../../lib/router.svelte';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { demo, demoStart } from './demo';
-  import { phone, refusals } from './player.svelte';
+  import { command, phone, refusals } from './player.svelte';
   import { nameIn } from './labels';
   import type { ToHost } from './protocol';
   import Answers from './Answers.svelte';
+  import HostStage from './HostStage.svelte';
+  import { MIN_PLAYERS } from './logic';
   import Join from './Join.svelte';
   import PhoneHand from './PhoneHand.svelte';
   import PhonePick from './PhonePick.svelte';
@@ -36,6 +38,7 @@
   const name = $derived(v ? nameIn(v) : () => '');
   const done = $derived(!!v && sent?.at === v.at);
   const played = $derived(v?.played ?? (done ? sent?.texts : undefined));
+  const isHost = $derived(!fixed && phone.link === 'live' && !v?.spectator && pid === v?.hostPid);
   const judging = $derived(!!v && v.judge === pid);
 
   $effect(() => {
@@ -56,8 +59,7 @@
     if (refusals.count) untrack(() => { sent = null; });
   });
   $effect(() => {
-    keepAwake(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
-    return () => keepAwake(false);
+    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
   });
 
   function send(m: ToHost, texts?: string[]) {
@@ -90,76 +92,106 @@
 {:else}
   <Screen title={gameName('hand')} onback={() => fixed ? back('/hand') : (leaving = true)}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
-    <div class="play" inert={v.paused}>
-      {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
-      <div class="me">
-        <p>{#if me}<b>{me.name}</b> · {me.score} {me.score === 1 ? 'point' : 'points'}{' · '}{/if}{v.round ? `Round ${v.round} · first to ${v.target}` : `Room ${fixed ? 'HNDZ' : phone.me?.code ?? ''}`}</p>
-        <Timer left={remaining} total={v.total} paused={v.paused} size={46} />
+    {#if isHost && !v.paused}
+      {@const at = v.at}
+      <div class="controls">
+        {#if v.phase === 'lobby'}
+          <Button disabled={v.players.length < MIN_PLAYERS} onclick={() => command('start', at)}>Start</Button>
+          {#if v.confirmPacks}<p role="status">Confirm extra packs on the TV</p>{/if}
+        {:else if v.phase === 'over'}
+          <Button onclick={() => command('rematch', at)}>Rematch</Button>
+
+        {:else}
+          <Button onclick={() => command('next', at)}>{v.phase === 'judge' ? 'Switch to room vote' : 'Next'}</Button>
+          <Button variant="secondary" onclick={() => command('pause', at)}>Pause</Button>
+        {/if}
       </div>
-      {#if v.phase === 'lobby'}
-        <h2>You’re in!</h2>
-        <p class="muted">The game starts from the host screen. Keep this screen open.</p>
-        <Seats {v} />
-      {:else if v.phase === 'answer' && v.prompt}
-        {#if judging}
-          <h2>You’re the judge</h2>
-          <p class="muted">Everyone else is playing a card. You’ll pick the funniest.</p>
-          <PromptCard prompt={v.prompt} />
+    {/if}
+    {#if v.spectator}
+      <p>Watching · {v.spectators} {v.spectators === 1 ? 'spectator' : 'spectators'}</p>
+      {#if phone.link !== 'live'}<p role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
+      {#if v.phase === 'lobby'}<Seats {v} />{:else}<HostStage v={{ ...v, left: remaining }} />{/if}
+      <Button variant="ghost" onclick={() => (leaving = true)}>Leave room</Button>
+    {:else}
+      <div class="play" inert={v.paused}>
+        {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
+        <div class="me">
+          <p>{#if me}<b>{me.name}</b> · {me.score} {me.score === 1 ? 'point' : 'points'}{' · '}{/if}{v.round ? `Round ${v.round} · first to ${v.target}` : `Room ${fixed ? 'HNDZ' : phone.me?.code ?? ''}`}</p>
+          <Timer left={remaining} total={v.total} paused={v.paused} size={46} />
+        </div>
+        {#if v.phase === 'lobby'}
+          <h2>You’re in!</h2>
+          <p class="muted">{isHost ? 'You can start when everyone is ready.' : 'Waiting for the host to start.'}</p>
           <Seats {v} />
-          {@render hand(false)}
-        {:else if played}
-          <h2>Played</h2>
-          <PromptCard prompt={v.prompt} answers={played} label="Your answer" />
-          <Seats {v} />
+        {:else if v.phase === 'answer' && v.prompt}
+          {#if judging}
+            <h2>You’re the judge</h2>
+            <p class="muted">Everyone else is playing a card. You’ll pick the funniest.</p>
+            <PromptCard prompt={v.prompt} />
+            <Seats {v} />
+            {@render hand(false)}
+          {:else if played}
+            <h2>Played</h2>
+            <PromptCard prompt={v.prompt} answers={played} label="Your answer" />
+            <Seats {v} />
+            {#if v.trade}{@render hand(false)}{/if}
+          {:else if !v.answering?.includes(pid)}
+            <h2>You’re in from the next prompt</h2>
+            <p class="muted">You joined after this prompt was dealt.</p>
+            <PromptCard prompt={v.prompt} />
+            <Seats {v} />
+            {@render hand(false)}
+          {:else}
+            {@render hand(true)}
+          {/if}
+        {:else if (v.phase === 'judge' || v.phase === 'vote') && v.prompt && v.answers}
+          {@const at = v.at}
+          {#if v.phase === 'judge' && judging && !done}
+            <h2>Pick the funniest</h2>
+            <p class="muted">Tap one to show it big on the host screen and read it out. Then pick.</p>
+            <PhonePick prompt={v.prompt} answers={v.answers} selected={v.spotlight} confirm="Pick" disabled={v.paused}
+              onselect={(i) => send({ t: 'spot', at, i })} onconfirm={(i) => send({ t: 'pick', at, i })} />
+          {:else if v.phase === 'vote' && v.canVote && !v.hasVoted && !done}
+            <h2>Vote for the funniest</h2>
+            <p class="muted">The judge isn’t here, so everyone who played votes. Not for your own.</p>
+            <PhonePick prompt={v.prompt} answers={v.answers} mine={v.mine} confirm="Vote" disabled={v.paused}
+              onconfirm={(i) => send({ t: 'vote', at, i })} />
+          {:else}
+            <h2>{v.phase === 'vote' ? `Voting · ${v.progress?.length ?? 0} voted` : done ? 'Picked' : `${name(v.judge ?? '')} is judging`}</h2>
+            <Answers prompt={v.prompt} answers={v.answers} spotlight={v.spotlight} mine={v.mine} {name} />
+          {/if}
+        {:else if v.phase === 'reveal' && v.prompt && v.answers && v.winner !== null && v.winner !== undefined}
+          {@const won = v.answers[v.winner]}
+          <h2 class="win">{won.by === pid ? 'You win the point!' : `${name(won.by ?? '')} ${won.by === 'house' ? 'wins' : 'wins the point'}`}</h2>
+          <PromptCard prompt={v.prompt} answers={won.texts} />
+          {#if v.answers.length > 1}<Answers prompt={v.prompt} answers={v.answers} winner={v.winner} votes={v.votes} {name} />{/if}
           {#if v.trade}{@render hand(false)}{/if}
-        {:else if !v.answering?.includes(pid)}
-          <h2>You’re in from the next prompt</h2>
-          <p class="muted">You joined after this prompt was dealt.</p>
-          <PromptCard prompt={v.prompt} />
-          <Seats {v} />
-          {@render hand(false)}
-        {:else}
-          {@render hand(true)}
+        {:else if v.phase === 'over'}
+          <Standings {v} {name} you={pid} />
         {/if}
-      {:else if (v.phase === 'judge' || v.phase === 'vote') && v.prompt && v.answers}
-        {@const at = v.at}
-        {#if v.phase === 'judge' && judging && !done}
-          <h2>Pick the funniest</h2>
-          <p class="muted">Tap one to show it big on the host screen and read it out. Then pick.</p>
-          <PhonePick prompt={v.prompt} answers={v.answers} selected={v.spotlight} confirm="Pick" disabled={v.paused}
-            onselect={(i) => send({ t: 'spot', at, i })} onconfirm={(i) => send({ t: 'pick', at, i })} />
-        {:else if v.phase === 'vote' && v.canVote && !v.hasVoted && !done}
-          <h2>Vote for the funniest</h2>
-          <p class="muted">The judge isn’t here, so everyone who played votes. Not for your own.</p>
-          <PhonePick prompt={v.prompt} answers={v.answers} mine={v.mine} confirm="Vote" disabled={v.paused}
-            onconfirm={(i) => send({ t: 'vote', at, i })} />
-        {:else}
-          <h2>{v.phase === 'vote' ? `Voting · ${v.progress?.length ?? 0} voted` : done ? 'Picked' : `${name(v.judge ?? '')} is judging`}</h2>
-          <Answers prompt={v.prompt} answers={v.answers} spotlight={v.spotlight} mine={v.mine} {name} />
-        {/if}
-      {:else if v.phase === 'reveal' && v.prompt && v.answers && v.winner !== null && v.winner !== undefined}
-        {@const won = v.answers[v.winner]}
-        <h2 class="win">{won.by === pid ? 'You win the point!' : `${name(won.by ?? '')} ${won.by === 'house' ? 'wins' : 'wins the point'}`}</h2>
-        <PromptCard prompt={v.prompt} answers={won.texts} />
-        {#if v.answers.length > 1}<Answers prompt={v.prompt} answers={v.answers} winner={v.winner} votes={v.votes} {name} />{/if}
-        {#if v.trade}{@render hand(false)}{/if}
-      {:else if v.phase === 'over'}
-        <Standings {v} {name} you={pid} />
-      {/if}
-      <Button variant="ghost" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>
-    </div>
-    {#if v.paused}<div class="paused" role="status"><div><h2>Paused</h2><p>Waiting for the host to resume.</p></div></div>{/if}
+        <Button variant="ghost" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>
+      </div>
+    {/if}
+    {#if v.paused && !v.spectator}
+      {@const at = v.at}
+      <div class="paused"><div>
+        <h2 role="status">Paused</h2>
+        {#if isHost}<Button onclick={() => command('resume', at)}>Resume</Button>
+        {:else}<p>Waiting for the host to resume.</p>{/if}
+      </div></div>
+    {/if}
   </Screen>
 {/if}
 {#if leaving}
   <Popup title="Leave the room?" onclose={() => (leaving = false)}>
-    <p>{v && v.phase !== 'lobby' && v.phase !== 'over' ? 'Your cards go back in the deck. You can rejoin with the same code and keep your points.' : 'You can rejoin with the same code.'}</p>
+    <p>{v && !v.spectator && v.phase !== 'lobby' && v.phase !== 'over' ? 'Your cards go back in the deck. You can rejoin with the same code and keep your points.' : 'You can rejoin with the same code.'}</p>
     <Button variant="danger" onclick={() => { if (!fixed) phone.leave(); back('/hand'); }}>Leave</Button>
     <Button variant="secondary" onclick={() => (leaving = false)}>Stay</Button>
   </Popup>
 {/if}
 
 <style>
+  .controls { display: flex; align-items: center; gap: var(--s-2); }
   .play { display: grid; gap: var(--s-3); padding-bottom: var(--s-4); }
   .me { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); color: var(--text-dim); }
   .me p { overflow-wrap: anywhere; }

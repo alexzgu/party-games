@@ -2,7 +2,7 @@
 // Each edit returns a new board with every category the same length, so a board can never be
 // left uneven. Built-in boards in the repo stay 3–6 × 3–5 (the content gate); on the phone a
 // board may be 1–8 categories × 1–10 levels.
-import type { QuizBoard, QuizCategory, QuizClue } from '../../lib/content';
+import type { QuizBoard, QuizCategory, QuizClue } from '../../lib/packTypes';
 import type { PackLines } from '../../lib/packLines';
 
 export const MAX_CATEGORIES = 8;

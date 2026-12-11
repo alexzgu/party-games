@@ -1,6 +1,6 @@
 // The "Save to" picker's rows (components/SaveTo.svelte): "A new pack" always first, then the
 // player's own packs, searched and sorted like the pack lists.
-import { packAge } from './content';
+import { packAge } from './packTypes';
 import { matches, sorted, type SortKey } from './listing';
 
 export interface SavePack { id: string; name: string; emoji?: string; added?: string }

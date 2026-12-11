@@ -1,7 +1,7 @@
 import type { Drawing } from '../../lib/ink';
 import { BUILTIN_DECKS } from '../../lib/pictures/builtin';
 import type { PictureItem, RevealStyle } from '../../lib/pictures/types';
-import { type Player } from '../../lib/room/seating';
+import { active, type Player } from '../../lib/room/seating';
 import type { Clocked } from '../../lib/room/table';
 
 export const MIN_PLAYERS = 2;
@@ -78,3 +78,7 @@ export const pictureAt = (g: Game): PictureItem | undefined => g.items[g.round -
 export const scoredPlayers = (g: Game): ScoredPlayer[] => g.players.filter((p) => !g.kicked.includes(p.pid));
 export const standings = (g: Game): ScoredPlayer[] => scoredPlayers(g).sort((a, b) => b.score - a.score);
 export const stagePoints = (stage: number, first = false) => (5 - stage) * 100 + (first ? 50 : 0);
+
+/** Only active seats with an assignment are expected to draw. */
+export const assignedDrawers = (g: Game): string[] =>
+  active(g).flatMap(({ pid }) => Object.hasOwn(g.drawPrompts, pid) ? [pid] : []);

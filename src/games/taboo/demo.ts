@@ -1,5 +1,5 @@
 // Fixed states for screenshots and manual checks: #/taboo?demo=<screen>. Never linked from the UI.
-import type { TabooCard } from '../../lib/content';
+import type { TabooCard } from '../../lib/packTypes';
 import { DEFAULT_NAMES } from './look';
 import { finishTurn, markCard, newGame, nextTurn, startTurn, tick, timeUp, type Game } from './state';
 

@@ -3,7 +3,7 @@
 // the board the moment it arrives.
 import { streamLines } from '../../lib/claude';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
-import type { QuizBoard } from '../../lib/content';
+import type { QuizBoard } from '../../lib/packTypes';
 import { parseStreamLine, streamCell, streamCells, streamLine, type StreamClue } from './parse';
 import { MAX_CATEGORIES, MAX_LEVELS } from './board';
 import { askedFor, cleanName, nameFrom, NAME_ASK, wizardMade } from '../../lib/wizardAsk';

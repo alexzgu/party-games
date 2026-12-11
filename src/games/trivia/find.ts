@@ -1,5 +1,6 @@
 // Smarty Pants's packs in the shared pack list.
-import { customTrivia, type TriviaPack } from '../../lib/content';
+import { customTrivia } from '../../lib/packs/trivia';
+import type { TriviaPack } from '../../lib/packTypes';
 import { listEntry } from '../../lib/listPack';
 import type { PackEntry } from '../../lib/packList';
 import { TRIVIA_LISTS } from './rules';

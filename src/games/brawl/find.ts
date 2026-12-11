@@ -1,5 +1,6 @@
 // Doodle Brawl's packs in the shared pack list.
-import { customBrawl, type BrawlPack } from '../../lib/content';
+import { customBrawl } from '../../lib/packs/brawl';
+import type { BrawlPack } from '../../lib/packTypes';
 import { listEntry } from '../../lib/listPack';
 import type { PackEntry } from '../../lib/packList';
 import { BRAWL_LISTS } from './rules';

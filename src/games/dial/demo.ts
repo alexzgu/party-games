@@ -1,6 +1,6 @@
 // Fixed states for screenshots and manual checks: #/dial?demo=<screen>. Never linked from the UI.
 import { beginRound, callSide, lockIn, markRevealed, newGame, type Game } from './state';
-import type { Spectrum } from '../../lib/content';
+import type { Spectrum } from '../../lib/packTypes';
 import { DEFAULT_NAMES } from './look';
 
 const card: Spectrum = { left: 'Underrated', right: 'Overrated' };

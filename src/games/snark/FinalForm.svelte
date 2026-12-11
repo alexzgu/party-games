@@ -1,7 +1,7 @@
 <script lang="ts">
   import Button from '../../components/Button.svelte';
   import Popup from '../../components/Popup.svelte';
-  import type { SnarkFinal } from '../../lib/content';
+  import type { SnarkFinal } from '../../lib/packTypes';
 
   // One final of a pack, in a popup: its prompt and the house's three lines, changed, added or deleted.
   // What is typed stays while it could not be saved.

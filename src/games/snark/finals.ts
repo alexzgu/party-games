@@ -1,7 +1,7 @@
 // A Snark pack's finals (three-line duels). The rule an import keeps them by is here once: pack
 // files read with it, and sharing refuses a pack holding a final it would drop. The editor's own
 // limits (the ones the wizard writes by) are stricter.
-import type { SnarkFinal, SnarkPack } from '../../lib/content';
+import type { SnarkFinal, SnarkPack } from '../../lib/packTypes';
 import { LINE_MAX, LINES_EACH } from './logic';
 import { packTexts, promptKey } from './pack';
 import { MAX_PROMPT_CHARS, promptProblem } from './prompts';

@@ -1,5 +1,6 @@
 // Spectrum's packs in the shared pack list.
-import { customSpectra, type SpectrumPack } from '../../lib/content';
+import { customSpectra } from '../../lib/packs/dial';
+import type { SpectrumPack } from '../../lib/packTypes';
 import { counted, packTag, type PackEntry } from '../../lib/packList';
 
 /** A pack as the setup's pack list shows it; a search hit names a whole scale ("Cold | Hot"). */

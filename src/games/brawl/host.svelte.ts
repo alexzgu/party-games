@@ -1,7 +1,7 @@
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
 import { seatIn } from '../../lib/room/seats';
-import { brawlPacks } from '../../lib/content';
+import { brawlPacks } from '../../lib/packs/brawl';
 import { record } from '../../lib/history';
 import { consent, stillAsked } from '../../lib/lend';
 import { Bots, isBot } from '../../lib/room/bots';

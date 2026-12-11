@@ -1,7 +1,7 @@
 <script lang="ts">
   import Popup from '../../components/Popup.svelte';
   import Button from '../../components/Button.svelte';
-  import type { GibberishCard } from '../../lib/content';
+  import type { GibberishCard } from '../../lib/packTypes';
   import { checkCard } from './parse';
 
   // Add or edit one card. Saving runs the same checks as a pasted card and says what is wrong.

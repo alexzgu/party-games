@@ -10,7 +10,7 @@
   import { back, route } from '../../lib/router.svelte';
   import { ordinal } from '../../lib/room/look';
   import { sfx } from '../../lib/sound';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { demo } from './demo';
   import { answer, hostCmd, phone, refusals } from './player.svelte';
   import { gain } from './labels';
@@ -64,8 +64,7 @@
     untrack(() => { if (sent && sent.seat !== now) sent = null; });
   });
   $effect(() => {
-    keepAwake(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
-    return () => keepAwake(false);
+    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
   });
 
   /** The answer time has run out on this phone's clock: no tap is offered (the host refuses a late one anyway). */

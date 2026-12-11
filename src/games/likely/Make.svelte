@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackMake from '../../components/ListPackMake.svelte';
-  import { likelyPacks } from '../../lib/content';
+  import { likelyPacks } from '../../lib/packs/likely';
   import { LIKELY_LISTS } from './rules';
   import { FIX, MAKE_RANGE, THEME_CHIPS, WIZARD } from './generate';
 

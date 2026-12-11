@@ -1,6 +1,6 @@
 // Smarty Pants's questions for a room or Solo: only the picked packs', read as they are now,
 // shuffled, none twice (the same question text is one question).
-import type { TriviaPack } from '../../lib/content';
+import type { TriviaPack } from '../../lib/packTypes';
 import { shuffle } from '../../lib/random';
 import { triviaKey } from './rules';
 import { DEFAULT_SETTINGS } from './state';

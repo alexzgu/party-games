@@ -14,7 +14,7 @@
   import { back, route } from '../../lib/router.svelte';
   import { haptic } from '../../lib/haptics';
   import { sfx } from '../../lib/sound';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { demo, demoPick } from './demo';
   import { needIn } from './bot';
   import { fault } from './moves';
@@ -44,7 +44,7 @@
   // svelte-ignore state_referenced_locally
   let choice = $state<{ seat: string; cards: Card[]; sent?: number }>({ seat: fixed ? 'demo' : '', cards: demoPick(fixed) });
   const me = $derived(v?.players.find((p) => p.pid === pid));
-  const isHost = $derived(!fixed && !!v && !v.spectator && !!pid && v.hostPid === pid);
+  const isHost = $derived(!fixed && phone.link === 'live' && !!v && !v.spectator && !!pid && v.hostPid === pid);
   const name = $derived(v ? nameIn(v) : () => '');
   const hand = $derived(v?.hand ?? []);
   const myTurn = $derived(!!v && v.phase === 'turn' && v.turn === pid && !!v.hand);
@@ -97,8 +97,7 @@
     untrack(() => { haptic.correct(); sfx.go(); });
   });
   $effect(() => {
-    keepAwake(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
-    return () => keepAwake(false);
+    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
   });
 
   function tap(card: Card) {

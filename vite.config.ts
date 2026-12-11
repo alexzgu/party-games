@@ -1,16 +1,50 @@
 /// <reference types="vitest/config" />
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
 import { APP } from './src/app.config.ts';
+
+function builtinIndex(): Plugin {
+  const id = 'virtual:builtin-index';
+  const resolvedId = '\0' + id;
+  const content = fileURLToPath(new URL('./src/content', import.meta.url));
+  return {
+    name: 'builtin-index',
+    resolveId(source) {
+      if (source === id) return resolvedId;
+    },
+    async load(source) {
+      if (source !== resolvedId) return;
+      const index: Record<string, (readonly [string, string])[]> = {};
+      this.addWatchFile(content);
+      for (const folder of await readdir(content, { withFileTypes: true })) {
+        if (!folder.isDirectory()) continue;
+        const dir = join(content, folder.name);
+        this.addWatchFile(dir);
+        const entries: (readonly [string, string])[] = [];
+        index[folder.name] = entries;
+        for (const name of (await readdir(dir)).sort()) {
+          if (!name.endsWith('.json')) continue;
+          const file = join(dir, name);
+          this.addWatchFile(file);
+          const d = JSON.parse(await readFile(file, 'utf8'));
+          for (const pack of d.packs ?? [d]) entries.push([pack.id, pack.name]);
+        }
+      }
+      return `export default ${JSON.stringify(index)};`;
+    },
+  };
+}
 
 // base './' keeps the build portable: GitHub Pages subpath, a laptop, anywhere.
 export default defineConfig({
   base: './',
   plugins: [
+    builtinIndex(),
     svelte(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -18,6 +52,15 @@ export default defineConfig({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
+      integration: {
+        configureCustomSWViteBuild(config) {
+          const output = config.build?.rollupOptions?.output;
+          if (!output || Array.isArray(output) || !output.inlineDynamicImports) return;
+          // Keep the service worker in one file using Vite 8's replacement setting.
+          delete output.inlineDynamicImports;
+          output.codeSplitting = false;
+        },
+      },
       includeManifestIcons: false,
       manifest: {
         name: APP.name,

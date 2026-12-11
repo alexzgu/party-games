@@ -9,7 +9,7 @@
   import PackList from '../../components/PackList.svelte';
   import { boardEntry } from './find';
   import Rules from './Rules.svelte';
-  import { quizBoards } from '../../lib/content';
+  import { quizBoards } from '../../lib/packs/quiz';
   import { unlockAudio } from '../../lib/sound';
   import { loadSetup, saveSetup } from './store';
   import { MAX_TEAMS, MIN_TEAMS, points, rowValues, standings, type Game, type Options } from './logic';

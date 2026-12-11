@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackMake from '../../components/ListPackMake.svelte';
-  import { brawlPacks } from '../../lib/content';
+  import { brawlPacks } from '../../lib/packs/brawl';
   import { BRAWL_LISTS } from './rules';
   import { FIX, MAKE_RANGE, THEME_CHIPS, WIZARD } from './generate';
 

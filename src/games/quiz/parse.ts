@@ -1,7 +1,7 @@
 // Reading boards from text: a pasted board ("# Category" then "clue | answer" lines) and the
 // lines Claude streams ("Category | level | clue | answer"). Both are forgiving about the
 // extras people and models add: list markers, tables, bold, "Q:"/"A:", value columns.
-import type { QuizBoard, QuizCategory } from '../../lib/content';
+import type { QuizBoard, QuizCategory } from '../../lib/packTypes';
 import { dropNumberCells, pastedLines } from '../../lib/paste';
 import { MAX_CATEGORIES, MAX_LEVELS } from './board';
 

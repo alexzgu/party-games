@@ -10,7 +10,9 @@
   import SaveTo from '../../components/SaveTo.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
   import PreRunPrivate from '../../components/PreRunPrivate.svelte';
-  import { customDecks, dedupe, slugify, wordDecks, type WordDeck } from '../../lib/content';
+  import { customDecks, wordDecks } from '../../lib/packs/forehead';
+  import { dedupe, slugify } from '../../lib/packTypes';
+  import type { WordDeck } from '../../lib/packTypes';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
   import { hasKey, WANTS } from '../../lib/claude';
   import MagicWords from '../../components/MagicWords.svelte';

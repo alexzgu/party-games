@@ -1,6 +1,6 @@
 <script lang="ts">
   // The two ends of the scale, sitting under the matching ends of the dial.
-  import type { Spectrum } from '../../lib/content';
+  import type { Spectrum } from '../../lib/packTypes';
   let { card }: { card: Spectrum } = $props();
 </script>
 

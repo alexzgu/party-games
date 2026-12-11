@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as L from './logic';
-import { view } from './view';
+import { spectatorView, view } from './view';
 import { fill } from './cards';
 
 const answers = Array.from({ length: 40 }, (_, i) => `Card ${i}`);
@@ -46,4 +46,25 @@ describe('answers read inside a prompt', () => {
     expect(filled('___ is my love language', ['A haunted air fryer'])).toBe('A haunted air fryer is my love language');
     expect(filled('Drink one: ___', ['The spins'])).toBe('Drink one: The spins');
   });
+});
+
+it('serializes only public cards, totals and standings for a watcher throughout a round', () => {
+  const online = new Set(['a', 'b', 'c']);
+  const judge = judging();
+  const vote = L.step(judge, 2, online);
+  const voter = vote.round!.order[0];
+  const ballot = L.vote(vote, voter, vote.at, 1);
+  const reveal = L.step(ballot, 3, online);
+  const over = L.step({ ...reveal, settings: { ...reveal.settings, target: 1 } }, 4, online);
+  for (const game of [{ ...judge, phase: 'answer' as const }, judge, ballot, reveal, over]) {
+    const json = JSON.stringify(spectatorView(game, 4));
+    expect(json).not.toMatch(/"(id|cards|hand|hands|played|plays|by|mine|trade|traded|canVote|hasVoted|order)":/);
+    for (const ids of Object.values(game.hands)) {
+      for (const id of ids) expect(json).not.toContain(JSON.stringify(game.cards[id]));
+    }
+    expect(JSON.parse(json).spectator).toBe(true);
+  }
+  expect(spectatorView(ballot, 2).votes).toBeUndefined();
+  expect(spectatorView(reveal, 3).votes).toEqual([0, 1]);
+  expect(spectatorView(over, 4).results?.[0].texts).toEqual(reveal.results[0].texts);
 });

@@ -11,7 +11,9 @@
   import WizardEffort from '../../components/WizardEffort.svelte';
   import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import { NO_ROOM } from '../../lib/packfile';
-  import { customGibberish, gibberishPacks, isBuiltin, slugify, type GibberishCard, type GibberishPack } from '../../lib/content';
+  import { customGibberish, gibberishPacks } from '../../lib/packs/gibberish';
+  import { slugify } from '../../lib/packTypes';
+  import type { GibberishCard, GibberishPack } from '../../lib/packTypes';
   import { hasKey, WANTS } from '../../lib/claude';
   import MagicWords from '../../components/MagicWords.svelte';
   import WizardRequest from '../../components/WizardRequest.svelte';
@@ -173,7 +175,7 @@
 
   function uniqueId(name: string): string {
     let base = slugify(name);
-    if (isBuiltin(base, 'gibberish')) base = 'my-' + base;
+    if (customGibberish.isBuiltin(base)) base = 'my-' + base;
     let id = base;
     for (let n = 2; myPacks.some((p) => p.id === id); n++) id = `${base}-${n}`;
     return id;

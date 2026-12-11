@@ -1,7 +1,7 @@
 // "Ask Claude" for Brain Freeze: the system prompt carries the quality bar, and each streamed
 // line becomes a prompt the moment it arrives.
 import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
-import type { QuickPack } from '../../lib/content';
+import type { QuickPack } from '../../lib/packTypes';
 import { promptKey } from './logic';
 import { cleanPrompt, promptError, promptLine } from './parse';
 import type { ChangeGame } from '../../lib/wizardChange';

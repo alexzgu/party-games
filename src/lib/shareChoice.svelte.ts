@@ -15,7 +15,7 @@
 // another destination pack.
 import type { PackGameId } from '../app.config';
 import { libraryNote, libraryOn, markWizardSave, neutralDescription, ownDescription, packPrint, passedSoFar, sharesOnSave, shareWizardPack, cleanDescription, type ShareMarks, type ShareValue, type WizardShare } from './library';
-import { described, madeFromRequest } from './content';
+import { described, madeFromRequest } from './packTypes';
 import { ownPack, type AnyPack } from './packfile';
 import { lastShared } from './shareLog.svelte';
 

@@ -6,7 +6,7 @@
   import Toggle from '../../components/Toggle.svelte';
   import PackList from '../../components/PackList.svelte';
   import RulesCard from '../../components/RulesCard.svelte';
-  import { handPacks } from '../../lib/content';
+  import { handPacks } from '../../lib/packs/hand';
   import { active, ANSWER_TIMES, MIN_PLAYERS, TARGETS } from './logic';
   import { DEFAULT_SETTINGS } from './state';
   import { roomCards } from './pack';

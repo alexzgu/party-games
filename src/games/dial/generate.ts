@@ -1,6 +1,6 @@
 // "🧙 Ask the wizard" for Spectrum: asks for one `Left | Right` card per line and turns each
 // streamed line into a card, tolerating the list markers, quotes and odd separators models add.
-import type { Spectrum, SpectrumPack } from '../../lib/content';
+import type { Spectrum, SpectrumPack } from '../../lib/packTypes';
 import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import { cardId } from './state';
 import { dropNumberCells, pastedLines } from '../../lib/paste';

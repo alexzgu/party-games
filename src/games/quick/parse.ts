@@ -4,7 +4,7 @@
 import { cleanItem } from '../../lib/cleanItem';
 import { firstCell, pastedLines } from '../../lib/paste';
 import { promptKey } from './logic';
-import type { QuickPack } from '../../lib/content';
+import type { QuickPack } from '../../lib/packTypes';
 import type { PackLines } from '../../lib/packLines';
 
 export const MAX_WORDS = 10;

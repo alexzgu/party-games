@@ -1,5 +1,6 @@
 // Don't Say It's packs in the shared pack list.
-import { customTaboo, type TabooPack } from '../../lib/content';
+import { customTaboo } from '../../lib/packs/taboo';
+import type { TabooPack } from '../../lib/packTypes';
 import { counted, packTag, type PackEntry } from '../../lib/packList';
 
 /** A pack as the setup's pack list shows it; a search hit names the card's word, found by it or its banned words. */

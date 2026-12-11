@@ -1,7 +1,9 @@
 // What Big Board remembers on this phone: the game in progress, the last setup, and a board being
 // made that has not been saved yet. Everything goes through the guarded storage helpers.
 import { load, remove, save } from '../../lib/storage';
-import { customQuiz, isBuiltin, slugify, type QuizBoard } from '../../lib/content';
+import { customQuiz } from '../../lib/packs/quiz';
+import { slugify } from '../../lib/packTypes';
+import type { QuizBoard } from '../../lib/packTypes';
 import { MAX_TEAMS, MIN_TEAMS, validGame, type Game } from './logic';
 import { DEFAULT_TEAMS } from './look';
 import { tidyTeams } from './teams';
@@ -91,10 +93,10 @@ export const saveNewAsk = (a: NewBoardAsk | null): void => (a ? save(NEW_ASK, a)
 /** A fresh id for a board saved on this phone: its name as a slug, never a built-in's or another own board's. */
 export function newBoardId(name: string): string {
   let base = slugify(name);
-  if (isBuiltin(base, 'quiz')) base = 'my-' + base;
+  if (customQuiz.isBuiltin(base)) base = 'my-' + base;
   const taken = new Set(customQuiz.all().map((b) => b.id));
   let id = base;
-  for (let n = 2; taken.has(id) || isBuiltin(id, 'quiz'); n++) id = `${base}-${n}`;
+  for (let n = 2; taken.has(id) || customQuiz.isBuiltin(id); n++) id = `${base}-${n}`;
   return id;
 }
 

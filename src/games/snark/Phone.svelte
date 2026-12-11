@@ -5,7 +5,7 @@
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { onMount } from 'svelte';
   import { route, back } from '../../lib/router.svelte';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { haptic } from '../../lib/haptics';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
@@ -44,10 +44,12 @@
     const me = phone.me;
     if (!fixed && phone.link === 'idle' && me?.code && me.joined && (!routeCode || routeCode === me.code)) phone.rejoin();
     const t = setInterval(() => (now = Date.now()), 250);
-    return () => { clearInterval(t); keepAwake(false); };
+    return () => clearInterval(t);
   });
 
-  $effect(() => keepAwake(!fixed && (link === 'live' || link === 'lost' || link === 'joining')));
+  $effect(() => {
+    if (!fixed && (link === 'live' || link === 'lost' || link === 'joining')) return holdAwake();
+  });
 
   // A buzz when the phone needs the player: a prompt to answer or a vote to cast.
   let lastScreen = '';

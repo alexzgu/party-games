@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackEditor from '../../components/ListPackEditor.svelte';
-  import { customLikely, likelyPacks } from '../../lib/content';
+  import { customLikely, likelyPacks } from '../../lib/packs/likely';
   import { LIKELY_LISTS } from './rules';
   import { FIX, MORE_RANGE, WIZARD } from './generate';
 

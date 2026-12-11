@@ -5,7 +5,7 @@
   import Segmented from '../../components/Segmented.svelte';
   import PackList from '../../components/PackList.svelte';
   import RulesCard from '../../components/RulesCard.svelte';
-  import { brawlPacks } from '../../lib/content';
+  import { brawlPacks } from '../../lib/packs/brawl';
   import { active, DEFAULT_SETTINGS, DRAW_TIMES } from './logic';
   import { roomTitles } from './pack';
   import { keptPicks, nameList } from '../../lib/lend';

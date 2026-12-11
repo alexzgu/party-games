@@ -24,7 +24,9 @@
   import { mergeOnTop } from '../../lib/addMore';
   import { livePack, PACK_DELETED } from '../../lib/liveMerge';
   import { sfx } from '../../lib/sound';
-  import { customTaboo, slugify, tabooPacks, type TabooCard, type TabooPack } from '../../lib/content';
+  import { customTaboo, tabooPacks } from '../../lib/packs/taboo';
+  import { slugify } from '../../lib/packTypes';
+  import type { TabooCard, TabooPack } from '../../lib/packTypes';
   import { matches, sorted, type SortKey } from '../../lib/listing';
   import { reveal } from '../../lib/panel';
   import { addHolds, cardId, clean, draftOf, parseCards } from './cards';

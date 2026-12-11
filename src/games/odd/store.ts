@@ -3,7 +3,7 @@
 import { load, remove, save } from '../../lib/storage';
 import type { GameState } from './logic';
 import { validGame, validSetup, type SetupPrefs } from './valid';
-import { wordDecks } from '../../lib/content';
+import { wordDecks } from '../../lib/packs/forehead';
 import { defaultPicks } from './deal';
 import { keptPicks } from '../../lib/lend';
 

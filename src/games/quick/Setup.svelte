@@ -12,7 +12,7 @@
   import Players from './Players.svelte';
   import PackList from '../../components/PackList.svelte';
   import { packEntry } from './find';
-  import { quickPacks } from '../../lib/content';
+  import { quickPacks } from '../../lib/packs/quick';
   import { keptPicks } from '../../lib/lend';
   import { unlockAudio } from '../../lib/sound';
   import { loadPlayers, loadSetup, savePlayers, saveSetup } from './store';

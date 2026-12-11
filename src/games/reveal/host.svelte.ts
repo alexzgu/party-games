@@ -5,13 +5,14 @@ import type { PictureItem } from '../../lib/pictures/types';
 import { Bots, isBot } from '../../lib/room/bots';
 import { newCode, newPid } from '../../lib/room/code';
 import { HostLink } from '../../lib/room/host-link.svelte';
-import { isSpectatorJoin, leaderPid } from '../../lib/room/roles';
+import { isSpectatorJoin } from '../../lib/room/roles';
 import { seatIn } from '../../lib/room/seats';
+import { joinName } from '../../lib/username';
 import { brain } from './bot';
 import * as L from './logic';
 import { readToHost } from './protocol';
 import * as store from './store';
-import { phoneView, type PhoneView } from './view';
+import { phoneLeader, phoneView, type PhoneView } from './view';
 
 const ALL_DECK_IDS = BUILTIN_DECKS.map((d) => d.id);
 const MAX_SPECTATORS = 16;
@@ -47,6 +48,8 @@ function sourceLabel(s: L.Settings): string {
 
 class Session {
   game = $state.raw<L.Game | null>(null);
+  localPid = $state<string | null>(null);
+  localView = $state.raw<PhoneView | null>(null);
   now = $state(Date.now());
   spectators = $state.raw<ReadonlySet<string>>(new Set());
   private timer?: ReturnType<typeof setInterval>;
@@ -115,10 +118,11 @@ class Session {
         return;
       }
       if (!this.game) return;
+      this.clearLocal(pid);
       this.commit(L.leave(this.game, pid, Date.now(), this.online));
       this.tick();
     },
-    vacant: () => this.game?.phase === 'lobby' && this.game.players.every((p) => isBot(p.pid)),
+    vacant: () => this.game?.phase === 'lobby' && L.active(this.game).every((p) => isBot(p.pid) || p.pid === this.localPid),
     move: (code) => this.commit({ ...this.game!, code }),
   });
 
@@ -153,13 +157,49 @@ class Session {
       return;
     }
     void albums.load();
-    const { game: old, room } = store.loadRoom();
+    const { game: old, room, localPid: savedLocalPid } = store.loadRoom();
     this.now = Date.now();
     this.game = old ? L.afterReload(old, this.now) : L.newGame(newPid(), newCode(), store.loadSettings());
     this.link.open(this.game.code, room);
-    store.saveGame(this.game, this.link.room);
+    const local = this.game.players.find((p) => p.pid === savedLocalPid && L.isActive(this.game!, p.pid));
+    if (local && !isBot(local.pid)) this.seatLocal(local.pid, local.name);
+    store.saveGame(this.game, this.link.room, this.localPid);
     this.bots.open();
     this.timer = setInterval(() => this.tick(), 250);
+  }
+
+  joinLocal(name = joinName(L.NAME_MAX)): string | null {
+    if (this.game?.phase !== 'lobby') return 'Join from the lobby before the game starts.';
+    if (this.localPid) return null;
+    if (isSpectatorJoin(name)) return 'Choose a player name to join.';
+    return this.seatLocal(newPid(), name);
+  }
+
+  private seatLocal(pid: string, name: string): string | null {
+    const result = this.link.seat(pid, name, {
+      deliver: (m) => {
+        if (this.localPid === pid && m.t === 'view') this.localView = m.v as PhoneView;
+      },
+    });
+    if ('error' in result) return result.error;
+    this.localPid = result.pid;
+    store.saveGame(this.game, this.link.room, this.localPid);
+    this.broadcast();
+    return null;
+  }
+
+  private clearLocal(pid: string | null): void {
+    if (this.localPid !== pid) return;
+    this.localPid = null;
+    this.localView = null;
+  }
+
+  leaveLocal(): void {
+    if (this.localPid) this.link.act(this.localPid, { t: 'leave' });
+  }
+
+  guessLocal(text: string, round: number): void {
+    if (this.localPid) this.link.act(this.localPid, { t: 'guess', text, round });
   }
 
   /**
@@ -175,6 +215,7 @@ class Session {
         spectator: isSpec,
         spectators: this.spectatorCount,
         online: this.online,
+        localPid: this.localPid,
       }),
     });
   }
@@ -192,7 +233,7 @@ class Session {
     const g = this.game;
     if (!m || !g) return;
     if (m.t === 'host') {
-      if (leaderPid(g.players, g.kicked, undefined, this.online) !== pid) return;
+      if (phoneLeader(g, this.online, this.localPid) !== pid) return;
       if (m.cmd === 'start') void this.start();
       else if (m.cmd === 'pause') this.pause();
       else if (m.cmd === 'skip') this.skip();
@@ -210,7 +251,7 @@ class Session {
       this.tick();
       return;
     }
-    const res = L.guess(g, pid, m.text, now, this.online, m.round);
+    const res = L.guess(g, pid, m.text, now, this.online, m.round, pid === this.localPid);
     if (res.game !== g) this.commit(res.game);
     if (res.refused) {
       if (res.game === g) this.send(pid);
@@ -238,7 +279,7 @@ class Session {
     if (next === this.game) return;
     const finished = next.phase === 'over' && this.game?.phase !== 'over';
     this.game = next;
-    store.saveGame(next, this.link.room);
+    store.saveGame(next, this.link.room, this.localPid);
     if (finished) this.history(next, true);
     this.broadcast();
   }
@@ -251,7 +292,7 @@ class Session {
 
   async start(): Promise<void> {
     let g = this.game;
-    if (!g) return;
+    if (!g || g.phase !== 'lobby') return;
     if (g.settings.source === 'photos' && !albums.loaded) {
       const gen = this.openGen;
       await albums.load();
@@ -259,17 +300,9 @@ class Session {
       if (gen !== this.openGen || !g || g.phase !== 'lobby' || g.settings.source !== 'photos') return;
     }
     const items = itemsFor(g.settings);
-    if (g.settings.source === 'photos') {
-      const validCount = L.dealPictures(items, items.length, 0).length;
-      if (validCount < 1) return;
-      const rounds = Math.min(g.settings.rounds, validCount);
-      const adjusted = rounds === g.settings.rounds ? g : { ...g, settings: { ...g.settings, rounds } };
-      if (!L.canStart(adjusted, items)) return;
-      this.commit(L.start(adjusted, items, Date.now()));
-      return;
-    }
-    if (!L.canStart(g, items)) return;
-    this.commit(L.start(g, items, Date.now()));
+    const next = L.prepareStart(g, items);
+    const started = L.start(next, items, Date.now(), this.localPid);
+    if (started !== next) this.commit(started);
   }
 
   settings(settings: L.Settings): void {
@@ -304,6 +337,7 @@ class Session {
 
   kick(pid: string): void {
     if (!this.game) return;
+    this.clearLocal(pid);
     this.link.remove(pid, 'The host removed you from this room.');
     this.commit(L.kick(this.game, pid, Date.now(), this.online));
     this.tick();
@@ -329,6 +363,7 @@ class Session {
     if (this.game && this.game.phase !== 'over' && this.game.phase !== 'lobby') {
       this.history(this.game, false);
     }
+    this.clearLocal(this.localPid);
     this.link.close();
     this.bots.close();
     clearInterval(this.timer);
@@ -337,7 +372,7 @@ class Session {
     this.spectators = new Set();
     this.sentOnline = undefined;
     this.lastSkip = -Infinity;
-    if (owned) store.saveGame(null, '');
+    if (owned) store.saveGame(null, '', null);
   }
 }
 

@@ -14,7 +14,8 @@
   import { sfx } from '../../lib/sound';
   import { haptic } from '../../lib/haptics';
   import { hasKey } from '../../lib/claude';
-  import { customTaboo, tabooPacks, type TabooCard, type TabooPack } from '../../lib/content';
+  import { customTaboo, tabooPacks } from '../../lib/packs/taboo';
+  import type { TabooCard, TabooPack } from '../../lib/packTypes';
   import { mergeOnTop } from '../../lib/addMore';
   import { NO_ROOM } from '../../lib/packfile';
   import type { ShareChoice } from '../../lib/shareChoice.svelte';

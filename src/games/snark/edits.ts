@@ -1,6 +1,7 @@
 // Typed changes to a saved Snark pack, put on the pack as saved now: another tab may have changed
 // or deleted it since the editor read it. A change that no longer fits says why and saves nothing.
-import { customSnark, snarkPacks, type SnarkFinal, type SnarkPack } from '../../lib/content';
+import { customSnark, snarkPacks } from '../../lib/packs/snark';
+import type { SnarkFinal, SnarkPack } from '../../lib/packTypes';
 import { NO_ROOM } from '../../lib/packfile';
 import { finalProblem, removeFinal, setFinal } from './finals';
 import { packTexts, promptKey, removePrompt, setPrompt } from './pack';

@@ -1,7 +1,7 @@
 // "🧙 Ask the wizard" for Heads Down: the player's request in, recognisable party words streamed out.
 import { streamLines } from '../../lib/claude';
 import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
-import type { WordDeck } from '../../lib/content';
+import type { WordDeck } from '../../lib/packTypes';
 import { cleanLine, itemKey, wordLine } from './words';
 import type { ChangeGame } from '../../lib/wizardChange';
 import { askedFor, withNameAsk } from '../../lib/wizardAsk';

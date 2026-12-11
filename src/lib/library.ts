@@ -6,6 +6,7 @@
 // checks (packfile.ts), so it is saved exactly like a pack file.
 import type { PackGameId } from '../app.config';
 import { madeFromRequest, neutralDescription, slugify } from './packTypes';
+import { ensureBuiltins } from './packs/builtins';
 import { viaPass } from './wizardRoute';
 import { libraryOn } from './libraryGames';
 import { libraryNote } from './libraryBus';
@@ -260,6 +261,8 @@ export async function fetchCatalog(game: PackGameId, signal?: AbortSignal): Prom
 export async function getPack(game: PackGameId, id: string, signal?: AbortSignal): Promise<Got<{ pack: LibraryFull }>> {
   const r = await call(`/library/packs/${encodeURIComponent(id)}`, { signal }, true);
   if (!r.ok) return r;
+  try { await ensureBuiltins(game); } catch { return { ok: false, reason: 'offline' }; }
+  if (signal?.aborted) return { ok: false, reason: 'stopped' };
   const raw = r.body.pack as Record<string, unknown> | undefined;
   const summary = summaryOf(game, raw);
   const items = cleanItems(game, raw?.items);
@@ -286,7 +289,7 @@ function contentOf(game: PackGameId, pack: AnyPack) {
  * the phone: every share, automatic or by hand, comes through here, and this refuses it before
  * anything is sent. The same pass, game and id update the entry made before; a pack whose id
  * changed since keeps the id the library knows. While it is on its way the pack counts as sending,
- * and the upload is aborted when the pack is made private (content.ts `setPrivate`) or `signal`
+ * and the upload is aborted when the pack is made private (customStore.ts `setPrivate`) or `signal`
  * aborts (the screen that started it went): 'stopped'. The server may have taken a stopped
  * upload already, so the phone then keeps a record that the library may have it (the line says
  * "Already shared" once it is private) without ever marking it shared. Once the server takes it,
@@ -483,7 +486,7 @@ export async function shareWizardPack(game: PackGameId, pack: AnyPack, share: Wi
 
 /**
  * Writes a pack's Community marks once a wizard review has saved it, with the marks' own functions
- * and against what is stored at that moment (a save of the content never changes them: content.ts
+ * and against what is stored at that moment (a save of the content never changes them: customStore.ts
  * `putAll`). Private switched on in the review makes it private, whatever else holds; otherwise a
  * run not through a pass takes the shared mark off for good. Nothing here marks a pack shared: only
  * an upload that landed does (`publishPack`), so a save that sent nothing (no line on screen, a

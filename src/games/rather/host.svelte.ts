@@ -2,7 +2,7 @@ import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
 import { isSpectatorJoin, leaderPid } from '../../lib/room/roles';
 import { seatIn } from '../../lib/room/seats';
-import { ratherPacks } from '../../lib/content';
+import { ratherPacks } from '../../lib/packs/rather';
 import { record } from '../../lib/history';
 import { joinName } from '../../lib/username';
 import { Bots, isBot } from '../../lib/room/bots';

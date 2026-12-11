@@ -16,7 +16,8 @@
   import { changeFinal, changePrompt, changeSaved, type Change, type PromptText } from './edits';
   import { NO_ROOM } from '../../lib/packfile';
   import { shareWaitNow } from '../../lib/shareWait';
-  import { customSnark, snarkPacks, type SnarkFinal, type SnarkPack } from '../../lib/content';
+  import { customSnark, snarkPacks } from '../../lib/packs/snark';
+  import type { SnarkFinal, SnarkPack } from '../../lib/packTypes';
   import type { SortKey } from '../../lib/listing';
   import { sfx } from '../../lib/sound';
   import { findPrompts } from './find';

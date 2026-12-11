@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackMake from '../../components/ListPackMake.svelte';
-  import { ratherPacks } from '../../lib/content';
+  import { ratherPacks } from '../../lib/packs/rather';
   import { RATHER_LISTS } from './rules';
   import { FIX, MAKE_RANGE, THEME_CHIPS, WIZARD } from './generate';
 

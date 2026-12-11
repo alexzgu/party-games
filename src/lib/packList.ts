@@ -1,7 +1,7 @@
 // The pack list every pack game shows on its setup (components/PackList.svelte): what one pack
 // looks like there, how the list is searched, and how picks change. Each game maps its packs
 // to `PackEntry` (its find.ts); everything after that is shared.
-import { packAge } from './content';
+import { packAge } from './packTypes';
 import { matches, sorted, type SortKey } from './listing';
 
 /** Tiles (a two-column grid) or rows (one full-width line each); one choice for every game. */

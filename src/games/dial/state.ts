@@ -1,6 +1,6 @@
 // The whole game as plain data plus pure transitions, so it saves to localStorage after
 // every step and resumes exactly where it was after a reload.
-import type { Spectrum } from '../../lib/content';
+import type { Spectrum } from '../../lib/packTypes';
 import { pointsFor, stealPoints, type Side } from './scoring';
 
 export type TeamIndex = 0 | 1;

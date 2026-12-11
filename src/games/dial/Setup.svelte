@@ -7,7 +7,8 @@
   import Toggle from '../../components/Toggle.svelte';
   import RulesCard from '../../components/RulesCard.svelte';
   import PackList from '../../components/PackList.svelte';
-  import { spectrumPacks, type SpectrumPack } from '../../lib/content';
+  import { spectrumPacks } from '../../lib/packs/dial';
+  import type { SpectrumPack } from '../../lib/packTypes';
   import { back, go } from '../../lib/router.svelte';
   import { teamColor } from './look';
   import { packEntry } from './find';

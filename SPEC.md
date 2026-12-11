@@ -83,7 +83,8 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
   play, results). Spacing still applies there. The setting comes back as soon as the screen is left;
   the phones' own views of the same parts follow it.
 - `src/games/<id>/` — one folder per game; `Game.svelte` is the entry the router loads.
-- `src/content/` — built-in packs as JSON (formats in `src/lib/content.ts`).
+- `src/content/` — built-in packs as JSON. Formats are in `src/lib/packTypes.ts` and packs load
+  through per-game `src/lib/packs/<game>.ts` modules. `src/lib/content.ts` is a test barrel.
 
 ## Making new packs
 
@@ -716,11 +717,13 @@ preview, past its list too) and ticks the new pack, as before.
 - **Home** (`#/`): the pinned header (🎲 Party Box, plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), and **Card Games** ("Everyone plays on their own device"). A "Filter & sort all games" button opens `#/games`, with Install help at the foot.
 - **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows up to 3 unowned, unskipped popular Community packs for that game with one-tap `+ Get` and `Browse all →`.
 - **Room roles**: Big 2, Go Fish, Texas Hold'em, Spoons, Would You Rather, Most Likely To and
-  Smarty Pants seat the creator automatically and accept remote spectators. Picture Reveal keeps
-  a shared host screen and also accepts spectators. In these eight games the oldest online human
-  player takes over host commands when the leader leaves. The original host device still runs the
-  room and must stay open. Snark Tank, Word Salad, Doodle Brawl, Sketchy and Bad Hand use their
-  own HostLink host-screen and audience flows.
+  Smarty Pants seat the creator automatically and accept remote spectators. The oldest online human
+  player takes over host commands when the leader leaves. Picture Reveal keeps a shared TV screen,
+  lets the creator opt into guess-only play on the TV, and accepts remote spectators. Its phone
+  leader controls include Pause and Skip. Word Salad and Bad Hand accept remote spectators and
+  give phone leader controls to the oldest online human player. Bad Hand pack lending still needs
+  confirmation on the TV. The original host device runs the room and must stay open. Snark Tank,
+  Doodle Brawl and Sketchy use their own HostLink host-screen and audience flows.
 - **How to play**: the ? opens Quick look or Full rules and remembers the chosen tab across games.
   The tablist has one tab stop. Left and Right switch tabs and move focus. Quick look lazy-loads the game's entry in
   `src/components/guide/guides.ts`. `GuideSteps` stacks three numbered pictures with short titles
@@ -1320,10 +1323,11 @@ History retries after dropping older details first, then the oldest scores.
 
 ## Checks
 
-`npm run check`, `npm run worker:check`, `npm test`, `npm run build`, then `npm run check:entry`.
-The last check inspects the built entry and its module preloads for the Anthropic SDK and built-in
-movie pack markers. Both belong outside the startup bundle. `node scripts/shot.mjs <url> <png>`
-takes a phone-size screenshot of a running dev server.
+`npm run check`, `npm run worker:check`, `npm test`, `npm run build`, then `npm run check:entry` and `npm run check:chunks`.
+The entry check inspects the built entry and its module preloads for the Anthropic SDK and built-in
+movie pack markers. Both belong outside the startup bundle. The chunks check verifies that each
+game’s built-in content is present and that no chunk mixes games’ built-in packs.
+`node scripts/shot.mjs <url> <png>` takes a phone-size screenshot of a running dev server.
 
 ## Game 7 — Snark Tank (`snark`)
 

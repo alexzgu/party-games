@@ -314,7 +314,7 @@ function guess(g: Game, pid: string, msg: Extract<ToHost, { t: 'guess' }>, now: 
 }
 
 export function fromPhone(g: Game, pid: string, msg: ToHost, now: number): Game {
-  if (g.serial !== msg.serial || g.paused !== null || held(g) || !present(g).some((p) => p.pid === pid)
+  if (msg.t === 'host' || g.serial !== msg.serial || g.paused !== null || held(g) || !present(g).some((p) => p.pid === pid)
     || (g.deadline !== null && now >= g.deadline)) return g;
   if (msg.t === 'guess') return g.phase === 'present' ? guess(g, pid, msg, now) : g;
   const turn = g.turns.find((t) => t.pid === pid);
@@ -340,7 +340,7 @@ export function pause(g: Game, now: number): Game {
   return g.paused === null && g.deadline !== null ? { ...g, paused: timeLeft(g, now), deadline: null } : g;
 }
 export function resume(g: Game, now: number): Game {
-  return g.paused === null ? g : { ...g, deadline: now + g.paused, paused: null, offlineSince: null };
+  return g.paused === null ? g : { ...g, deadline: now + g.paused, paused: null, offlineSince: held(g) ? now : null };
 }
 export function afterReload(g: Game, now: number): Game {
   const h = g.offlineSince !== null ? carryOn(g, now) : g;

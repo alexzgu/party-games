@@ -1,6 +1,6 @@
 // "🧙 Ask the wizard" for Inn Co Hear Ant: the prompt carries the quality bar, and each streamed
 // line becomes a card the moment it arrives.
-import type { GibberishCard, GibberishPack } from '../../lib/content';
+import type { GibberishCard, GibberishPack } from '../../lib/packTypes';
 import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import { answerKey, cardLine, parseLine } from './parse';
 import type { ChangeGame } from '../../lib/wizardChange';

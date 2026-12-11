@@ -25,7 +25,7 @@
     <h3>Winning answers</h3>
     <ol class="wins">
       {#each v.results as w, i (i)}
-        <li><span>{filled(w.prompt, w.texts)}</span><small>{w.by === HOUSE ? 'The house' : name(w.by)}</small></li>
+        <li><span>{filled(w.prompt, w.texts)}</span>{#if w.by}<small>{w.by === HOUSE ? 'The house' : name(w.by)}</small>{/if}</li>
       {/each}
     </ol>
   {/if}

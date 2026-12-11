@@ -4,8 +4,12 @@ Party games web app (Svelte 5 + TypeScript + Vite PWA), published to
 https://alexzgu.github.io/party-games/ by `.github/workflows/deploy.yml` on every push to `main`.
 How the games work: `SPEC.md`. Names shown to players: `src/app.config.ts` only.
 
-Checks: `npm run check`, `npm run worker:check`, `npm test`, `npm run build`, then `npm run check:entry`.
+Checks: `npm run check`, `npm run worker:check`, `npm test`, `npm run build`, then `npm run check:entry` and `npm run check:chunks`.
 Content only: `npm run test:content`; list a game's existing items: `npm run list -- <folder>`.
+
+Built-in content is split by game in `src/lib/packs/<game>.ts`. Use `virtual:builtin-index`
+for built-in pack IDs without loading the packs. Never import the `src/lib/content.ts` test
+barrel from production code.
 
 ## Making a new pack (the main live-content route)
 

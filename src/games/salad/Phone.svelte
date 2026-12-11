@@ -10,11 +10,11 @@
   import Timer from '../../components/room/Timer.svelte';
   import { route, back } from '../../lib/router.svelte';
   import { cleanCode, newPid } from '../../lib/room/code';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { phone } from './player.svelte';
   import { demoPhone } from './demo';
   import { awayWords } from './view';
-  import type { ToHost } from './protocol';
+  import type { Command, ToHost } from './protocol';
   import Rules from './Rules.svelte';
   import Join from './Join.svelte';
   import PhoneGuess from './PhoneGuess.svelte';
@@ -32,6 +32,10 @@
   // The room this phone is in or was just turned away from (a refusal forgets the code but keeps its reason).
   const differentRoom = $derived(!fixed && !!routeCode && routeCode !== (phone.me?.code || phone.room));
   const link = $derived(fixed ? fixed.link : differentRoom ? 'idle' : phone.link);
+  const isHost = $derived(!fixed && phone.link === 'live' && !!view && !view.spectator && view.you === view.hostPid);
+  function command(cmd: Command) {
+    if (isHost && view) phone.ask({ t: 'host', cmd, serial: view.serial });
+  }
   const player = $derived(view?.players.find((p) => p.pid === view?.you));
   const presenter = $derived(view?.players.find((p) => p.pid === view?.presenter));
   let now = $state(Date.now());
@@ -43,10 +47,12 @@
     if (fixed) return;
     if (phone.link === 'idle' && phone.me?.joined && !differentRoom) phone.rejoin();
     const clock = setInterval(() => (now = Date.now()), 250);
-    return () => { clearInterval(clock); keepAwake(false); };
+    return () => clearInterval(clock);
   });
 
-  $effect(() => { if (!fixed) keepAwake(link === 'live' || link === 'lost' || link === 'joining'); });
+  $effect(() => {
+    if (!fixed && (link === 'live' || link === 'lost' || link === 'joining')) return holdAwake();
+  });
   const send = (m: ToHost) => { if (!fixed) phone.send(m); };
   const join = (code: string, name: string) => { if (!fixed) phone.join(code, name); };
   const leave = () => { if (!fixed) phone.leave(); };
@@ -74,7 +80,7 @@
 {:else}
   <div class="phone">
     <header class="bar">
-      {#if player}
+      {#if view.spectator}<b>Spectator · Room {view.code}</b>{:else if player}
         <Avatar name={player.name} color={player.seat} />
         <div class="who"><b>{player.name}</b><small>{player.score.toLocaleString()} pts · {view.round ? `Round ${view.round} of 2` : `Room ${view.code}`}</small></div>
       {/if}
@@ -83,7 +89,21 @@
     </header>
     {#if link === 'lost'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
 
-    <main inert={view.paused}>
+    {#if isHost}
+      <nav aria-label="Host controls">
+        {#if view.phase === 'lobby'}
+          <Button disabled={!view.canStart} onclick={() => command('start')}>Start game</Button>
+        {:else if view.phase === 'over'}
+          <Button onclick={() => command('rematch')}>Lobby</Button>
+        {:else}
+          <Button onclick={() => command(view.hostPaused ? 'resume' : 'pause')}>{view.hostPaused ? 'Resume' : 'Pause'}</Button>
+          <Button disabled={view.hostPaused} onclick={() => command('next')}>
+            {view.phase === 'pick' ? 'End picking' : view.phase === 'prepare' ? 'End preparation' : view.phase === 'present' ? 'Skip turn' : 'Next'}
+          </Button>
+        {/if}
+      </nav>
+    {/if}
+    <main inert={view.paused && !view.spectator}>
       {#if view.phase === 'lobby'}
         <h2>Room {view.code}</h2>
         <p class="muted">The host will start the game.</p>
@@ -92,6 +112,21 @@
             <li><Avatar name={p.name} color={p.seat} /><b>{p.name}</b></li>
           {/each}
         </ul>
+      {:else if view.phase === 'reveal' && view.result}
+        <Reveal result={view.result} players={view.players} presenter={view.presenter} />
+      {:else if view.phase === 'scores' || view.phase === 'over'}
+        <h2>{view.phase === 'over' ? 'Final standings' : `Round ${view.round} scores`}</h2>
+        {#if view.phase === 'over'}<p class="muted">The room solved {view.solved} of {view.total} secrets</p>{/if}
+        <Standings players={view.players} final={view.phase === 'over'} you={view.you} />
+      {:else if view.spectator}
+        {#if view.phase === 'pick' || view.phase === 'prepare'}
+          <h2>{view.phase === 'pick' ? 'Picking secrets' : 'Preparing opening clues'}</h2>
+          <p>{view.progress.length} of {view.roundSize} ready</p>
+        {:else if view.phase === 'present'}
+          <h2>{presenter?.name ?? 'Player'} is presenting</h2>
+          <Clues sentences={view.sentences} />
+          <Guesses guesses={view.guesses} players={view.players} />
+        {/if}
       {:else if view.phase === 'pick' && !view.ready && view.offers.length}
         <h2>Pick a secret</h2>
         {#key `${turn}:${view.reshuffled}`}
@@ -132,14 +167,9 @@
           <Clues sentences={view.sentences} />
           <Guesses guesses={view.guesses} players={view.players} />
         {/if}
-      {:else if view.phase === 'reveal' && view.result}
-        <Reveal result={view.result} players={view.players} presenter={view.presenter} />
-      {:else if view.phase === 'scores' || view.phase === 'over'}
-        <h2>{view.phase === 'over' ? 'Final standings' : `Round ${view.round} scores`}</h2>
-        {#if view.phase === 'over'}<p class="muted">The room solved {view.solved} of {view.total} secrets</p>{/if}
-        <Standings players={view.players} final={view.phase === 'over'} you={view.you} />
       {/if}
     </main>
+    {#if view.spectators}<small>Spectators watching · {view.spectators}</small>{/if}
     <Button variant="ghost" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>
     {#if view.held}
       <div class="paused" role="status"><div><h2>Waiting for {presenter?.name ?? 'the presenter'}</h2><p>Their phone dropped. The clock is stopped until they’re back (up to {awayWords(view.awayMs)}).</p></div></div>
@@ -149,7 +179,7 @@
 
 {#if leaving}
   <Popup title="Leave room?" onclose={() => (leaving = false)}>
-    <p>{view && view.phase !== 'lobby' && view.phase !== 'over' ? 'You won’t get any more turns. You can rejoin with the same code.' : 'You can rejoin with the same code.'}</p>
+    <p>{view && !view.spectator && view.phase !== 'lobby' && view.phase !== 'over' ? 'You won’t get any more turns. You can rejoin with the same code.' : 'You can rejoin with the same code.'}</p>
     <Button variant="danger" onclick={() => { leave(); back('/salad'); }}>Leave room</Button>
     <Button variant="secondary" onclick={() => (leaving = false)}>Stay</Button>
   </Popup>
@@ -172,6 +202,6 @@
   .players { display: grid; gap: var(--s-2); padding: 0; margin: 0; list-style: none; }
   .players li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); background: var(--surface); border-radius: var(--r-lg); }
   .lost { padding: var(--s-2) var(--s-3); text-align: center; border-radius: var(--r-md); background: var(--surface); }
-  .paused { position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); }
+  .paused { order: -1; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); }
   .paused > div { display: grid; gap: var(--s-2); text-align: center; padding: var(--s-5); background: var(--surface); border-radius: var(--r-lg); }
 </style>

@@ -21,7 +21,8 @@
   import type { ShareChoice } from '../../lib/shareChoice.svelte';
   import { shareWaitNow } from '../../lib/shareWait';
   import { FIX, MORE_RANGE, moreCards } from './generate';
-  import { customSpectra, spectrumPacks, type Spectrum, type SpectrumPack } from '../../lib/content';
+  import { customSpectra, spectrumPacks } from '../../lib/packs/dial';
+  import type { Spectrum, SpectrumPack } from '../../lib/packTypes';
   import { matches, sorted, type SortKey } from '../../lib/listing';
   import { reveal } from '../../lib/panel';
   import { cardId } from './state';

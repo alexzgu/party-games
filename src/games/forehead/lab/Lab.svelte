@@ -9,7 +9,7 @@
   import { screenAngle, motionNeedsPermission } from '../../../lib/motion';
   import { TiltDetector, SteadyDetector } from '../../../lib/tilt';
   import { tiltThresholds } from '../calibration.svelte';
-  import { keepAwake } from '../../../lib/wakelock';
+  import { holdAwake } from '../../../lib/wakelock';
   import { startMotion, stopMotion, axisSign, onGravity, enterPlayMode, exitPlayMode } from '../sensors.svelte';
   import { labScript, speedScript, type Step } from './protocol';
   import { unlockVoice, say, hush, tone } from '../voice';
@@ -37,6 +37,7 @@
   let t0 = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let unhook: (() => void)[] = [];
+  let releaseAwake: (() => void) | undefined;
 
   const installed = matchMedia('(display-mode: standalone)').matches
     || matchMedia('(display-mode: fullscreen)').matches
@@ -69,13 +70,22 @@
   let script = 'full';
 
   async function start(which: 'full' | 'speed') {
+    if (releaseAwake) return;
     script = which;
     // Motion first: iOS asks for permission only inside the untouched tap.
     const ok = startMotion(true);
     unlockVoice();
     enterPlayMode();
-    keepAwake(true);
-    if (!(await ok)) { sent = 'Motion was refused, so nothing can be recorded.'; counts = { motion: 0, cues: 0 }; phase = 'done'; return; }
+    const release = releaseAwake = holdAwake();
+    const allowed = await ok;
+    if (releaseAwake !== release) return;
+    if (!allowed) {
+      stopAll();
+      sent = 'Motion was refused, so nothing can be recorded.';
+      counts = { motion: 0, cues: 0 };
+      phase = 'done';
+      return;
+    }
     motionRows = []; orientRows = []; angleRows = []; detectorRows = []; cues = []; sent = '';
     startedAt = new Date().toISOString();
     t0 = performance.now();
@@ -119,7 +129,8 @@
     hush();
     stopMotion();
     exitPlayMode();
-    keepAwake(false);
+    releaseAwake?.();
+    releaseAwake = undefined;
   }
 
   function finish() {

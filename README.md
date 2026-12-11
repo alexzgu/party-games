@@ -20,8 +20,9 @@ Every push to `main` builds, tests and publishes to GitHub Pages (`.github/workf
 
 ## Content
 
-Built-in packs are JSON in `src/content/` (formats in `src/lib/content.ts`). Players can make
-their own packs on the phone, by hand or with Claude: paste an Anthropic API key in Settings.
+Built-in packs are JSON in `src/content/`. Formats are in `src/lib/packTypes.ts` and packs
+load through per-game `src/lib/packs/<game>.ts` modules. `src/lib/content.ts` is a test barrel.
+Players can make their own packs on the phone, by hand or with Claude: paste an Anthropic API key in Settings.
 The key stays in that phone's browser storage and is sent only to Anthropic.
 
 See [SPEC.md](SPEC.md) for how each game works.

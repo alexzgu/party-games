@@ -5,7 +5,7 @@
   import Segmented from '../../components/Segmented.svelte';
   import PackList from '../../components/PackList.svelte';
   import RulesCard from '../../components/RulesCard.svelte';
-  import { sketchPacks } from '../../lib/content';
+  import { sketchPacks } from '../../lib/packs/sketch';
   import { active, DEFAULT_SETTINGS, DRAW_TIMES, GUESS_TIMES, ROUND_CHOICES, WRITE_TIMES, type Mode } from './core';
   import { roomItems } from './room';
   import { keptPicks, nameList } from '../../lib/lend';

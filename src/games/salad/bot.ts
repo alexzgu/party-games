@@ -5,7 +5,7 @@
 // phone's view (and the packs a phone has).
 import { pickOne, quick, type Brain } from '../../lib/room/bots';
 import { newPid } from '../../lib/room/code';
-import { saladPacks } from '../../lib/content';
+import { saladPacks } from '../../lib/packs/salad';
 import { categories, opening, type Category } from './words';
 import type { PlayerView } from './view';
 

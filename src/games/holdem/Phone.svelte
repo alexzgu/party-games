@@ -9,7 +9,7 @@
   import JoinRoom from '../../components/room/JoinRoom.svelte';
   import LobbySeats from '../../components/room/LobbySeats.svelte';
   import { back, route } from '../../lib/router.svelte';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { MIN_PLAYERS, NAME_MAX } from './logic';
   import { hostCmd, phone, refusals, sendBet } from './player.svelte';
   import HostStage from './HostStage.svelte';
@@ -25,7 +25,7 @@
   const remaining = $derived(fixed ? v?.left ?? null : phone.left(now));
   let leaving = $state(false);
   const pid = $derived(fixed ? 'a' : phone.me?.pid ?? '');
-  const isHost = $derived(!fixed && !!v && !v.spectator && !!pid && v.hostPid === pid);
+  const isHost = $derived(!fixed && phone.link === 'live' && !!v && !v.spectator && !!pid && v.hostPid === pid);
 
   $effect(() => {
     if (fixed) return;
@@ -43,8 +43,7 @@
   });
 
   $effect(() => {
-    keepAwake(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
-    return () => keepAwake(false);
+    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
   });
 </script>
 

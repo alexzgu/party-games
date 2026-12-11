@@ -8,7 +8,7 @@
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
   import { back, route } from '../../lib/router.svelte';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { demo, demoArt } from './demo';
   import { phone, gallery } from './player.svelte';
   import { artIds } from './view';
@@ -48,8 +48,7 @@
   });
 
   $effect(() => {
-    keepAwake(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
-    return () => keepAwake(false);
+    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
   });
 
   $effect(() => {

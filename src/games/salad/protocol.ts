@@ -11,7 +11,9 @@ export type Action =
   | { t: 'word'; frame: number; slot: number; value: string }
   | { t: 'guess'; id: string; text: string };
 
-export type ToHost = Action & { serial: number };
+const commands = ['start', 'next', 'pause', 'resume', 'rematch'] as const;
+export type Command = typeof commands[number];
+export type ToHost = (Action | { t: 'host'; cmd: Command }) & { serial: number };
 
 const index = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -24,6 +26,10 @@ export function readToHost(raw: unknown): ToHost | null {
   if (!index(m.serial)) return null;
   const base = { serial: m.serial };
   switch (m.t) {
+    case 'host': {
+      const cmd = commands.find((cmd) => cmd === m.cmd);
+      return cmd ? { ...base, t: 'host', cmd } : null;
+    }
     case 'pick':
     case 'select': return index(m.index) && typeof m.reshuffled === 'boolean'
       ? { ...base, t: m.t, index: m.index, reshuffled: m.reshuffled } : null;

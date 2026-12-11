@@ -2,7 +2,7 @@
 // played cards and builds a bounded steer string for AddMore from cards that worked (got) vs.
 // cards that got skipped (skip). Buzzes and time-outs are neutral: a buzz means the banned words
 // did their job, and a time-out was simply unfinished at the buzzer.
-import type { TabooPack } from '../../lib/content';
+import type { TabooPack } from '../../lib/packTypes';
 import type { Turn } from './state';
 
 /** The most a learned steer takes of AddMore's 120 characters, so the player has room to type more. */

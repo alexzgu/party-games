@@ -1,9 +1,10 @@
 import { PhoneLink } from '../../lib/room/phone-link.svelte';
-import type { ToHost } from './protocol';
+import type { HostCommand, ToHost } from './protocol';
 import type { View } from './view';
 
 /** Whether a queued message still needs to reach the host, given its newest view. */
 function keep(m: ToHost, v: View): boolean {
+  if (m.t === 'host') return false;
   if (m.t === 'trade') return (v.traded ?? 0) === m.n && !!v.trade;
   if (m.at !== v.at) return false;
   if (m.t === 'play') return v.phase === 'answer' && !v.played;
@@ -20,3 +21,7 @@ export const phone = new PhoneLink<ToHost, View>('hand', {
   keep,
   other: (m) => { if (m.t === 'refused') refusals.count++; },
 });
+
+export function command(cmd: HostCommand, at: number) {
+  if (phone.link === 'live') phone.ask({ t: 'host', cmd, at });
+}

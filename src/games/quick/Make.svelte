@@ -11,7 +11,9 @@
   import WizardEffort from '../../components/WizardEffort.svelte';
   import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import { NO_ROOM } from '../../lib/packfile';
-  import { customQuick, quickPacks, slugify, type QuickPack } from '../../lib/content';
+  import { customQuick, quickPacks } from '../../lib/packs/quick';
+  import { slugify } from '../../lib/packTypes';
+  import type { QuickPack } from '../../lib/packTypes';
   import { hasKey, WANTS } from '../../lib/claude';
   import MagicWords from '../../components/MagicWords.svelte';
   import WizardRequest from '../../components/WizardRequest.svelte';

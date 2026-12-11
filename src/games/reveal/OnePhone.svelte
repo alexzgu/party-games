@@ -9,7 +9,7 @@
   import { REVEAL_STAGES, type PictureItem, type RevealStyle } from '../../lib/pictures/types';
   import { back, go } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import * as L from './logic';
   import RevealCanvas from './RevealCanvas.svelte';
   import Rules from './Rules.svelte';
@@ -31,8 +31,7 @@
   });
 
   $effect(() => {
-    keepAwake(!!game && game.phase !== 'over');
-    return () => keepAwake(false);
+    if (!!game && game.phase !== 'over') return holdAwake();
   });
 
   const selectedAlbum = $derived(albums.list.find((a) => a.id === albumId) ?? albums.list[0] ?? null);

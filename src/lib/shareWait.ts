@@ -6,7 +6,7 @@
 // a later save of something else (a rename) stores only that, and Share still waits. Derived from
 // what is on screen and in storage, never from a flag a save sets and another clears.
 import type { PackGameId } from '../app.config';
-import { madeFromRequest, neutralDescription } from './content';
+import { madeFromRequest, neutralDescription } from './packTypes';
 import { NO_ROOM, ownPack, packParts, type AnyPack } from './packfile';
 import { packWrites } from './packWrites.svelte';
 

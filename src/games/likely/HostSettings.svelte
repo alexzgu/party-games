@@ -5,7 +5,7 @@
   import Segmented from '../../components/Segmented.svelte';
   import PackList from '../../components/PackList.svelte';
   import RulesCard from '../../components/RulesCard.svelte';
-  import { likelyPacks } from '../../lib/content';
+  import { likelyPacks } from '../../lib/packs/likely';
   import { COUNTS, VOTE_TIMES } from './logic';
   import { DEFAULT_SETTINGS } from './state';
   import { keptPicks } from '../../lib/lend';

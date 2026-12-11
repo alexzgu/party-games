@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackMake from '../../components/ListPackMake.svelte';
-  import { triviaPacks } from '../../lib/content';
+  import { triviaPacks } from '../../lib/packs/trivia';
   import { TRIVIA_LISTS } from './rules';
   import { FIX, MAKE_RANGE, THEME_CHIPS, WIZARD } from './generate';
 

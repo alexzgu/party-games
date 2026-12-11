@@ -1,6 +1,6 @@
 <script lang="ts">
   import ListPackEditor from '../../components/ListPackEditor.svelte';
-  import { customHand, handPacks } from '../../lib/content';
+  import { customHand, handPacks } from '../../lib/packs/hand';
   import { HAND_LISTS } from './rules';
   import { FIX, MORE_RANGE, WIZARD } from './generate';
 

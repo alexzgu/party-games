@@ -22,7 +22,9 @@
   import { PackName } from '../../lib/packName.svelte';
   import { remakeAsk, remakeMade, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { route } from '../../lib/router.svelte';
-  import { customSpectra, slugify, spectrumPacks, type Spectrum, type SpectrumPack } from '../../lib/content';
+  import { customSpectra, spectrumPacks } from '../../lib/packs/dial';
+  import { slugify } from '../../lib/packTypes';
+  import type { Spectrum, SpectrumPack } from '../../lib/packTypes';
   import { CHANGE, FIX, generatePairs, MAKE_RANGE, parsePastedPairs, THEME_CHIPS } from './generate';
   import { CardFix } from '../../lib/cardFix.svelte';
   import { cardId } from './state';

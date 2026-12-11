@@ -9,6 +9,7 @@ export type Card = { id: number; text: string };
 export type Answer = { texts: string[]; by?: string };
 
 export type View = {
+  spectator?: boolean; spectators?: number; hostPid?: string | null; confirmPacks?: boolean;
   phase: L.Phase; at: number; left: number | null; total: number; paused: boolean;
   round: number; target: number; players: L.Player[];
   /** The house's points, when the house plays. */
@@ -21,7 +22,7 @@ export type View = {
   voted?: boolean; votes?: number[];
   /** Judging, the judge's phone gone: ms until the room votes instead. */
   away?: number | null;
-  results?: L.Win[];
+  results?: { prompt: string; texts: string[]; by?: string }[];
   // This phone only:
   hand?: Card[]; played?: string[]; mine?: number; canVote?: boolean; hasVoted?: boolean;
   /** Trade a point is on and allowed now. */
@@ -69,4 +70,12 @@ export function view(g: L.Game, now: number, pid?: string): View {
   }
   if (g.phase === 'over') v.results = g.results;
   return pid ? { ...v, ...own(g, playing ? r : null, pid) } : v;
+}
+
+/** Watchers see the public cards and totals, including after scoring, without authors. */
+export function spectatorView(g: L.Game, now: number): View {
+  const v = view(g, now);
+  if (v.answers) v.answers = v.answers.map(({ texts }) => ({ texts }));
+  if (v.results) v.results = v.results.map(({ prompt, texts }) => ({ prompt, texts }));
+  return { ...v, spectator: true };
 }

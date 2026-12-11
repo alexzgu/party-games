@@ -5,7 +5,7 @@
   import Segmented from '../../components/Segmented.svelte';
   import PackList from '../../components/PackList.svelte';
   import RulesCard from '../../components/RulesCard.svelte';
-  import { triviaPacks } from '../../lib/content';
+  import { triviaPacks } from '../../lib/packs/trivia';
   import { ANSWER_TIMES, COUNTS } from './logic';
   import { DEFAULT_SETTINGS } from './state';
   import { keptPicks } from '../../lib/lend';

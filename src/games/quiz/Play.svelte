@@ -10,7 +10,7 @@
   import TapToFinish from './TapToFinish.svelte';
   import { sfx, unlockAudio } from '../../lib/sound';
   import { haptic } from '../../lib/haptics';
-  import { keepAwake } from '../../lib/wakelock';
+  import { holdAwake } from '../../lib/wakelock';
   import { record } from '../../lib/history';
   import * as rules from './logic';
   import type { Game } from './logic';
@@ -34,8 +34,7 @@
   const pop = (team: number, delta: number) => (flash = { team, delta, n: ++flashes });
 
   onMount(() => {
-    keepAwake(true);
-    return () => keepAwake(false);
+    return holdAwake();
   });
 
   function open(tile: number) {
