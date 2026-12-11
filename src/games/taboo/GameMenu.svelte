@@ -58,7 +58,9 @@
   .sheet {
     position: fixed; z-index: calc(var(--z-overlay) + 1); left: 50%; bottom: 0; width: min(640px, 100%); transform: translateX(-50%);
     display: flex; flex-direction: column; gap: var(--s-3);
-    padding: var(--s-5) var(--s-4) calc(var(--safe-bottom) + var(--s-5));
+    max-height: 100dvh; overflow-y: auto;
+    padding: calc(var(--safe-top) + var(--s-5)) calc(var(--safe-right) + var(--s-4))
+      calc(var(--safe-bottom) + var(--s-5)) calc(var(--safe-left) + var(--s-4));
     background: var(--bg-raised); border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--shadow);
   }
   .sheet:focus { outline: none; }

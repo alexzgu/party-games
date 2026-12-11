@@ -84,17 +84,19 @@
      on the left with the main button under it, so nothing scrolls and the dial stays whole.
      Up to four items stack on the left (empty rows only add their gap). */
   @media (orientation: landscape) and (max-height: 500px) {
-    .frame {
+    .frame:has(:global(input:focus)) { height: auto; min-height: 100dvh; }
+    .frame:has(:global(input:focus)) main { flex: 1 0 auto; }
+    .frame:not(:has(:global(input:focus))) {
       display: grid; max-width: 960px; column-gap: var(--s-5); row-gap: var(--s-2);
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
       grid-template-rows: auto repeat(4, auto) minmax(0, 1fr) auto;
       padding-bottom: calc(var(--safe-bottom) + var(--s-2));
     }
-    header { grid-column: 1 / -1; }
-    main { display: contents; }
-    main > :global(*) { grid-column: 1; min-width: 0; }
-    main > :global(.tuner) { grid-column: 2; grid-row: 2 / -1; min-height: 0; align-self: stretch; justify-content: center; }
-    footer { grid-column: 1; grid-row: -2; position: static; padding: var(--s-2) 0 0; background: none; }
+    .frame:not(:has(:global(input:focus))) header { grid-column: 1 / -1; }
+    .frame:not(:has(:global(input:focus))) main { display: contents; }
+    .frame:not(:has(:global(input:focus))) main > :global(*) { grid-column: 1; min-width: 0; }
+    .frame:not(:has(:global(input:focus))) main > :global(.tuner) { grid-column: 2; grid-row: 2 / -1; min-height: 0; align-self: stretch; justify-content: center; }
+    .frame:not(:has(:global(input:focus))) footer { grid-column: 1; grid-row: -2; position: static; padding: var(--s-2) 0 0; background: none; }
   }
   /* Short and upright (rare): the page scrolls. */
   @media (orientation: portrait) and (max-height: 500px) { .frame { height: auto; min-height: 100dvh; } main { flex: 1 0 auto; } }

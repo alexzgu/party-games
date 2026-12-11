@@ -164,14 +164,14 @@
   .hole-box { display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--surface); border: 1.5px solid var(--line); }
   .hole-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.9rem; color: var(--text-dim); }
   .hole-head b { color: var(--accent); }
-  .peek { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px 8px; }
+  .peek { min-height: var(--tap-min); border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px 8px; }
   .hole { display: flex; justify-content: center; gap: var(--s-3); }
   .hidden-note { text-align: center; margin: var(--s-3) 0; }
   .actions { display: grid; gap: var(--s-2); }
   .primary { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s-2); }
   .raises { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   .center { text-align: center; margin: 0; }
-  .link { border: 0; background: none; color: var(--accent); font-weight: 700; text-decoration: underline; }
+  .link { min-height: var(--tap-min); border: 0; background: none; color: var(--accent); font-weight: 700; text-decoration: underline; }
   .standings { display: grid; gap: var(--s-3); }
   .standings ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
   .standings li { display: flex; justify-content: space-between; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--surface); font-weight: 700; }

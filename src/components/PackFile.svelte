@@ -14,10 +14,10 @@
 
 <script lang="ts">
   // The row at the end of a game's pack list: one tap each to ✨ Make (the game's make page) and
-  // 🌍 Community, then a compact "⋯" menu holding Import file and Export my packs. It sits under
+  // 🌍 Community, then a compact "⋯" menu holding Import file / text and Export my packs. It sits under
   // the pack list, which scrolls above it, just over the start bar (components/PackList.svelte).
-  // Import reads a pack file and saves each pack in it as the player's own (never over a pack
-  // already here); export sends every pack made or edited on this phone in one file. Text from a
+  // Import (PackImportModal, loaded on tap) reads a file or pasted text and saves the checked packs as the
+  // player's own (never over a pack here); export (PackExportMenu) offers every saved pack. Text from a
   // file is only ever shown as text. For a game in the Community library (library.ts) Community
   // opens the Community packs over the page, at the same address plus `?community=1`, so Back
   // closes them (a preview there is a step of its own, so Back from it returns to the list,
@@ -27,34 +27,32 @@
   import Button from './Button.svelte';
   import Community from './Community.svelte';
   import MenuButton, { type MenuItem } from './MenuButton.svelte';
-  import { HEAD_BYTES, importMessage, importPacks, MAX_FILE_BYTES, PACK_FILE_ACCEPT, packFile, savedPacks, tooBigMessage, type ImportResult } from '../lib/packfile';
+  import { importMessage, savedPacks, savedTransferPacks, type ImportResult, type TransferPack } from '../lib/packfile';
   import { libraryOn } from '../lib/library';
   import { readView, withoutCommunity } from '../lib/communityView';
-  import { shareOrDownload } from '../lib/share';
 
   let { game, onmake, onimported }: { game: PackGameId; /** ✨ Make; left out when the page makes no packs. */ onmake?: () => void; onimported?: (ids: string[]) => void } = $props();
 
-  let input: HTMLInputElement | undefined = $state();
   // svelte-ignore state_referenced_locally
   let mine = $state(savedPacks(game).length);
   let status = $state('');
   let failed = $state(false);
   let menuOpen = $state(false);
+  let ImportModal: typeof import('./PackImportModal.svelte').default | null = $state(null);
+  let ExportMenu: typeof import('./PackExportMenu.svelte').default | null = $state(null);
+  let importing = $state(false);
+  let exporting = $state.raw<TransferPack[] | null>(null);
 
   const say = (msg: string, bad = false) => { status = msg; failed = bad; };
 
-  async function chosen(e: Event & { currentTarget: HTMLInputElement }) {
-    const f = e.currentTarget.files?.[0];
-    e.currentTarget.value = ''; // the same file can be picked again
-    if (!f) return;
-    if (f.size > MAX_FILE_BYTES) return say(tooBigMessage(await f.slice(0, HEAD_BYTES).text().catch(() => '')), true);
-    let content: string;
-    try { content = await f.text(); } catch { return say('That file could not be read.', true); }
-    const r = importPacks(game, content);
-    if ('error' in r) return say(r.error, true);
-    say(importMessage(game, r));
+  async function openImport() {
+    try { ImportModal ??= (await import('./PackImportModal.svelte')).default; importing = true; }
+    catch { say('Import could not open. Check your connection and try again.', true); }
+  }
+  function imported(ids: string[]) {
+    say(`Imported ${ids.length} ${ids.length === 1 ? 'pack' : 'packs'}.`);
     mine = savedPacks(game).length;
-    onimported?.(r.saved.map((p) => p.id));
+    onimported?.(ids);
   }
 
   const community = $derived(libraryOn(game));
@@ -72,14 +70,14 @@
   }
 
   async function exportMine() {
-    const packs = savedPacks(game);
+    const packs = savedTransferPacks(game);
     if (!packs.length) return;
-    const file = packFile(game, packs);
-    say((await shareOrDownload(file)) === 'saved' ? `Saved ${file.name}` : '');
+    try { ExportMenu ??= (await import('./PackExportMenu.svelte')).default; exporting = packs; }
+    catch { say('Export could not open. Check your connection and try again.', true); }
   }
 
   const more: MenuItem[] = $derived([
-    { icon: '📂', label: 'Import file', name: 'Import packs from a file', tip: 'Adds the packs in a file you saved or were sent', onselect: () => input?.click() },
+    { icon: '📂', label: 'Import file / text', name: 'Import packs from a file or pasted text', tip: 'Adds packs from a file, spreadsheet or pasted text; you check them before saving', onselect: () => void openImport() },
     ...(mine > 0 ? [{ icon: '📤', label: 'Export my packs', name: 'Export my packs to a file', tip: 'Saves or sends all packs you made or edited, in one file', onselect: () => void exportMine() }] : []),
   ]);
 </script>
@@ -90,9 +88,10 @@
     {#if community}<Button variant="secondary" size="sm" label="Community packs" onclick={openCommunity} tip="Browse packs other people shared and add them here">🌍 Community</Button>{/if}
     <span class="more"><MenuButton label="More pack actions" items={more} bind:open={menuOpen} tip={mine > 0 ? 'Import a pack file or export your packs' : 'Import a pack file'}>⋯</MenuButton></span>
   </div>
-  <input bind:this={input} type="file" accept={PACK_FILE_ACCEPT} hidden onchange={chosen} aria-label="Pack file to import" />
   <p class="status" class:failed role="status">{status}</p>
 </div>
+{#if importing && ImportModal}<ImportModal {game} onclose={() => (importing = false)} onimported={imported} />{/if}
+{#if exporting && ExportMenu}<ExportMenu {game} packs={exporting} onclose={() => (exporting = null)} />{/if}
 
 {#if browsing}
   <div class="layer" data-keep-scroll="community"><Community {game} onclose={closeCommunity} onimport={fromCommunity} {onmake} /></div>

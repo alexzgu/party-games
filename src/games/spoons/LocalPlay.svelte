@@ -375,7 +375,7 @@
 
   /* Four crisp cards in one non-scrolling row, safe down to 360px. */
   .hand-row {
-    --card-w-lg: min(76px, calc((100vw - 56px) / 4));
+    --card-w-lg: min(76px, calc((100vw - var(--safe-left) - var(--safe-right) - 56px) / 4));
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
@@ -383,6 +383,7 @@
     justify-items: center;
     padding: var(--s-2) 0;
   }
+  .card-btn, .grab-btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .card-btn {
     position: relative;
     display: flex;
@@ -422,6 +423,7 @@
 
   /* Anchored bottom grab button — never shifts vertical position between passing and grab. */
   .grab-dock {
+    background: var(--bg);
     margin-top: auto;
     position: sticky;
     bottom: calc(var(--safe-bottom) + var(--s-2));
@@ -499,6 +501,6 @@
   .miss-box { border: 1.5px solid color-mix(in srgb, var(--c-bad) 35%, var(--line)); }
   .letters { margin-left: auto; font-family: var(--font-display); font-weight: 800; letter-spacing: 0.1em; color: var(--bad-ink); font-size: 0.88rem; }
   .center { text-align: center; margin: 0; font-size: 0.9rem; }
-  .link { border: 0; background: none; color: var(--accent); font-weight: 700; text-decoration: underline; }
+  .link { min-height: var(--tap-min); border: 0; background: none; color: var(--accent); font-weight: 700; text-decoration: underline; }
   .end { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-2); }
 </style>

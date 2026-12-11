@@ -56,7 +56,7 @@
   .sm .answer { min-height: var(--tap-sm); padding: var(--s-1) var(--s-2); font-size: 0.95rem; }
   .md .answer { min-height: var(--tap-xxl); font-size: 1.1rem; }
   .lg { gap: var(--s-3); }
-  .lg .answer { min-height: clamp(64px, 11vh, 140px); padding: var(--s-2) var(--s-4); font-size: clamp(1.1rem, calc(2.3vw * var(--text-scale)), 2.2rem); }
+  .lg .answer { min-height: clamp(64px, 11dvh, 140px); padding: var(--s-2) var(--s-4); font-size: clamp(1.1rem, calc(2.3vw * var(--text-scale)), 2.2rem); }
   .lg .letter { font-size: clamp(1rem, calc(1.8vw * var(--text-scale)), 1.6rem); }
   .lg .tag { font-size: clamp(0.85rem, calc(1.3vw * var(--text-scale)), 1.2rem); }
   .lg .count { font-size: clamp(0.95rem, calc(1.5vw * var(--text-scale)), 1.4rem); }

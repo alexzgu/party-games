@@ -43,8 +43,9 @@
 
 <style>
   .ask {
-    position: fixed; z-index: var(--z-raised); left: 50%; translate: -50% 0;
-    bottom: max(var(--s-4), env(safe-area-inset-bottom)); width: min(440px, calc(100% - 2 * var(--s-4)));
+    position: fixed; z-index: var(--z-raised); left: calc((100% + var(--safe-left) - var(--safe-right)) / 2); translate: -50% 0;
+    bottom: max(var(--s-4), env(safe-area-inset-bottom)); width: min(440px, calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--s-4)));
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 2 * var(--s-4)); overflow-y: auto;
     display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4);
     background: var(--bg-raised); border: 2px solid var(--accent); border-radius: var(--r-lg); box-shadow: var(--shadow);
   }

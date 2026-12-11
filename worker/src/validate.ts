@@ -3,16 +3,20 @@
 // No betas and no `fallbacks`: a fallback could run a model the server did not choose, billed
 // on top of the first, against one reservation. So one request here is one model run.
 import { EFFORTS, LEGACY_MODELS, SERVER_MAX_TOKENS } from '../../src/lib/wizard';
+import { LIMITS } from './limits';
 
 export const MAX_BODY_BYTES = 64 * 1024;
 export const MAX_MESSAGES = 8;
+/** A web-checked request also reserves search tokens, so its own output is kept small. */
+export const WEB_MAX_TOKENS = 3000;
 export const MODELS: readonly string[] = [...EFFORTS.map((e) => e.id), ...LEGACY_MODELS];
 const EFFORT_LEVELS = ['low', 'medium', 'high'];
 const FIELDS = new Set(['model', 'max_tokens', 'system', 'messages', 'stream', 'output_config']);
 
-export type Checked<T> = { ok: true; value: T } | { ok: false; message: string };
+/** `reason`, when set, goes out as x-wizard-reason so the app can tell why. */
+export type Checked<T> = { ok: true; value: T } | { ok: false; message: string; reason?: string };
 
-const fail = (message: string): { ok: false; message: string } => ({ ok: false, message });
+const fail = (message: string, reason?: string): { ok: false; message: string; reason?: string } => (reason ? { ok: false, message, reason } : { ok: false, message });
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const onlyKeys = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).every((k) => keys.includes(k));
 
@@ -55,6 +59,8 @@ export interface GenerateBody {
   messages: { role: 'user' | 'assistant'; content: string }[];
   max_tokens: number;
   stream: true;
+  /** Fact-check with web search, up to `max_searches` searches. Public packs only. */
+  web?: { max_searches: number };
 }
 
 export function checkGenerateBody(raw: string): Checked<GenerateBody> {
@@ -64,8 +70,8 @@ export function checkGenerateBody(raw: string): Checked<GenerateBody> {
   } catch {
     return fail('The request body is not JSON.');
   }
-  if (!isObject(body) || !onlyKeys(body, ['tier', 'provider', 'private', 'system', 'messages', 'max_tokens', 'stream'])) {
-    return fail('Send only tier, provider, private, system, messages, max_tokens and stream.');
+  if (!isObject(body) || !onlyKeys(body, ['tier', 'provider', 'private', 'system', 'messages', 'max_tokens', 'stream', 'web'])) {
+    return fail('Send only tier, provider, private, system, messages, max_tokens, stream and web.');
   }
   if (body.tier !== 'fast' && body.tier !== 'thorough') return fail('tier must be fast or thorough.');
   if (body.provider !== undefined && body.provider !== 'auto' && body.provider !== 'anthropic' && body.provider !== 'openai') {
@@ -81,6 +87,14 @@ export function checkGenerateBody(raw: string): Checked<GenerateBody> {
   if (!messages.every((m) => isObject(m) && onlyKeys(m, ['role', 'content']) &&
     (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')) {
     return fail('Each message must be a user or assistant message of plain text.');
+  }
+  const web = body.web;
+  if (web !== undefined) {
+    if (body.private !== false) return fail('Web checks are only for packs shared in public.', 'web_private');
+    const n = isObject(web) && onlyKeys(web, ['max_searches']) ? web.max_searches : undefined;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > LIMITS.web.maxSearchesPerRequest || max > WEB_MAX_TOKENS) {
+      return fail(`web must be {"max_searches": 1 to ${LIMITS.web.maxSearchesPerRequest}}, with max_tokens up to ${WEB_MAX_TOKENS}.`, 'web_invalid');
+    }
   }
   return { ok: true, value: { ...(body as unknown as Omit<GenerateBody, 'private'>), private: body.private ?? true } };
 }

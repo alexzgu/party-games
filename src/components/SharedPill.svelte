@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
 
+  import { clampInto, safeInsets } from '../lib/drag';
+
   const id = $props.id();
   let pill: HTMLButtonElement;
   let tooltip: HTMLDivElement;
@@ -20,9 +22,12 @@
     const anchor = pill.getBoundingClientRect();
     const { width, height } = tooltip.getBoundingClientRect();
     const gap = 8;
-    tooltip.style.left = `${Math.max(gap, Math.min(anchor.left, window.innerWidth - width - gap))}px`;
+    const area = { w: document.documentElement.clientWidth, h: innerHeight, insets: safeInsets() };
     const below = anchor.bottom + gap;
-    tooltip.style.top = `${below + height <= window.innerHeight - gap ? below : Math.max(gap, anchor.top - height - gap)}px`;
+    const y = below + height <= area.h - area.insets.bottom - gap ? below : anchor.top - height - gap;
+    const pos = clampInto({ x: anchor.left, y }, { w: width, h: height }, area, gap);
+    tooltip.style.left = `${pos.x}px`;
+    tooltip.style.top = `${pos.y}px`;
   }
 
   function start(event: PointerEvent) {
@@ -55,14 +60,15 @@
     font: inherit;
     font-weight: 700;
     cursor: pointer;
-    user-select: none;
+    min-height: var(--tap-min);
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   }
   [popover] {
     position: fixed;
     inset: auto;
     margin: 0;
     width: max-content;
-    max-width: min(20rem, calc(100vw - 16px));
+    max-width: min(20rem, calc(100vw - var(--safe-left) - var(--safe-right) - 16px));
     padding: var(--s-3);
     border: 1px solid var(--c-good);
     border-radius: var(--r-md);

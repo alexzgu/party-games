@@ -9,12 +9,12 @@
 // nothing on the phone uses yet, so an import never overwrites a pack and never comes in marked shared.
 import { APP, gameName, GAMES, RETIRED_GAMES, type PackGameId } from '../app.config';
 import {
-  customBrawl, customDecks, customGibberish, customHand, customQuick, customQuiz, customLikely, customRather, customSketch, customSnark, customSpectra, customTaboo, customTrivia,
+  customBrawl, customDecks, customGibberish, customHand, customQuick, customQuiz, customSalad, customLikely, customRather, customSketch, customSnark, customSpectra, customTaboo, customTrivia,
 } from './packs/stores';
 import { slugify, madeFromRequest, neutralDescription } from './packTypes';
 import type {
   BrawlPack, GibberishCard, HandPack, SketchPack, GibberishPack, QuickPack, QuizBoard, QuizCategory, RatherPack, SnarkPack, TriviaPack, LikelyPack,
-  Spectrum, SpectrumPack, TabooCard, TabooPack, WordDeck, Marks,
+  PackTransferGameId, SaladPack, Spectrum, SpectrumPack, TabooCard, TabooPack, WordDeck, Marks,
 } from './packTypes';
 import { MAX_ITEM_CHARS, MAX_WORDS_PER_ITEM } from '../games/forehead/words';
 import { DEFAULT_ICON, oneIcon } from './icon';
@@ -31,6 +31,7 @@ import { checked, type ListSpec } from './listSpec';
 import { freshId, freshName, partCount, splitPack } from './splitPack';
 import { newPid as randomId } from './room/code';
 import { SHAPE } from './libraryShape';
+import { sanitizeSaladSecrets } from '../games/salad/packRules';
 import { unitOf } from './packUnits';
 
 export { freshId, freshName };
@@ -48,6 +49,7 @@ export const MAX_PACKS = 100;
 export const MAX_ITEMS = 1000;
 
 export type AnyPack = WordDeck | SpectrumPack | GibberishPack | QuizBoard | QuickPack | SnarkPack | TabooPack | BrawlPack | SketchPack | HandPack | RatherPack | TriviaPack | LikelyPack;
+export type TransferPack = AnyPack | SaladPack;
 type Field = 'words' | 'cards' | 'categories' | 'prompts' | 'titles' | 'answers' | 'ideas' | 'questions';
 
 /** Games whose packs are plain text lists, checked by their specs (listPack.ts). */
@@ -75,9 +77,10 @@ const NOT_A_PACK_FILE = `This isn't a ${APP.name} pack file.`;
  * their lists). A description made from the request (`madeFromRequest`) never goes: the neutral
  * one does instead.
  */
-function plain(game: PackGameId, p: AnyPack): Record<string, unknown> {
+function plain(game: PackTransferGameId, p: TransferPack): Record<string, unknown> {
   const { safety, finals } = game === 'snark' ? (p as SnarkPack) : {};
-  const lists = Object.fromEntries(LISTS[game].map((f) => [f, (p as unknown as Record<Field, unknown>)[f] ?? []]));
+  const lists = game === 'salad' ? { secrets: (p as SaladPack).secrets }
+    : Object.fromEntries(LISTS[game].map((f) => [f, (p as unknown as Record<Field, unknown>)[f] ?? []]));
   return {
     id: p.id, name: p.name, ...(game === 'forehead' ? { emoji: (p as WordDeck).emoji } : {}), blurb: madeFromRequest(p.blurb) ? neutralDescription(game) : p.blurb,
     ...lists, ...(safety ? { safety } : {}), ...(finals ? { finals } : {}),
@@ -127,9 +130,12 @@ export function packPayload(game: PackGameId, pack: AnyPack, brief = false): str
 export const listedPack = (game: PackGameId, items: readonly unknown[]): AnyPack =>
   ({ id: '', name: '', blurb: '', [FIELD(game)]: [...items] }) as unknown as AnyPack;
 
+export function snapshotTransferPack(game: PackTransferGameId, pack: TransferPack): Record<string, unknown> {
+  return { ...plain(game, pack), ...(pack.private === true ? { private: true } : {}) };
+}
+
 export function exportFile(game: PackGameId, packs: readonly AnyPack[]): string {
-  // Private goes in the file beside the pack, never in `plain` (what the Community library is sent).
-  const packed = packs.map((p) => ({ ...plain(game, p), ...(p.private === true ? { private: true } : {}) }));
+  const packed = packs.map((p) => snapshotTransferPack(game, p));
   return JSON.stringify({ jerkBox: FORMAT, game, packs: packed }, null, 2);
 }
 
@@ -155,7 +161,7 @@ export function exportPack(game: PackGameId, id: string): File | null {
 }
 
 /** What the import button accepts: these files, and JSON ones saved by hand. */
-export const PACK_FILE_ACCEPT = '.txt,.json,text/plain,application/json';
+export const PACK_FILE_ACCEPT = '.txt,.json,.csv,.tsv,.md,text/plain,application/json,text/csv,text/tab-separated-values,text/markdown';
 
 // ---- Reading
 
@@ -267,7 +273,11 @@ function items(game: PackGameId, raw: unknown[], field: Field): Kept<unknown> & 
   }
 }
 
-type ReadPack = { pack: AnyPack; skipped: number } | { problem: string };
+type ReadPack = { pack: AnyPack; skipped: number } | { problem: string; skipped?: number };
+
+function packBase(raw: Record<string, unknown>, name: string) {
+  return { id: slugify(text(raw.id) || name), name, blurb: text(raw.blurb).slice(0, 80), ...(raw.private === true ? { private: true } : {}) };
+}
 
 function readPack(game: PackGameId, raw: unknown): ReadPack {
   if (!isObj(raw)) return { problem: 'One pack in the file is damaged.' };
@@ -277,19 +287,53 @@ function readPack(game: PackGameId, raw: unknown): ReadPack {
   if (!fields.some((f) => Array.isArray(raw[f]))) return { problem: `“${name}” has no ${unitOf(game)} in it.` };
   const lists = fields.map((f) => items(game, Array.isArray(raw[f]) ? raw[f] : [], f));
   const got = { usable: lists.reduce((n, l) => n + l.usable, 0), skipped: lists.reduce((n, l) => n + l.skipped, 0) };
-  if (!got.usable && got.skipped) return { problem: `None of the ${unitOf(game)} in “${name}” could be used.` };
+  if (!got.usable && got.skipped) return { problem: `None of the ${unitOf(game)} in “${name}” could be used.`, skipped: got.skipped };
   // A private pack's file says so; older files and every other pack have no such field.
-  const base = { id: slugify(text(raw.id) || name), name, blurb: text(raw.blurb).slice(0, 80), ...(raw.private === true ? { private: true } : {}) };
+  const base = packBase(raw, name);
   const fieldsRead = Object.fromEntries(fields.map((f, i) => [f, lists[i].items]));
   if (game === 'quiz') {
     const b = { ...base, categories: lists[0].items as QuizCategory[] };
     const why = sizeProblem(b);
-    return why ? { problem: `“${name}” cannot be played: ${why}.` } : { pack: tidyBoard(b), skipped: got.skipped };
+    return why ? { problem: `“${name}” cannot be played: ${why}.`, skipped: got.skipped } : { pack: tidyBoard(b), skipped: got.skipped };
   }
   // Any one character is an icon (older files have one of the 14 the picker used to offer).
   const extra = game === 'forehead' ? { emoji: oneIcon(text(raw.emoji)) || DEFAULT_ICON }
     : game === 'snark' ? snarkExtras(raw, lists[0].items as string[]) : {};
   return { pack: { ...base, ...extra, ...fieldsRead } as unknown as AnyPack, skipped: got.skipped };
+}
+
+export function sanitizeTransferPack(game: PackTransferGameId, raw: unknown):
+  { ok: true; pack: TransferPack; dropped: number; warnings: string[] } | { ok: false; error: string; dropped: number } {
+  if (!isObj(raw)) return { ok: false, error: 'One pack in the file is damaged.', dropped: 0 };
+  let pack: TransferPack;
+  let dropped: number;
+  const warnings: string[] = [];
+  if (game === 'salad') {
+    const name = text(raw.name).slice(0, 40) || 'My pack';
+    if (!Array.isArray(raw.secrets)) return { ok: false, error: `“${name}” has no secrets in it.`, dropped: 0 };
+    const { secrets } = sanitizeSaladSecrets(raw.secrets.slice(0, MAX_ITEMS));
+    dropped = raw.secrets.length - secrets.length;
+    if (!secrets.length) return { ok: false, error: dropped ? `None of the secrets in “${name}” could be used.` : `“${name}” has no secrets in it.`, dropped };
+    pack = { ...packBase(raw, name), secrets };
+  } else {
+    const result = readPack(game, raw);
+    if ('problem' in result) return { ok: false, error: result.problem, dropped: result.skipped ?? 0 };
+    pack = result.pack;
+    dropped = result.skipped;
+    const hasItems = game === 'quiz'
+      ? (pack as QuizBoard).categories.some((c) => c.clues.some((k) => k.clue.trim() || k.answer.trim()))
+      : LISTS[game].some((f) => Array.isArray((pack as unknown as Record<string, unknown>)[f]) && ((pack as unknown as Record<string, unknown[]>)[f].length > 0));
+    if (!hasItems) return { ok: false, error: `“${pack.name}” has no ${unitOf(game)} in it.`, dropped };
+    if (game === 'snark') {
+      const { safety, finals } = pack as SnarkPack;
+      if ('safety' in raw && (!isObj(raw.safety) || Object.keys(raw.safety).length > Object.keys(safety ?? {}).length))
+        warnings.push('Discarded invalid or unmatched stock answers.');
+      if ('finals' in raw && (!Array.isArray(raw.finals) || raw.finals.length > (finals?.length ?? 0)))
+        warnings.push('Discarded invalid or excess finals.');
+    }
+  }
+  if (dropped) warnings.push(`${dropped} ${unitOf(game, dropped)} skipped.`);
+  return { ok: true, pack, dropped, warnings };
 }
 
 export interface ReadResult { packs: AnyPack[]; /** Items dropped across all packs. */ skipped: number; /** Packs left out, and why. */ problems: string[] }
@@ -300,6 +344,8 @@ export function readFile(content: string, game: PackGameId): ReadResult | { erro
   const data = parseFile(content);
   return data === null ? { error: NOT_A_PACK_FILE } : readData(data, game);
 }
+
+export { readFile as parsePackFile };
 
 const TOO_BIG = 'That file is too big to be a pack file.';
 const retiredMessage = (name: string): string => `${name} is no longer in ${APP.name}.`;
@@ -348,10 +394,11 @@ function readData(data: unknown, game: PackGameId): ReadResult | { error: string
 // ---- Saving on this phone
 
 interface PackStore { saved(): AnyPack[]; putAll(p: readonly AnyPack[], fresh?: (p: AnyPack) => Marks): boolean; markShared(id: string, blurb?: string): boolean; unshare(id: string): boolean; setPrivate(id: string, on: boolean): boolean; isBuiltin(id: string): boolean; names(): string[]; builtins(): readonly AnyPack[] }
-const STORES: Record<PackGameId, PackStore> = {
+const STORES = {
+  salad: customSalad,
   forehead: customDecks, dial: customSpectra, gibberish: customGibberish, quiz: customQuiz,
   quick: customQuick, snark: customSnark, taboo: customTaboo, brawl: customBrawl, hand: customHand, sketch: customSketch, rather: customRather, trivia: customTrivia, likely: customLikely,
-} as Record<PackGameId, PackStore>;
+} as Record<PackGameId, PackStore> & { salad: typeof customSalad };
 
 /** Every pack saved on this phone for a game: the player's own and their edits of built-ins. */
 export const savedPacks = (game: PackGameId): AnyPack[] => STORES[game].saved();
@@ -389,7 +436,7 @@ export function freshPackName(game: PackGameId, name: string): string {
  * other name given out here (nor `own`, saved yet or not). A split-off part (`part`) gets a random id: no pack
  * deleted or shared before, in any tab, ever had it, so sharing it never replaces another's entry.
  */
-function namer(game: PackGameId, own?: AnyPack) {
+function namer(game: PackTransferGameId, own?: AnyPack) {
   const store = STORES[game];
   const ids = new Set([...store.saved(), ...(own ? [own] : [])].map((p) => p.id));
   const names = new Set([...store.names(), ...(own ? [own.name] : [])].map((n) => n.toLowerCase()));
@@ -465,6 +512,30 @@ export const savedNames = (game: PackGameId, packs: readonly AnyPack[]): string[
 export function savePacks(game: PackGameId, packs: readonly AnyPack[]): AnyPack[] {
   const out = asSaved(game, packs);
   return STORES[game].putAll(out, (p) => (p.private === true ? { private: true } : {})) ? out : [];
+}
+
+export function savedTransferPacks(game: PackTransferGameId): TransferPack[] {
+  return STORES[game].saved();
+}
+
+export function currentTransferPack(game: PackTransferGameId, id: string): TransferPack | null {
+  return savedTransferPacks(game).find((p) => p.id === id) ?? STORES[game].builtins().find((p) => p.id === id) ?? null;
+}
+
+export function commitTransferPacks(game: PackTransferGameId, packs: readonly TransferPack[]):
+  { ok: true; ids: string[]; names: string[] } | { ok: false; error: string } {
+  if (!packs.length) return { ok: true, ids: [], names: [] };
+  let saved: TransferPack[];
+  if (game === 'salad') {
+    const fresh = namer(game);
+    const batch = (packs as readonly SaladPack[]).map((p) => ({ ...p, ...fresh(p) }));
+    if (!STORES.salad.putAll(batch, (p) => p.private === true ? { private: true } : {})) return { ok: false, error: NO_ROOM };
+    saved = batch;
+  } else {
+    saved = savePacks(game, packs as readonly AnyPack[]);
+    if (!saved.length) return { ok: false, error: NO_ROOM };
+  }
+  return { ok: true, ids: saved.map((p) => p.id), names: saved.map((p) => p.name) };
 }
 
 export type ImportResult = { saved: AnyPack[]; skipped: number; problems: string[] } | { error: string };

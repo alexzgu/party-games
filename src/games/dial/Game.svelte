@@ -12,7 +12,7 @@
   import Reveal from './Reveal.svelte';
   import Win from './Win.svelte';
   import { route, go, back, backHome } from '../../lib/router.svelte';
-  import { unlockAudio } from '../../lib/sound';
+  import { isAudioRunning, unlockAudio } from '../../lib/sound';
   import { holdAwake } from '../../lib/wakelock';
   import { drawCard, gamePacks, roomDeck } from './deck';
   import LendAsk from '../../components/room/LendAsk.svelte';
@@ -42,15 +42,13 @@
     else clearGame();
   }
 
+  const awake = $derived(!!game && sub !== 'make');
   $effect(() => {
-    if (!!game && sub !== 'make') return holdAwake();
+    if (awake) return holdAwake();
   });
 
-  let unlocked = false;
-  function firstTouch() {
-    if (unlocked) return;
-    unlocked = true;
-    unlockAudio();
+  function unlockOnClick() {
+    if (!isAudioRunning()) unlockAudio();
   }
 
   function start(cfg: Config, lent: string[]) {
@@ -117,7 +115,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={firstTouch} />
+<svelte:window onclick={unlockOnClick} />
 
 <div class="dial-game">
   <div class="glow" aria-hidden="true"></div>

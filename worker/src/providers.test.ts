@@ -158,3 +158,69 @@ describe('normalized provider streams', () => {
     expect(cancel).toHaveBeenCalledWith('client disconnected');
   });
 });
+
+describe('web provider requests and streams', () => {
+  it('uses only dedicated keys and sends the exact search tool contract', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response());
+    vi.stubGlobal('fetch', fetch);
+    const body = { ...BODY, web: { max_searches: 2 } };
+    const env = fakeEnv({ OPENAI_API_KEY: OPENAI_FAKE, OPENAI_SHARED_API_KEY: SHARED_FAKE });
+    const targets = providerTargets(env, body);
+    expect(targets.map((target) => target.key)).toEqual([FAKE_KEY, OPENAI_FAKE]);
+    for (const target of targets) await callProvider(target, body, new AbortController().signal);
+    expect(fetch.mock.calls.map(([url, init]) => [url, JSON.parse(String(init.body))])).toEqual([
+      ['https://api.anthropic.com/v1/messages', {
+        model: ANTHROPIC_MODELS.fast, messages: BODY.messages, system: 'system', max_tokens: 80,
+        stream: true, output_config: { effort: 'low' },
+        tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }],
+      }],
+      ['https://api.openai.com/v1/responses', {
+        model: OPENAI_MODELS.fast, instructions: 'system', input: BODY.messages,
+        tools: [{ type: 'web_search' }], max_tool_calls: 2, max_output_tokens: 80,
+        stream: true, reasoning: { effort: 'low' },
+      }],
+    ]);
+  });
+
+  const source = { url: 'https://example.org/fact', title: 'Fact', host: 'example.org' };
+  const expected = result('delta', { text: 'Verified' }) + result('source', source) +
+    result('done', { stop: 'done', searches: 2 });
+
+  it('normalizes the Anthropic citation and final server tool usage', async () => {
+    const fixture = [
+      anth('content_block_delta', { delta: { type: 'text_delta', text: 'Verified' } }),
+      anth('content_block_delta', { delta: { type: 'citations_delta', citation: {
+        type: 'web_search_result_location', url: source.url + '#p', title: 'Fact',
+      } } }),
+      anth('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { server_tool_use: { web_search_requests: 2 } } }),
+      anth('message_stop'),
+    ].join('');
+    expect(await normalize(fixture, 'anthropic')).toBe(expected);
+  });
+
+  const annotation = (url: string) => oa({ type: 'response.output_text.annotation.added',
+    annotation: { type: 'url_citation', url, title: 'Fact' } });
+  const completed = oa({ type: 'response.completed', response: { output: [] } });
+  const responses = (fixture: string) => new Response(normalizeStream(new Response(fixture).body!, 'openai_responses')).text();
+
+  it('normalizes Responses text, citations and search call completions', async () => {
+    const search = (id: string) => oa({ type: 'response.output_item.done', item: { type: 'web_search_call', id } });
+    const fixture = search('ws_1') + search('ws_2') + oa({ type: 'response.output_text.delta', delta: 'Verified' }) +
+      annotation(source.url) + completed;
+    expect(await responses(fixture)).toBe(expected);
+  });
+
+  it('emits the first ten distinct safe URLs across annotation events', async () => {
+    const urls = Array.from({ length: 12 }, (_, i) => source.url + i);
+    const fixture = annotation('https://[::1]') + annotation(urls[0] + '#fragment') + urls.map(annotation).join('') + completed;
+    expect(await responses(fixture)).toBe(urls.slice(0, 10).map((url) => result('source', { ...source, url })).join('') +
+      result('done', { stop: 'done', searches: 0 }));
+  });
+
+  it('reports paused Anthropic and incomplete Responses streams as cut', async () => {
+    expect(await normalize(anth('message_delta', { delta: { stop_reason: 'pause_turn' },
+      usage: { server_tool_use: { web_search_requests: 1 } } }) + anth('message_stop'), 'anthropic'))
+      .toBe(result('done', { stop: 'cut', searches: 1 }));
+    expect(await responses(oa({ type: 'response.incomplete' }))).toBe(result('done', { stop: 'cut', searches: 0 }));
+  });
+});

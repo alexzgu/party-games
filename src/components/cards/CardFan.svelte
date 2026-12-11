@@ -14,7 +14,7 @@
 
   let room = $state(0);
   let w = $state(0);
-  const fan = $derived(fanLayout(cards.length, room, w));
+  const fan = $derived(fanLayout(cards.length, room, w, !!onpick));
   /** At most this many backs show; the count says the rest. */
   const STACK = 6;
 </script>
@@ -27,7 +27,7 @@
     <b>{backs}</b>
   </span>
 {:else}
-  <div class="fan" bind:clientWidth={room}>
+  <div class="fan" class:interactive={!!onpick} bind:clientWidth={room}>
     <span class="probe {size}" bind:offsetWidth={w}></span>
     <ul aria-label={label} style:width="{fan.width}px" style:height="{fan.height}px">
       {#each cards as card, i (card)}
@@ -44,14 +44,15 @@
 
 <style>
   .fan { position: relative; width: 100%; }
+  .interactive { overflow: auto; padding-bottom: 4px; }
   .probe { position: absolute; visibility: hidden; width: var(--card-w-md); height: 0; }
   .probe.sm { width: var(--card-w-sm); }
   .probe.lg { width: var(--card-w-lg); }
   ul { position: relative; list-style: none; margin: var(--s-2) auto 0; padding: 0; }
   li { position: absolute; transition: transform var(--dur-fast) var(--ease-out); }
-  li.on { transform: translateY(calc(-1 * var(--s-2))); }
+  .fan:not(.interactive) li.on { transform: translateY(calc(-1 * var(--s-2))); }
   li.on :global(.card) { outline: 3px solid var(--accent); outline-offset: 1px; }
-  button { display: block; padding: 0; border: 0; background: none; border-radius: var(--r-sm); }
+  button { display: block; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; border-radius: var(--r-sm); }
   button:disabled { cursor: default; }
   .backs { display: inline-flex; align-items: center; gap: var(--s-2); }
   .pile { display: flex; }

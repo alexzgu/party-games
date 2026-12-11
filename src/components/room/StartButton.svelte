@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import Button from '../Button.svelte';
   import Popup from '../Popup.svelte';
+  import { unlockAudio } from '../../lib/sound';
 
   // Host lobby: Start, which asks first while any player's phone is disconnected (they are dealt
   // in like the others, so the game would wait for them). Once too few are left to start
@@ -24,7 +25,9 @@
 
   function start() {
     asking = false;
-    if (!disabled) onstart();
+    if (disabled) return;
+    unlockAudio();
+    onstart();
   }
 </script>
 

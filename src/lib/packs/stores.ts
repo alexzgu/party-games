@@ -2,7 +2,7 @@ import index from 'virtual:builtin-index';
 import { customStore } from './customStore';
 import type {
   BrawlPack, GibberishPack, HandPack, LikelyPack, QuickPack, QuizBoard,
-  RatherPack, SketchPack, SnarkPack, SpectrumPack, TabooPack, TriviaPack, WordDeck,
+  RatherPack, SaladPack, SketchPack, SnarkPack, SpectrumPack, TabooPack, TriviaPack, WordDeck,
 } from '../packTypes';
 
 export const customDecks = customStore<WordDeck>('custom:decks', 'forehead', index.forehead ?? []);
@@ -12,6 +12,7 @@ export const customQuiz = customStore<QuizBoard>('custom:quiz', 'quiz', index.qu
 export const customTaboo = customStore<TabooPack>('custom:taboo', 'taboo', index.taboo ?? []);
 export const customQuick = customStore<QuickPack>('custom:quick', 'quick', index.quick ?? []);
 export const customSnark = customStore<SnarkPack>('custom:snark', 'snark', index.snark ?? []);
+export const customSalad = customStore<SaladPack>('custom:salad', 'salad', index.salad ?? []);
 export const customBrawl = customStore<BrawlPack>('custom:brawl', 'brawl', index.brawl ?? []);
 export const customSketch = customStore<SketchPack>('custom:sketch', 'sketch', index.sketch ?? []);
 export const customHand = customStore<HandPack>('custom:hand', 'hand', index.hand ?? []);

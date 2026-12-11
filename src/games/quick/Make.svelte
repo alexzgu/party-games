@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
+  import ImportPackButton from '../../components/ImportPackButton.svelte';
   import CapCount from '../../components/CapCount.svelte';
   import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
@@ -221,6 +222,7 @@
 <Screen title="Make a pack" onback={() => { ctrl?.abort(); onback(); }}>
   {#if !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
+    <ImportPackButton game="quick" onimported={([id]) => { if (id) onsaved(id); }} />
   {/if}
   {#if !reviewing}<RemakeSource {source} bind:gone ondetach={() => (source = null)} />{/if}
   {#if !reviewing && mode === 'paste' && !source}

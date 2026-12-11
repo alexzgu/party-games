@@ -31,10 +31,10 @@
     {#if open}
       <RoomBanner title="Room {open.code} is open" detail="{open.phase === 'lobby' ? 'In the lobby' : 'Game in progress'} on this device" action="Return" label="Return to room {open.code}" onclick={hostHere} tip="Goes back to the room open on this device" />
     {:else if rejoin}
-      <RoomBanner title="You're in room {rejoin.code}" detail="as {rejoin.name}" action="Rejoin" label="Rejoin room {rejoin.code} as {rejoin.name}" onclick={() => go(`/${game}/join?code=${rejoin.code}`)} tip="Takes you back into that room under your name" />
+      <RoomBanner title="You're in room {rejoin.code}" detail="as {rejoin.name}" action="Rejoin" label="Rejoin room {rejoin.code} as {rejoin.name}" onclick={() => { unlockAudio(); go(`/${game}/join?code=${rejoin.code}`); }} tip="Takes you back into that room under your name" />
     {/if}
     {#if play}
-      <Button size="lg" onclick={() => go(`/${game}/aloud`)} tip={play.tip}>Play</Button>
+      <Button size="lg" onclick={() => { unlockAudio(); go(`/${game}/aloud`); }} tip={play.tip}>Play</Button>
       <p class="muted">{play.about}</p>
     {/if}
     <Button size="lg" variant={play ? 'secondary' : 'primary'} onclick={hostHere} tip={open ? 'Goes back to the room open on this device' : 'Opens a room here and shows its code for phones to join'}>{open ? `Room ${open.code}` : 'Host'}</Button>

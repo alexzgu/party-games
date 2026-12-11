@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
+  import ImportPackButton from '../../components/ImportPackButton.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import Stepper from '../../components/Stepper.svelte';
   import WizardEffort from '../../components/WizardEffort.svelte';
@@ -162,7 +163,10 @@
       {/if}
     </section>
   {:else}
-    {#if !source}<Segmented label="How to make it" options={MODES} bind:value={mode} />{/if}
+    {#if !source}
+      <Segmented label="How to make it" options={MODES} bind:value={mode} />
+      <ImportPackButton game="quiz" onimported={() => onback()} />
+    {/if}
     <RemakeSource {source} bind:gone ondetach={() => (source = null)} />
 
     {#if mode === 'blank' && !source}

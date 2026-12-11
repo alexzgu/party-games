@@ -87,27 +87,30 @@
   onDestroy(unlock);
 </script>
 
-<canvas bind:this={canvas} bind:clientWidth={width} aria-label={label}
-  onpointerdown={start} onpointermove={move} onpointerup={end} onpointercancel={end} onlostpointercapture={end}></canvas>
-<div class="palette" aria-label="Ink colours">
-  {#each PALETTE as name, i}
-    <button type="button" aria-label={name} aria-pressed={i === colour && !erasing} style:--swatch="var(--ink-{name})"
-      onclick={() => { colour = i; erasing = false; }}><span></span></button>
-  {/each}
+<div class="drawing-pad">
+  <canvas bind:this={canvas} bind:clientWidth={width} aria-label={label}
+    onpointerdown={start} onpointermove={move} onpointerup={end} onpointercancel={end} onlostpointercapture={end}></canvas>
+  <div class="palette" aria-label="Ink colours">
+    {#each PALETTE as name, i}
+      <button type="button" aria-label={name} aria-pressed={i === colour && !erasing} style:--swatch="var(--ink-{name})"
+        onclick={() => { colour = i; erasing = false; }}><span></span></button>
+    {/each}
+  </div>
+  <div class="tools" class:eraser>
+    {#each WIDTHS as w, i}
+      <button type="button" aria-pressed={w === pen && !erasing} onclick={() => { pen = w; erasing = false; }}>{i === 0 ? 'Thin' : 'Thick'}</button>
+    {/each}
+    {#if eraser}<button type="button" aria-pressed={erasing} onclick={() => (erasing = true)} data-tip="Rubs out what you draw over">Eraser</button>{/if}
+    <button type="button" disabled={disabled || (!drawing.length && !cleared)} onclick={undo} data-tip={!drawing.length && cleared ? 'Brings back the drawing you cleared' : 'Takes back your last line'}>{!drawing.length && cleared ? 'Undo clear' : 'Undo'}</button>
+    <button type="button" disabled={disabled || !drawing.length} onclick={clear} data-tip="Erases the whole drawing; Undo brings it back">Clear</button>
+  </div>
+  {#if full}<p role="status">Drawing limit reached. Undo a stroke to add more.</p>{/if}
 </div>
-<div class="tools" class:eraser>
-  {#each WIDTHS as w, i}
-    <button type="button" aria-pressed={w === pen && !erasing} onclick={() => { pen = w; erasing = false; }}>{i === 0 ? 'Thin' : 'Thick'}</button>
-  {/each}
-  {#if eraser}<button type="button" aria-pressed={erasing} onclick={() => (erasing = true)} data-tip="Rubs out what you draw over">Eraser</button>{/if}
-  <button type="button" disabled={disabled || (!drawing.length && !cleared)} onclick={undo} data-tip={!drawing.length && cleared ? 'Brings back the drawing you cleared' : 'Takes back your last line'}>{!drawing.length && cleared ? 'Undo clear' : 'Undo'}</button>
-  <button type="button" disabled={disabled || !drawing.length} onclick={clear} data-tip="Erases the whole drawing; Undo brings it back">Clear</button>
-</div>
-{#if full}<p role="status">Drawing limit reached. Undo a stroke to add more.</p>{/if}
 
 <style>
   /* Small enough on a short phone that the name and Submit stay on screen. */
-  canvas { width: min(100%, max(200px, 100dvh - var(--draw-chrome, 350px) * var(--chrome-scale))); margin-inline: auto; aspect-ratio: 1; display: block; background: var(--ink-paper); border-radius: var(--r-md); touch-action: none; }
+  .drawing-pad { display: grid; gap: var(--s-1); }
+  canvas { width: min(100%, max(var(--draw-min, 200px), var(--draw-viewport, 100dvh) - var(--draw-chrome, 350px) * var(--chrome-scale))); margin-inline: auto; aspect-ratio: 1; display: block; background: var(--ink-paper); border-radius: var(--r-md); touch-action: none; }
   .palette, .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-1); }
   .palette { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .tools.eraser { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -116,4 +119,19 @@
   .palette button { padding: 0; }
   /* A colour dot keeps one size: Compact spacing must not shrink what it shows. */
   .palette span { display: block; width: min(24px, 100%); height: auto; aspect-ratio: 1; margin: auto; border-radius: 50%; background: var(--swatch); border: 1px solid var(--ink-paper); }
+  @media (max-width: 430px), (orientation: landscape) and (max-height: 500px) {
+    .palette { grid-template-columns: repeat(4, minmax(0, 1fr)); min-width: calc(176px + 3 * var(--s-1)); }
+    .palette button { min-width: 44px; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .drawing-pad {
+      grid-template-columns: minmax(0, 1fr) minmax(calc(176px + 3 * var(--s-1)), 1fr);
+      grid-template-rows: auto auto;
+      align-content: start;
+      align-items: start;
+    }
+    canvas { grid-column: 1; grid-row: 1 / 3; width: min(100%, max(var(--draw-min, 200px), var(--draw-viewport, 100dvh) - 100px)); }
+    .palette, .tools { grid-column: 2; }
+    p { grid-column: 1 / -1; }
+  }
 </style>

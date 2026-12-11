@@ -1,20 +1,28 @@
 // On-demand offline AI fact-check for Smarty Pants and Big Board packs: Fizzwick audits numbered
 // questions or clues in batches and streams back only flagged items (`wrong` or `stale`) with a
 // concise one-line reason, ready to hand straight into FixCards.
-import { ClaudeError, streamLines } from './claude';
+import { ClaudeError, streamLines, type Stop } from './claude';
 import { aboutOf, MAX_REQUEST_BYTES } from './addMore';
 import { CARD_MAX, headLines, packBlock, packText } from './packText';
 import { PROBLEM_MAX, type FixContext } from './fixCards';
 import { SERVER_MAX_TOKENS } from './wizard';
+import { safeSourceUrl, type WebSource } from './webSources';
 
 /** Fact-check classification for one card. */
 export type FactStatus = 'ok' | 'stale' | 'wrong';
+
+/** What a web check (web_verify) made of one flagged card. */
+export type WebVerdict = 'wrong' | 'stale' | 'ok';
 
 /** One flagged card from a fact-check run (`index` is the card's 0-based index in the input list). */
 export interface FactFlag {
   index: number;
   status: 'stale' | 'wrong';
   reason: string;
+  /** Where the verdict came from: the model's own knowledge (Stage A) or a web check. */
+  basis?: 'model' | 'web';
+  /** A source the web check cited, only ever one seen in that request's search results. */
+  source?: WebSource;
 }
 
 /** The most characters a flag's one-line reason may have. */
@@ -207,8 +215,128 @@ export async function runFactCheck<T>(o: FactCheckRun<T>): Promise<FactFlag[]> {
   return sortFactFlags([...byIndex.values()]);
 }
 
+export const WEB_BATCH = 8;
+export const WEB_SEARCHES = 3;
+export const WEB_TIMEOUT_MS = 90_000;
+export const WEB_PRIVATE = 'Private packs never go to web search.';
+
+/** One web verdict (`source` only when this request's search results held it). */
+export interface WebFactResult { index: number; verdict: WebVerdict; reason: string; source?: WebSource }
+
+/** Prompt for one batch of flagged items (`num` 1-based). Only the items go out: never the pack's name, blurb, or about. */
+export function factWebPrompt(gameLabel: string, batch: readonly { num: number; line: string; flag: FactFlag }[], itemFormat?: string): { system: string; prompt: string } {
+  const formatLine = itemFormat ? `\n\nItem format: ${itemFormat}` : '';
+  const system = `You are a fact-checker with web search, re-checking ${gameLabel} items an offline check flagged.${formatLine}
+
+Search the web (a few searches in total), then give every numbered item one verdict:
+- wrong: a reliable source shows the marked right answer, clue, or question is incorrect, or more than one choice is right.
+- stale: time-sensitive and changed or may change soon, or you could not confirm it.
+- ok: a reliable source confirms it exactly as written.
+
+Output one line per item, exactly:
+<number> | <wrong|stale|ok> | <source URL from your search results, or none> | <concise reason under ${FACT_REASON_MAX} characters, no URL>
+Use only URLs your searches returned. No headings, commentary, markdown, or other text.`;
+  const numbered = batch.map((b) => `${b.num}. ${packText(b.line, CARD_MAX)} (offline check: ${b.flag.status}, ${packText(b.flag.reason, FACT_REASON_MAX)})`);
+  return { system, prompt: `${packBlock('The flagged items to verify on the web', 'items', numbered)}\n\nVerify every numbered item above, one line each.` };
+}
+
+const WEB_LINE = /^\s*(?:[-*•]\s*)?(?:\*\*)?\s*#?(\d{1,4})\.?\s*(?:\*\*)?\s*\|\s*(?:\*\*)?\s*([a-zA-Z]+)\s*(?:\*\*)?\s*\|\s*([^|]*?)\s*\|\s*(.+)$/;
+const URLS = /\b(?:https?:\/\/|www\.)\S*/gi;
+
+/** One web check line in `[minIdx, maxIdx]`; its URL counts only when safe and in `seen`, and a `wrong` without one becomes `stale`. */
+export function parseWebFactLine(line: string, minIdx: number, maxIdx: number, seen: ReadonlyMap<string, WebSource>): WebFactResult | null {
+  const m = WEB_LINE.exec(line.trim());
+  if (!m) return null;
+  const index = Number(m[1]) - 1;
+  if (!Number.isInteger(index) || index < minIdx || index > maxIdx) return null;
+  const said = m[2].toLowerCase();
+  if (said !== 'wrong' && said !== 'stale' && said !== 'ok') return null;
+  const url = safeSourceUrl(m[3].replace(/^[<([]+|[>)\]]+$/g, ''));
+  const source = url ? seen.get(url) : undefined;
+  const reason = cleanReason(m[4].replace(URLS, ''));
+  if (!reason && said !== 'ok') return null;
+  const verdict: WebVerdict = said === 'wrong' && !source ? 'stale' : said;
+  return { index, verdict, reason: reason || 'Confirmed on the web.', ...(source && { source }) };
+}
+
+export interface WebVerifyRun<T> {
+  gameLabel?: string;
+  itemFormat?: string;
+  items: readonly T[];
+  flags: readonly FactFlag[];
+  lineOf: (item: T) => string;
+  /** Re-read before every batch; anything but `false` stops before sending. */
+  isPrivate: () => boolean;
+  signal?: AbortSignal;
+  onVerdict?: (result: WebFactResult) => void;
+  onProgress?: (checked: number, total: number) => void;
+}
+
+/**
+ * Re-checks only Stage A's flagged items on the web, WEB_BATCH at a time; `ok` clears a flag.
+ * Items a batch leaves unanswered keep their model flag (never reported ok); a batch with no readable verdict throws.
+ */
+export async function runWebVerify<T>(o: WebVerifyRun<T>): Promise<FactFlag[]> {
+  // Fail closed: a private pack never reaches web search, not even its first batch.
+  if (o.isPrivate() !== false) throw new ClaudeError(WEB_PRIVATE);
+  const out = new Map<number, FactFlag>(o.flags.map((f) => [f.index, f]));
+  const queue = [...out.values()].filter((f) => o.items[f.index] !== undefined).sort((a, b) => a.index - b.index);
+  const total = queue.length;
+  o.onProgress?.(0, total);
+  for (let at = 0; at < total; at += WEB_BATCH) {
+    if (o.signal?.aborted) break;
+    if (o.isPrivate() !== false) throw new ClaudeError(WEB_PRIVATE);
+    const batch = queue.slice(at, at + WEB_BATCH);
+    const first = batch[0].index;
+    const last = batch[batch.length - 1].index;
+    const got = new Set<number>();
+    const seen = new Map<string, WebSource>();
+    const lines = batch.map((f) => ({ num: f.index + 1, line: o.lineOf(o.items[f.index]), flag: f }));
+    const { system, prompt } = factWebPrompt(o.gameLabel ?? 'trivia', lines, o.itemFormat);
+    // The caller's Stop or this batch's time limit, whichever comes first.
+    const batchCtrl = new AbortController();
+    const relay = () => batchCtrl.abort();
+    o.signal?.addEventListener('abort', relay, { once: true });
+    const timer = setTimeout(relay, WEB_TIMEOUT_MS);
+    let stop: Stop = 'done';
+    try {
+      stop = await streamLines({
+        system,
+        prompt,
+        tier: 'thorough',
+        isPrivate: false,
+        signal: batchCtrl.signal,
+        maxTokens: 400 + 120 * batch.length,
+        web: { maxSearches: WEB_SEARCHES },
+        onSource: (s) => {
+          const url = safeSourceUrl(s.url);
+          if (url && seen.size < 64) seen.set(url, s);
+        },
+        onLine: (raw) => {
+          const r = parseWebFactLine(raw, first, last, seen);
+          if (!r || !batch.some((f) => f.index === r.index) || got.has(r.index) || o.signal?.aborted) return;
+          got.add(r.index);
+          if (r.verdict === 'ok') out.delete(r.index);
+          else out.set(r.index, { index: r.index, status: r.verdict, reason: r.reason, basis: 'web', ...(r.source && { source: r.source }) });
+          o.onVerdict?.(r);
+        },
+      });
+    } finally {
+      clearTimeout(timer);
+      o.signal?.removeEventListener('abort', relay);
+    }
+    if (o.signal?.aborted) break;
+    const nums = `items ${first + 1}–${last + 1}`;
+    if (batchCtrl.signal.aborted) throw new ClaudeError(`The web check for ${nums} took too long. Try again.`);
+    if (!got.size) throw new ClaudeError(`The web check for ${nums} ${stop === 'cut' ? 'was cut short' : "couldn't be read"}. Try again.`);
+    o.onProgress?.(at + batch.length, total);
+  }
+  return sortFactFlags([...out.values()]);
+}
+
 function capProblem(s: string): string {
-  return packText(s, PROBLEM_MAX);
+  // Fix's prompt never carries a link, so no web source URL is ever sent on.
+  return packText(s.replace(URLS, ''), PROBLEM_MAX);
 }
 
 /**

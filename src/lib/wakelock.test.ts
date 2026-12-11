@@ -77,7 +77,7 @@ describe('keepAwake (the shared switch)', () => {
     expect(page.held()).toBe(0);
   });
 
-  it('is not counted: two ons and one off leave it off (forehead/flow.ts does this)', async () => {
+  it('is not counted: two ons and one off leave it off', async () => {
     wl.keepAwake(true);
     wl.keepAwake(true);
     wl.keepAwake(false);
@@ -104,6 +104,36 @@ describe('keepAwake (the shared switch)', () => {
     page.document.visibilityState = 'visible';
     page.fire('visibilitychange');
     await settle();
+    expect(page.held()).toBe(1);
+  });
+});
+
+describe('pending wake lock requests', () => {
+  it('discards a lock that arrives while the page is hidden', async () => {
+    wl.holdAwake();
+    page.document.visibilityState = 'hidden';
+    page.fire('visibilitychange');
+    await settle();
+    expect(page.held()).toBe(0);
+
+    page.document.visibilityState = 'visible';
+    page.fire('visibilitychange');
+    await settle();
+    expect(page.held()).toBe(1);
+  });
+
+  it('retries after a visibility return while a released lock is still pending', async () => {
+    wl.holdAwake();
+    page.document.visibilityState = 'hidden';
+    page.fire('visibilitychange');
+    void page.locks[0].release();
+    page.document.visibilityState = 'visible';
+    page.fire('visibilitychange');
+    expect(page.requests).toBe(1);
+
+    await settle();
+    await settle();
+    expect(page.requests).toBe(2);
     expect(page.held()).toBe(1);
   });
 });

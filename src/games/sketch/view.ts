@@ -5,6 +5,9 @@ import { albumEnd, suggestions, task, inStep, type StepKind } from './telephone'
 import { canGuess, guessers } from './guess';
 import { shape } from './hint';
 
+import { isBot } from '../../lib/room/bots';
+import { canStart } from './logic';
+
 export type AlbumItem = { kind: 'text'; text: string; by: string; filled?: boolean } | { kind: 'drawing'; id: string | null; by: string };
 export type View = {
   mode: Mode; phase: Phase; at: number; left: number | null; total: number; paused: boolean;
@@ -93,6 +96,30 @@ export function view(g: Game, now: number, pid?: string, online?: ReadonlySet<st
   if (g.dg) guessing(g, v, on, pid);
   return v;
 }
+
+/** The same projection drives the phone UI, command authorization and drawing requests. */
+export function phoneView(g: Game, now: number, pid: string, online: ReadonlySet<string>,
+  watchers: ReadonlySet<string>, lendPending: boolean) {
+  const spectator = watchers.has(pid);
+  const v = view(g, now, spectator ? undefined : pid, online);
+  // Phones never prefetch the next unrevealed Telephone album drawing before the leader flips to it.
+  if (v.album?.next) v.album = { ...v.album, next: undefined };
+  const hostPid = active(g).find((p) => online.has(p.pid) && !isBot(p.pid) && !g.left?.includes(p.pid))?.pid ?? null;
+  const leader = !spectator && hostPid === pid;
+  const timed = leader && g.deadline !== null;
+  return {
+    ...v, spectator, spectators: watchers.size, hostPid, lendPending,
+    generation: { id: g.id, at: g.at, phase: g.phase },
+    canStart: leader && canStart(g) && !lendPending,
+    canPause: timed && !v.paused, canResume: timed && v.paused,
+    canNext: timed && !v.paused && (g.phase === 'scores' || g.phase === 'reveal'),
+    canSkip: timed && !v.paused && (inStep(g) || g.phase === 'pick' || g.phase === 'guess'),
+    canPagePrev: leader && !!v.album && (v.album.chain > 0 || v.album.entry > 0),
+    canPageNext: leader && !!v.album && !v.album.end,
+    canRematch: leader && (g.phase === 'over' || !!v.album?.end),
+  };
+}
+export type PhoneView = ReturnType<typeof phoneView>;
 
 /** The drawings a view shows (or will show next), for a phone to ask for. */
 export function artIds(v: View): string[] {

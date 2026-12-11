@@ -58,6 +58,7 @@
   }
 
   function skip() {
+    unlockAudio();
     const card = dealer.next(game.dealt);
     if (card) step(rules.showCard(game, card));
   }

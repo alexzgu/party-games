@@ -8,7 +8,7 @@
   import { BUILTIN_DECKS, builtinDeck, builtinItems } from '../../lib/pictures/builtin';
   import { REVEAL_STAGES, type PictureItem, type RevealStyle } from '../../lib/pictures/types';
   import { back, go } from '../../lib/router.svelte';
-  import { sfx } from '../../lib/sound';
+  import { sfx, unlockAudio } from '../../lib/sound';
   import { holdAwake } from '../../lib/wakelock';
   import * as L from './logic';
   import RevealCanvas from './RevealCanvas.svelte';
@@ -30,8 +30,9 @@
     });
   });
 
+  const awake = $derived(!!game && game.phase !== 'over');
   $effect(() => {
-    if (!!game && game.phase !== 'over') return holdAwake();
+    if (awake) return holdAwake();
   });
 
   const selectedAlbum = $derived(albums.list.find((a) => a.id === albumId) ?? albums.list[0] ?? null);
@@ -59,6 +60,7 @@
 
   function startShout() {
     if (!canPlay) return;
+    unlockAudio();
     runNum++;
     const count = Math.max(1, effectiveRounds);
     const settings: L.Settings = {
@@ -78,18 +80,21 @@
 
   function sharpen() {
     if (!game || game.phase !== 'reveal') return;
+    unlockAudio();
     sfx.tap();
     game = L.sharpen(game, Date.now());
   }
 
   function showAnswer() {
     if (!game || game.phase !== 'reveal') return;
+    unlockAudio();
     sfx.reveal();
     game = L.revealAnswer(game, Date.now());
   }
 
   function nextPicture() {
     if (!game) return;
+    unlockAudio();
     sfx.tap();
     game = L.step(game, Date.now());
     if (game.phase === 'over') sfx.win();

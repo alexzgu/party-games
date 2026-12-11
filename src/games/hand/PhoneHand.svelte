@@ -122,5 +122,7 @@
     position: sticky; bottom: 0; z-index: 2; display: grid; gap: var(--s-2); padding: var(--s-2) 0 calc(var(--safe-bottom) + var(--s-2));
     background: var(--bg); box-shadow: 0 -10px 12px -4px var(--bg);
   }
+  /* Keep the blank-card field clear while the keyboard takes space. */
+  .top:has(~ .write input:focus), .write:focus-within ~ .bar { position: static; }
   @media (prefers-reduced-motion: reduce) { .card.on { transform: none; } }
 </style>

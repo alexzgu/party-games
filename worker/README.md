@@ -95,10 +95,17 @@ For `POST /v1/generate`, send a magic-words pass in `Authorization: Bearer <pass
 64 KiB and accepts only these fields: `tier` (required, `fast` or `thorough`), `provider` (optional,
 `auto`, `anthropic`, or `openai`), `private` (optional boolean), `system` (optional plain string),
 `messages` (1–8 `{role, content}` turns, with `user` or `assistant` and string content),
-`max_tokens` (1–8,000), and `stream` (must be true).
+`max_tokens` (1–8,000), `stream` (must be true), and optional `web: { max_searches }`.
+
+Web verification is off by default. Set `WEB_VERIFY=on` to enable it. Web requests require
+`private: false`, a non-shared key and at most 3,000 output tokens. `LIMITS.web` allows
+1–3 searches per request, 150 per UTC day for the party and 15 per UTC day per pass.
+`x-wizard-web-left` gives the smaller remaining allowance after reserving the requested searches.
+`x-wizard-reason` is `web_off` when disabled, `web_private` unless explicitly public, or
+`web` when the requested searches exceed the remaining daily allowance.
 
 Auto tries the configured `DEFAULT_PROVIDER` first, or Anthropic first if no valid default is
-set. Within OpenAI, only requests explicitly marked `private: false` try the shared key first,
+set. Within OpenAI, only non-web requests explicitly marked `private: false` try the shared key first,
 then the regular key; omitting `private` fails closed to `private: true`.
 An exhausted bucket falls through to the next eligible key or provider without spending a
 request slot. On `/v1/generate`, pre-stream provider failures (401, 403, 429, 500, 502, 503, 529,

@@ -8,7 +8,7 @@ import { deriveKeys, type Keys } from './crypto';
 import { sessionSecretOf, type Env, type ExecutionContextLike } from './env';
 import { corsHeaders, errorResponse, limitResponse, originAllowed, parseOrigins, preflight } from './http';
 import { library } from './libraryRoutes';
-import type { TokenReservation } from './limits';
+import { LIMITS, type TokenReservation } from './limits';
 import { limit, type LimitReply } from './limitsObject';
 import { checkPass, REASON } from './pass';
 import { ANTHROPIC_MESSAGES, callProvider, normalizeStream, providerTargets } from './providers';
@@ -92,6 +92,9 @@ async function redeem(request: Request, env: Env, keys: Keys, cors: Cors): Promi
 }
 
 function wizardLimit(slot: Extract<LimitReply, { ok: false }>, cors: Cors): Response {
+  if (slot.scope === 'web') {
+    return limitResponse("Today's fact-check web searches are used up. Try again tomorrow, or check without the web.", slot.retryAfter, { ...cors, [REASON]: 'web' });
+  }
   const phone = slot.scope === 'session';
   const why = phone ? "This phone has used today's wizard allowance."
     : slot.scope === 'tokens' ? "The wizard provider's token allowance for today is used up."
@@ -170,34 +173,42 @@ async function generate(request: Request, env: Env, ctx: ExecutionContextLike, k
   const raw = await readLimitedBody(request, MAX_BODY_BYTES);
   if (!raw) return errorResponse(413, 'request_too_large', `Requests here are limited to ${MAX_BODY_BYTES / 1024} KB.`, cors);
   const body = checkGenerateBody(raw.text);
-  if (!body.ok) return errorResponse(400, 'invalid_request_error', body.message, cors);
+  if (!body.ok) return errorResponse(400, 'invalid_request_error', body.message, body.reason ? { ...cors, [REASON]: body.reason } : cors);
+  const web = body.value.web;
+  if (web && env.WEB_VERIFY !== 'on') {
+    return errorResponse(400, 'invalid_request_error', 'Web checks are switched off on this wizard server.', { ...cors, [REASON]: 'web_off' });
+  }
 
   const targets = providerTargets(env, body.value);
   if (!targets.length) return errorResponse(503, 'api_error', body.value.private !== false
     ? 'Private packs cannot use the shared-traffic key.' : 'The requested wizard provider is not set up.', cors);
   const session = pass.session.sid;
-  const tokens = tokenEstimate(raw.bytes, body.value.max_tokens);
+  // Each allowed search also reads result pages back in as input.
+  const searches = web?.max_searches ?? 0;
+  const tokens = tokenEstimate(raw.bytes, body.value.max_tokens) + searches * LIMITS.web.tokensPerSearch;
 
   let offset = 0;
   let lastError: Response | undefined;
   while (offset < targets.length) {
     const remaining = targets.slice(offset);
-    const slot = await limit(env.LIMITS, { op: 'spend', session, candidates: remaining.map(({ bucket }) => ({ bucket, tokens })) });
+    const slot = await limit(env.LIMITS, { op: 'spend', session, candidates: remaining.map(({ bucket }) => ({ bucket, tokens })), searches });
     if (!slot.ok) return lastError ?? wizardLimit(slot, cors);
     const chosenIdx = targets.findIndex((t, i) => i >= offset && t.bucket === slot.bucket);
     if (chosenIdx < 0) {
       if (slot.bucket) {
-        await limit(env.LIMITS, { op: 'unspend', session, day: slot.day ?? '', reservation: { bucket: slot.bucket, tokens } }).catch(() => {});
+        await limit(env.LIMITS, { op: 'unspend', session, day: slot.day ?? '', reservation: { bucket: slot.bucket, tokens }, searches }).catch(() => {});
       }
       throw new Error('Missing reserved provider');
     }
     const target = targets[chosenIdx];
     const reservation: TokenReservation = { bucket: target.bucket, tokens };
     const day = slot.day ?? '';
-    const refund = () => limit(env.LIMITS, { op: 'unspend', session, day, reservation }).catch(() => {});
+    // Searches are given back with the tokens: an unbilled answer ran no search either.
+    const refund = () => limit(env.LIMITS, { op: 'unspend', session, day, reservation, searches }).catch(() => {});
     const headers: Cors = {
       ...cors, 'Cache-Control': 'no-store', 'x-wizard-provider': target.provider,
       ...(target.shared && { 'x-wizard-shared': '1' }),
+      ...(web && { 'x-wizard-web-left': String(slot.webLeft ?? 0) }),
     };
     const hasMore = chosenIdx + 1 < targets.length;
 
@@ -219,7 +230,8 @@ async function generate(request: Request, env: Env, ctx: ExecutionContextLike, k
     }
 
     if (upstream.ok && upstream.body && /^text\/event-stream(?:\s*;|$)/i.test(upstream.headers.get('content-type') ?? '')) {
-      return new Response(normalizeStream(upstream.body, target.provider), {
+      const mode = web && target.provider === 'openai' ? 'openai_responses' : target.provider;
+      return new Response(normalizeStream(upstream.body, mode), {
         headers: { ...headers, 'content-type': 'text/event-stream; charset=utf-8' },
       });
     }

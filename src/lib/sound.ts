@@ -3,6 +3,10 @@ import { settings } from './settings.svelte';
 // Synthesised cues: nothing to download, no decode delay, instant on first tap.
 let ctx: AudioContext | null = null;
 
+export function isAudioRunning(): boolean {
+  return ctx?.state === 'running';
+}
+
 /** Call from a tap handler: iOS only lets audio start inside a user gesture. */
 export function unlockAudio(): void {
   try {

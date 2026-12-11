@@ -1,6 +1,7 @@
 // The host screen's session: the room link, the saved game and its drawings, and the clock.
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
+import { isSpectatorJoin } from '../../lib/room/roles';
 import { seatIn } from '../../lib/room/seats';
 import { sketchPacks } from '../../lib/packs/sketch';
 import { record } from '../../lib/history';
@@ -16,12 +17,16 @@ import { latinSquare } from './square';
 import { dealItems, roomItems, type RoomItems } from './room';
 import { consent, stillAsked } from '../../lib/lend';
 import { apply } from './live';
-import { artIds, inkId, view } from './view';
-import { ink, readToHost, type Ink } from './protocol';
+import { artIds, inkId, phoneView } from './view';
+import { ink, readToHost, type HostCommand, type Ink } from './protocol';
 import * as store from './store';
 
 /** The room's words or ideas for `players` players: the picks', and the packs that would lend when they are too few (room.ts). */
-export const content = (s: Settings, players: number): RoomItems => roomItems(sketchPacks(), s, players);
+export const content = (s: Settings, players: number): RoomItems => {
+  const room = roomItems(sketchPacks(), s, players);
+  if (room.ask) room.ask.key = JSON.stringify([room.ask.key, players, s.mode, s.rounds]);
+  return room;
+};
 
 /** Live ink is saved at most this often (a reload of the host gets the rest from the drawer's phone). */
 const SAVE_INK_MS = 1000;
@@ -40,6 +45,8 @@ class Session {
   private savedAt = 0;
   private timer?: ReturnType<typeof setInterval>;
   private generation = 0;
+  private readonly watchers = new Set<string>();
+  private sentOnline?: ReadonlySet<string>;
   private lastSkip = -Infinity;
   /**
    * The room id the game is saved with: the one its drawings are stored under. It becomes the
@@ -49,16 +56,29 @@ class Session {
   private tag = '';
   readonly link = new HostLink('sketch', {
     hello: (pid, name, online) => {
-      const joined = L.join(this.game!, pid, name, online);
+      const g = this.game;
+      if (!g) return { error: 'Room closed.' };
+      if (isSpectatorJoin(name)) {
+        if (g.players.some((p) => p.pid === pid) || g.kicked.includes(pid) || g.left?.includes(pid))
+          return { error: 'That ID belongs to a player.' };
+        if (!this.watchers.has(pid) && this.watchers.size >= 16) return { error: 'Too many spectators.' };
+        return { pid, name: 'Spectator', fresh: !this.watchers.has(pid), then: () => {
+          this.watchers.add(pid);
+          this.broadcast();
+        } };
+      }
+      const joined = L.join(g, pid, name, online);
       if (joined.error !== undefined) return { error: joined.error };
       return { ...seatIn(this.game!.players, joined), then: () => {
-        if (joined.game === this.game) this.send(joined.pid);
+        this.watchers.delete(joined.pid);
+        if (joined.game === this.game) this.broadcast();
         else this.commit(joined.game);
       } };
     },
     message: (pid, raw) => this.receive(pid, raw),
-    known: (pid) => !!this.game && (this.game.players.some((p) => p.pid === pid) || this.game.kicked.includes(pid) || !!this.game.left?.includes(pid)),
+    known: (pid) => this.watchers.has(pid) || !!this.game && (this.game.players.some((p) => p.pid === pid) || this.game.kicked.includes(pid) || !!this.game.left?.includes(pid)),
     left: (pid) => {
+      if (this.watchers.delete(pid)) return this.broadcast();
       if (!this.game) return;
       this.commit(L.leave(this.game, pid));
       this.tick();
@@ -103,21 +123,33 @@ class Session {
     this.timer = setInterval(() => this.tick(), 250);
   }
 
+  private project(g: Game, pid: string) {
+    return phoneView(g, Date.now(), pid, this.online, this.watchers, !!this.asked);
+  }
+
+  private broadcast() {
+    this.sentOnline = this.online;
+    for (const pid of this.watchers) if (!this.online.has(pid)) this.watchers.delete(pid);
+    for (const pid of this.link.pids()) this.send(pid);
+  }
+
   private send(pid: string) {
-    if (this.game) this.link.send(pid, { t: 'view', v: view(this.game, Date.now(), pid, this.online) });
+    if (this.game) this.link.send(pid, { t: 'view', v: this.project(this.game, pid) });
   }
 
   private receive(pid: string, raw: unknown) {
     const g = this.game;
     const m = readToHost(raw);
-    if (!m || !g) return;
+    if (!m || !g || !this.online.has(pid)) return;
     if (m.t === 'art?') return this.lend(g, pid, m.id);
+    if (this.watchers.has(pid)) return;
     if (m.t === 'ink') return this.ink(g, pid, m);
     // The clock first (a timer may have run out), then the message on the game as it is now: a
     // hint falling due must not swallow a guess. One meant for an ended phase fails its `at` check.
     this.tick();
     const now = Date.now();
     const cur = this.game!;
+    if (m.t === 'host') return this.command(cur, pid, m);
     const id = T.task(cur, pid)?.id;
     const next = L.act(cur, pid, m, now);
     if (m.t === 'draw' && id && next !== cur && m.d.length) this.keep(id, m.d, true);
@@ -126,11 +158,25 @@ class Session {
     this.tick();
   }
 
+  private command(g: Game, pid: string, m: HostCommand) {
+    const v = this.project(g, pid);
+    if (!this.online.has(pid) || v.hostPid !== pid || m.id !== g.id || m.at !== g.at || m.phase !== g.phase) return;
+    switch (m.cmd) {
+      case 'start': if (v.canStart) this.start(); break;
+      case 'next': if (v.canNext) this.skip(); break;
+      case 'skip': if (v.canSkip) this.skip(); break;
+      case 'pause': if (v.canPause) this.commit(L.pause(g, Date.now())); break;
+      case 'resume': if (v.canResume) this.commit(L.resume(g, Date.now())); break;
+      case 'rematch': if (v.canRematch) this.rematch(); break;
+      case 'page': if (m.dir === 1 ? v.canPageNext : v.canPagePrev) this.page(m.dir); break;
+    }
+  }
+
   /** A phone asks for a drawing it shows. */
   private lend(g: Game, pid: string, id: string) {
     // A drawing not here yet (live, nothing drawn) or lost (storage full) goes out blank, so no
     // phone waits on "Loading drawing…" for ever.
-    if (artIds(view(g, Date.now(), pid)).includes(id)) this.link.send(pid, { t: 'art', id, d: this.art[id] ?? [], n: this.seq.get(id) });
+    if (artIds(this.project(g, pid)).includes(id)) this.link.send(pid, { t: 'art', id, d: this.art[id] ?? [], n: this.seq.get(id) });
   }
 
   /** The drawer's live ink: kept, shown here and passed on to every other phone. */
@@ -195,12 +241,13 @@ class Session {
       this.seq.clear();
       void this.saveArt();
     }
-    for (const pid of this.link.pids()) this.send(pid);
+    this.broadcast();
   }
 
   private tick() {
     this.now = Date.now();
     if (this.game) this.commit(L.tick(this.game, this.now, this.online));
+    if (this.sentOnline !== this.online) this.broadcast();
     if (this.unsaved && this.now - this.savedAt >= SAVE_INK_MS) void this.saveArt();
   }
 
@@ -212,9 +259,11 @@ class Session {
     const g = this.game;
     const c = g && content(g.settings, active(g).length);
     if (!g || !c || !L.canStart(g) || c.problem) return;
+    if (yes && (yes !== this.asked || yes !== c.ask?.key)) return;
     const agreed = consent(c.ask, this.agreed, yes);
     if (agreed === null) {
       this.asked = c.ask!.key;
+      this.broadcast();
       return;
     }
     this.agreed = agreed;
@@ -227,7 +276,7 @@ class Session {
   }
 
   /** The host closed the question without an answer. */
-  dismiss() { this.asked = ''; }
+  dismiss() { this.asked = ''; this.broadcast(); }
 
   settings(settings: Settings) {
     store.saveSettings(settings);
@@ -280,6 +329,7 @@ class Session {
 
   close() {
     this.generation++;
+    this.watchers.clear();
     if (this.game && this.game.phase !== 'over' && this.game.phase !== 'album') this.history(this.game, false);
     this.link.close();
     this.bots.close();

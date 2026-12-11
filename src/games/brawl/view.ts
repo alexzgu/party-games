@@ -1,5 +1,11 @@
 import * as L from './logic';
-export type View = {
+import type { Generation } from './protocol';
+
+type RoomView = ReturnType<typeof hostControls> & {
+  spectator: boolean; spectators: number; hostPid: string | null; lendPending: boolean;
+  generation: Generation;
+};
+export type View = Partial<RoomView> & {
   phase: L.Phase; at: number; round: number; left: number | null; total: number; paused: boolean;
   players: L.Player[]; title?: string; cards?: L.Pair<L.Fighter | null>; result?: L.Result; results?: L.Result[];
   draw?: { id: string; opponent: L.Fighter | null }; done?: boolean;
@@ -62,6 +68,31 @@ export function view(g: L.Game, now: number, pid?: string): View {
   const fights = v.cards && pid && b ? b.artists.indexOf(pid) : -1;
   if (fights >= 0) v.side = fights as L.Side;
   return v;
+}
+
+export function hostControls(g: L.Game, leader: boolean, lendPending: boolean) {
+  const playing = g.phase !== 'lobby' && g.phase !== 'over';
+  const timed = playing && g.deadline !== null;
+  const paused = g.frozen !== null;
+  return {
+    canStart: leader && !paused && !lendPending && L.canStart(g),
+    canNext: leader && playing && !paused,
+    canPause: leader && timed && !paused,
+    canResume: leader && timed && paused,
+    canRematch: leader && g.phase === 'over' && !paused,
+  };
+}
+
+export function phoneView(
+  g: L.Game, now: number, pid: string, spectator: boolean, spectators: number,
+  hostPid: string | null, lendPending: boolean,
+): View & RoomView {
+  return {
+    ...view(g, now, spectator ? undefined : pid),
+    spectator, spectators, hostPid, lendPending,
+    ...hostControls(g, !spectator && pid === hostPid, lendPending),
+    generation: { id: g.id, at: g.at, phase: g.phase },
+  };
 }
 
 export function artIds(v: View): string[] {

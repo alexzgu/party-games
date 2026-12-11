@@ -44,6 +44,16 @@ export const LIMITS = {
     openai_shared_flagship: 220_000,
     openai_shared_mini: 2_200_000,
   },
+  /** Fact-check web searches (POST /v1/generate with `web`): each one is billed by the provider. */
+  web: {
+    /** Searches one request may ask for. */
+    maxSearchesPerRequest: 3,
+    /** Searches per UTC day, everyone together, and for one pass. */
+    searchesPerDay: 150,
+    searchesPerSessionPerDay: 15,
+    /** Tokens reserved per allowed search, for the result pages read back in as input. */
+    tokensPerSearch: 6000,
+  },
 };
 
 export type TokenBucket = keyof typeof LIMITS.tokensPerDay;
@@ -64,6 +74,9 @@ export interface BudgetState {
   total: number;
   bySession: Record<string, number>;
   tokens?: Partial<Record<TokenBucket, number>>;
+  /** Web searches reserved today, in all and by pass (absent in states stored before web checks). */
+  searches?: number;
+  searchesBySession?: Record<string, number>;
 }
 
 export interface RedeemState {
@@ -71,7 +84,7 @@ export interface RedeemState {
   byAddress: Record<string, number>;
 }
 
-export type Scope = 'address' | 'everyone' | 'redeems' | 'session' | 'party' | 'tokens';
+export type Scope = 'address' | 'everyone' | 'redeems' | 'session' | 'party' | 'tokens' | 'web';
 /** A refusal carries the state unchanged: nothing to store. */
 export type Taken<S> = { ok: true; state: S; fresh?: boolean; granted?: number } | { ok: false; state: S; retryAfter: number; scope: Scope };
 
@@ -226,12 +239,24 @@ export function takeRedeem(state: RedeemState | undefined, address: string, now:
   return { ok: true, state: { day: s.day, byAddress: { ...s.byAddress, [address]: mine + 1 } } };
 }
 
-/** Reserves one forwarded request for `session` before it is sent. */
-export function takeBudget(state: BudgetState | undefined, session: string, now: number, reservation?: TokenReservation): Taken<BudgetState> {
+/** A whole number of searches from 0 to `maxSearchesPerRequest`. */
+const searchCount = (n: number) => Math.min(Math.max(0, Math.floor(Number.isFinite(n) ? n : 0)), LIMITS.web.maxSearchesPerRequest);
+
+/** Web searches still allowed today for `session`: the smaller of the party's and the pass's. */
+export function webLeft(state: BudgetState, session: string): number {
+  const party = LIMITS.web.searchesPerDay - (state.searches ?? 0);
+  const mine = LIMITS.web.searchesPerSessionPerDay - (state.searchesBySession?.[session] ?? 0);
+  return Math.max(0, Math.min(party, mine));
+}
+
+/** Reserves one forwarded request for `session` before it is sent, with `searches` web searches. */
+export function takeBudget(state: BudgetState | undefined, session: string, now: number, reservation?: TokenReservation, searches = 0): Taken<BudgetState> {
   const s = today(state, now);
   const mine = s.bySession[session] ?? 0;
   if (s.total >= LIMITS.requestsPerDay) return { ok: false, state: s, retryAfter: untilTomorrow(now), scope: 'party' };
   if (mine >= LIMITS.requestsPerSessionPerDay) return { ok: false, state: s, retryAfter: untilTomorrow(now), scope: 'session' };
+  const n = searchCount(searches);
+  if (n > webLeft(s, session)) return { ok: false, state: s, retryAfter: untilTomorrow(now), scope: 'web' };
   const used = reservation ? (s.tokens?.[reservation.bucket] ?? 0) + reservation.tokens : 0;
   if (reservation && used > LIMITS.tokensPerDay[reservation.bucket]) {
     return { ok: false, state: s, retryAfter: untilTomorrow(now), scope: 'tokens' };
@@ -239,21 +264,31 @@ export function takeBudget(state: BudgetState | undefined, session: string, now:
   return { ok: true, state: {
     ...s, total: s.total + 1, bySession: { ...s.bySession, [session]: mine + 1 },
     ...(reservation && { tokens: { ...s.tokens, [reservation.bucket]: used } }),
+    ...(n > 0 && {
+      searches: (s.searches ?? 0) + n,
+      searchesBySession: { ...s.searchesBySession, [session]: (s.searchesBySession?.[session] ?? 0) + n },
+    }),
   } };
 }
 
 /**
- * Gives a reservation back (the API refused the request, so it cost nothing). `day` is the UTC
+ * Gives a reservation and its `searches` back (the API refused the request, so it cost nothing). `day` is the UTC
  * day it was reserved on: a refund arriving after midnight leaves the new day's counts alone.
  */
-export function refundBudget(state: BudgetState | undefined, session: string, day: string, now: number, reservation?: TokenReservation): BudgetState {
+export function refundBudget(state: BudgetState | undefined, session: string, day: string, now: number, reservation?: TokenReservation, searches = 0): BudgetState {
   const s = today(state, now);
   const mine = s.bySession[session] ?? 0;
   if (s.day !== day || mine <= 0 || s.total <= 0) return s;
+  const n = searchCount(searches);
+  const minus = (v: number | undefined) => Math.max(0, (v ?? 0) - n);
   return {
     ...s, total: s.total - 1, bySession: { ...s.bySession, [session]: mine - 1 },
     ...(reservation && {
       tokens: { ...s.tokens, [reservation.bucket]: Math.max(0, (s.tokens?.[reservation.bucket] ?? 0) - reservation.tokens) },
+    }),
+    ...(n > 0 && {
+      searches: minus(s.searches),
+      searchesBySession: { ...s.searchesBySession, [session]: minus(s.searchesBySession?.[session]) },
     }),
   };
 }

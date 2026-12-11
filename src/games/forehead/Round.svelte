@@ -7,6 +7,7 @@
   import { deckLabel, game, prefs, recordScore, selectedDecks, setRound } from './state.svelte';
   import { releaseDevice, startRound } from './flow';
   import { logRound } from './log';
+  import { holdAwake } from '../../lib/wakelock';
 
   // The round itself: get ready → play → results, driven by the saved round's phase so a
   // reload lands back on the same step.
@@ -15,6 +16,11 @@
   /** True once this screen ran the countdown; otherwise Play opens paused (reload or return). */
   let fresh = $state(false);
   const r = $derived(game.round);
+  const awake = $derived(r?.phase === 'ready' || r?.phase === 'play');
+
+  $effect(() => {
+    if (awake) return holdAwake();
+  });
 
   $effect(() => {
     if (!game.round) go('/forehead', true);

@@ -5,6 +5,8 @@
 // that carry it are optional: a phone that is busy writing or voting never gets them, which
 // keeps those messages small.
 import { HOUSE, HOUSE_NAME, NO_ANSWER, authorsOf, currentItem, isFinalRound, isSafety, matchOf, player, present, promptCount, tasksFor, timeLeft, timerLength, votableFinal, votersFor, type Duel, type Game, type Item, type Lines } from './logic';
+import { canStart } from './logic';
+import type { Command, Generation } from './protocol';
 import { leaders, place, standings } from './record';
 
 /** A player as the phones show them. */
@@ -47,9 +49,17 @@ export type Screen =
   | { k: 'reveal'; gain: number | null; show?: Shown }
   | { k: 'scores'; place: number; rows?: Row[] }
   | { k: 'over'; place: number; winners: string[]; rows?: Row[] }
+  | { k: 'watchVote'; prompt: string; answers: string[] }
   | { k: 'kicked' };
 
 export interface PlayerView {
+  /** Optional when reading views from older rooms. */
+  spectator?: boolean;
+  spectators?: number;
+  hostPid?: string | null;
+  controls?: Record<Command, boolean>;
+  lendPending?: boolean;
+  generation?: Generation;
   code: string;
   /** Which game of this room it is (Play again starts the next); a phone's messages carry it back. */
   match?: number;
@@ -67,31 +77,58 @@ export interface PlayerView {
   paused: boolean;
 }
 
-export function playerView(g: Game, pid: string, now: number): PlayerView | null {
-  const p = player(g, pid);
-  if (!p) return null;
+export function controls(g: Game, leader: boolean, lendPending: boolean): Record<Command, boolean> {
+  const playing = leader && g.phase !== 'lobby' && g.phase !== 'over';
+  const advancing = playing && g.paused === null;
   return {
-    code: g.code,
+    start: leader && canStart(g) && !lendPending,
+    next: advancing && (g.phase === 'scores' || g.phase === 'reveal'),
+    skip: advancing && (g.phase === 'write' || g.phase === 'show' || g.phase === 'vote'),
+    pause: advancing && g.deadline !== null,
+    resume: playing && g.paused !== null,
+    rematch: leader && g.phase === 'over',
+  };
+}
+
+function common(g: Game, now: number, hostPid: string | null, spectators: number, lendPending: boolean) {
+  return {
+    code: g.code, hostPid, spectators, lendPending,
+    generation: { match: matchOf(g), round: g.round, phase: g.phase, at: g.at },
     match: matchOf(g),
     round: g.round,
     rounds: g.settings.rounds,
     final: g.round > 0 && isFinalRound(g),
     ...(g.settings.final === 'duels' ? { duels: true } : {}),
-    me: { name: p.name, color: p.color, score: p.score },
-    screen: p.kicked ? { k: 'kicked' } : screenFor(g, pid),
     left: timeLeft(g, now),
     span: timerLength(g),
     paused: g.paused !== null,
   };
 }
 
-function screenFor(g: Game, pid: string): Screen {
-  const me = player(g, pid)!;
+export function playerView(g: Game, pid: string, now: number, hostPid: string | null = null, spectators = 0, lendPending = false): PlayerView | null {
+  const p = player(g, pid);
+  if (!p) return null;
+  return {
+    ...common(g, now, hostPid, spectators, lendPending), spectator: false, controls: controls(g, pid === hostPid, lendPending),
+    me: { name: p.name, color: p.color, score: p.score },
+    screen: p.kicked ? { k: 'kicked' } : screenFor(g, pid),
+  };
+}
+
+export function spectatorView(g: Game, now: number, hostPid: string | null = null, spectators = 0, lendPending = false): PlayerView {
+  return {
+    ...common(g, now, hostPid, spectators, lendPending), spectator: true, controls: controls(g, false, lendPending),
+    me: { name: 'Spectator', color: 0, score: 0 }, screen: screenFor(g, null),
+  };
+}
+
+function screenFor(g: Game, pid: string | null): Screen {
+  const me = pid === null ? undefined : player(g, pid);
   const item = currentItem(g);
   switch (g.phase) {
     case 'lobby': return { k: 'lobby', players: present(g).length, who: present(g).map(face) };
     case 'write': {
-      if (!me.active) return { k: 'late', writers: writers(g) };
+      if (pid === null || !me?.active) return { k: 'late', writers: writers(g) };
       const tasks = tasksFor(g, pid).map((i) => task(g.items[i], i));
       const lines = g.items[0]?.kind === 'lines' ? { lines: true } : {};
       return { k: 'write', tasks, total: promptCount(g, pid), ...lines, ...(tasks.length ? {} : { writers: writers(g) }) };
@@ -101,13 +138,19 @@ function screenFor(g: Game, pid: string): Screen {
       return { k: 'show', at: g.at, prompt: item.prompt, sides: [choice(item, 'a'), choice(item, 'b')] };
     case 'vote':
       if (!item) return { k: 'late' };
+      if (pid === null) {
+        const answers = item.kind === 'final'
+          ? item.authors.flatMap((a) => item.answers[a] == null ? [] : [item.answers[a]!])
+          : [choice(item, 'a').text, choice(item, 'b').text];
+        return { k: 'watchVote', prompt: item.prompt, answers };
+      }
       return item.kind === 'final' ? finalVote(g, item, pid) : duelVote(g, item, pid);
     case 'reveal': {
       const r = item?.result;
-      return { k: 'reveal', gain: r && pid in r.points ? r.points[pid] : null, ...(item && r ? { show: shown(g, item) } : {}) };
+      return { k: 'reveal', gain: r && pid !== null && pid in r.points ? r.points[pid] : null, ...(item && r ? { show: shown(g, item) } : {}) };
     }
-    case 'scores': return { k: 'scores', place: place(g, me.score), rows: rows(g) };
-    case 'over': return { k: 'over', place: place(g, me.score), winners: leaders(g).map((x) => x.name), rows: rows(g) };
+    case 'scores': return { k: 'scores', place: me ? place(g, me.score) : 0, rows: rows(g) };
+    case 'over': return { k: 'over', place: me ? place(g, me.score) : 0, winners: leaders(g).map((x) => x.name), rows: rows(g) };
   }
 }
 

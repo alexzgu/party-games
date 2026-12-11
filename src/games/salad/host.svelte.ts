@@ -1,4 +1,6 @@
-import { saladPacks } from '../../lib/packs/salad';
+import { allSaladPacks } from '../../lib/packs/salad';
+import { ask, count, lenders, pickedOr } from '../../lib/lend';
+import type { SaladPack } from '../../lib/packTypes';
 import { record } from '../../lib/history';
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode } from '../../lib/room/code';
@@ -7,29 +9,54 @@ import { seatIn } from '../../lib/room/seats';
 import { Bots, isBot } from '../../lib/room/bots';
 import { saladBrain } from './bot';
 import * as L from './logic';
+import { normalise } from './match';
 import { readToHost } from './protocol';
-import { loadRoom, loadSettings, saveGame, saveSettings, type Settings } from './store';
+import { DEFAULT_PACKS, loadRoom, loadSettings, saveGame, saveSettings, type Settings } from './store';
 import { playerView, spectatorView } from './view';
+import type { Secret } from './words';
 
 const MAX_SPECTATORS = 16;
 
-function selected(ids: string[]) {
-  const packs = saladPacks().filter((p) => ids.includes(p.id));
-  return packs.length ? packs : saladPacks().filter((p) => p.id === 'classic');
-}
-export const packNames = (ids: string[]) => selected(ids).map((p) => p.name);
-const poolFor = (ids: string[]) => selected(ids).flatMap((p) => p.secrets);
+type HostedGame = L.Game & { packLabels?: string[] };
 
-function recordGame(g: L.Game, finished: boolean) {
+export const packNames = (ids: string[]) =>
+  pickedOr(allSaladPacks(), ids, DEFAULT_PACKS).map((p) => p.name);
+
+function uniqueSecrets(packs: readonly SaladPack[]): Secret[] {
+  const seen = new Set<string>();
+  return packs.flatMap((pack) => pack.secrets.filter((secret) => {
+    const names = [secret.answer, ...secret.also].map(normalise);
+    if (names.some((name) => seen.has(name))) return false;
+    names.forEach((name) => seen.add(name));
+    return true;
+  }));
+}
+
+export function saladContent(ids: string[], players: number) {
+  const all = allSaladPacks();
+  const packs = pickedOr(all, ids, DEFAULT_PACKS);
+  const pool = uniqueSecrets(packs);
+  // Three offers and one used secret per player in round two.
+  const need = 4 * players;
+  const sizeWith = (lent: readonly SaladPack[]) => uniqueSecrets([...packs, ...lent]).length;
+  const lent = lenders(all.filter((pack) => !packs.includes(pack)),
+    (lent) => sizeWith(lent) < need,
+    (pack, lent) => sizeWith([...lent, pack]) > sizeWith(lent));
+  const short = `Your packs have ${count(pool.length, 'secret', 'secrets')}. ${players} players need ${need}.`;
+  return { packs, pool, lent, need, ask: ask(packs, lent, short, 'secrets') };
+}
+
+function recordGame(g: HostedGame, finished: boolean) {
   const scores = L.present(g).sort((a, b) => b.score - a.score).map(({ name, score }) => ({ name, score }));
   record({
     game: 'salad', title: `The room solved ${g.solved} of ${g.total} secrets`, scores,
-    packs: packNames(g.packIds), details: g.log, finished,
+    packs: g.packLabels ?? packNames(g.packIds), details: g.log, finished,
   });
 }
 
 class HostSession {
-  game = $state.raw<L.Game | null>(null);
+  game = $state.raw<HostedGame | null>(null);
+  asked = $state('');
   now = $state(Date.now());
   private spectators = new Set<string>();
   private sentOnline?: ReadonlySet<string>;
@@ -80,8 +107,9 @@ class HostSession {
     if (this.game || !(await this.link.own()) || this.game) return;
     const { game: saved, room } = loadRoom();
     const { packIds, awayMs } = loadSettings();
+    const content = saladContent(packIds, 0);
     const g = saved ? L.afterReload(saved, Date.now())
-      : L.newGame(newCode(), packIds, poolFor(packIds), Math.floor(Math.random() * 4294967296), awayMs);
+      : L.newGame(newCode(), content.packs.map((p) => p.id), content.pool, Math.floor(Math.random() * 4294967296), awayMs);
     this.link.open(g.code, room);
     this.commit(g);
     this.bots.open();
@@ -104,7 +132,7 @@ class HostSession {
     for (const pid of this.link.pids()) this.sendView(pid);
   }
 
-  private commit(next: L.Game): void {
+  private commit(next: HostedGame): void {
     if (next === this.game) return;
     if (next.phase === 'over' && !next.recorded) {
       recordGame(next, true);
@@ -144,10 +172,25 @@ class HostSession {
     this.tick();
   }
 
-  start(): void {
+  start(yes = ''): void {
     const g = this.game;
-    if (g && L.canStart(g)) this.commit(L.startRound(g, Date.now()));
+    if (!g || g.phase !== 'lobby') return;
+    const { packs, pool, lent, ask } = saladContent(g.packIds, L.present(g).length);
+    if (!L.canStart({ ...g, pool }) || (yes && (yes !== this.asked || yes !== ask?.key))) return;
+    if (ask && !yes) {
+      this.asked = ask.key;
+      return;
+    }
+    const playing = [...packs, ...lent];
+    const next: HostedGame = {
+      ...g, packIds: packs.map((p) => p.id), packLabels: playing.map((p) => p.name),
+      pool: lent.length ? uniqueSecrets(playing) : pool,
+    };
+    this.dismissLending();
+    this.commit(L.startRound(next, Date.now()));
   }
+
+  dismissLending(): void { this.asked = ''; }
   skip(): void { if (this.game) this.commit(L.step(this.game, Date.now(), this.online)); }
   pause(): void { if (this.game) this.commit(L.pause(this.game, Date.now())); }
   resume(): void {
@@ -172,7 +215,7 @@ class HostSession {
   settings(s: Settings): void {
     saveSettings(s);
     if (!this.game) return;
-    const packs = this.game.phase === 'lobby' ? { packIds: s.packIds, pool: poolFor(s.packIds) } : {};
+    const packs = this.game.phase === 'lobby' ? { packIds: s.packIds, pool: saladContent(s.packIds, 0).pool } : {};
     this.commit({ ...this.game, ...packs, awayMs: s.awayMs });
   }
 
@@ -185,6 +228,7 @@ class HostSession {
     this.spectators.clear();
     this.sentOnline = undefined;
     this.game = null;
+    this.dismissLending();
     saveGame(null, '');
   }
 }

@@ -259,6 +259,7 @@
   .over-acts { display: flex; flex-wrap: wrap; gap: var(--s-3); justify-content: center; }
 
   .paused {
+    padding: max(var(--s-4), var(--safe-top)) max(var(--s-4), var(--safe-right)) max(var(--s-4), var(--safe-bottom)) max(var(--s-4), var(--safe-left));
     position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center;
     background: color-mix(in srgb, var(--bg) 85%, transparent);
   }

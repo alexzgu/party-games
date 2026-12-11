@@ -1,6 +1,6 @@
 // Messages between Sketchy phones and the host, checked on arrival.
 import { ERASER, INKS, MAX_POINTS, WIDTHS, readDrawing, type Drawing } from '../../lib/ink';
-import { GUESS_MAX, LINE_MAX } from './core';
+import { GUESS_MAX, LINE_MAX, type Phase } from './core';
 import type { Delta } from './live';
 
 /** Messages kept and re-sent after a reconnect until a view shows they arrived. */
@@ -11,6 +11,14 @@ export type Action =
 /** Live ink: added strokes (`Delta`), or the whole drawing (`all`), numbered from 1 each turn. */
 export type Ink = { t: 'ink'; at: number; n: number } & (Delta | { all: Drawing });
 export type ToHost = Action | Ink | { t: 'guess'; at: number; text: string } | { t: 'art?'; id: string };
+
+const phases = ['lobby', 'write', 'draw', 'describe', 'album', 'pick', 'guess', 'reveal', 'scores', 'over'] as const;
+const commands = ['start', 'next', 'skip', 'pause', 'resume', 'rematch'] as const;
+export type Generation = { id: string; at: number; phase: Phase };
+export type HostCommand = Generation & { t: 'host' } & (
+  { cmd: typeof commands[number] } | { cmd: 'page'; dir: -1 | 1 }
+);
+export type PhoneMessage = ToHost | HostCommand;
 
 /** Drawings over this many bytes of JSON are turned away. */
 export const MAX_BYTES = 200_000;
@@ -41,9 +49,18 @@ function readInk(m: Record<string, unknown>, at: number): Ink | null {
   return d && count(m.i, 6000) && count(m.o, 12000) ? { t: 'ink', at, n: m.n, i: m.i, o: m.o, d } : null;
 }
 
-export function readToHost(raw: unknown): ToHost | null {
+export function readToHost(raw: unknown): PhoneMessage | null {
   if (!raw || typeof raw !== 'object') return null;
   const m = raw as Record<string, unknown>;
+  if (m.t === 'host') {
+    const phase = phases.find((p) => p === m.phase);
+    if (!phase || !id(m.id) || !m.id.trim() || !count(m.at, Number.MAX_SAFE_INTEGER)) return null;
+    const base = { t: 'host' as const, id: m.id, at: m.at, phase };
+    if (m.cmd === 'page') return Object.keys(m).length === 6 && phase === 'album' && (m.dir === -1 || m.dir === 1)
+      ? { ...base, cmd: 'page', dir: m.dir } : null;
+    const cmd = commands.find((c) => c === m.cmd);
+    return cmd && Object.keys(m).length === 5 ? { ...base, cmd } : null;
+  }
   if (m.t === 'art?') return id(m.id) ? { t: m.t, id: m.id } : null;
   const at = m.at;
   if (typeof at !== 'number' || !Number.isSafeInteger(at) || at < 1) return null;

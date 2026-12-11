@@ -130,8 +130,7 @@
     flex: 1 1 8rem;
     min-width: min(100%, 6rem);
     width: auto;
-    min-height: 0;
-    height: 32px;
+    min-height: var(--tap-min);
     padding: 0 var(--s-2);
     border-radius: var(--r-sm);
     border-width: 1px;

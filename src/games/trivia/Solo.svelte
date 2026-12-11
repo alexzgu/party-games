@@ -8,7 +8,7 @@
   import Confetti from '../../components/room/Confetti.svelte';
   import { triviaPacks } from '../../lib/packs/trivia';
   import { back, go } from '../../lib/router.svelte';
-  import { sfx } from '../../lib/sound';
+  import { sfx, unlockAudio } from '../../lib/sound';
   import { holdAwake } from '../../lib/wakelock';
   import { CATEGORY_MS, type Choice } from './logic';
   import { roomQuestions } from './pack';
@@ -60,8 +60,14 @@
     return holdAwake();
   });
 
+  function advance() {
+    unlockAudio();
+    move(soloNext(solo!, Date.now()));
+  }
+
   function pick(c: Choice) {
     if (!solo) return;
+    unlockAudio();
     const next = soloPick(solo, c, Date.now());
     if (next === solo) return;
     if (c === current(solo).right) sfx.reveal(); else sfx.tap();
@@ -84,7 +90,7 @@
       <h2 class="score">{solo.score} points</h2>
       <p class="center">{solo.correct} of {solo.questions.length} right.</p>
       <p class="center muted">{record ? 'A new best on this phone!' : `Best on this phone: ${best}`}</p>
-      <Button size="lg" onclick={begin}>Play again</Button>
+      <Button size="lg" onclick={() => { unlockAudio(); begin(); }}>Play again</Button>
       <Button variant="secondary" onclick={() => go('/trivia/settings')} tip="Pick question packs and time to answer">Packs</Button>
     {:else if q}
       <div class="me">
@@ -93,7 +99,7 @@
       </div>
       {#if solo.phase === 'category'}
         <p class="muted center">Get ready…</p>
-        <button class="category" onclick={() => move(soloNext(solo!, Date.now()))} aria-label="{q.category}: show the question now">{q.category}</button>
+        <button class="category" onclick={advance} aria-label="{q.category}: show the question now">{q.category}</button>
       {:else}
         <p class="cat">{q.category}</p>
         <h2 class="question">{q.question}</h2>
@@ -106,7 +112,7 @@
             {#if solo.pick !== q.right} The answer: <b>{q.answers[q.right]}</b>{/if}
           </p>
           <Answers answers={q.answers} size="sm" picked={solo.pick ?? undefined} right={q.right} />
-          <Button size="lg" onclick={() => move(soloNext(solo!, Date.now()))}>{solo.n >= solo.questions.length ? 'Score' : 'Next'}</Button>
+          <Button size="lg" onclick={advance}>{solo.n >= solo.questions.length ? 'Score' : 'Next'}</Button>
         {/if}
       {/if}
     {/if}

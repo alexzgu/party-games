@@ -451,8 +451,16 @@ setup note says what is short and that the game will ask before adding from the 
 History names the lending packs with the picked ones. Nothing else ever adds items: a game that
 runs short mid-game (more late joiners than counted) deals its own items again.
 
-**Import and export** (`src/lib/packfile.ts`, buttons in `PackFile` and `ExportPack`): a pack file
-is JSON, `{"jerkBox": 1, "game": "<game id>", "packs": [...]}` (`jerkBox` is the format's fixed
+**Fact-check** in the Smarty Pants and Big Board editors first flags doubtful items with a model
+audit. Stage B is opt-in. “Verify N on the web” checks only the flagged items, in batches of up
+to eight with at most three searches per request. A citation shows the hostname and links to the
+source only if its URL appeared in that request's search results. Players can review the flags
+and send items to Fix. Web verification (`web_verify`) is for public packs only and never uses
+the shared key. Anthropic uses `web_search_20250305` and OpenAI uses Responses `web_search`.
+The wizard server enables it only with `WEB_VERIFY=on`. Gemini is deferred to Phase 2b.
+
+**Import and export** (`src/lib/packfile.ts`, `packTransfer.ts`, `packExport.ts`): the native
+format is JSON, `{"jerkBox": 1, "game": "<game id>", "packs": [...]}` (`jerkBox` is the format's fixed
 marker from the app's first name, kept so every phone reads every file), each pack as stored at that
 moment (id, name, icon (`emoji`, any one character) for Heads Down., blurb, items; a pack editor's
 "Export" reads the stored pack and its stored marks, never the editor's copy, which may be stale:
@@ -461,10 +469,14 @@ older version made from the request (the neutral one instead); a private pack ca
 shared by hand by mistake), and no file brings a shared mark (an older file imports as before); named
 `<game>-<pack id or my-packs>.partybox.txt` (JSON inside, plain-text type so Chrome on Android
 can share it; import also takes `.json`). "Export" sits in every pack editor (built-ins
-included); Add pack → "Import" (packs from a file) and "Export" (every pack made or edited on this
-phone; hidden when there are none) sit in the row under every game's pack list (the
-setup's; Snark Tank's, Doodle Brawl's, Sketchy's, Bad Hand's, Would You Rather's, Smarty Pants's and Most Likely To's in their room settings). Export uses the
-share sheet when the browser can share the file, else a download. Import reads a file of at most
+included). “Export my packs” offers JSON, CSV or Markdown/Text for packs made or edited on this
+phone. Players can download, copy the text or use Send when the browser can share files. CSV
+escapes cells a spreadsheet could run as formulas. “Import file / text” detects JSON, CSV, TSV,
+Markdown tables or lists, and structured text offline. Players review and edit the draft before
+saving. For a messy list they can choose “Smart import with AI”, which uses the fast tier,
+always private and never on the shared key. Word Salad custom packs can be imported, reviewed,
+saved, picked for play and exported again with their secrets, accepted variants and clue words.
+Import reads a file of at most
 1 MB and up to 100 packs of up to 1,000 items; checks each item with that game's own rules (the
 pack editor's or the paste route's; Big Board: 1–8 categories × 1–10 clues, cut and padded like a
 pasted board); drops what fails and says how many; leaves out a pack with nothing usable; and
@@ -716,14 +728,14 @@ preview, past its list too) and ticks the new pack, as before.
 
 - **Home** (`#/`): the pinned header (🎲 Party Box, plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), and **Card Games** ("Everyone plays on their own device"). A "Filter & sort all games" button opens `#/games`, with Install help at the foot.
 - **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows up to 3 unowned, unskipped popular Community packs for that game with one-tap `+ Get` and `Browse all →`.
-- **Room roles**: Big 2, Go Fish, Texas Hold'em, Spoons, Would You Rather, Most Likely To and
-  Smarty Pants seat the creator automatically and accept remote spectators. The oldest online human
-  player takes over host commands when the leader leaves. Picture Reveal keeps a shared TV screen,
-  lets the creator opt into guess-only play on the TV, and accepts remote spectators. Its phone
-  leader controls include Pause and Skip. Word Salad and Bad Hand accept remote spectators and
-  give phone leader controls to the oldest online human player. Bad Hand pack lending still needs
-  confirmation on the TV. The original host device runs the room and must stay open. Snark Tank,
-  Doodle Brawl and Sketchy use their own HostLink host-screen and audience flows.
+- **Room roles**: all 13 room games offer “Watch as spectator”. Up to 16 remote watchers see the
+  public screen, take no player seats and never count toward pack sizing. The oldest online human
+  player gets the phone controls. When that player leaves, the next oldest online human takes over.
+  The original host device runs the room and must stay open. Big 2, Go Fish, Texas Hold'em, Spoons,
+  Would You Rather, Most Likely To and Smarty Pants seat the creator automatically. Picture Reveal
+  lets the creator guess on the TV and the phone leader pause or skip. In Snark Tank, Doodle Brawl
+  and Sketchy, generation guards reject phone commands from an earlier game state. A phone start
+  that needs pack lending still asks for confirmation on the TV, as in Bad Hand.
 - **How to play**: the ? opens Quick look or Full rules and remembers the chosen tab across games.
   The tablist has one tab stop. Left and Right switch tabs and move focus. Quick look lazy-loads the game's entry in
   `src/components/guide/guides.ts`. `GuideSteps` stacks three numbered pictures with short titles
@@ -1333,7 +1345,8 @@ game’s built-in content is present and that no chunk mixes games’ built-in p
 
 Write-funny-answers-and-vote genre, the first game where every player uses their own phone. One
 **host screen** (a laptop on the TV, or a phone in the middle of the table) shows the room code,
-prompts, answers and scores; 3–8 players join from their phones at the same site.
+prompts, answers and scores; 3–8 players join from their phones at the same site. Remote spectators
+watch without writing or voting. The phone leader can start play and skip an eligible phase.
 
 - **Networking**: no server of ours. Phones and the host talk directly over WebRTC data
   channels (PeerJS, JSON messages); PeerJS's free public broker only introduces them. The host
@@ -1766,7 +1779,8 @@ new room) and how long a dropped presenter is waited for: 30 s, 1 min (default),
 ## Game 9 — Doodle Brawl (`brawl`)
 
 Rules of Champ'd Up, our titles and art. 3–8 players draw on their own phones; a host screen
-stages the bouts. Two rounds. No spectator seats; late joiners vote.
+stages the bouts. Two rounds. Late players vote. Remote spectators can watch every bout without
+casting a vote. The phone leader can start play and pause a timed phase.
 
 - **Round, drawing pass 1** (draw time, default 90 s; 60/90/120/180): each player gets a private
   title (ours, e.g. "World's okayest roommate") and draws a fighter for it, then names it
@@ -1838,6 +1852,8 @@ A drawing game in two modes, chosen in Settings: **Telephone** (rules of Gartic 
 mode) and **Draw & guess** (rules of skribbl.io). Our words, ideas and look. 3–10 players draw
 on their own phones through the shared room link; a host screen shows the room. Amounts marked
 *house* are ours (the originals do not publish theirs, or we changed them for a party).
+Remote spectators follow the public screen. In Telephone the phone leader can turn the album
+back or forward for everyone and start a rematch from the final page.
 
 - **Drawing**: the Doodle Brawl canvas, moved to shared code (`src/components/draw/`,
   `src/lib/ink.ts`) so both games use one: same strokes, limits, colours, pens, undo, clear and

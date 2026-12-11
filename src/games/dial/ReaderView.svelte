@@ -57,7 +57,7 @@
   .secret {
     align-self: center; padding: var(--s-2) var(--s-4); border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--c-gold) 18%, var(--surface)); color: var(--c-gold);
-    font-weight: 700; font-size: 0.95rem; white-space: nowrap;
+    font-weight: 700; font-size: 0.95rem;
   }
   .secret b, .gold { color: var(--c-gold); }
   .tuner { display: flex; flex-direction: column; gap: var(--s-3); }

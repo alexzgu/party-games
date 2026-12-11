@@ -5,6 +5,7 @@
   import { onDestroy } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
+  import ImportPackButton from '../../components/ImportPackButton.svelte';
   import CapCount from '../../components/CapCount.svelte';
   import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
@@ -252,7 +253,10 @@
 
 <Screen title="Make a pack" accent="var(--c-dial)" {onback} backLabel="Back to setup" actions={step === 'saved' ? savedActions : undefined}>
   {#if step === 'theme'}
-    {#if !source}<Segmented label="How to make it" options={MODES} bind:value={mode} />{/if}
+    {#if !source}
+      <Segmented label="How to make it" options={MODES} bind:value={mode} />
+      <ImportPackButton game="dial" onimported={([id]) => { if (id) { selectPack(id); onuse(id); } }} />
+    {/if}
     {#if savedPack}<p class="muted">Adding to <b>{savedPack.name}</b></p>{/if}
     <RemakeSource {source} bind:gone ondetach={() => (source = null)} />
   {/if}

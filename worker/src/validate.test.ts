@@ -88,3 +88,26 @@ describe('generation request checks', () => {
     expect(checkGenerateBody(raw).ok).toBe(false);
   });
 });
+
+describe('web generation request checks', () => {
+  const body = { tier: 'fast', messages: APP_BODY.messages, stream: true, private: false,
+    max_tokens: 3000, web: { max_searches: 2 } };
+  const validate = (over: object) => checkGenerateBody(JSON.stringify({ ...body, ...over }));
+
+  it.each([1, 2, 3])('accepts %i searches for a public request', (max_searches) => {
+    const web = { max_searches };
+    expect(validate({ web })).toEqual({ ok: true, value: { ...body, web } });
+  });
+
+  it.each([true, undefined])('requires explicit public visibility (private=%s)', (visibility) => {
+    expect(validate({ private: visibility })).toMatchObject({ ok: false, reason: 'web_private' });
+  });
+
+  it.each([
+    { web: { max_searches: 0 } }, { web: { max_searches: 4 } }, { web: { max_searches: 1.5 } },
+    { web: { max_searches: '2' } }, { web: {} }, { web: { max_searches: 1, extra: true } },
+    { max_tokens: 3001 },
+  ])('rejects invalid web options %j', (over) => {
+    expect(validate(over)).toMatchObject({ ok: false, reason: 'web_invalid' });
+  });
+});

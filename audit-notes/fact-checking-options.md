@@ -31,9 +31,6 @@
   - Streams a compact audit over `/v1/generate` (using the `thorough` tier, respecting `isPrivate`, capped at `SERVER_MAX_TOKENS`): flags items as `ok`, `uncertain / stale` (e.g., mutable records, "current" holders, recent years), or `wrong / ambiguous` with a 1-line reason.
   - One tap hands flagged items straight into the existing `FixCards` flow so the player can review and accept replacements before sharing.
   - Works on **existing**, **imported**, **hand-written**, and **newly conjured** packs; costs nothing when not clicked.
-- **Phase 2 — Optional later upgrade (requires Worker change + owner budget sign-off): Opt-in web-search verification inside "Fact-check" only.**
-  - Add a dedicated, tightly rate-limited `web_verify` mode on the Worker (e.g., max 2–3 searches per audit, disabled automatically when `private: true`, separate daily cap) triggered **only** from the on-demand Fact-check button when the pack contains recent/time-sensitive claims.
-  - Never enable live web search on initial pack generation, keeping first-token streaming instant and costs predictable.
+- **Phase 2 — Approved and implemented.** Opt-in `web_verify` checks items flagged by Fact-check
+  using Anthropic or OpenAI web search for public packs. Gemini is deferred to Phase 2b.
 - **Skip for now:** Option 2 (bundled offline reference pools) — high maintenance burden and doesn't help the main failure mode (arbitrary custom party topics like "2024 NBA playoffs" or "our hometown").
-
-**Decision needed from owner:** Approve **Phase 1** (editor-only model Fact-check feeding into `FixCards`, zero Worker deploy required), and confirm whether **Phase 2** (rate-limited web search for non-private packs) is wanted later.

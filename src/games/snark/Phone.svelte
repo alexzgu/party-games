@@ -19,6 +19,8 @@
   import PhoneWrite from './PhoneWrite.svelte';
   import PhoneVote from './PhoneVote.svelte';
   import PhoneVote3 from './PhoneVote3.svelte';
+  import PhoneStandings from './PhoneStandings.svelte';
+  import Voters from './Voters.svelte';
   import PhoneWatch from './PhoneWatch.svelte';
   import { phone } from './player.svelte';
   import { cleanCode } from '../../lib/room/code';
@@ -27,6 +29,7 @@
   import { demoPhone } from './demo';
   import type { ToHost } from './protocol';
 
+  const commands = ['start', 'next', 'skip', 'pause', 'rematch'] as const;
   const demo = route.params.get('demo') ?? '';
   const fixed = demo ? demoPhone(demo) : null;
   const view = $derived(fixed ? fixed.view : phone.view);
@@ -47,8 +50,10 @@
     return () => clearInterval(t);
   });
 
+  const isLeader = $derived(!fixed && !!phone.me && !view?.spectator && view?.hostPid === phone.me.pid);
+  const awake = $derived(!fixed && (link === 'live' || link === 'lost' || link === 'joining'));
   $effect(() => {
-    if (!fixed && (link === 'live' || link === 'lost' || link === 'joining')) return holdAwake();
+    if (awake) return holdAwake();
   });
 
   // A buzz when the phone needs the player: a prompt to answer or a vote to cast.
@@ -84,14 +89,39 @@
   <div class="phone" style:--me={playerColor(view.me.color)}>
     <header class="bar">
       <Avatar name={view.me.name} color={view.me.color} size={40} />
-      <span class="who"><b>{view.me.name}</b><small>{pts(view.me.score)} pts · {view.round ? roundName(view.round, view.rounds) : `Room ${view.code}`}</small></span>
-      {#if s.k === 'write' || s.k === 'late' || s.k === 'vote' || s.k === 'vote3'}<Timer {left} total={view.span} paused={view.paused} size={52} />{/if}
+      <span class="who"><b>{view.me.name}</b><small>{view.spectator ? "" : `${pts(view.me.score)} pts · `} {view.round ? roundName(view.round, view.rounds) : `Room ${view.code}`}</small></span>
+      {#if s.k === 'write' || s.k === 'late' || s.k === 'vote' || s.k === 'vote3' || s.k === 'watchVote'}<Timer {left} total={view.span} paused={view.paused} size={52} />{/if}
       <HowTo><Rules /></HowTo>
     </header>
     {#if link === 'lost'}<p class="lost" role="status">{trouble || 'Reconnecting… stay on this screen'}</p>{/if}
 
-    <main class="body">
-      {#if s.k === 'write'}
+    <main class="body" inert={view.paused}>
+      {#if phone.link === 'live' && isLeader && view.controls}
+        <nav aria-label="Host controls">
+          {#if view.lendPending}<p role="status">Confirm packs on TV</p>{/if}
+          {#each commands as cmd}
+            {#if view.controls[cmd]}<Button onclick={() => phone.sendHost(cmd)}>{cmd[0].toUpperCase() + cmd.slice(1)}</Button>{/if}
+          {/each}
+        </nav>
+      {/if}
+      {#if view.spectator}
+        {#if s.k === 'lobby'}
+          <p class="big">Watching the lobby</p>
+          <p>{s.players} players · {s.who?.map((p) => p.name).join(', ')}</p>
+        {:else if s.k === 'late'}
+          <p class="big">Players are writing</p>
+          {#if s.writers}<Voters people={s.writers} label="Writing progress" />{/if}
+        {:else if s.k === 'watchVote'}
+          <h2>{s.prompt}</h2>
+          <ul>{#each s.answers as answer}<li>{answer}</li>{/each}</ul>
+        {:else if s.k === 'scores' || s.k === 'over'}
+          <h2>{s.k === 'scores' ? 'Round scores' : `Winners · ${s.winners.join(' & ')}`}</h2>
+          {#if s.rows}<PhoneStandings rows={s.rows} me="" gains={s.k === 'scores'} />{/if}
+        {:else if s.k === 'show' || s.k === 'reveal'}
+          <PhoneWatch {view} {left} />
+        {/if}
+        <button class="leave" onclick={() => (leaving = true)}>Leave room</button>
+      {:else if s.k === 'write'}
         {#key `${view.code}:${view.match}:${view.round}`}
           <PhoneWrite code={view.match ? `${view.code}.${view.match}` : view.code} round={view.round} tasks={s.tasks} total={s.total} final={view.final} lines={s.lines} writers={s.writers}
             onsend={(i, text) => send({ t: 'answer', r: view.round, i, text })} onlines={(i, lines) => send({ t: 'lines', r: view.round, i, lines })} />
@@ -107,7 +137,9 @@
     </main>
 
     {#if view.paused}
-      <div class="paused fade-in" role="status"><p class="big">Paused</p><p class="muted">The host paused the game.</p></div>
+      <div class="paused fade-in" role="status"><p class="big">Paused</p><p class="muted">The host paused the game.</p>
+        {#if phone.link === 'live' && isLeader && view.controls?.resume}<Button onclick={() => phone.sendHost('resume')}>Resume</Button>{/if}
+      </div>
     {/if}
   </div>
 {/if}
@@ -115,7 +147,7 @@
 {#if leaving}
   <Popup title="Leave room?" onclose={() => (leaving = false)}>
     <div class="confirm">
-      <p>{view && view.round ? 'You won’t get any more prompts or votes. You can rejoin with the same code and keep your score.' : 'You can rejoin with the same code.'}</p>
+      <p>{view && !view.spectator && view.round ? 'You won’t get any more prompts or votes. You can rejoin with the same code and keep your score.' : 'You can rejoin with the same code.'}</p>
       <Button variant="danger" onclick={() => { leaving = false; if (!fixed) phone.leave(); back('/snark'); }}>Leave room</Button>
       <Button variant="secondary" onclick={() => (leaving = false)}>Stay</Button>
     </div>
@@ -140,5 +172,5 @@
   .trouble { color: var(--bad-ink); font-weight: 600; max-width: 30ch; }
   .spinner { width: 48px; height: 48px; border-radius: 50%; border: 4px solid var(--overlay-strong); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .paused { position: fixed; inset: 0; z-index: var(--z-overlay); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); text-align: center; }
+  .paused { padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); position: fixed; inset: 0; z-index: var(--z-overlay); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); text-align: center; }
 </style>

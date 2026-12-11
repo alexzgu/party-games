@@ -12,6 +12,8 @@ export interface Env {
   OPENAI_MODEL_FAST?: string;
   OPENAI_MODEL_THOROUGH?: string;
   DEFAULT_PROVIDER?: string;
+  /** Plain var: 'on' allows fact-check web searches (POST /v1/generate with `web`). */
+  WEB_VERIFY?: string;
   /** Secret: the accepted party phrases, one per line. */
   PARTY_PHRASES: string;
   /** Plain var: comma-separated origins allowed to call from a browser. */

@@ -82,7 +82,7 @@
   .val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .arrow { flex: none; color: var(--text-dim); transition: transform var(--dur) var(--ease-out); }
   .open .arrow { transform: rotate(180deg); }
-  .outside { position: fixed; inset: 0; }
+  .outside { position: fixed; inset: 0; touch-action: none; }
   .panel {
     position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px; display: flex; flex-direction: column; gap: var(--s-1);
     padding: var(--s-2); background: var(--bg-raised); border: 1.5px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--shadow);
@@ -90,7 +90,7 @@
   /* The header's own bottom margin is the gap to the rows. */
   .panel :global(.tools) { margin-bottom: 0; }
   .opts { display: flex; flex-direction: column; gap: var(--s-1); }
-  .list { max-height: min(40vh, 280px); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; }
+  .list { max-height: min(40dvh, 280px); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; }
   .row {
     width: 100%; min-height: var(--tap-sm); display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-3);
     border-radius: var(--r-sm); background: transparent; color: var(--text); font-weight: 700; text-align: left;

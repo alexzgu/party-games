@@ -479,7 +479,9 @@
     gap: var(--s-2);
     align-items: center;
   }
+  .pill, .swatch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .swatch {
+    position: relative;
     width: 32px;
     height: 32px;
     border-radius: 50%;
@@ -488,6 +490,7 @@
     cursor: pointer;
     transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) ease;
   }
+  .swatch::after { content: ''; position: absolute; inset: -6px; }
   .swatch:active { transform: scale(0.92); }
   .swatch.active {
     border-color: var(--bg-raised);
@@ -501,7 +504,7 @@
     gap: var(--s-2);
   }
   .pill {
-    min-height: 36px;
+    min-height: var(--tap-min);
     padding: 0 var(--s-3);
     border-radius: var(--r-pill);
     border: 1.5px solid var(--line);

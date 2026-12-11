@@ -6,6 +6,7 @@
   // instead be asked of the wizard.
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
+  import ImportPackButton from '../../components/ImportPackButton.svelte';
   import SharedPill from '../../components/SharedPill.svelte';
   import PackActions from '../../components/PackActions.svelte';
   import Popup from '../../components/Popup.svelte';
@@ -273,6 +274,7 @@
 <Screen title={pack ? (pack.id ? pack.name : 'Make a pack') : 'Pack not found'} accent="var(--c-taboo)" {onback} fill={!!pack && !(!pack.id && mode === 'claude')}>
   {#if pack && !pack.id && !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
+    {#if id === null}<ImportPackButton game="taboo" onimported={() => onback()} />{/if}
   {/if}
   {#if pack && !pack.id && !reviewing}<RemakeSource {source} bind:gone ondetach={() => (source = null)} />{/if}
   {#if !pack}

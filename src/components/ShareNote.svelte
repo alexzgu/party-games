@@ -22,12 +22,12 @@
 
 <style>
   .note {
-    position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + 96px); z-index: var(--z-toast); transform: translateX(-50%);
-    max-width: calc(100vw - 2 * var(--s-4)); margin: 0; padding: var(--s-2) var(--s-4); border-radius: var(--r-pill);
+    position: fixed; left: calc((100% + var(--safe-left) - var(--safe-right)) / 2); bottom: calc(var(--safe-bottom) + 96px); z-index: var(--z-toast); transform: translateX(-50%);
+    max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 2 * var(--s-4)); margin: 0; padding: var(--s-2) var(--s-4); border-radius: var(--r-pill);
     background: var(--bg-raised); border: 1.5px solid var(--line-strong); color: var(--text-dim); font-size: 0.88rem;
     box-shadow: var(--shadow); pointer-events: none;
   }
   /* What to fix in the pack can be long: it scrolls rather than leave the screen. */
-  .long { width: min(34rem, calc(100vw - 2 * var(--s-4))); max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; border-radius: var(--r-md); pointer-events: auto; }
+  .long { width: min(34rem, calc(100vw - var(--safe-left) - var(--safe-right) - 2 * var(--s-4))); max-height: min(50dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 112px)); overflow-y: auto; overflow-wrap: anywhere; border-radius: var(--r-md); pointer-events: auto; }
   .note:empty { display: none; }
 </style>

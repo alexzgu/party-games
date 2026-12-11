@@ -6,6 +6,7 @@
   import Rules from './Rules.svelte';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
   import { back } from '../../lib/router.svelte';
+  import { SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
   import { phone } from './player.svelte';
   import { CODE_LENGTH, cleanCode } from '../../lib/room/code';
   import { NAME_MAX, cleanName } from './logic';
@@ -19,7 +20,7 @@
   let code = $state(cleanCode(start));
   // svelte-ignore state_referenced_locally
   // The phone's username, or after a refused join what was typed for it, so it can be fixed.
-  let name = $state(joinName(NAME_MAX, stopped ? startName : ''));
+  let name = $state(joinName(NAME_MAX, stopped && startName !== SPECTATOR_JOIN_NAME ? startName : ''));
   let nameInput = $state<HTMLInputElement>();
   const ready = $derived(code.length === CODE_LENGTH && cleanName(name) !== '');
 
@@ -51,6 +52,8 @@
   </form>
   <ConnectionLink />
   {#snippet actions()}
+    <Button variant="secondary" disabled={code.length !== CODE_LENGTH}
+      onclick={() => { unlockAudio(); phone.watch(code); }}>Watch as spectator</Button>
     <Button size="lg" disabled={!ready} onclick={() => join()}>Join</Button>
   {/snippet}
 </Screen>

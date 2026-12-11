@@ -42,8 +42,9 @@
     return () => clearInterval(interval);
   });
 
+  const awake = $derived(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
   $effect(() => {
-    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
+    if (awake) return holdAwake();
   });
 
   const skipLabel = $derived(v?.phase === 'passing' ? 'Force pass' : v?.phase === 'grab' ? 'End grab' : 'Next round');
@@ -130,6 +131,6 @@
   .spec-bar, .host-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
   .spec-bar { color: var(--text-dim); font-weight: 700; }
   .lost { padding: var(--s-2) var(--s-3); text-align: center; border-radius: var(--r-md); background: var(--surface); }
-  .paused { position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); }
+  .paused { position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); padding: max(var(--s-4), var(--safe-top)) max(var(--s-4), var(--safe-right)) max(var(--s-4), var(--safe-bottom)) max(var(--s-4), var(--safe-left)); }
   .paused > div { display: grid; gap: var(--s-2); text-align: center; padding: var(--s-5); background: var(--surface); border-radius: var(--r-lg); }
 </style>

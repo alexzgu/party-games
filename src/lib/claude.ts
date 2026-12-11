@@ -6,10 +6,14 @@
 // The SDK loads with this module, so Generate needs no separate import when tapped.
 import Anthropic from '@anthropic-ai/sdk';
 import { settings, saveSettings } from './settings.svelte';
-import { canFallBack, modelFor, SERVER_MAX_TOKENS, tierOf, WIZARD_BETAS, type WizardTier } from './wizard';
+import { ANTHROPIC_WEB_TOOL, canFallBack, modelFor, SERVER_MAX_TOKENS, tierOf, WIZARD_BETAS, type WizardTier } from './wizard';
 import { SERVER_TROUBLE, WIZARD_SERVER } from './wizardServer';
 import { liftName } from './wizardAsk';
-import { markGenerateMissing, modelOf, ProviderError, streamOpenAI, streamWorkerGenerate, WorkerGenerateUnavailable, type StreamEnd } from './providers';
+import {
+  lastWebLeft, markGenerateMissing, markWebMissing, modelOf, ProviderError, streamOpenAI, streamOpenAIResponses, streamWorkerGenerate,
+  WebVerifyUnavailable, webVerifyMissing, WorkerGenerateUnavailable, type StreamEnd,
+} from './providers';
+import { anthropicSources, type WebSource } from './webSources';
 import { NOT_HERE, route } from './wizardRoute';
 
 export class ClaudeError extends Error {}
@@ -17,6 +21,12 @@ export class ClaudeError extends Error {}
 export { route, viaPass, hasKey, WANTS, NOT_HERE } from './wizardRoute';
 export type { Route } from './wizardRoute';
 export { cleanItem } from './cleanItem';
+export { WebVerifyUnavailable } from './providers';
+
+/** False while the wizard server is known unable to check the web (re-tried after 10 minutes); a phone's own key always can. */
+export const canWebVerify = (): boolean => route()?.kind !== 'pass' || !webVerifyMissing();
+/** Web searches the wizard server last said are left (x-wizard-web-left), or null. */
+export const webVerifyLeft = (): number | null => lastWebLeft();
 
 /**
  * The wizard's words for an API status, or null to fall through to the general cases. `reason`
@@ -26,6 +36,9 @@ export { cleanItem } from './cleanItem';
  * words said again.
  */
 export function statusMessage(status: number | undefined, pass: boolean, reason: string | null = null): string | null {
+  if (pass && reason === 'web_off') return 'Web checking is switched off on this wizard server.';
+  if (pass && reason === 'web_private') return 'Private packs never go to web search.';
+  if (pass && reason === 'web') return "Fizzwick's web searches are used up for now. Try again later.";
   if (pass && status === 401 && reason === 'expired') return "Fizzwick's pass expired. Say the magic words again.";
   if (pass && status === 401 && reason === 'revoked') return 'The magic words have changed. Ask the host for the new ones.';
   if (pass && status === 401) return 'Fizzwick forgot this phone. Say the magic words again.';
@@ -40,8 +53,8 @@ export function statusMessage(status: number | undefined, pass: boolean, reason:
 }
 
 /** `pass` is the pass the failed request used ('' for the phone's own key). */
-function friendly(err: unknown, pass: string): ClaudeError {
-  if (err instanceof ClaudeError) return err;
+function friendly(err: unknown, pass: string): ClaudeError | WebVerifyUnavailable {
+  if (err instanceof ClaudeError || err instanceof WebVerifyUnavailable) return err;
   if (err instanceof ProviderError && err.friendly) return new ClaudeError(err.friendly);
   const status = (err as { status?: number })?.status;
   const reason = (err as { headers?: Headers })?.headers?.get?.('x-wizard-reason') ?? null;
@@ -90,6 +103,9 @@ export interface StreamOptions {
    * traffic may be shared (a ChatGPT key with data sharing on, say).
    */
   isPrivate: boolean;
+  /** Search the web (fact-check web_verify); never falls back to /v1/messages. */
+  web?: { maxSearches: number };
+  onSource?: (s: WebSource) => void;
 }
 
 /** Why a reply ended: finished, or cut off by the token limit. */
@@ -123,18 +139,27 @@ export async function streamLines(opts: StreamOptions): Promise<Stop> {
     // The wizard server takes at most SERVER_MAX_TOKENS; a phone's own key is not capped.
     const maxTokens = pass ? Math.min(opts.maxTokens ?? 8000, SERVER_MAX_TOKENS) : opts.maxTokens ?? 8000;
     const common = { system: opts.system, messages, maxTokens, onText, signal: opts.signal };
+    const web = opts.web ? { web: { max_searches: opts.web.maxSearches } } : {};
     let end: StreamEnd;
-    if (way.kind === 'openai') {
+    if (way.kind === 'openai' && opts.web) {
+      end = await streamOpenAIResponses({ ...common, key: way.key, model: modelOf('openai', tier), maxSearches: opts.web.maxSearches, onSource: opts.onSource });
+    } else if (way.kind === 'openai') {
       end = await streamOpenAI({ ...common, key: way.key, model: modelOf('openai', tier) });
     } else if (way.kind === 'pass') {
       try {
         const isPrivate = opts.isPrivate ?? true;
-        const body = { tier, provider: settings.provider, private: isPrivate, system: opts.system, messages, max_tokens: maxTokens, stream: true };
+        const body = { tier, provider: settings.provider, private: isPrivate, system: opts.system, messages, max_tokens: maxTokens, stream: true, ...web };
         // The wizard server refuses a body over its limit: one that big is never sent.
         if (bytes(body) > WIZARD_BODY_MAX) throw new ClaudeError(TOO_MUCH);
-        end = await streamWorkerGenerate({ ...common, pass, tier, provider: settings.provider, isPrivate });
+        end = await streamWorkerGenerate({ ...common, pass, tier, provider: settings.provider, isPrivate, web: opts.web, onSource: opts.onSource });
       } catch (err) {
         if (!(err instanceof WorkerGenerateUnavailable)) throw err;
+        // A web check never falls back to /v1/messages, which cannot search.
+        if (opts.web) {
+          if (err.unreachable && !navigator.onLine) throw err;
+          markWebMissing();
+          throw new WebVerifyUnavailable();
+        }
         // An older wizard server: the same request through its Anthropic-only /v1/messages.
         end = await streamAnthropic(opts, common, pass, tier);
         // /v1/generate never connected, yet /v1/messages on the same server answered: it is the
@@ -165,6 +190,7 @@ async function streamAnthropic(
   pass: string,
   tier: WizardTier,
 ): Promise<StreamEnd> {
+  if (pass && opts.web) throw new WebVerifyUnavailable();
   const anthropic = pass
     ? new Anthropic({ apiKey: pass, baseURL: WIZARD_SERVER, dangerouslyAllowBrowser: true, maxRetries: 1 })
     : new Anthropic({ apiKey: settings.apiKey.trim(), dangerouslyAllowBrowser: true, maxRetries: 1 });
@@ -182,13 +208,16 @@ async function streamAnthropic(
     ...(pass || !canFallBack(model) ? {} : { betas: [...WIZARD_BETAS], fallbacks: 'default' as const }),
     system: common.system,
     messages: common.messages,
+    ...(opts.web && { tools: [{ type: ANTHROPIC_WEB_TOOL, name: 'web_search', max_uses: opts.web.maxSearches } as const] }),
   };
   // The wizard server refuses a body over its limit: one that big is never sent. Every route's
   // own budget keeps well inside it; this holds for any input those budgets let through.
   if (pass && bytes({ ...params, stream: true }) > WIZARD_BODY_MAX) throw new ClaudeError(TOO_MUCH);
   const stream = anthropic.beta.messages.stream(params, { signal: opts.signal });
   stream.on('text', common.onText);
+  if (opts.onSource) stream.on('streamEvent', (evt) => anthropicSources(evt).forEach((s) => opts.onSource?.(s)));
   const message = await stream.finalMessage();
-  if (message.stop_reason === 'max_tokens' || message.stop_reason === 'model_context_window_exceeded') return 'cut';
+  const why = message.stop_reason as string | null;
+  if (why === 'max_tokens' || why === 'model_context_window_exceeded' || why === 'pause_turn') return 'cut';
   return message.stop_reason === 'refusal' ? 'refusal' : 'done';
 }

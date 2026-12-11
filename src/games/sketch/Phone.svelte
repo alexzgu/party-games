@@ -10,7 +10,7 @@
   import { back, route } from '../../lib/router.svelte';
   import { holdAwake } from '../../lib/wakelock';
   import { demo, demoArt, demoGuesses } from './demo';
-  import { phone, gallery } from './player.svelte';
+  import { phone, gallery, sendHost } from './player.svelte';
   import { artIds } from './view';
   import { phaseLabel, progress } from './labels';
   import type { Action } from './protocol';
@@ -26,6 +26,8 @@
   const fixed = $derived(route.params.get('demo'));
   const code = $derived(route.params.get('code') ?? '');
   const v = $derived(fixed ? fixed === 'join' ? null : demo(fixed, true, demoGuesses(route.params.get('feed'))) : phone.view);
+  const remote = $derived(fixed ? null : phone.view);
+  const isLeader = $derived(!!remote && !remote.spectator && remote.hostPid === phone.me?.pid);
   const art = $derived(fixed ? demoArt : gallery.art);
   let now = $state(Date.now());
   const remaining = $derived(fixed ? v?.left ?? null : phone.left(now));
@@ -83,8 +85,9 @@
     return () => clearInterval(interval);
   });
 
+  const awake = $derived(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
   $effect(() => {
-    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
+    if (awake) return holdAwake();
   });
 
   // Drawings this screen shows (or shows next) and lacks: asked for until they come.
@@ -127,6 +130,24 @@
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
     <div class="play" class:fit={fits} bind:this={play}>
       {#if !fixed && phone.link !== 'live'}<p role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
+      {#if remote?.spectator}<p class="me">Spectator · Room {roomCode}</p>{/if}
+      {#if phone.link === 'live' && isLeader && remote}
+        <nav aria-label="Host controls">
+          {#if remote.phase === 'lobby'}
+            {#if remote.lendPending}<p role="status">Confirm packs on TV</p>
+            {:else}<Button disabled={!remote.canStart} onclick={() => sendHost({ cmd: 'start' })}>Start</Button>{/if}
+          {/if}
+          {#if remote.canNext}<Button onclick={() => sendHost({ cmd: 'next' })}>Next</Button>{/if}
+          {#if remote.canSkip}<Button onclick={() => sendHost({ cmd: 'skip' })}>Skip</Button>{/if}
+          {#if remote.canPause}<Button onclick={() => sendHost({ cmd: 'pause' })}>Pause</Button>{/if}
+          {#if remote.canResume}<Button onclick={() => sendHost({ cmd: 'resume' })}>Resume</Button>{/if}
+          {#if remote.album}
+            <Button disabled={!remote.canPagePrev} onclick={() => sendHost({ cmd: 'page', dir: -1 })}>Prev page</Button>
+            <Button disabled={!remote.canPageNext} onclick={() => sendHost({ cmd: 'page', dir: 1 })}>Next page</Button>
+          {/if}
+          {#if remote.canRematch}<Button onclick={() => sendHost({ cmd: 'rematch' })}>Rematch</Button>{/if}
+        </nav>
+      {/if}
       {#if me && v.phase !== 'guess' && !(steps && v.task && !v.sent)}<p class="me"><b>{me.name}</b>{v.mode === 'guess' ? ` · ${me.score.toLocaleString()} pts` : ''} · Room {roomCode}</p>{/if}
       {#if v.phase !== 'lobby'}
         <div class="heading">
@@ -137,8 +158,12 @@
           <Timer left={remaining} total={v.total} paused={v.paused} size={46} />
         </div>
       {/if}
-      {#if v.paused}<p class="note" role="status">Paused by the host.</p>{/if}
-      {#if v.phase === 'lobby' && !me}
+      {#if v.paused}<p class="paused" role="status">Paused by the host.</p>{/if}
+      {#if remote?.spectator && v.phase === 'lobby'}
+        <p>Waiting for the game to start.</p>
+      {:else if remote?.spectator && steps}
+        <p>{v.done?.length ?? 0} of {v.steps} finished this step.</p>
+      {:else if v.phase === 'lobby' && !me}
         <p class="muted" role="status">Joining the room…</p>
       {:else if v.phase === 'lobby'}
         <p class="big">You’re in!</p>
@@ -183,7 +208,7 @@
 {/if}
 {#if leaving}
   <Popup title="Leave the room?" onclose={() => (leaving = false)}>
-    <p>{v && v.phase !== 'lobby' && v.phase !== 'over' ? 'You won’t get any more turns. You can rejoin with the same code' + (v.mode === 'guess' ? ' and keep your score.' : '.') : 'You can rejoin with the same code.'}</p>
+    <p>{v && !remote?.spectator && v.phase !== 'lobby' && v.phase !== 'over' ? 'You won’t get any more turns. You can rejoin with the same code' + (v.mode === 'guess' ? ' and keep your score.' : '.') : 'You can rejoin with the same code.'}</p>
     <Button variant="danger" onclick={() => { phone.leave(); gallery.clear(); back('/sketch'); }}>Leave</Button>
     <Button variant="secondary" onclick={() => (leaving = false)}>Stay</Button>
   </Popup>
@@ -199,6 +224,7 @@
   .me { color: var(--text-dim); overflow-wrap: anywhere; }
   .me b { color: var(--accent); font-family: var(--font-display); }
   .big { font: 800 1.8rem / 1.15 var(--font-display); overflow-wrap: anywhere; }
-  .note { color: var(--c-pass); font-weight: 700; }
+  nav { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+  .paused { padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); color: var(--c-pass); font-weight: 700; }
   .offer { display: grid; gap: var(--s-3); }
 </style>

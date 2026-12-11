@@ -14,6 +14,7 @@ describe('CORS', () => {
     expect(originAllowed(null, ALLOWED)).toBe(false);
     expect(corsHeaders('https://evil.test', ALLOWED)['Access-Control-Allow-Origin']).toBeUndefined();
     expect(corsHeaders('http://localhost:5173', ALLOWED)['Access-Control-Allow-Origin']).toBe('http://localhost:5173');
+    expect(corsHeaders('https://alexzgu.github.io', ALLOWED)['Access-Control-Expose-Headers']).toContain('x-wizard-web-left');
   });
   it("answers an allowed preflight with the SDK's headers, and refuses others", () => {
     const ok = ask('https://alexzgu.github.io');

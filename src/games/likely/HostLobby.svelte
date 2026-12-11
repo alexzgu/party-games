@@ -77,5 +77,5 @@
   .summary, .empty, .self { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--bg-sunk); color: var(--text-dim); flex-wrap: wrap; }
   .self b { color: var(--accent); }
   .bad { margin: 0; color: var(--bad-ink); font-weight: 600; font-size: 0.9rem; }
-  @media (max-width: 760px) { .lobby { grid-template-columns: 1fr; } }
+  @media (max-width: 760px), (max-aspect-ratio: 1/1) { .lobby { grid-template-columns: 1fr; } }
 </style>

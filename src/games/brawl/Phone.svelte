@@ -10,7 +10,7 @@
   import { back, route } from '../../lib/router.svelte';
   import { holdAwake } from '../../lib/wakelock';
   import { demo, demoArt } from './demo';
-  import { phone, gallery } from './player.svelte';
+  import { phone, gallery, sendHost } from './player.svelte';
   import { artIds } from './view';
   import { phaseLabel } from './labels';
   import type { Action } from './protocol';
@@ -29,6 +29,8 @@
   let sent = $state<number | null>(null);
   const me = $derived(fixed ? v?.players[0] : v?.players.find((p) => p.pid === phone.me?.pid));
   const roomCode = $derived(fixed ? 'BRWK' : phone.me?.code ?? '');
+  const isLeader = $derived(!fixed && !!me && !v?.spectator && me.pid === v?.hostPid);
+  const awake = $derived(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
   /** Joined after this round's drawings were handed out. */
   const lateJoiner = $derived(!!v && !v.draw && !!v.artists && !!me && !v.artists.includes(me.pid));
 
@@ -48,7 +50,7 @@
   });
 
   $effect(() => {
-    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
+    if (awake) return holdAwake();
   });
 
   $effect(() => {
@@ -62,7 +64,7 @@
   });
 
   function send(m: Action) {
-    if (sent === m.at || v?.paused) return;
+    if (sent === m.at || v?.paused || v?.spectator) return;
     sent = m.at;
     if (!fixed) phone.send(m);
   }
@@ -77,10 +79,14 @@
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
     <div class="play">
       {#if !fixed && phone.link !== 'live'}<p role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
-      {#if me && !v.draw}<p class="me"><b>{me.name}</b> · {me.score.toLocaleString()} pts · Room {roomCode}</p>{/if}
-      {#if v.phase === 'lobby'}
+      {#if v.spectator}
+        <p class="me"><b>Spectator</b> · Room {roomCode}</p>
+      {:else if me && !v.draw}
+        <p class="me"><b>{me.name}</b> · {me.score.toLocaleString()} pts · Room {roomCode}</p>
+      {/if}
+      {#if v.phase === 'lobby' && !v.spectator}
         <p class="big">You’re in!</p>
-        <p class="muted">The game starts from the host screen. Keep this screen open.</p>
+        {#if !isLeader}<p class="muted">Waiting for the game to start.</p>{/if}
       {:else if lateJoiner}
         <p class="muted">{v.round < 2 ? 'You joined after the drawings were handed out: you’ll vote on these bouts and draw next round.' : 'You joined during the last round: you’ll vote on these bouts.'}</p>
       {/if}
@@ -91,7 +97,36 @@
         </div>
         <Timer left={remaining} total={v.total} paused={v.paused} size={46} />
       </div>
-      {#if v.draw}
+      {#if phone.link === 'live' && isLeader}
+        <nav aria-label="Host controls">
+          {#if v.phase === 'lobby'}
+            {#if v.lendPending}
+              <p role="status">Confirm packs on TV</p>
+            {:else}
+              <Button disabled={!v.canStart} onclick={() => sendHost('start')}>Start game</Button>
+            {/if}
+          {:else if v.canRematch}
+            <Button onclick={() => sendHost('rematch')}>Rematch</Button>
+          {:else}
+            {#if v.canResume}
+              <Button onclick={() => sendHost('resume')}>Resume</Button>
+            {:else if v.canPause}
+              <Button variant="secondary" onclick={() => sendHost('pause')}>Pause</Button>
+            {/if}
+            {#if v.canNext}
+              {#if v.phase === 'draw' || v.phase === 'challenge' || v.phase === 'vote'}
+                <Button variant="secondary" onclick={() => sendHost('skip')}>
+                  {v.phase === 'vote' ? 'End voting' : 'End drawing'}
+                </Button>
+              {:else}
+                <Button variant="secondary" onclick={() => sendHost('next')}>Next</Button>
+              {/if}
+            {/if}
+          {/if}
+        </nav>
+      {/if}
+      {#if v.paused}<p class="paused" role="status">Game paused</p>{/if}
+      {#if v.spectator}<Stage {v} {art} />{:else if v.draw}
         {@const at = v.at}
         {#key v.draw.id}
           <PhoneDraw {v} {art} expired={remaining === 0} demo={!!fixed} ondraw={(name, d) => send({ t: 'draw', at, name, d })} />
@@ -107,7 +142,7 @@
 {/if}
 {#if leaving}
   <Popup title="Leave the room?" onclose={() => (leaving = false)}>
-    <p>{v && v.phase !== 'lobby' && v.phase !== 'over' ? 'You won’t get any more turns. You can rejoin with the same code and keep your score.' : 'You can rejoin with the same code.'}</p>
+    <p>{v && !v.spectator && v.phase !== 'lobby' && v.phase !== 'over' ? 'You won’t get any more turns. You can rejoin with the same code and keep your score.' : 'You can rejoin with the same code.'}</p>
     <Button variant="danger" onclick={() => { phone.leave(); gallery.art = {}; back('/brawl'); }}>Leave</Button>
     <Button variant="secondary" onclick={() => (leaving = false)}>Stay</Button>
   </Popup>
@@ -115,6 +150,12 @@
 
 <style>
   .play { display: grid; gap: var(--s-2); padding-bottom: var(--s-4); }
+  nav { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+  .paused {
+    padding: calc(var(--safe-top) + var(--s-2)) calc(var(--safe-right) + var(--s-3))
+      calc(var(--safe-bottom) + var(--s-2)) calc(var(--safe-left) + var(--s-3));
+    background: var(--surface); border-radius: var(--r-md); text-align: center;
+  }
   .heading { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
   .heading h3 { font-size: clamp(1.25rem, calc(5vw * var(--text-scale)), 2rem); }
   .heading p { color: var(--text-dim); }

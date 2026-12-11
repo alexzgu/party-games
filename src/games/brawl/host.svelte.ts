@@ -1,14 +1,15 @@
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
 import { seatIn } from '../../lib/room/seats';
+import { isSpectatorJoin } from '../../lib/room/roles';
 import { brawlPacks } from '../../lib/packs/brawl';
 import { record } from '../../lib/history';
 import { consent, stillAsked } from '../../lib/lend';
 import { Bots, isBot } from '../../lib/room/bots';
 import { brawlBrain } from './bot';
 import * as L from './logic';
-import { artIds, view } from './view';
-import { readToHost } from './protocol';
+import { artIds, hostControls, phoneView } from './view';
+import { readToHost, type HostCommand } from './protocol';
 import * as store from './store';
 import { dealTitles, roomTitles, type RoomTitles } from './pack';
 import type { Drawing } from '../../lib/ink';
@@ -22,7 +23,16 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 /** The room's titles for `players` players: the picks', and the packs that would lend when they are too few (pack.ts). */
-export const content = (ids: string[], players: number): RoomTitles => roomTitles(brawlPacks(), ids, players);
+export function content(ids: string[], players: number): RoomTitles {
+  const c = roomTitles(brawlPacks(), ids, players);
+  // The TV's consent covers the player count shown in its question.
+  return c.ask ? { ...c, ask: { ...c.ask, key: JSON.stringify([c.ask.key, players]) } } : c;
+}
+
+const MAX_SPECTATORS = 16;
+
+const knownPlayer = (g: L.Game, pid: string) =>
+  g.players.some((p) => p.pid === pid) || g.kicked.includes(pid) || !!g.left?.includes(pid);
 
 class Session {
   game = $state.raw<L.Game | null>(null);
@@ -34,18 +44,36 @@ class Session {
   asked = $state('');
   private timer?: ReturnType<typeof setInterval>;
   private lastSkip = -Infinity;
+  private readonly watchers = new Set<string>();
+  private sentOnline?: ReadonlySet<string>;
   readonly link = new HostLink('brawl', {
     hello: (pid, name, online) => {
-      const joined = L.join(this.game!, pid, name, online);
+      const g = this.game;
+      if (!g) return { error: 'This room is closed.' };
+      if (isSpectatorJoin(name)) {
+        if (isBot(pid) || knownPlayer(g, pid)) return { error: 'That seat belongs to a player.' };
+        const connected = [...this.watchers].filter((watcher) => online.has(watcher));
+        if (!connected.includes(pid) && connected.length >= MAX_SPECTATORS) return { error: 'Too many spectators.' };
+        return { pid, name: 'Spectator', fresh: !this.watchers.has(pid), then: () => {
+          this.watchers.add(pid);
+          this.broadcast();
+        } };
+      }
+      const joined = L.join(g, pid, name, online);
       if (joined.error !== undefined) return { error: joined.error };
-      return { ...seatIn(this.game!.players, joined), then: () => {
-        if (joined.game === this.game) this.send(joined.pid);
+      return { ...seatIn(g.players, joined), then: () => {
+        this.watchers.delete(joined.pid);
+        if (joined.game === this.game) this.broadcast();
         else this.commit(joined.game);
       } };
     },
     message: (pid, raw) => this.receive(pid, raw),
-    known: (pid) => !!this.game && (this.game.players.some((p) => p.pid === pid) || this.game.kicked.includes(pid) || !!this.game.left?.includes(pid)),
+    known: (pid) => this.watchers.has(pid) || (!!this.game && knownPlayer(this.game, pid)),
     left: (pid) => {
+      if (this.watchers.delete(pid)) {
+        this.broadcast();
+        return;
+      }
       if (!this.game) return;
       this.commit(L.leave(this.game, pid));
       this.tick();
@@ -79,19 +107,52 @@ class Session {
     this.timer = setInterval(() => this.tick(), 250);
   }
 
+  private leader(g: L.Game): string | null {
+    return L.active(g).find(({ pid }) =>
+      this.online.has(pid) && !isBot(pid) && !g.left?.includes(pid))?.pid ?? null;
+  }
+
+  private project(g: L.Game, pid: string) {
+    return phoneView(g, Date.now(), pid, this.watchers.has(pid), this.watchers.size, this.leader(g), !!this.asked);
+  }
+
   private send(pid: string) {
-    if (this.game) this.link.send(pid, { t: 'view', v: view(this.game, Date.now(), pid) });
+    if (this.game) this.link.send(pid, { t: 'view', v: this.project(this.game, pid) });
+  }
+
+  private broadcast() {
+    this.sentOnline = this.online;
+    for (const pid of this.watchers) if (!this.online.has(pid)) this.watchers.delete(pid);
+    for (const pid of this.link.pids()) this.send(pid);
+  }
+
+  private receiveHost(pid: string, m: HostCommand) {
+    this.tick();
+    const g = this.game;
+    if (!g || !this.online.has(pid) || pid !== this.leader(g) ||
+      m.id !== g.id || m.at !== g.at || m.phase !== g.phase) return;
+    const controls = hostControls(g, true, !!this.asked);
+    switch (m.cmd) {
+      case 'start': if (controls.canStart) this.start(); break;
+      case 'next':
+      case 'skip': if (controls.canNext) this.skip(); break;
+      case 'pause': if (controls.canPause) this.commit(L.pause(g, this.now)); break;
+      case 'resume': if (controls.canResume) this.commit(L.resume(g, this.now)); break;
+      case 'rematch': if (controls.canRematch) this.rematch(); break;
+    }
   }
 
   private receive(pid: string, raw: unknown) {
     const g = this.game;
     const m = readToHost(raw);
-    if (!m || !g) return;
+    if (!m || !g || !this.online.has(pid)) return;
     if (m.t === 'art?') {
       const d = this.art[m.id];
-      if (d && artIds(view(g, Date.now(), pid)).includes(m.id)) this.link.send(pid, { t: 'art', id: m.id, d });
+      if (d && artIds(this.project(g, pid)).includes(m.id)) this.link.send(pid, { t: 'art', id: m.id, d });
       return;
     }
+    if (this.watchers.has(pid)) return;
+    if (m.t === 'host') return this.receiveHost(pid, m);
     this.tick();
     if (this.game !== g) {
       this.send(pid);
@@ -127,7 +188,7 @@ class Session {
     this.asked = stillAsked(this.asked, next.phase === 'lobby' ? content(next.settings.packs, L.active(next).length).ask : null);
     store.saveGame(next, this.link.room);
     if (finished) this.history(next, true);
-    for (const pid of this.link.pids()) this.send(pid);
+    this.broadcast();
   }
 
   private ring = () => this.game ? shuffle(L.active(this.game).map((p) => p.pid)) : [];
@@ -135,6 +196,7 @@ class Session {
   private tick() {
     this.now = Date.now();
     if (this.game) this.commit(L.tick(this.game, this.now, this.online, this.ring));
+    if (this.sentOnline !== this.online) this.broadcast();
   }
 
   /**
@@ -145,9 +207,13 @@ class Session {
     const g = this.game;
     const c = g && content(g.settings.packs, L.active(g).length);
     if (!g || !c || !L.canStart(g) || c.problem) return;
+    if (yes && (yes !== this.asked || yes !== c.ask?.key)) return;
     const agreed = consent(c.ask, this.agreed, yes);
     if (agreed === null) {
-      this.asked = c.ask!.key;
+      if (this.asked !== c.ask!.key) {
+        this.asked = c.ask!.key;
+        this.broadcast();
+      }
       return;
     }
     this.agreed = agreed;
@@ -155,7 +221,11 @@ class Session {
   }
 
   /** The host closed the question without an answer. */
-  dismiss() { this.asked = ''; }
+  dismiss() {
+    if (!this.asked) return;
+    this.asked = '';
+    this.broadcast();
+  }
 
   settings(settings: L.Settings) {
     store.saveSettings(settings);
@@ -185,7 +255,7 @@ class Session {
   addBot(): string | null { return this.game ? this.bots.add() : null; }
 
   rematch() {
-    if (this.game) this.commit(L.rematch(this.game, newPid()));
+    if (this.game?.phase === 'over') this.commit(L.rematch(this.game, newPid()));
   }
 
   rebroker() { this.link.rebroker(); }
@@ -195,6 +265,9 @@ class Session {
     this.link.close();
     this.bots.close();
     clearInterval(this.timer);
+    this.watchers.clear();
+    this.sentOnline = undefined;
+    this.lastSkip = -Infinity;
     this.game = null;
     this.art = {};
     this.agreed = '';

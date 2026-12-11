@@ -462,3 +462,75 @@ describe('provider-agnostic generation', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('web verification through /v1/generate', () => {
+  const webBody = { private: false, web: { max_searches: 3 } };
+
+  it('returns the web reason header before contacting a provider', async () => {
+    const env = fakeEnv({ WEB_VERIFY: 'on' });
+    const token = await tokenFor(env);
+    const calls = stubAnthropic();
+    for (const [flag, over, reason] of [
+      [undefined, webBody, 'web_off'], ['on', { ...webBody, private: true }, 'web_private'],
+      ['on', { ...webBody, max_tokens: 3001 }, 'web_invalid'],
+    ] as const) {
+      const reply = await generate({ ...env, WEB_VERIFY: flag }, token, over).res;
+      expect([reply.status, reply.headers.get('x-wizard-reason')]).toEqual([400, reason]);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it('exposes the remaining searches and refuses the next call with 429 web', async () => {
+    const env = fakeEnv({ WEB_VERIFY: 'on' });
+    const token = await tokenFor(env);
+    const calls = stubAnthropic();
+    for (let remaining = LIMITS.web.searchesPerSessionPerDay; remaining > 0;) {
+      const n = Math.min(remaining, 3);
+      const reply = await generate(env, token, { private: false, web: { max_searches: n } }).res;
+      remaining -= n;
+      expect(reply.status).toBe(200);
+      expect(reply.headers.get('x-wizard-web-left')).toBe(String(remaining));
+      await reply.text();
+    }
+    const count = calls.length;
+    const refused = await generate(env, token, webBody).res;
+    expect([refused.status, refused.headers.get('x-wizard-reason')]).toEqual([429, 'web']);
+    expect(calls).toHaveLength(count);
+  });
+
+  it('reserves the exact search token cost and refunds tokens and searches on 400', async () => {
+    const env = fakeEnv({ WEB_VERIFY: 'on' });
+    const token = await tokenFor(env);
+    const bytes = new TextEncoder().encode(JSON.stringify({ ...GENERATION, ...webBody })).byteLength;
+    const cost = Math.ceil(bytes / 4) + GENERATION.max_tokens + 3 * LIMITS.web.tokensPerSearch;
+    const spend = (tokens: number) => limit(env.LIMITS, { op: 'spend', session: 'seed',
+      candidates: [{ bucket: 'anthropic', tokens }] });
+    expect((await spend(LIMITS.tokensPerDay.anthropic - cost)).ok).toBe(true);
+    const calls = stubAnthropic(() => new Response(null, { status: 400 }));
+    const rejected = generate(env, token, webBody);
+    expect((await rejected.res).status).toBe(400);
+    expect(calls).toHaveLength(1);
+    await rejected.ctx.settle();
+    stubAnthropic();
+    const retry = await generate(env, token, webBody).res;
+    expect(retry.status).toBe(200);
+    expect(retry.headers.get('x-wizard-web-left')).toBe(String(LIMITS.web.searchesPerSessionPerDay - 3));
+    await retry.text();
+    expect((await spend(1)).ok).toBe(false);
+  });
+
+  it('fails over to OpenAI Responses with one web reservation', async () => {
+    const env = fakeEnv({ WEB_VERIFY: 'on', OPENAI_API_KEY: 'fake-openai' });
+    const token = await tokenFor(env);
+    const replies = vi.fn()
+      .mockReturnValueOnce(new Response(null, { status: 429 }))
+      .mockReturnValueOnce(new Response('data: {"type":"response.completed","response":{"output":[]}}\n\n',
+        { headers: { 'content-type': 'text/event-stream' } }));
+    const calls = stubAnthropic(replies);
+    const reply = await generate(env, token, webBody).res;
+    expect(calls.map((c) => c.url)).toEqual(['https://api.anthropic.com/v1/messages', 'https://api.openai.com/v1/responses']);
+    expect(reply.headers.get('x-wizard-provider')).toBe('openai');
+    expect(reply.headers.get('x-wizard-web-left')).toBe(String(LIMITS.web.searchesPerSessionPerDay - 3));
+    expect(await reply.text()).toBe('event: done\ndata: {"stop":"done","searches":0}\n\n');
+  });
+});

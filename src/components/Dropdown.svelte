@@ -67,11 +67,25 @@
   const shown = $derived(matching(options, query));
   const activeId = $derived(open && shown[active] ? optId(shown[active].id) : undefined);
 
-  /** At most 60% of the screen, and what is left under the box (never under about three rows). */
+  /** At most 60% of the visible screen and what is left below the box. */
   function room(): number {
-    const below = innerHeight - box.getBoundingClientRect().bottom - 12;
-    return Math.round(Math.max(Math.min(innerHeight * 0.6, below), 180));
+    const viewport = window.visualViewport;
+    const height = viewport?.height ?? window.innerHeight;
+    const below = (viewport?.offsetTop ?? 0) + height - box.getBoundingClientRect().bottom - 12;
+    return Math.round(Math.max(0, Math.min(height * 0.6, below)));
   }
+
+  $effect(() => {
+    if (!open) return;
+    const viewport = window.visualViewport;
+    const resize = () => { maxHeight = room(); };
+    viewport?.addEventListener('resize', resize);
+    viewport?.addEventListener('scroll', resize);
+    return () => {
+      viewport?.removeEventListener('resize', resize);
+      viewport?.removeEventListener('scroll', resize);
+    };
+  });
 
   async function show(fromKeyboard: boolean) {
     query = '';
@@ -191,7 +205,7 @@
   .open .arrow { transform: rotate(180deg); }
   .outside { position: fixed; inset: 0; touch-action: none; }
   .panel {
-    position: absolute; top: calc(100% + 4px); left: 0; right: 0; display: flex; flex-direction: column; gap: var(--s-2);
+    position: absolute; overflow-y: auto; top: calc(100% + 4px); left: 0; right: 0; display: flex; flex-direction: column; gap: var(--s-2);
     padding: var(--s-2); background: var(--bg-raised); border: 1.5px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--shadow);
     animation: drop var(--dur) var(--ease-out) both; transform-origin: top;
   }

@@ -71,14 +71,7 @@
     if (s !== null && s > 0 && s <= 5 && game.paused === null) sfx.tick();
   });
 
-  // Skip moves the game a whole step; a double tap must not skip two.
-  let stepAt = 0;
-  $effect(() => { if (game) { void `${game.round}:${game.phase}:${game.at}`; stepAt = performance.now(); } });
-  function skip() {
-    if (performance.now() - stepAt < 800) return;
-    stepAt = performance.now();
-    host.skip();
-  }
+  function skip() { if (!fixed) host.skip(); }
 
   function end() {
     confirmEnd = false;

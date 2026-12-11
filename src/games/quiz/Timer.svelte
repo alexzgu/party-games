@@ -95,6 +95,8 @@
   .chip.on { border-color: var(--accent); }
   .chip.up { border-color: var(--c-bad); }
   .grip { align-self: stretch; min-width: 28px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; display: grid; place-items: center; cursor: inherit; }
+  .grip { position: relative; }
+  .grip::after { content: ''; position: absolute; inset: 0 0 0 -16px; }
   .grip::before { content: ''; width: 12px; height: 32px; background: radial-gradient(circle, var(--text-faint) 1.5px, transparent 2px) 0 0 / 6px 8px; }
   .time {
     min-width: 104px; min-height: var(--tap-lg); padding: 0 var(--s-3); border: 0; border-radius: var(--r-md);
@@ -113,6 +115,7 @@
   @media (orientation: landscape) and (max-height: 500px) {
     .chip { display: grid; grid-template-columns: repeat(4, auto); row-gap: 0; }
     .grip { grid-column: 1 / -1; min-height: 20px; }
+    .grip::after { inset: -24px 0 0; }
     .grip::before { width: 36px; height: 8px; background-size: 6px 4px; }
     .time { min-width: 80px; min-height: var(--tap-sm); font-size: 1.6rem; padding: 0 var(--s-2); }
     .small { min-height: var(--tap-sm); }

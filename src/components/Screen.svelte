@@ -133,28 +133,28 @@
   .fill .actions::before { content: none; }
   .screen :global(:is(.split-side, .split-main)) { display: contents; }
   @media (orientation: landscape) and (max-height: 500px) {
-    .screen { --head-pad: var(--s-2); --head-row: 48px; }
+    .screen:not(:has(:global(input:focus, textarea:focus))) { --head-pad: var(--s-2); --head-row: 48px; }
     /* A setup's rules row and start buttons side by side, so the pinned bars stay low. */
-    .actions:has(> :global(.rules-card)) { flex-direction: row; align-items: stretch; }
-    .actions:has(> :global(.rules-card)) > :global(*) { flex: 1 1 0; min-width: 0; }
-    .fill .body { padding-top: var(--s-2); }
-    .split {
+    .screen:not(:has(:global(input:focus, textarea:focus))) .actions:has(> :global(.rules-card)) { flex-direction: row; align-items: stretch; }
+    .screen:not(:has(:global(input:focus, textarea:focus))) .actions:has(> :global(.rules-card)) > :global(*) { flex: 1 1 0; min-width: 0; }
+    .fill:not(:has(:global(input:focus, textarea:focus))) .body { padding-top: var(--s-2); }
+    .split:not(:has(:global(input:focus, textarea:focus))) {
       height: 100dvh; max-width: 960px; display: grid; column-gap: var(--s-5); row-gap: var(--s-2);
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
       grid-template-areas: 'head head' 'side main' 'side go';
       padding-top: calc(var(--safe-top) + var(--s-3)); padding-bottom: calc(var(--safe-bottom) + var(--s-2));
     }
-    .split header { grid-area: head; position: static; height: auto; min-height: var(--tap-sm); margin: 0; padding: 0; background: none; animation: none; }
-    .split .body { display: contents; }
-    .split .actions { grid-area: go; position: static; margin: 0; padding: 0; background: none; }
-    .split .actions::before { content: none; }
-    .split :global(:is(.split-side, .split-main)) {
+    .split:not(:has(:global(input:focus, textarea:focus))) header { grid-area: head; position: static; height: auto; min-height: var(--tap-sm); margin: 0; padding: 0; background: none; animation: none; }
+    .split:not(:has(:global(input:focus, textarea:focus))) .body { display: contents; }
+    .split:not(:has(:global(input:focus, textarea:focus))) .actions { grid-area: go; position: static; margin: 0; padding: 0; background: none; }
+    .split:not(:has(:global(input:focus, textarea:focus))) .actions::before { content: none; }
+    .split:not(:has(:global(input:focus, textarea:focus))) :global(:is(.split-side, .split-main)) {
       display: flex; flex-direction: column; gap: var(--s-3); min-height: 0; min-width: 0; overflow-y: auto;
     }
-    .split :global(.split-side) { grid-area: side; }
-    .split :global(.split-main) { grid-area: main; }
+    .split:not(:has(:global(input:focus, textarea:focus))) :global(.split-side) { grid-area: side; }
+    .split:not(:has(:global(input:focus, textarea:focus))) :global(.split-main) { grid-area: main; }
     /* Centred in the column while they fit; from the top (and scrolling) once they do not. */
-    .split :global(:is(.split-side, .split-main) > :first-child) { margin-top: auto; }
-    .split :global(:is(.split-side, .split-main) > :last-child) { margin-bottom: auto; }
+    .split:not(:has(:global(input:focus, textarea:focus))) :global(:is(.split-side, .split-main) > :first-child) { margin-top: auto; }
+    .split:not(:has(:global(input:focus, textarea:focus))) :global(:is(.split-side, .split-main) > :last-child) { margin-bottom: auto; }
   }
 </style>

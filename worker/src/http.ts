@@ -11,7 +11,7 @@ export function originAllowed(origin: string | null, allowed: string[]): boolean
 }
 
 /** Headers the phone's code may read on our replies (the SDK reads these to decide on retries). */
-const EXPOSED = 'retry-after, x-should-retry, request-id, x-wizard-reason, x-wizard-provider, x-wizard-shared';
+const EXPOSED = 'retry-after, x-should-retry, request-id, x-wizard-reason, x-wizard-provider, x-wizard-shared, x-wizard-web-left';
 
 /** CORS headers for a reply to `origin`; none at all when it is not allowed. */
 export function corsHeaders(origin: string | null, allowed: string[]): Record<string, string> {

@@ -248,7 +248,6 @@
   .keybox { display: flex; gap: var(--s-2); }
   .keybox input { flex: 1; min-width: 0; }
   .keyrow { margin: 0; display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
-  .keyrow .remove { min-height: 0; }
   .status { padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--surface); }
   .status.ok { color: var(--c-good); }
 </style>

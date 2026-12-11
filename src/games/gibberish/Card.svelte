@@ -245,7 +245,9 @@
     }
     header { grid-column: 1 / -1; min-height: 0; }
     .read, .judge { display: flex; flex-direction: column; gap: var(--s-2); min-height: 0; }
-    .judge { justify-content: center; overflow-y: auto; }
+    .judge { overflow-y: auto; }
+    .judge > :first-child { margin-top: auto; }
+    .judge > :last-child { margin-bottom: auto; }
     .bubble { flex: 1 1 auto; min-height: 0; padding: var(--s-3) var(--s-3) var(--s-4); }
     .who { margin-top: 0; }
     .grid { gap: 6px; }
@@ -255,7 +257,8 @@
 
   .paused {
     position: fixed; inset: 0; z-index: var(--z-overlay); display: flex; flex-direction: column; justify-content: center; gap: var(--s-4);
-    padding: calc(var(--safe-top) + var(--s-5)) var(--s-5) calc(var(--safe-bottom) + var(--s-5));
+    padding: calc(var(--safe-top) + var(--s-5)) calc(var(--safe-right) + var(--s-5))
+      calc(var(--safe-bottom) + var(--s-5)) calc(var(--safe-left) + var(--s-5));
     background: color-mix(in srgb, var(--bg) 82%, transparent); text-align: center;
   }
   .paused:focus { outline: none; }

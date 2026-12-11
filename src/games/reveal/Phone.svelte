@@ -76,8 +76,9 @@
     if (refusals.count) untrack(() => { drawSubmitted = false; });
   });
 
+  const awake = $derived(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
   $effect(() => {
-    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
+    if (awake) return holdAwake();
   });
 
   function submitGuess(e: SubmitEvent) {
@@ -340,6 +341,7 @@
 
   .leader-controls { display: flex; gap: var(--s-2); }
   .paused {
+    padding: max(var(--s-4), var(--safe-top)) max(var(--s-4), var(--safe-right)) max(var(--s-4), var(--safe-bottom)) max(var(--s-4), var(--safe-left));
     position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center;
     background: color-mix(in srgb, var(--bg) 85%, transparent);
   }

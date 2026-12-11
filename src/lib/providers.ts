@@ -3,7 +3,8 @@
 // are plain fetch + a tiny SSE reader, so no SDK is added. Adding a provider later is one entry
 // in PROVIDERS plus, if it has a key of its own on the phone, one adapter here.
 import { WIZARD_SERVER } from './wizardServer';
-import { ANTHROPIC_MODELS, OPENAI_MODELS, OPENAI_REASONING, tierOf, type WizardTier } from './wizard';
+import { ANTHROPIC_MODELS, OPENAI_MODELS, OPENAI_REASONING, OPENAI_WEB_TOOL, tierOf, type WizardTier } from './wizard';
+import { cleanTitle, openaiResponsesEvent, safeSourceUrl, type WebSource } from './webSources';
 
 export { tierOf, type WizardTier };
 
@@ -60,6 +61,22 @@ export class WorkerGenerateUnavailable extends Error {
   }
 }
 
+/** Web checking cannot run: an older wizard server (no /v1/generate, or a bare 400 for `web`), or web search switched off. */
+export class WebVerifyUnavailable extends Error {
+  constructor(readonly off = false) {
+    super(off ? 'Web checking is switched off on this wizard server.' : 'This wizard server cannot check the web yet.');
+  }
+}
+
+let webMissingUntil = 0;
+let webLeft: number | null = null;
+export const webVerifyMissing = (): boolean => Date.now() < webMissingUntil;
+/** The last `x-wizard-web-left` header, or null. */
+export const lastWebLeft = (): number | null => webLeft;
+export function markWebMissing(): void {
+  webMissingUntil = Date.now() + RECHECK_MS;
+}
+
 /** One message of the conversation. */
 export interface ChatTurn { role: 'user' | 'assistant'; content: string }
 
@@ -70,6 +87,8 @@ interface Common {
   /** Each piece of text as it arrives. */
   onText: (delta: string) => void;
   signal?: AbortSignal;
+  web?: { maxSearches: number };
+  onSource?: (s: WebSource) => void;
 }
 
 /** Reads a Server-Sent Events body, yielding each event's name ('message' when unnamed) and data. */
@@ -130,6 +149,15 @@ async function errorText(res: Response): Promise<string> {
 }
 
 export const OPENAI_CHAT = 'https://api.openai.com/v1/chat/completions';
+export const OPENAI_RESPONSES = 'https://api.openai.com/v1/responses';
+
+/** A refused ChatGPT request, in the wizard's words where they are known. */
+async function openaiError(res: Response): Promise<ProviderError> {
+  const msg = await errorText(res);
+  if (res.status === 401) return new ProviderError(msg, 401, res.headers, "ChatGPT turned down this phone's key. Check it in Settings, under Own API key.");
+  if (res.status === 429 && /quota|billing|credit/i.test(msg)) return new ProviderError(msg, 429, res.headers, "This ChatGPT key is out of credit. Check billing on OpenAI's dashboard.");
+  return new ProviderError(msg, res.status, res.headers);
+}
 
 /** Streams a reply from OpenAI's Chat Completions with the phone's own key. */
 export async function streamOpenAI(opts: Common & { key: string; model: string }): Promise<StreamEnd> {
@@ -149,12 +177,7 @@ export async function streamOpenAI(opts: Common & { key: string; model: string }
     cache: 'no-store',
     referrerPolicy: 'no-referrer',
   });
-  if (!res.ok || !res.body) {
-    const msg = await errorText(res);
-    if (res.status === 401) throw new ProviderError(msg, 401, res.headers, "ChatGPT turned down this phone's key. Check it in Settings, under Own API key.");
-    if (res.status === 429 && /quota|billing|credit/i.test(msg)) throw new ProviderError(msg, 429, res.headers, "This ChatGPT key is out of credit. Check billing on OpenAI's dashboard.");
-    throw new ProviderError(msg, res.status, res.headers);
-  }
+  if (!res.ok || !res.body) throw await openaiError(res);
   let end: StreamEnd = 'done';
   let sawDone = false;
   for await (const { data } of sseEvents(res.body, opts.signal)) {
@@ -176,6 +199,39 @@ export async function streamOpenAI(opts: Common & { key: string; model: string }
     throw new ProviderError('The stream ended before finishing.', 502, res.headers);
   }
   return end;
+}
+
+/** OpenAI's Responses API with the phone's own key and its web search tool (web_verify). */
+export async function streamOpenAIResponses(opts: Common & { key: string; model: string; maxSearches: number }): Promise<StreamEnd> {
+  const res = await fetch(OPENAI_RESPONSES, {
+    method: 'POST',
+    signal: opts.signal,
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${opts.key}` },
+    body: JSON.stringify({
+      model: opts.model,
+      stream: true,
+      store: false,
+      max_output_tokens: opts.maxTokens,
+      ...(OPENAI_REASONING.test(opts.model) && { reasoning: { effort: 'low' } }),
+      tools: [{ type: OPENAI_WEB_TOOL }],
+      max_tool_calls: opts.maxSearches,
+      instructions: opts.system,
+      input: opts.messages.map((m) => ({ role: m.role, content: m.content })),
+    }),
+    cache: 'no-store',
+    referrerPolicy: 'no-referrer',
+  });
+  if (!res.ok || !res.body) throw await openaiError(res);
+  let end: StreamEnd | null = null;
+  for await (const { data } of sseEvents(res.body, opts.signal)) {
+    const evt = openaiResponsesEvent(parse(data));
+    if (evt.error) throw new ProviderError(evt.error, 500, res.headers);
+    if (evt.text) opts.onText(evt.text);
+    if (evt.source) opts.onSource?.(evt.source);
+    if (evt.stop) { end = evt.stop; break; }
+  }
+  if (!end && !opts.signal?.aborted) throw new ProviderError('The stream ended before finishing.', 502, res.headers);
+  return end ?? 'done';
 }
 
 /** A phone's /v1/generate is known missing until this time: no request goes there before it. */
@@ -207,6 +263,7 @@ export async function streamWorkerGenerate(
   opts: Common & { pass: string; tier: WizardTier; provider: WizardProvider; isPrivate: boolean; server?: string },
 ): Promise<StreamEnd> {
   if (Date.now() < missingUntil) throw new WorkerGenerateUnavailable();
+  if (opts.web && webVerifyMissing()) throw new WebVerifyUnavailable();
   let res: Response;
   try {
     res = await fetch(`${opts.server ?? WIZARD_SERVER}/v1/generate`, {
@@ -221,6 +278,7 @@ export async function streamWorkerGenerate(
         messages: opts.messages.map((m) => ({ role: m.role, content: m.content })),
         max_tokens: opts.maxTokens,
         stream: true,
+        ...(opts.web && { web: { max_searches: opts.web.maxSearches } }),
       }),
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
@@ -235,9 +293,18 @@ export async function streamWorkerGenerate(
   if (res.status === 404) {
     await res.body?.cancel().catch(() => {});
     markGenerateMissing();
+    if (opts.web) markWebMissing();
     throw new WorkerGenerateUnavailable();
   }
+  const reason = res.headers.get('x-wizard-reason');
+  if (opts.web && ((res.status === 400 && !reason) || reason === 'web_off')) {
+    await res.body?.cancel().catch(() => {});
+    markWebMissing();
+    throw new WebVerifyUnavailable(reason === 'web_off');
+  }
   if (!res.ok || !res.body) throw new ProviderError(await errorText(res), res.status, res.headers);
+  const left = res.headers.get('x-wizard-web-left');
+  if (opts.web && left !== null && /^\d+$/.test(left.trim())) webLeft = Number(left.trim());
   let end: StreamEnd = 'done';
   let sawDone = false;
   for await (const { event, data } of sseEvents(res.body, opts.signal)) {
@@ -252,6 +319,12 @@ export async function streamWorkerGenerate(
         }
       }
       if (typeof text === 'string' && text) opts.onText(text);
+    } else if (event === 'source') {
+      const url = safeSourceUrl(body?.url);
+      if (url && opts.onSource) {
+        const host = new URL(url).hostname.replace(/^www\./, '');
+        opts.onSource({ url, title: cleanTitle(body?.title, host), host });
+      }
     } else if (event === 'done') {
       sawDone = true;
       const stop = body?.stop ?? body?.stop_reason ?? body?.reason;

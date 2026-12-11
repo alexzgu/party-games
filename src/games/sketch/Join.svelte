@@ -6,6 +6,7 @@
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
   import { back } from '../../lib/router.svelte';
   import { cleanCode, isCode } from '../../lib/room/code';
+  import { SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
   import { joinName } from '../../lib/username';
   import { unlockAudio } from '../../lib/sound';
   import { NAME_MAX } from './core';
@@ -16,7 +17,7 @@
   // svelte-ignore state_referenced_locally
   let code = $state(cleanCode(initial));
   // The phone's username, or after a refused join what was typed for it, so it can be fixed.
-  let name = $state(joinName(NAME_MAX, phone.stopped ? phone.me?.name : ''));
+  let name = $state(joinName(NAME_MAX, phone.stopped && phone.me?.name !== SPECTATOR_JOIN_NAME ? phone.me?.name : ''));
   // Trying, or connected and waiting for the host's first screen: one Join is enough.
   const joining = $derived(!fixed && phone.link !== 'idle' && phone.link !== 'stopped');
   const ready = $derived(isCode(code) && !!name.trim() && !joining);
@@ -32,6 +33,8 @@
     }} placeholder="ABCD" autocapitalize="characters" autocomplete="off" /></label>
     <label>Your name <input bind:value={name} maxlength={NAME_MAX} autocomplete="nickname" /></label>
     <button class="join" disabled={!ready}>{joining ? 'Joining…' : 'Join'}</button>
+    <Button variant="secondary" disabled={!isCode(code) || joining}
+      onclick={() => { if (!fixed) { unlockAudio(); phone.join(code, SPECTATOR_JOIN_NAME); } }}>Watch as spectator</Button>
     {#if joining}<Button variant="secondary" onclick={() => phone.leave()}>Cancel</Button>{/if}
   </form>
   <ConnectionLink onchange={() => { if (joining && phone.me) phone.join(phone.me.code, phone.me.name); }} />

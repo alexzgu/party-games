@@ -50,8 +50,9 @@
     return () => clearInterval(clock);
   });
 
+  const awake = $derived(!fixed && (link === 'live' || link === 'lost' || link === 'joining'));
   $effect(() => {
-    if (!fixed && (link === 'live' || link === 'lost' || link === 'joining')) return holdAwake();
+    if (awake) return holdAwake();
   });
   const send = (m: ToHost) => { if (!fixed) phone.send(m); };
   const join = (code: string, name: string) => { if (!fixed) phone.join(code, name); };
@@ -202,6 +203,6 @@
   .players { display: grid; gap: var(--s-2); padding: 0; margin: 0; list-style: none; }
   .players li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); background: var(--surface); border-radius: var(--r-lg); }
   .lost { padding: var(--s-2) var(--s-3); text-align: center; border-radius: var(--r-md); background: var(--surface); }
-  .paused { order: -1; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); }
+  .paused { order: -1; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); padding: max(var(--s-4), var(--safe-top)) max(var(--s-4), var(--safe-right)) max(var(--s-4), var(--safe-bottom)) max(var(--s-4), var(--safe-left)); }
   .paused > div { display: grid; gap: var(--s-2); text-align: center; padding: var(--s-5); background: var(--surface); border-radius: var(--r-lg); }
 </style>

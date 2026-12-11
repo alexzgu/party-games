@@ -2,8 +2,8 @@
 import { PhoneLink } from '../../lib/room/phone-link.svelte';
 import type { Drawing } from '../../lib/ink';
 import { apply, type Delta } from './live';
-import { readArt, readLive, type ToHost } from './protocol';
-import type { View } from './view';
+import { readArt, readLive, type HostCommand, type PhoneMessage } from './protocol';
+import type { PhoneView } from './view';
 
 class Gallery {
   art = $state.raw<Record<string, Drawing>>({});
@@ -34,8 +34,8 @@ class Gallery {
 }
 
 export const gallery = new Gallery();
-export const phone: PhoneLink<ToHost, View> = new PhoneLink<ToHost, View>('sketch', {
-  keep: (m, v) => m.t !== 'art?' && m.at === v.at &&
+export const phone: PhoneLink<PhoneMessage, PhoneView> = new PhoneLink<PhoneMessage, PhoneView>('sketch', {
+  keep: (m, v) => !v.spectator && m.t !== 'host' && m.t !== 'art?' && m.at === v.at &&
     (m.t === 'line' || m.t === 'draw' ? !!v.task && !v.sent : m.t === 'pick' ? !!v.offer : false),
   other: (raw) => {
     if (raw.t === 'ink?') { gallery.resync++; return; }
@@ -45,3 +45,11 @@ export const phone: PhoneLink<ToHost, View> = new PhoneLink<ToHost, View>('sketc
     if (l) gallery.live(l.id, l.n, l.delta);
   },
 });
+
+type Control = { cmd: Exclude<HostCommand['cmd'], 'page'> } | { cmd: 'page'; dir: -1 | 1 };
+
+export function sendHost(control: Control) {
+  const v = phone.view;
+  if (phone.link === 'live' && v && !v.spectator && v.hostPid === phone.me?.pid)
+    phone.ask({ t: 'host', ...v.generation, ...control });
+}

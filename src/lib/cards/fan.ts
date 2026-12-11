@@ -7,22 +7,26 @@ export const MIN_SHOWN = 0.5;
 /** The part of a card's height each row moves down. */
 export const ROW_STEP = 0.56;
 const GAP = 4;
+const TAP = 44;
 
 export type Fan = { perRow: number; rows: number; strip: number; step: number; width: number; height: number };
 
 /** A hand of `n` cards, each `w` wide, laid out in `room` px. */
-export function fanLayout(n: number, room: number, w: number): Fan {
+export function fanLayout(n: number, room: number, w: number, interactive = false): Fan {
   if (n <= 0) return { perRow: 1, rows: 0, strip: 0, step: 0, width: 0, height: 0 };
   // Not measured yet: one row, nothing placed apart, no size.
   if (!(room > 0) || !(w > 0)) return { perRow: n, rows: 1, strip: 0, step: 0, width: 0, height: 0 };
-  const h = w * 1.4;
-  const apart = w + GAP;
+  const tap = interactive ? TAP : 0;
+  const h = Math.max(w * 1.4, tap);
+  const cardWidth = Math.max(w, tap);
+  const apart = cardWidth + GAP;
   const fit = Math.max(1, Math.floor((room + GAP) / apart));
   if (n <= fit) return { perRow: n, rows: 1, strip: apart, step: 0, width: n * apart - GAP, height: h };
-  const most = Math.max(1, Math.floor((room - w) / (w * MIN_SHOWN)) + 1);
+  const minStrip = Math.max(w * MIN_SHOWN, tap);
+  const most = Math.max(1, Math.floor((room - cardWidth) / minStrip) + 1);
   const rows = Math.ceil(n / most);
   const perRow = Math.ceil(n / rows);
-  const strip = perRow > 1 ? Math.min(apart, (room - w) / (perRow - 1)) : apart;
-  const step = h * ROW_STEP;
-  return { perRow, rows, strip, step, width: (perRow - 1) * strip + w, height: (rows - 1) * step + h };
+  const strip = perRow > 1 ? Math.min(apart, (room - cardWidth) / (perRow - 1)) : apart;
+  const step = Math.max(h * ROW_STEP, tap);
+  return { perRow, rows, strip, step, width: (perRow - 1) * strip + cardWidth, height: (rows - 1) * step + h };
 }

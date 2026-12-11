@@ -3,6 +3,7 @@
   import type { PackGameId } from '../app.config';
   import Screen from './Screen.svelte';
   import Button from './Button.svelte';
+  import ImportPackButton from './ImportPackButton.svelte';
   import CapCount from './CapCount.svelte';
   import Triage from './Triage.svelte';
   import PasteList from './PasteList.svelte';
@@ -224,6 +225,7 @@
 <Screen title="Make a pack" onback={() => { ctrl?.abort(); onback(); }}>
   {#if !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
+    <ImportPackButton {game} onimported={onsaved} />
   {/if}
   {#if !reviewing}<RemakeSource {source} bind:gone ondetach={() => (source = null)} />{/if}
   {#if !reviewing && mode === 'paste' && !source}

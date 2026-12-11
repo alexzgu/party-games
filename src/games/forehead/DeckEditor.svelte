@@ -746,17 +746,20 @@
   .cover-row { display: flex; gap: var(--s-2); align-items: center; }
   .emoji-in { flex: 1; min-width: 0; font-size: 1.15rem; letter-spacing: 0.08em; }
   .swatches { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+  .filter-chip, .pat-pill, .swatch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .swatch {
+    position: relative;
     width: 32px; height: 32px; border-radius: 50%; border: 2px solid rgb(255 255 255 / 0.25);
     padding: 0; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) ease;
   }
+  .swatch::after { content: ''; position: absolute; inset: -6px; }
   .swatch:active { transform: scale(0.92); }
   .swatch.active {
     border-color: var(--bg-raised); box-shadow: 0 0 0 2.5px var(--accent); transform: scale(1.06);
   }
   .patterns { display: flex; flex-wrap: wrap; gap: var(--s-2); }
   .pat-pill {
-    min-height: 36px; padding: 0 var(--s-3); border-radius: var(--r-pill);
+    min-height: var(--tap-min); padding: 0 var(--s-3); border-radius: var(--r-pill);
     border: 1.5px solid var(--line); background: var(--bg-raised); color: var(--text-dim);
     font-family: var(--font-display); font-weight: 700; font-size: 0.86rem; cursor: pointer;
   }

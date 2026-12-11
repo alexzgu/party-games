@@ -11,7 +11,7 @@
   import Win from './Win.svelte';
   import TapToFinish from './TapToFinish.svelte';
   import { route, back, backHome } from '../../lib/router.svelte';
-  import { sfx, unlockAudio } from '../../lib/sound';
+  import { isAudioRunning, sfx, unlockAudio } from '../../lib/sound';
   import { holdAwake } from '../../lib/wakelock';
   import { record } from '../../lib/history';
   import { tabooPacks } from '../../lib/packs/taboo';
@@ -40,15 +40,13 @@
     else clearGame();
   }
 
+  const awake = $derived(!!game && sub === '');
   $effect(() => {
-    if (!!game && sub === '') return holdAwake();
+    if (awake) return holdAwake();
   });
 
-  let unlocked = false;
-  function firstTouch() {
-    if (unlocked) return;
-    unlocked = true;
-    unlockAudio();
+  function unlockOnClick() {
+    if (!isAudioRunning()) unlockAudio();
   }
 
   const packNames = (ids: string[]) => tabooPacks().filter((p) => ids.includes(p.id)).map((p) => p.name);
@@ -97,7 +95,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={firstTouch} />
+<svelte:window onclick={unlockOnClick} />
 
 <div class="taboo-game">
   {#if sub === 'pack' || sub === 'new'}

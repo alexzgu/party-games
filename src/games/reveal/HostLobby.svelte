@@ -120,5 +120,5 @@
   form.summary { flex-wrap: wrap; }
   form input { min-width: 0; max-width: 100%; }
   .photo-warn { color: var(--bad-ink); font-weight: 600; }
-  @media (max-width: 760px) { .lobby { grid-template-columns: 1fr; } }
+  @media (max-width: 760px), (max-aspect-ratio: 1/1) { .lobby { grid-template-columns: 1fr; } }
 </style>

@@ -159,7 +159,8 @@
 
   .paused {
     position: fixed; inset: 0; z-index: var(--z-overlay); display: flex; flex-direction: column; justify-content: center; gap: var(--s-4);
-    padding: calc(var(--safe-top) + var(--s-5)) var(--s-5) calc(var(--safe-bottom) + var(--s-5));
+    padding: calc(var(--safe-top) + var(--s-5)) calc(var(--safe-right) + var(--s-5))
+      calc(var(--safe-bottom) + var(--s-5)) calc(var(--safe-left) + var(--s-5));
     background: color-mix(in srgb, var(--bg) 82%, transparent); text-align: center;
   }
   .paused:focus { outline: none; }

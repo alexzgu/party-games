@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROBLEM_MAX, type FixContext } from './fixCards';
 import { SERVER_MAX_TOKENS } from './wizard';
+import type { FactFlag } from './factCheck';
+import type { WebSource } from './webSources';
 
 interface SentCall {
   system: string;
@@ -9,19 +11,21 @@ interface SentCall {
   maxTokens?: number;
   isPrivate: boolean;
   signal?: AbortSignal;
+  web?: { maxSearches: number };
 }
 
+type OnSource = (s: WebSource) => void;
 const sent: SentCall[] = [];
-let responder: (call: SentCall, index: number, onLine: (line: string) => void) => Promise<'done' | 'cut' | void> | 'done' | 'cut' | void = (_c, _i, onLine) => {
+let responder: (call: SentCall, index: number, onLine: (line: string) => void, onSource: OnSource) => Promise<'done' | 'cut' | void> | 'done' | 'cut' | void = (_c, _i, onLine) => {
   onLine('ALL OK');
 };
 
 vi.mock('./claude', async (real) => ({
   ...(await real<typeof import('./claude')>()),
-  streamLines: async (o: SentCall & { onLine: (line: string) => void }) => {
+  streamLines: async (o: SentCall & { onLine: (line: string) => void; onSource?: OnSource }) => {
     const idx = sent.length;
-    sent.push({ system: o.system, prompt: o.prompt, tier: o.tier, maxTokens: o.maxTokens, isPrivate: o.isPrivate, signal: o.signal });
-    const stop = await responder(sent[idx], idx, o.onLine);
+    sent.push({ system: o.system, prompt: o.prompt, tier: o.tier, maxTokens: o.maxTokens, isPrivate: o.isPrivate, signal: o.signal, web: o.web });
+    const stop = await responder(sent[idx], idx, o.onLine, o.onSource ?? (() => {}));
     return stop ?? 'done';
   },
 }));
@@ -33,8 +37,13 @@ const {
   factCheckMaxTokens,
   factCheckPrompt,
   parseFactLine,
+  parseWebFactLine,
   problemSummaryFrom,
   runFactCheck,
+  runWebVerify,
+  WEB_BATCH,
+  WEB_PRIVATE,
+  WEB_SEARCHES,
 } = await import('./factCheck');
 
 const baseCtx: FixContext = {
@@ -345,5 +354,88 @@ describe('problemSummaryFrom', () => {
       expect(summary.length).toBeLessThanOrEqual(PROBLEM_MAX);
     }
     expect(mixed).toMatch(/inaccurate|outdated/i);
+  });
+});
+
+describe('web_verify (runWebVerify, parseWebFactLine)', () => {
+  const SRC = { url: 'https://example.org/mercury', title: 'Mercury', host: 'example.org' };
+  const items = Array.from({ length: 20 }, (_, i) => `Q${i + 1}`);
+  const flag = (index: number, status: 'wrong' | 'stale' = 'stale'): FactFlag => ({ index, status, reason: `Model doubt ${index + 1}`, basis: 'model' });
+  const base = { gameLabel: 'Smarty Pants', items, lineOf: (s: string) => s, isPrivate: () => false };
+
+  it('sends only flagged items, WEB_BATCH at a time, with web search on and isPrivate: false', async () => {
+    const flags = Array.from({ length: 10 }, (_, i) => flag(i * 2));
+    responder = (_c, _i, onLine) => {
+      for (let n = 1; n <= items.length; n++) onLine(`${n} | stale | none | Could not confirm.`);
+    };
+    const progress: [number, number][] = [];
+    const out = await runWebVerify({ ...base, flags, onProgress: (c, t) => progress.push([c, t]) });
+    expect(WEB_BATCH).toBe(8);
+    expect(sent).toHaveLength(2);
+    for (const call of sent) expect(call).toMatchObject({ isPrivate: false, tier: 'thorough', web: { maxSearches: WEB_SEARCHES } });
+    expect(sent[0].prompt).toMatch(/^1\. Q1 /m);
+    expect(sent[0].prompt).toMatch(/^15\. Q15 /m);
+    expect(sent[0].prompt).not.toMatch(/^17\. Q17 /m);
+    expect(sent[1].prompt).toMatch(/^17\. Q17 /m);
+    expect(sent[1].prompt).toMatch(/^19\. Q19 /m);
+    for (const call of sent) expect(call.prompt).not.toMatch(/^(?:2|4|6|20)\. Q/m);
+    expect(progress).toEqual([[0, 10], [8, 10], [10, 10]]);
+    expect(out).toHaveLength(10);
+    expect(out.every((f) => f.basis === 'web' && f.status === 'stale')).toBe(true);
+  });
+
+  it('throws for a live private pack before any streamLines call, and re-checks before every batch', async () => {
+    const flags = Array.from({ length: 10 }, (_, i) => flag(i));
+    await expect(runWebVerify({ ...base, flags, isPrivate: () => true })).rejects.toThrow(WEB_PRIVATE);
+    expect(sent).toHaveLength(0);
+    let priv = false;
+    responder = (_c, _i, onLine) => {
+      onLine('1 | stale | none | Unclear.');
+      priv = true;
+    };
+    await expect(runWebVerify({ ...base, flags, isPrivate: () => priv })).rejects.toThrow(WEB_PRIVATE);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('parseWebFactLine drops a URL not in seen and downgrades an unsourced wrong to stale', () => {
+    const seen = new Map([[SRC.url, SRC]]);
+    expect(parseWebFactLine('3 | wrong | https://made-up.example.com/x | Venus is not closest.', 0, 9, seen)).toEqual({ index: 2, verdict: 'stale', reason: 'Venus is not closest.' });
+    expect(parseWebFactLine('3 | wrong | none | Venus is not closest.', 0, 9, seen)).toEqual({ index: 2, verdict: 'stale', reason: 'Venus is not closest.' });
+    expect(parseWebFactLine('3 | wrong | <https://example.org/mercury> | See https://evil.example.com/p now.', 0, 9, seen)).toEqual({ index: 2, verdict: 'wrong', reason: 'See now.', source: SRC });
+    expect(parseWebFactLine('3 | ok | http://example.org/mercury | Fine.', 0, 9, seen)).toEqual({ index: 2, verdict: 'ok', reason: 'Fine.' });
+  });
+
+  it("returns 'ok' verdicts cleared, keeps sourced wrongs, and leaves unanswered items as model flags", async () => {
+    responder = (_c, _i, onLine, onSource) => {
+      onSource(SRC);
+      onLine('1 | ok | https://example.org/mercury | Confirmed.');
+      onLine('2 | wrong | https://example.org/mercury | Mercury, not Venus.');
+      onLine('3 | wrong | https://unseen.example.com/ | Unsourced.');
+    };
+    const verdicts: string[] = [];
+    const out = await runWebVerify({ ...base, flags: [flag(0), flag(1), flag(2), flag(3)], onVerdict: (r) => verdicts.push(`${r.index}:${r.verdict}`) });
+    expect(verdicts).toEqual(['0:ok', '1:wrong', '2:stale']);
+    expect(out).toEqual([
+      { index: 1, status: 'wrong', reason: 'Mercury, not Venus.', basis: 'web', source: SRC },
+      { index: 2, status: 'stale', reason: 'Unsourced.', basis: 'web' },
+      flag(3),
+    ]);
+  });
+
+  it('throws when a batch is cut short before any verdict', async () => {
+    responder = () => 'cut';
+    await expect(runWebVerify({ ...base, flags: [flag(0)] })).rejects.toThrow(/cut short/i);
+  });
+
+  it('problemSummaryFrom never includes URLs, even for web-sourced flags', () => {
+    const flags: FactFlag[] = [
+      { index: 0, status: 'wrong', reason: 'See https://example.org/mercury', basis: 'web', source: SRC },
+      { index: 1, status: 'stale', reason: 'www.example.org says so', basis: 'web', source: SRC },
+    ];
+    for (const f of [flags, flags.slice(0, 1), flags.slice(1)]) {
+      const s = problemSummaryFrom(f);
+      expect(s).not.toMatch(/https?:|www\.|example\.org/i);
+      expect(s.length).toBeGreaterThan(10);
+    }
   });
 });

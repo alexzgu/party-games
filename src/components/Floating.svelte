@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
-  import { clampInto, isDoubleTap, isTap, type Point, type Press } from '../lib/drag';
+  import { clampInto, safeInsets, isDoubleTap, isTap, type Point, type Press } from '../lib/drag';
 
   // A box floating over the page that can be dragged anywhere with a finger or the mouse and is
   // kept wholly on screen (after drags, rotation and resizes). A press that barely moves is a
@@ -18,7 +18,7 @@
   let dragging = $state(false);
   const docked = $derived(dock && pos === null && !dragging);
 
-  const area = () => ({ w: document.documentElement.clientWidth, h: innerHeight });
+  const area = () => ({ w: document.documentElement.clientWidth, h: innerHeight, insets: safeInsets() });
   const size = () => ({ w: box?.offsetWidth ?? 0, h: box?.offsetHeight ?? 0 });
   function fit(p: Point | null) {
     if (docked) return;

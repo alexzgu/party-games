@@ -281,6 +281,10 @@ with `/v1/messages` for older servers. Set `isPrivate` before generation. Only e
 requests qualify for the shared OpenAI key. Preserve request and token reservations, star and
 search limits, the workers.dev isolate read cache and the daily library-backup workflow.
 
+Keep `web_verify` behind the Worker's `WEB_VERIFY=on` switch. Keep multi-format transfer
+(`packTransfer`, `packExport`) free of per-game built-in pack imports. All 13 room games
+support read-only remote spectators and phone-leader controls.
+
 Follow `SPEC.md`. Keep each game in `src/games/<id>/`, shared code in `src/lib/` and
 `src/components/`, colours and sizes in `src/styles/tokens.css`. Give each new game a three-step
 Quick look in `src/components/guide/` and register its lazy loader in `guides.ts`.

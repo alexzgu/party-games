@@ -7,10 +7,12 @@
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
   import type { PlayerView } from './view';
   import AddBot from '../../components/room/AddBot.svelte';
+  import LendAsk from '../../components/room/LendAsk.svelte';
+  import { onScreen } from '../../lib/lend';
   import StartButton from '../../components/room/StartButton.svelte';
   import { route } from '../../lib/router.svelte';
   import { MAX_PLAYERS } from './logic';
-  import { host } from './host.svelte';
+  import { host, saladContent } from './host.svelte';
 
   let { players, online, code, link, packNames, onstart, onkick, onsettings, onrebroker }: {
     players: PlayerView['players']; online: ReadonlySet<string>; code: string; link: string; packNames: string[];
@@ -18,6 +20,12 @@
   } = $props();
   const seated = $derived(players.filter((p) => !p.kicked));
   const connected = $derived(seated.filter((p) => online.has(p.pid)).length);
+  const content = $derived(host.game?.phase === 'lobby' && !route.params.has('demo')
+    ? saladContent(host.game.packIds, seated.length) : null);
+  const lending = $derived(onScreen(host.asked, content?.ask ?? null));
+  $effect(() => {
+    if (host.asked && !lending) host.dismissLending();
+  });
   let kicking = $state<{ pid: string; name: string } | null>(null);
 </script>
 
@@ -47,15 +55,20 @@
 
     {#if !route.params.has('demo')}<AddBot onadd={() => host.addBot()} full={seated.length >= MAX_PLAYERS} />{/if}
     <div class="head settings">
-      <span>2 rounds · {packNames.join(', ')}</span>
+      <span>2 rounds · {packNames.join(', ')}{#if content && content.pool.length < content.need} (too few secrets for this room){/if}</span>
       <Button size="sm" variant="secondary" onclick={onsettings} tip="Pick the packs and how long to wait for a dropped presenter">Settings</Button>
     </div>
-    <StartButton size="lg" players={seated} {online} disabled={connected < 2} {onstart}>
+    <StartButton size="lg" players={seated} {online} disabled={connected < 2 || content?.pool.length === 0} {onstart}>
       {connected < 2 ? `Need ${2 - connected} more ${connected === 1 ? 'player' : 'players'}` : `Start with ${connected} players`}
     </StartButton>
     <ConnectionLink onchange={onrebroker} />
   </section>
 </div>
+
+{#if lending}
+  <LendAsk ask={lending} onclose={() => host.dismissLending()}
+    onpacks={() => { host.dismissLending(); onsettings(); }} onyes={() => host.start(lending.key)} />
+{/if}
 
 {#if kicking}
   {@const player = kicking}
@@ -81,5 +94,5 @@
   li b { flex: 1; overflow-wrap: anywhere; }
   li small { display: block; color: var(--text-dim); }
   .remove { background: transparent; color: var(--text-dim); min-width: var(--tap); min-height: var(--tap); border-radius: var(--r-pill); }
-  @media (max-width: 760px) { .lobby { grid-template-columns: 1fr; } }
+  @media (max-width: 760px), (max-aspect-ratio: 1/1) { .lobby { grid-template-columns: 1fr; } }
 </style>

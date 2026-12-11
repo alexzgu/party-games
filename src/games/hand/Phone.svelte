@@ -58,8 +58,9 @@
   $effect(() => {
     if (refusals.count) untrack(() => { sent = null; });
   });
+  const awake = $derived(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
   $effect(() => {
-    if (!fixed && ['live', 'joining', 'lost'].includes(phone.link)) return holdAwake();
+    if (awake) return holdAwake();
   });
 
   function send(m: ToHost, texts?: string[]) {
@@ -199,6 +200,6 @@
   h2 { overflow-wrap: anywhere; }
   .win { color: var(--accent); }
   .lost { padding: var(--s-2) var(--s-3); text-align: center; border-radius: var(--r-md); background: var(--surface); }
-  .paused { position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); }
+  .paused { position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); padding: max(var(--s-4), var(--safe-top)) max(var(--s-4), var(--safe-right)) max(var(--s-4), var(--safe-bottom)) max(var(--s-4), var(--safe-left)); }
   .paused > div { display: grid; gap: var(--s-2); text-align: center; padding: var(--s-5); background: var(--surface); border-radius: var(--r-lg); }
 </style>

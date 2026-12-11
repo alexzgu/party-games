@@ -2,14 +2,10 @@
 // since browsers drop the lock whenever the tab is hidden, and on the next tap or key press
 // after a request failed (some browsers refuse one made without a recent user gesture).
 //
-// Two ways to ask, both counted:
-//  - `keepAwake(on)`: one shared switch, last call wins. Callers do not always balance it
-//    (forehead/flow.ts turns it on twice and off once), so it is not counted.
-//  - `holdAwake()`: a hold of its own, released by the function it returns (safe to call twice).
-//    A screen that mounts before the one it replaces unmounts keeps the lock this way.
-// The screen stays on while the switch is on or any hold is held.
+// Each hold keeps the screen awake until its owner releases it.
 let sentinel: WakeLockSentinel | null = null;
 let pending: Promise<void> | null = null;
+let retryAfterPending = false;
 let switchOn = false;
 const holds = new Set<symbol>();
 let retryArmed = false;
@@ -38,13 +34,16 @@ function disarmRetry(): void {
 }
 
 function acquire(): void {
-  if (pending || sentinel || !hasDocument() || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+  if (pending || (sentinel && !sentinel.released) || !hasDocument() || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
   if (document.visibilityState !== 'visible') return; // visibilitychange asks again
   const request = navigator.wakeLock
     .request('screen')
     .then((lock) => {
-      // The game may have ended while the request was pending.
-      if (!wanted()) { void lock.release(); return; }
+      if (!wanted() || document.visibilityState !== 'visible' || lock.released) {
+        void lock.release().catch(() => {});
+        if (wanted() && document.visibilityState === 'visible') armRetry();
+        return;
+      }
       sentinel = lock;
       disarmRetry();
       lock.addEventListener('release', () => {
@@ -58,7 +57,12 @@ function acquire(): void {
       // Denied or failed for now: the next tap or key press tries again.
       if (wanted()) armRetry();
     })
-    .finally(() => { if (pending === request) pending = null; });
+    .finally(() => {
+      if (pending === request) pending = null;
+      const retry = retryAfterPending;
+      retryAfterPending = false;
+      if (retry && wanted() && document.visibilityState === 'visible') acquire();
+    });
   pending = request;
 }
 
@@ -66,7 +70,7 @@ function release(): void {
   disarmRetry();
   const lock = sentinel;
   sentinel = null;
-  if (lock) void lock.release();
+  if (lock) void lock.release().catch(() => {});
 }
 
 /** Brings the lock in line with what is wanted now. */
@@ -77,11 +81,13 @@ function sync(): void {
 
 if (hasDocument()) {
   document.addEventListener('visibilitychange', () => {
-    if (wanted()) acquire();
+    if (!wanted() || document.visibilityState !== 'visible') return;
+    if (pending) retryAfterPending = true;
+    else acquire();
   });
 }
 
-/** The shared switch: on keeps the screen awake until a later `keepAwake(false)` (holds aside). */
+/** @deprecated Use holdAwake(). Retained for the shared-switch tests. */
 export function keepAwake(on: boolean): void {
   switchOn = on;
   sync();

@@ -198,5 +198,8 @@
   .qr strong { color: var(--accent); font: 800 clamp(2rem, calc(6vw * var(--text-scale)), 4rem)/1 var(--font-display); letter-spacing: 0.18em; }
   .summary { color: var(--text-dim); text-align: center; }
   .end { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 560px); margin-inline: auto; }
-  @media (max-width: 720px) { .lobby { grid-template-columns: 1fr; } .host { height: auto; min-height: 100dvh; } }
+  @media (max-width: 720px) { .lobby { grid-template-columns: 1fr; } }
+  @media (max-width: 720px), (orientation: landscape) and (max-height: 540px) {
+    .host { height: auto; min-height: 100dvh; }
+  }
 </style>

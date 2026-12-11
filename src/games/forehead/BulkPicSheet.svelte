@@ -244,7 +244,7 @@
   select {
     width: 100%; min-width: 0; min-height: var(--tap-min); padding: 0 var(--s-3);
     border-radius: var(--r-sm); border: 1.5px solid var(--line-strong);
-    background: var(--bg-raised); color: var(--text); font-size: 0.92rem;
+    background: var(--bg-raised); color: var(--text); font-size: max(16px, 0.92rem);
   }
   .bad { margin: 0; color: var(--bad-ink); font-weight: 600; font-size: 0.9rem; }
   .acts { display: flex; justify-content: flex-end; gap: var(--s-2); flex-wrap: wrap; }

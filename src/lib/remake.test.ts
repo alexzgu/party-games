@@ -101,6 +101,7 @@ describe('Remake', () => {
     for (const g of GAMES) {
       let store = true;
       try { builtinPacks(g.id as PackGameId); } catch { store = false; }
+      if (g.id === 'salad') continue; // Word Salad has local custom pack transfer, not Community/Remake
       expect(remakeable(g.id), g.id).toBe(store); // a game with packs and no lines fails here
       if (!store) continue;
       for (const pack of builtinPacks(g.id as PackGameId)) {

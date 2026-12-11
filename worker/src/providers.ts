@@ -1,12 +1,16 @@
 import type { Env } from './env';
 import type { TokenBucket } from './limits';
 import type { GenerateBody } from './validate';
-import { ANTHROPIC_MODELS, OPENAI_MODELS, OPENAI_REASONING } from '../../src/lib/wizard';
+import { ANTHROPIC_MODELS, ANTHROPIC_WEB_TOOL, OPENAI_MODELS, OPENAI_REASONING, OPENAI_WEB_TOOL } from '../../src/lib/wizard';
+import { anthropicSources, openaiResponsesEvent, SOURCE_MAX, type WebSource } from '../../src/lib/webSources';
 
 export const ANTHROPIC_MESSAGES = 'https://api.anthropic.com/v1/messages';
 const OPENAI_COMPLETIONS = 'https://api.openai.com/v1/chat/completions';
+const OPENAI_RESPONSES = 'https://api.openai.com/v1/responses';
 
 type Provider = 'anthropic' | 'openai';
+/** How to read a provider's stream: OpenAI web checks use the Responses API. */
+export type StreamMode = Provider | 'openai_responses';
 export interface ProviderTarget {
   provider: Provider;
   key: string;
@@ -40,14 +44,23 @@ export function providerTargets(env: Env, body: GenerateBody): ProviderTarget[] 
       if (openai && openai !== shared) targets.push({ provider, key: openai, model, bucket: mini ? 'openai_mini' : 'openai_flagship', shared: false });
     }
   }
-  return targets;
+  // Web searches never go through the shared-traffic key.
+  return body.web ? targets.filter((t) => !t.shared) : targets;
 }
 
 export function callProvider(target: ProviderTarget, body: GenerateBody, signal: AbortSignal): Promise<Response> {
   const anthropic = target.provider === 'anthropic';
+  const web = body.web;
+  const responses = !anthropic && web !== undefined;
   const payload = anthropic ? {
     model: target.model, messages: body.messages, system: body.system, max_tokens: body.max_tokens,
     stream: true, output_config: { effort: 'low' },
+    ...(web && { tools: [{ type: ANTHROPIC_WEB_TOOL, name: 'web_search', max_uses: web.max_searches }] }),
+  } : responses ? {
+    model: target.model, instructions: body.system, input: body.messages,
+    tools: [{ type: OPENAI_WEB_TOOL }], max_tool_calls: web?.max_searches,
+    max_output_tokens: body.max_tokens, stream: true,
+    ...(OPENAI_REASONING.test(target.model) ? { reasoning: { effort: 'low' } } : {}),
   } : {
     model: target.model,
     messages: body.system === undefined ? body.messages : [{ role: 'system', content: body.system }, ...body.messages],
@@ -61,22 +74,25 @@ export function callProvider(target: ProviderTarget, body: GenerateBody, signal:
   } else {
     headers.authorization = `Bearer ${target.key}`;
   }
-  return fetch(anthropic ? ANTHROPIC_MESSAGES : OPENAI_COMPLETIONS, {
+  return fetch(anthropic ? ANTHROPIC_MESSAGES : responses ? OPENAI_RESPONSES : OPENAI_COMPLETIONS, {
     method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual', signal,
   });
 }
 
 type WizardEvent =
   | { event: 'delta'; data: { text: string } }
-  | { event: 'done'; data: { stop: 'done' | 'cut' | 'refusal' } }
+  | { event: 'source'; data: WebSource }
+  | { event: 'done'; data: { stop: 'done' | 'cut' | 'refusal'; searches?: number } }
   | { event: 'error'; data: { message: string } };
 
 const streamError = (): WizardEvent => ({ event: 'error', data: { message: 'The wizard provider stream failed.' } });
-const done = (stop: 'done' | 'cut' | 'refusal'): WizardEvent => ({ event: 'done', data: { stop } });
+const done = (stop: 'done' | 'cut' | 'refusal', searches?: number): WizardEvent =>
+  ({ event: 'done', data: searches === undefined ? { stop } : { stop, searches } });
 const delta = (text: string): WizardEvent => ({ event: 'delta', data: { text } });
 
-/** Decode provider events incrementally. Only public protocol fields reach the client. */
-export function normalizeStream(body: ReadableStream<Uint8Array>, provider: Provider): ReadableStream<Uint8Array> {
+/** Decode provider events incrementally. Only public protocol fields reach the client; web
+ * sources are sanitised and deduplicated, at most SOURCE_MAX per request. */
+export function normalizeStream(body: ReadableStream<Uint8Array>, provider: StreamMode): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
@@ -88,6 +104,15 @@ export function normalizeStream(body: ReadableStream<Uint8Array>, provider: Prov
   let eof = false;
   let skipLf = false;
   let frameSize = 0;
+  const pending: WizardEvent[] = [];
+  const seen = new Set<string>();
+  let searches: number | undefined = provider === 'openai_responses' ? 0 : undefined;
+
+  function source(s: WebSource): void {
+    if (seen.size >= SOURCE_MAX || seen.has(s.url)) return;
+    seen.add(s.url);
+    pending.push({ event: 'source', data: s });
+  }
 
   function parse(payload: string): WizardEvent | undefined {
     if (event === 'error') return streamError();
@@ -97,15 +122,30 @@ export function normalizeStream(body: ReadableStream<Uint8Array>, provider: Prov
     }
     if (!payload) return;
     const parsed = JSON.parse(payload);
+    if (provider === 'openai_responses') {
+      const r = openaiResponsesEvent(parsed);
+      if (r.search) searches = (searches ?? 0) + 1;
+      if (r.source) source(r.source);
+      if (r.error) return streamError();
+      if (r.stop) return done(r.stop, searches);
+      return r.text ? delta(r.text) : undefined;
+    }
     if (parsed?.error || parsed?.type === 'error') return streamError();
     if (provider === 'anthropic') {
       const type = parsed?.type ?? event;
+      const used = (parsed?.usage ?? parsed?.message?.usage)?.server_tool_use?.web_search_requests;
+      if (typeof used === 'number') searches = used;
       if (type === 'message_delta' && typeof parsed.delta?.stop_reason === 'string') stop = parsed.delta.stop_reason;
       if (type === 'message_stop') {
         if (!stop) return streamError();
-        if (stop === 'refusal') return done('refusal');
-        return done(['end_turn', 'stop_sequence'].includes(stop) ? 'done' : 'cut');
+        if (stop === 'refusal') return done('refusal', searches);
+        // pause_turn: the server-side search loop stopped mid-answer.
+        if (stop === 'pause_turn') return done('cut', searches);
+        return done(['end_turn', 'stop_sequence'].includes(stop) ? 'done' : 'cut', searches);
       }
+      // server_tool_use blocks (the search query) stay server-side; results and citations become sources.
+      if (type === 'content_block_start' && parsed.content_block?.type === 'server_tool_use') return;
+      for (const s of anthropicSources(parsed)) source(s);
       const text = type === 'content_block_delta' && parsed.delta?.type === 'text_delta' ? parsed.delta.text
         : type === 'content_block_start' && parsed.content_block?.type === 'text' ? parsed.content_block.text : undefined;
       if (typeof text === 'string' && text) return delta(text);
@@ -119,6 +159,7 @@ export function normalizeStream(body: ReadableStream<Uint8Array>, provider: Prov
 
   async function nextEvent(): Promise<WizardEvent> {
     for (;;) {
+      if (pending.length) return pending.shift() as WizardEvent;
       if (skipLf && buffer.length) {
         if (buffer.startsWith('\n')) buffer = buffer.slice(1);
         skipLf = false;
@@ -141,7 +182,7 @@ export function normalizeStream(body: ReadableStream<Uint8Array>, provider: Prov
         data = [];
         event = '';
         frameSize = 0;
-        if (result) return result;
+        if (result) pending.push(result);
       } else if (line.startsWith('data:')) {
         data.push(line.slice(5).replace(/^ /, ''));
       } else if (line.startsWith('event:')) {
@@ -154,7 +195,7 @@ export function normalizeStream(body: ReadableStream<Uint8Array>, provider: Prov
     async pull(controller) {
       const result = await nextEvent().catch(streamError);
       controller.enqueue(encoder.encode(`event: ${result.event}\ndata: ${JSON.stringify(result.data)}\n\n`));
-      if (result.event !== 'delta') {
+      if (result.event !== 'delta' && result.event !== 'source') {
         controller.close();
         await reader.cancel().catch(() => {});
       }

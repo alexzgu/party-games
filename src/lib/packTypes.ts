@@ -1,7 +1,9 @@
 // Pack shapes and helpers shared without loading the built-in packs.
 import { gameName } from '../app.config';
-import type { GameId } from '../app.config';
+import type { GameId, PackGameId } from '../app.config';
 import type { Secret } from '../games/salad/words';
+
+export type PackTransferGameId = PackGameId | 'salad';
 
 /** What a pack saved on this phone carries beside its content; pack files never carry it. */
 export interface PackMeta {
@@ -103,8 +105,7 @@ export interface SnarkPack extends PackMeta {
   finals?: SnarkFinal[];
 }
 
-/** Word Salad packs are bundled with the game and selected in host settings. */
-export interface SaladPack { id: string; name: string; blurb: string; secrets: Secret[]; added?: string }
+export interface SaladPack extends PackMeta { id: string; name: string; blurb: string; secrets: Secret[] }
 
 // Doodle Brawl: titles for fighters ("World's okayest roommate").
 export interface BrawlPack extends PackMeta { id: string; name: string; blurb: string; titles: string[] }

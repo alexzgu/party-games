@@ -53,7 +53,8 @@
 <style>
   .scrim {
     position: fixed; inset: 0; z-index: var(--z-popup); display: grid; place-items: center;
-    padding: max(var(--s-4), env(safe-area-inset-top)) var(--s-4) max(var(--s-4), env(safe-area-inset-bottom));
+    padding: max(var(--s-4), env(safe-area-inset-top)) max(var(--s-4), var(--safe-right))
+      max(var(--s-4), env(safe-area-inset-bottom)) max(var(--s-4), var(--safe-left));
     background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   }
   .card {

@@ -4,7 +4,14 @@ import type { PlayerView } from './view';
 // Answers and votes say what they are for (round `r`, prompt index `i` or `at`): a phone that
 // was offline re-sends them later, and the host must not apply one to a prompt that moved on.
 // `match`: the room's game it is for, from the view (pages and hosts from before it leave it out).
+const commands = ['start', 'next', 'skip', 'pause', 'resume', 'rematch'] as const;
+const phases = ['lobby', 'write', 'show', 'vote', 'reveal', 'scores', 'over'] as const;
+export type Command = typeof commands[number];
+export type Generation = { match: number; round: number; phase: typeof phases[number]; at: number };
+const index = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0;
+
 export type ToHost =
+  | ({ t: 'host'; cmd: Command; r?: never } & Generation)
   | { t: 'hello'; pid: string; name: string }
   | { t: 'answer'; match?: number; r: number; i: number; text: string }
   /** Three-line duel: the player's lines (the host trims them and drops blanks). */
@@ -28,6 +35,12 @@ const lineList = (x: unknown): x is string[] => Array.isArray(x) && x.length >= 
 export function readToHost(x: unknown): ToHost | null {
   if (!x || typeof x !== 'object') return null;
   const m = x as Record<string, unknown>;
+  if (m.t === 'host') {
+    const cmd = commands.find((c) => c === m.cmd);
+    const phase = phases.find((p) => p === m.phase);
+    return Object.keys(m).length === 6 && cmd && phase && index(m.match) && index(m.round) && index(m.at)
+      ? { t: 'host', cmd, match: m.match, round: m.round, phase, at: m.at } : null;
+  }
   const read = readShape(m);
   return read && int(m.match) ? ({ ...read, match: m.match } as ToHost) : read;
 }

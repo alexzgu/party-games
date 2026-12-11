@@ -175,5 +175,9 @@
   section, .qr { display: grid; gap: var(--s-3); }
   .qr { text-align: center; justify-items: center; }
   .qr strong { color: var(--accent); font: 800 clamp(2rem, calc(6vw * var(--text-scale)), 4rem)/1 var(--font-display); letter-spacing: 0.18em; }
-  @media (max-width: 720px) { .lobby { grid-template-columns: 1fr; } .host { height: auto; min-height: 100dvh; } }
+  @media (max-width: 720px) { .lobby { grid-template-columns: 1fr; } }
+  @media (max-width: 720px), (orientation: landscape) and (max-height: 540px) {
+    .host { height: auto; min-height: 100dvh; }
+    .stage { overflow: auto; }
+  }
 </style>

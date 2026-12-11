@@ -116,7 +116,7 @@
   .menubutton { position: relative; min-width: 0; }
   .menubutton > :global(.btn) { width: 100%; }
   /* Takes the tap that closes the menu, so it never also presses what is under it. */
-  .outside { position: fixed; inset: 0; }
+  .outside { position: fixed; inset: 0; touch-action: none; }
   .menu {
     position: absolute; left: 0; right: 0; min-width: 180px; z-index: 1;
     display: flex; flex-direction: column; padding: var(--s-1);

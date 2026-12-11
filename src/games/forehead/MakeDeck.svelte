@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
+  import ImportPackButton from '../../components/ImportPackButton.svelte';
   import CapCount from '../../components/CapCount.svelte';
   import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
@@ -189,6 +190,12 @@
     back(into ? '/forehead/deck?id=' + encodeURIComponent(into) : '/forehead');
   }
 
+  function imported(ids: string[]) {
+    prefs.deckIds = ids;
+    savePrefs();
+    back('/forehead');
+  }
+
   function cancel() {
     if (changes.busy) return changes.stop();
     if (streaming) {
@@ -233,7 +240,10 @@
 
 <Screen title="Make a pack" accent="var(--c-forehead)">
   {#if phase === 'form'}
-    {#if !source}<Segmented label="How to make it" options={MODES} bind:value={mode} />{/if}
+    {#if !source}
+      <Segmented label="How to make it" options={MODES} bind:value={mode} />
+      {#if !into}<ImportPackButton game="forehead" onimported={imported} />{/if}
+    {/if}
     <RemakeSource {source} bind:gone ondetach={() => (source = null)} />
     {#if mode === 'paste'}
       <PasteList submit="Review words" label="One word or phrase per line" placeholder={'Moon Landing\nTaylor Swift\nPizza Rat, Karaoke Night'}

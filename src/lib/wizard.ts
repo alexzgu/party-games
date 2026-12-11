@@ -13,6 +13,10 @@ export const OPENAI_MODELS = { fast: 'gpt-5.4-mini', thorough: 'gpt-5.4' } as co
 /** OpenAI models that take `reasoning_effort`: the o-series reasoners and GPT-5. */
 export const OPENAI_REASONING = /^(?:o[134]|gpt-5)/;
 
+/** Server-side web search tools for fact-checks (web_verify), shared by the phone and the wizard server. */
+export const ANTHROPIC_WEB_TOOL = 'web_search_20250305';
+export const OPENAI_WEB_TOOL = 'web_search';
+
 export const EFFORTS = [
   // Model-only Fast vs. Thorough toggle. `fallback`: server-side fallback when overloaded.
   { id: ANTHROPIC_MODELS.fast, emoji: '⚡', label: 'Fast', hint: 'Quick ideas, ready in seconds.', fallback: true },

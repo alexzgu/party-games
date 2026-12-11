@@ -45,11 +45,13 @@
   }
 
   function answer() {
+    unlockAudio();
     sfx.reveal();
     commit(rules.showAnswer(game));
   }
 
   function wrong(team: number) {
+    unlockAudio();
     const value = rules.tileValue(game, game.open!.tile);
     const marking = !game.open!.wrong.includes(team);
     if (marking) { sfx.pass(); haptic.pass(); } else sfx.tap();
@@ -58,6 +60,7 @@
   }
 
   function award(team: number) {
+    unlockAudio();
     const value = rules.tileValue(game, game.open!.tile);
     const next = rules.award(game, team);
     if (next === game) return;
@@ -68,6 +71,7 @@
   }
 
   function undo() {
+    unlockAudio();
     const last = game.log.at(-1);
     if (!last) return;
     sfx.tap();
@@ -78,6 +82,7 @@
   }
 
   function adjust(delta: number) {
+    unlockAudio();
     sfx.tick();
     commit(rules.adjust(game, fixing, delta));
     pop(fixing, delta);
@@ -104,10 +109,10 @@
     {:else}
       <div class="main">
         {#if game.phase === 'board'}
-          <Board {game} onopen={open} onundo={undo} onend={() => end(true)} onwin={() => end(false)} {onleave} />
+          <Board {game} onopen={open} onundo={undo} onend={() => { unlockAudio(); end(true); }} onwin={() => end(false)} {onleave} />
         {:else}
           {#key game.open?.tile}
-            <Clue {game} onanswer={answer} onaward={award} onwrong={wrong} onback={() => commit(rules.closeTile(game))} />
+            <Clue {game} onanswer={answer} onaward={award} onwrong={wrong} onback={() => { unlockAudio(); commit(rules.closeTile(game)); }} />
           {/key}
         {/if}
       </div>

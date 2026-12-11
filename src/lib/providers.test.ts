@@ -4,9 +4,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeStream } from '../../worker/src/testing';
 import { settings } from './settings.svelte';
-import { hasKey, route, streamLines, viaPass, type StreamOptions } from './claude';
-import { forgetGenerateMissing, OPENAI_CHAT, PROVIDER_CHOICES, PROVIDERS, sseEvents, tierOf } from './providers';
-import { ANTHROPIC_MODELS, OPENAI_MODELS, OPENAI_REASONING } from './wizard';
+import { canWebVerify, hasKey, route, streamLines, viaPass, webVerifyLeft, type StreamOptions } from './claude';
+import {
+  forgetGenerateMissing, OPENAI_CHAT, OPENAI_RESPONSES, PROVIDER_CHOICES, PROVIDERS, sseEvents, streamOpenAIResponses, tierOf,
+  WebVerifyUnavailable, webVerifyMissing,
+} from './providers';
+import { ANTHROPIC_MODELS, OPENAI_MODELS, OPENAI_REASONING, OPENAI_WEB_TOOL } from './wizard';
+import type { WebSource } from './webSources';
 
 const SERVER = 'https://wizard.test';
 vi.mock('./wizardServer', async (actual) => ({ ...(await actual<typeof import('./wizardServer')>()), WIZARD_SERVER: 'https://wizard.test' }));
@@ -286,6 +290,87 @@ describe('the magic words through /v1/generate', () => {
     const seen = stub((url) => (url.endsWith('/v1/generate') ? new Response(null, { status: 404 }) : fakeStream('A\n')));
     await run({ tier: 'fast' });
     expect(seen[1].body.model).toBe('claude-sonnet-5-5');
+  });
+});
+
+describe('web_verify on the client', () => {
+  // A server that cannot search is remembered for 10 minutes: each test starts an hour later.
+  let clock = Date.now();
+  const later = () => vi.spyOn(Date, 'now').mockReturnValue((clock += 3_600_000));
+  const web = { maxSearches: 3 };
+
+  it('hands each safe "event: source" to onSource and sends web.max_searches', async () => {
+    later();
+    settings.wizardPass = FAKE_PASS;
+    const src = (url: string, title: string) => `event: source\ndata: ${JSON.stringify({ url, title })}\n\n`;
+    const line = `event: delta\ndata: ${JSON.stringify({ text: '1 | ok | https://www.example.org/mercury | Right.\n' })}\n\n`;
+    const body = sse([src('https://www.example.org/mercury#top', 'Mercury\u0007 facts'), src('http://insecure.example.org/', 'Nope'), line, 'event: done\ndata: {"stop":"done"}\n\n']).body;
+    const seen = stub(() => new Response(body, { headers: { 'content-type': 'text/event-stream', 'x-wizard-web-left': '41' } }));
+    const sources: WebSource[] = [];
+    const r = await run({ web, onSource: (s) => sources.push(s) });
+    expect(r.out).toEqual(['1 | ok | https://www.example.org/mercury | Right.']);
+    expect(sources).toEqual([{ url: 'https://www.example.org/mercury', title: 'Mercury facts', host: 'example.org' }]);
+    expect(seen[0].body.web).toEqual({ max_searches: 3 });
+    expect(webVerifyLeft()).toBe(41);
+  });
+
+  it('takes an old server’s bare 400 as WebVerifyUnavailable, remembers it, and never tries /v1/messages', async () => {
+    later();
+    settings.wizardPass = FAKE_PASS;
+    const seen = stub(() => Response.json({ error: { message: 'Unknown field: web' } }, { status: 400 }));
+    await expect(run({ web })).rejects.toBeInstanceOf(WebVerifyUnavailable);
+    expect(webVerifyMissing()).toBe(true);
+    expect(canWebVerify()).toBe(false);
+    await expect(run({ web })).rejects.toBeInstanceOf(WebVerifyUnavailable);
+    expect(seen.map((s) => new URL(s.url).pathname)).toEqual(['/v1/generate']); // the memo answered the second time
+  });
+
+  it('takes a 404 (no /v1/generate) as WebVerifyUnavailable, with no /v1/messages fallback', async () => {
+    later();
+    settings.wizardPass = FAKE_PASS;
+    const seen = stub(() => new Response(null, { status: 404 }));
+    await expect(run({ web })).rejects.toBeInstanceOf(WebVerifyUnavailable);
+    expect(seen.map((s) => new URL(s.url).pathname)).toEqual(['/v1/generate']);
+    expect(webVerifyMissing()).toBe(true);
+  });
+
+  it('takes x-wizard-reason web_off as web checking switched off', async () => {
+    later();
+    settings.wizardPass = FAKE_PASS;
+    stub(() => Response.json({ error: { message: 'off' } }, { status: 403, headers: { 'x-wizard-reason': 'web_off' } }));
+    const err = await run({ web }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WebVerifyUnavailable);
+    expect((err as WebVerifyUnavailable).off).toBe(true);
+    expect((err as Error).message).toMatch(/switched off/);
+  });
+
+  it('streamOpenAIResponses reads text deltas, url_citation sources, completed and incomplete', async () => {
+    type Ev = { type: string; [k: string]: unknown };
+    const evt = (data: Ev) => `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`;
+    const fixture = (end: Ev) => [
+      evt({ type: 'response.output_item.done', item: { type: 'web_search_call' } }),
+      evt({ type: 'response.output_text.delta', delta: '1 | wrong | https://example.org/a ' }),
+      evt({ type: 'response.output_text.annotation.added', annotation: { type: 'url_citation', url: 'https://example.org/a', title: 'A page' } }),
+      evt({ type: 'response.output_text.annotation.added', annotation: { type: 'url_citation', url: 'javascript:alert(1)', title: 'Bad' } }),
+      evt({ type: 'response.output_text.delta', delta: '| Off by one.\n' }),
+      evt(end),
+    ].join('').match(/[\s\S]{1,29}/g) ?? [];
+    const go = async (end: Ev) => {
+      const seen = stub(() => sse(fixture(end)));
+      let text = '';
+      const sources: WebSource[] = [];
+      const stop = await streamOpenAIResponses({
+        system: 'sys', messages: [{ role: 'user', content: 'q' }], maxTokens: 900, key: FAKE_OPENAI, model: 'gpt-5.4', maxSearches: 2,
+        onText: (d) => (text += d), onSource: (s) => sources.push(s),
+      });
+      return { seen, text, sources, stop };
+    };
+    const a = await go({ type: 'response.completed', response: { output: [] } });
+    expect(a).toMatchObject({ stop: 'done', text: '1 | wrong | https://example.org/a | Off by one.\n' });
+    expect(a.sources).toEqual([{ url: 'https://example.org/a', title: 'A page', host: 'example.org' }]);
+    expect(a.seen[0].url).toBe(OPENAI_RESPONSES);
+    expect(a.seen[0].body).toMatchObject({ model: 'gpt-5.4', stream: true, store: false, max_output_tokens: 900, max_tool_calls: 2, tools: [{ type: OPENAI_WEB_TOOL }], instructions: 'sys' });
+    expect((await go({ type: 'response.incomplete', response: { incomplete_details: { reason: 'max_output_tokens' } } })).stop).toBe('cut');
   });
 });
 

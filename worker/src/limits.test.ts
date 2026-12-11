@@ -246,3 +246,33 @@ describe('takeWindow and pruneWindows', () => {
     expect(map.get('b')).toEqual([2_000]);
   });
 });
+
+describe('web search budgets', () => {
+  it.each([
+    { searches: LIMITS.web.searchesPerDay - 1, searchesBySession: { a: 0 } },
+    { searches: LIMITS.web.searchesPerSessionPerDay - 1, searchesBySession: { a: LIMITS.web.searchesPerSessionPerDay - 1 } },
+  ])('allows exactly the remaining party or session allowance %j', (counts) => {
+    const state = { day: '2026-11-20', total: 50, bySession: { a: 5 }, ...counts };
+    expect(takeBudget(state, 'a', T0, undefined, 2)).toMatchObject({ ok: false, scope: 'web', state });
+    expect(takeBudget(state, 'a', T0, undefined, 1).ok).toBe(true);
+  });
+
+  it('restores the searches reserved by this pass and preserves them for ordinary calls', () => {
+    const before = { day: '2026-11-20', total: 2, bySession: { a: 1, b: 1 },
+      searches: 5, searchesBySession: { a: 2, b: 3 } };
+    const reserved = takeBudget(before, 'a', T0, undefined, 3);
+    expect(reserved).toMatchObject({ ok: true, state: { searches: 8, searchesBySession: { a: 5, b: 3 } } });
+    expect(refundBudget(reserved.state, 'a', before.day, T0, undefined, 3)).toEqual(before);
+    const plain = takeBudget(before, 'a', T0);
+    expect(plain).toMatchObject({ ok: true, state: { searches: 5, searchesBySession: { a: 2, b: 3 } } });
+    expect(refundBudget(plain.state, 'a', before.day, T0)).toEqual(before);
+  });
+
+  it('leaves new reservations intact when yesterday’s web refund arrives', () => {
+    const old = takeBudget(undefined, 'a', T0, undefined, 2).state;
+    const tomorrow = T0 + 86_400_000;
+    const fresh = takeBudget(old, 'a', tomorrow, undefined, 3).state;
+    expect(fresh).toMatchObject({ searches: 3, searchesBySession: { a: 3 } });
+    expect(refundBudget(fresh, 'a', old.day, tomorrow, undefined, 2)).toEqual(fresh);
+  });
+});

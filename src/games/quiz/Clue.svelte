@@ -222,7 +222,7 @@
   .cell.wrong .got { opacity: 0.45; }
   @media (max-height: 560px) { .panel { flex: none; height: 240px; min-height: 0; } }
   /* A phone page that scrolls (nine teams or more) gives the clue a fixed share of the screen. */
-  @media (max-width: 699px) { .clue.many .panel { flex: none; height: max(220px, 32vh); min-height: 0; } }
+  @media (max-width: 699px) { .clue.many .panel { flex: none; height: max(220px, 32dvh); min-height: 0; } }
   @media (min-width: 900px) and (orientation: landscape) {
     .actions { align-self: center; width: min(560px, 100%); }
   }
