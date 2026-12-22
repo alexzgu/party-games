@@ -1,3 +1,4 @@
+import { StartGate } from '../../lib/room/startGate.svelte';
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
 import { isSpectatorJoin, leaderPid } from '../../lib/room/roles';
@@ -67,6 +68,7 @@ class Session {
     () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: this.game!.kicked.includes(p.pid) })) ?? [],
     (pid) => this.kick(pid));
 
+  readonly startGate = new StartGate();
   get online() { return this.link.online; }
   get hostPid() {
     const g = this.game;
@@ -187,6 +189,9 @@ class Session {
   /** Gameplay controls on the room-running device, or no-op while a phone leads. */
   controlHere(cmd: HostCmd) {
     const g = this.game;
+    // A leading phone can request a start. The screen can only confirm
+    // that request for the same roster, without taking leadership.
+    if (cmd === 'start' && this.startGate.confirming) return this.start();
     if (!g || !this.canControlHere) return;
     if (this.localPid) this.link.act(this.localPid, { t: 'host', cmd, at: g.at });
     else this.command(cmd); // Keep the table operable when only bots (or no players) are online.
@@ -225,6 +230,7 @@ class Session {
   private start() {
     const g = this.game;
     if (!g || !g.settings.packs.length || !L.canStart(g)) return;
+    if (!this.startGate.allow(L.active(g), this.online)) return;
     this.commit(L.start(g, roomQuestions(triviaPacks(), g.settings.packs), Date.now()));
   }
 
@@ -271,6 +277,7 @@ class Session {
   }
 
   close() {
+    this.startGate.pending = '';
     this.openGen++;
     const hadGame = this.game !== null;
     if (this.game && this.game.phase !== 'over') this.history(this.game, false);

@@ -1,3 +1,4 @@
+import { StartGate } from '../../lib/room/startGate.svelte';
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
 import { seatIn } from '../../lib/room/seats';
@@ -86,6 +87,7 @@ class Session {
   private bots = new Bots(this.link, brawlBrain, () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: this.game!.kicked.includes(p.pid) })) ?? [],
     (pid) => this.kick(pid));
 
+  readonly startGate = new StartGate();
   get online() { return this.link.online; }
   get status() { return this.link.status; }
   get trouble() { return this.link.trouble; }
@@ -217,6 +219,10 @@ class Session {
       return;
     }
     this.agreed = agreed;
+    if (!this.startGate.allow(L.active(g), this.online)) {
+      if (this.asked) this.dismiss();
+      return;
+    }
     this.commit(L.startRound({ ...g, titles: dealTitles(c, !!c.ask, shuffle), lent: c.ask?.lenders }, this.ring(), Date.now()));
   }
 
@@ -261,6 +267,7 @@ class Session {
   rebroker() { this.link.rebroker(); }
 
   close() {
+    this.startGate.pending = '';
     if (this.game && this.game.phase !== 'over') this.history(this.game, false);
     this.link.close();
     this.bots.close();

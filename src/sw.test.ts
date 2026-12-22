@@ -100,3 +100,69 @@ it.each(['open', 'put'] as const)('bounds a hanging cache %s and isolates a retr
   });
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('replaces interrupted copies on retry and prunes completed generations only on activation', async () => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  const day = 86_400_000;
+  const now = 100 * day;
+  const scope = 'https://example.test/party/';
+  const old = scope + 'assets/old.js';
+  const current = scope + 'assets/current.js';
+  const prefix = 'partybox-retained-';
+  const previous = [1, 2, 3, 15].map(d => prefix + (now - d * day));
+  const store = new Map<string, Set<string>>([
+    ['test', new Set([old, current])], ['unrelated', new Set()],
+    ...previous.map((name): [string, Set<string>] => [name, new Set([scope + 'assets/earlier.js'])]),
+  ]);
+  // An interrupted activation may leave its marker after the precache was pruned.
+  store.get(previous[0])!.add(scope + '.retention-pending');
+  let interrupt = true;
+  vi.stubGlobal('caches', {
+    keys: async () => [...store.keys()],
+    delete: async (name: string) => store.delete(name),
+    match: async (url: string, { cacheName }: { cacheName: string }) => store.get(cacheName)?.has(url),
+    open: async (name: string) => {
+      const urls = store.get(name) ?? new Set<string>();
+      store.set(name, urls);
+      return {
+        keys: async () => [...urls].map(url => ({ url })),
+        match: async (url: string) => urls.has(url) && new Response('asset'),
+        delete: async (url: string) => urls.delete(url),
+        put: async (url: string) => {
+          if (url === old && interrupt) throw Error('Interrupted write');
+          urls.add(url);
+        },
+      };
+    },
+  });
+  type Listener = (event: { waitUntil: (work: Promise<void>) => void }) => void;
+  const handlers: Record<string, Listener> = {};
+  vi.stubGlobal('self', {
+    __WB_MANIFEST: [{ url: current, integrity: 'sha256-digest' }],
+    skipWaiting: vi.fn(),
+    registration: { scope },
+    addEventListener: (name: string, listener: Listener) => { handlers[name] = listener; },
+  });
+  await import('./sw');
+  async function run(name: string) {
+    let done!: Promise<void>;
+    handlers[name]({ waitUntil: work => { done = work; } });
+    await done;
+  }
+
+  // First a partial copy, then full copies whose installs never reached activation.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    vi.setSystemTime(now + attempt);
+    await run('install');
+    expect([...store.keys()]).toEqual(['test', 'unrelated', ...previous, prefix + (now + attempt)]);
+    expect(store.get(prefix + (now + attempt))?.has(old)).toBe(!interrupt);
+    interrupt = false;
+  }
+  await run('activate');
+  expect([...store.keys()]).toEqual(['test', 'unrelated', ...previous.slice(0, 2), prefix + (now + 4)]);
+  expect(store.get(prefix + (now + 4))).toEqual(new Set([old]));
+  vi.setSystemTime(now + 5);
+  await run('install');
+  expect(store.get(prefix + (now + 4))).toEqual(new Set([old]));
+});

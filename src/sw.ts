@@ -17,12 +17,32 @@ precacheAndRoute(manifest);
 
 const assetsBase = () => new URL('assets/', self.registration.scope).href;
 
+// A failed install never activates. Mark its copy before writing any chunks, so the
+// next attempt can discard just that partial generation. Scope the marker to this app.
+const pendingKey = () => new URL('.retention-pending', self.registration.scope).href;
+
+async function pendingCopies(names: string[]): Promise<string[]> {
+  const pending: string[] = [];
+  for (const cacheName of retainedNewestFirst(names)) {
+    if (await caches.match(pendingKey(), { cacheName })) pending.push(cacheName);
+  }
+  return pending;
+}
+
 // A page still running the previous release may lazy-load a hashed chunk this release dropped.
 // Before Workbox removes those stale entries on activate, copy them to a retained cache (its name
 // must not contain "-precache-", or cleanupOutdatedCaches would delete it).
 async function retainOrphans(): Promise<void> {
+  const names = await caches.keys();
   const precache = await caches.open(cacheNames.precache);
   const cached = (await precache.keys()).map((request) => request.url);
+  // If activation itself was interrupted after Workbox cleanup, a marked copy
+  // may be the only place left to load a chunk. Only remove redundant copies.
+  const available = new Set(cached);
+  for (const name of await pendingCopies(names)) {
+    const entries = await (await caches.open(name)).keys();
+    if (entries.every(({ url }) => url === pendingKey() || available.has(url))) await caches.delete(name);
+  }
   const expected = new Set<string>();
   for (const entry of manifest as (string | { url: string })[]) {
     const key = getCacheKeyForURL(typeof entry === 'string' ? entry : entry.url);
@@ -30,7 +50,16 @@ async function retainOrphans(): Promise<void> {
   }
   const orphans = orphanKeys(cached, expected, assetsBase());
   if (!orphans.length) return;
-  const retained = await caches.open(`${RETAINED_PREFIX}${Date.now()}`);
+  let timestamp = Date.now();
+  while (names.includes(RETAINED_PREFIX + timestamp)) timestamp++;
+  const name = RETAINED_PREFIX + timestamp;
+  const retained = await caches.open(name);
+  try {
+    await retained.put(pendingKey(), new Response('pending'));
+  } catch {
+    await caches.delete(name);
+    return;
+  }
   await Promise.all(orphans.map(async (url) => {
     const response = await precache.match(url);
     if (response) await retained.put(url, response);
@@ -40,7 +69,9 @@ async function retainOrphans(): Promise<void> {
 self.addEventListener('install', (event) => event.waitUntil(retainOrphans().catch(() => {})));
 
 async function pruneRetained(): Promise<void> {
-  const doomed = retainedToDelete(await caches.keys(), Date.now());
+  const names = await caches.keys();
+  for (const name of await pendingCopies(names)) await (await caches.open(name)).delete(pendingKey());
+  const doomed = retainedToDelete(names, Date.now());
   await Promise.all(doomed.map((name) => caches.delete(name)));
 }
 self.addEventListener('activate', (event) => event.waitUntil(pruneRetained().catch(() => {})));
@@ -51,7 +82,7 @@ registerRoute(
   ({ request, url }) => request.method === 'GET' && url.origin === self.location.origin && url.href.startsWith(assetsBase()),
   async ({ request }) => {
     for (const name of retainedNewestFirst(await caches.keys())) {
-      const hit = await (await caches.open(name)).match(request, { ignoreSearch: true });
+      const hit = await caches.match(request, { cacheName: name, ignoreSearch: true });
       if (hit) return hit;
     }
     return fetch(request);

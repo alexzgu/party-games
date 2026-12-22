@@ -9,7 +9,7 @@
   import { unlockAudio } from '../../lib/sound';
   import { cleanCode, isCode } from '../../lib/room/code';
   import { joinName } from '../../lib/username';
-  import { SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
+  import { isSpectatorJoin, SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
   import type { BaseView, PhoneLink } from '../../lib/room/phone-link.svelte';
 
   // A table game's join form (Go Fish, Big 2): the room code and the player's name.
@@ -23,7 +23,8 @@
   let name = $state(joinName(nameMax, phone.stopped && phone.me?.name !== SPECTATOR_JOIN_NAME ? phone.me?.name : ''));
   // Trying, or connected and waiting for the host's first screen: one Join is enough.
   const joining = $derived(!fixed && phone.link !== 'idle' && phone.link !== 'stopped');
-  const ready = $derived(isCode(code) && !!name.trim() && !joining);
+  const reserved = $derived(isSpectatorJoin(name));
+  const ready = $derived(!reserved && isCode(code) && !!name.trim() && !joining);
   const canSpectate = $derived(allowSpectate && isCode(code) && !joining);
 </script>
 
@@ -41,6 +42,7 @@
       e.currentTarget.value = code;
     }} placeholder="ABCD" autocapitalize="characters" autocomplete="off" /></label>
     <label>Your name <input bind:value={name} maxlength={nameMax} autocomplete="nickname" /></label>
+    {#if reserved}<p role="status">👀 is for spectators. Choose another name to play.</p>{/if}
     <button class="join" disabled={!ready}>{joining ? 'Joining…' : 'Join'}</button>
     {#if allowSpectate}
       <Button variant="secondary" disabled={!canSpectate} onclick={() => { if (canSpectate && !fixed) { unlockAudio(); phone.join(code, SPECTATOR_JOIN_NAME); } }} tip="Watch the table view on this screen without taking a seat">

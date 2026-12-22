@@ -6,7 +6,7 @@
   import Popup from './Popup.svelte';
   import Button from './Button.svelte';
   import type { PackTransferGameId } from '../lib/packTypes';
-  import { commitTransferPacks, MAX_FILE_BYTES, PACK_FILE_ACCEPT, sanitizeTransferPack, type TransferPack } from '../lib/packfile';
+  import { commitTransferPacks, HEAD_BYTES, tooBigMessage, MAX_FILE_BYTES, PACK_FILE_ACCEPT, sanitizeTransferPack, type TransferPack } from '../lib/packfile';
   import { countTransferItems, parsePackImport, validateImportDraft, type ImportDraft, type ImportParseResult } from '../lib/packTransfer';
 
   let { game, onclose, onimported }: { game: PackTransferGameId; onclose: () => void; onimported?: (ids: string[]) => void } = $props();
@@ -27,36 +27,60 @@
   let abort: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  $effect(() => () => { abort?.abort(); clearTimeout(timer); });
+  let revision = 0;
+  $effect(() => () => { revision++; abort?.abort(); clearTimeout(timer); });
 
-  /** Offline only: parses, never saves or sends. */
-  function read(t: string, name: string) {
-    text = t; filename = name; problem = ''; aiError = ''; saveError = '';
-    result = t.trim() ? parsePackImport(game, t, { filename: name }) : null;
-    drafts = result ? [...result.drafts] : [];
+  // Invalidate pending reads and drafts synchronously, before any await or debounce.
+  function replaceInput(value = '', name = '') {
+    clearTimeout(timer);
+    cancelAi();
+    text = value; filename = name; problem = ''; aiError = ''; saveError = '';
+    result = null; drafts = [];
+    return ++revision;
+  }
+
+  function switchMode(next: typeof mode) {
+    if (mode === next) return;
+    replaceInput();
+    mode = next;
+  }
+
+  function read() {
+    if (!text.trim()) return;
+    result = parsePackImport(game, text, { filename });
+    drafts = [...result.drafts];
   }
 
   async function chosen(e: Event & { currentTarget: HTMLInputElement }) {
     const f = e.currentTarget.files?.[0];
     e.currentTarget.value = ''; // the same file can be picked again
+    const current = replaceInput('', f?.name);
     if (!f) return;
-    if (f.size > MAX_FILE_BYTES) { problem = 'That file is too big to import.'; return; }
-    try { read(await f.text(), f.name); } catch { problem = 'That file could not be read.'; }
+    try {
+      const oversized = f.size > MAX_FILE_BYTES;
+      const value = await (oversized ? f.slice(0, HEAD_BYTES) : f).text();
+      if (current !== revision) return;
+      if (oversized) { problem = tooBigMessage(value, game); return; }
+      text = value;
+      read();
+    } catch {
+      if (current === revision) problem = 'That file could not be read.';
+    }
   }
 
   function typed(e: Event & { currentTarget: HTMLTextAreaElement }) {
-    const t = (text = e.currentTarget.value);
-    clearTimeout(timer);
-    timer = setTimeout(() => read(t, ''), 250);
+    replaceInput(e.currentTarget.value);
+    timer = setTimeout(read, 250);
   }
 
   async function smart() {
-    abort?.abort();
+    if (!result || aiBusy) return;
     const ctl = (abort = new AbortController());
     aiBusy = true; aiChars = 0; aiError = '';
     try {
       const { runSmartPackImport } = await import('../lib/packSmartImport');
-      const r = await runSmartPackImport({ game, rawText: text, filename: filename || undefined, signal: ctl.signal, onProgress: (n) => (aiChars = n) });
+      if (ctl.signal.aborted) return;
+      const r = await runSmartPackImport({ game, rawText: text, filename: filename || undefined, signal: ctl.signal, onProgress: (n) => { if (!ctl.signal.aborted) aiChars = n; } });
       if (ctl.signal.aborted) return;
       const s = sanitizeTransferPack(game, { ...r.rawPack, private: true });
       if (!s.ok) throw new Error(s.error);
@@ -100,6 +124,7 @@
   }
 
   function save() {
+    if (!drafts.length || aiBusy) return;
     saveError = '';
     const packs: TransferPack[] = [];
     for (const d of $state.snapshot(drafts) as ImportDraft[]) {
@@ -118,8 +143,8 @@
 
 <Popup title="Import packs" {onclose}>
   <div class="tabs" role="group" aria-label="Import from">
-    <button class:on={mode === 'file'} aria-pressed={mode === 'file'} onclick={() => (mode = 'file')}>📂 File</button>
-    <button class:on={mode === 'paste'} aria-pressed={mode === 'paste'} onclick={() => (mode = 'paste')}>📋 Paste text</button>
+    <button class:on={mode === 'file'} aria-pressed={mode === 'file'} onclick={() => switchMode('file')}>📂 File</button>
+    <button class:on={mode === 'paste'} aria-pressed={mode === 'paste'} onclick={() => switchMode('paste')}>📋 Paste text</button>
   </div>
   {#if mode === 'file'}
     <label class="pick">
@@ -151,7 +176,7 @@
     </section>
   {/each}
 
-  {#if text.trim()}
+  {#if result}
     <div class="ai" class:hint={result?.needsAiSuggestion}>
       {#if result?.needsAiSuggestion}<p>The app could not read packs from this by itself. AI can try to turn the text into a pack.</p>{/if}
       <p class="notice">Sends up to {AI_LIMIT} characters of this text to your AI provider as a private request. Nothing is saved until you tap Save.</p>

@@ -26,9 +26,24 @@ const MAX = 500;
 
 const inApp = new Set<string>(GAMES.map((g) => g.id));
 
+const strings = (v: unknown) => Array.isArray(v) && v.every(x => typeof x === 'string');
+
+function validEntry(e: HistoryEntry): boolean {
+  return !!e && inApp.has(e.game) && typeof e.id === 'string' && !!e.id && typeof e.title === 'string'
+    && Number.isFinite(e.at) && Number.isFinite(new Date(e.at).getTime())
+    && Array.isArray(e.scores) && e.scores.every(s => s && typeof s.name === 'string' && Number.isFinite(s.score))
+    && strings(e.packs) && (e.packIds === undefined || strings(e.packIds))
+    && (e.details === undefined || strings(e.details)) && (e.finished === undefined || typeof e.finished === 'boolean');
+}
+
 /** Every entry, newest first; those of a game no longer in the app are left out. */
 export function history(): HistoryEntry[] {
-  return load<HistoryEntry[]>(KEY, []).filter((e) => inApp.has(e.game));
+  const ids = new Set<string>();
+  return load<HistoryEntry[]>(KEY, []).filter(e => {
+    if (!validEntry(e) || ids.has(e.id)) return false;
+    ids.add(e.id);
+    return true;
+  });
 }
 
 /** Keep as many scores as possible, sacrificing older details before any entries. */

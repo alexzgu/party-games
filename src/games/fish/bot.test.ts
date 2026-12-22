@@ -9,7 +9,7 @@ import type { View } from './view';
 const seven = cardOf(7, 'hearts');
 const nine = cardOf(9, 'clubs');
 const base: View = {
-  phase: 'turn', at: 5, left: 25000, total: 30000, paused: false, pool: 20, turn: 'b1', log: [],
+  id: 'game', phase: 'turn', at: 5, left: 25000, total: 30000, paused: false, pool: 20, turn: 'b1', log: [],
   players: [{ pid: 'b1', name: '🤖 Ada', cards: 2, books: [] }, { pid: 'p1', name: 'Sam', cards: 4, books: [] },
     { pid: 'p2', name: 'Maya', cards: 3, books: [] }, { pid: 'p3', name: 'Lee', cards: 0, books: [] }],
   hand: [seven, nine],

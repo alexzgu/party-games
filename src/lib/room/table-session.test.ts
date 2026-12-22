@@ -7,7 +7,8 @@ import { keepGameLocal, loadSavedLocal } from './saved';
 import * as S from './seating';
 import { newKey, proofOf } from './seats';
 import * as T from './table';
-import { TableSession, type HostMsg, type MoveResult, type TableSessionConfig } from './table-session.svelte';
+import { readTableControl, tableControl, type TableControl } from './table-control';
+import { TableSession, type MoveResult, type TableSessionConfig } from './table-session.svelte';
 
 type Handlers = Record<string, (x?: unknown) => void>;
 vi.mock('./net', async (original) => ({
@@ -108,6 +109,7 @@ type ToyGame = T.Clocked & S.Room & {
   moves: { pid: string; n: number }[];
 };
 type ToyView = BotView & {
+  id: string;
   phase: string;
   at: number;
   moves: number;
@@ -167,6 +169,7 @@ function makeSession(opts: {
       quiet: T.quiet,
     },
     view: (g, now, pid, vopts) => ({
+      id: g.id,
       phase: g.phase,
       at: g.at,
       left: T.left(g, now),
@@ -176,12 +179,10 @@ function makeSession(opts: {
       ...(vopts.spectators ? { spectators: vopts.spectators } : {}),
       ...(pid && !vopts.spectator ? { me: pid } : {}),
     }),
-    readToHost: (raw): ToyMove | HostMsg | null => {
+    readToHost: (raw): ToyMove | TableControl | null => {
       if (!raw || typeof raw !== 'object') return null;
       const m = raw as Record<string, unknown>;
-      if (m.t === 'host' && (m.cmd === 'start' || m.cmd === 'pause' || m.cmd === 'skip' || m.cmd === 'rematch')) {
-        return { t: 'host', cmd: m.cmd };
-      }
+      if (m.t === 'host') return readTableControl(m);
       if (m.t === 'act' && typeof m.n === 'number') return { t: 'act', n: m.n };
       if (m.t === 'noop') return { t: 'noop' };
       return null;
@@ -256,6 +257,19 @@ describe('TableSession', () => {
     s.close();
   });
 
+  it('never seats a local player as a remote spectator', async () => {
+    const s = makeSession({ autoJoinLocal: false });
+    await s.open();
+    expect(s.joinLocal(` ${SPECTATOR_JOIN_NAME} `)).toBe('Choose a player name to join.');
+    expect(s.localPid).toBeNull();
+    expect(s.spectators.size).toBe(0);
+    expect(s.game!.players).toHaveLength(0);
+    expect(s.joinLocal('Alex')).toBeNull();
+    await flushMicrotasks();
+    expect(s.localView?.me).toBe(s.localPid);
+    s.close();
+  });
+
   it('persists localPid across reloads and clears it on leaveLocal', async () => {
     const s1 = makeSession();
     await s1.open();
@@ -325,12 +339,12 @@ describe('TableSession', () => {
 
     // Skip works and is debounced within 800ms.
     const atBefore = s.game!.at;
-    bob.say({ t: 'host', cmd: 'skip' });
+    bob.say(tableControl('skip', bob.got.at(-1)!.v as ToyView)!);
     expect(s.game!.at).toBe(atBefore + 1);
-    bob.say({ t: 'host', cmd: 'skip' });
+    bob.say(tableControl('skip', bob.got.at(-1)!.v as ToyView)!);
     expect(s.game!.at).toBe(atBefore + 1);
     await vi.advanceTimersByTimeAsync(850);
-    bob.say({ t: 'host', cmd: 'skip' });
+    bob.say(tableControl('skip', bob.got.at(-1)!.v as ToyView)!);
     expect(s.game!.at).toBe(atBefore + 2);
 
     // Advancing past deadline finishes the game and records history once.
@@ -342,6 +356,63 @@ describe('TableSession', () => {
     bob.say({ t: 'host', cmd: 'rematch' });
     expect(s.game!.phase).toBe('lobby');
 
+    s.close();
+  });
+
+  it('rejects skips overtaken by ordinary play, including retries after debounce', async () => {
+    const s = makeSession({ autoJoinLocal: false });
+    await s.open();
+    const alice = connectPhone(s.link, 'p1', 'Alice');
+    const bob = connectPhone(s.link, 'p2', 'Bob');
+    s.start();
+    const skip = () => tableControl('skip', alice.got.at(-1)!.v as ToyView)!;
+    const delayed = skip();
+    bob.say({ t: 'act', n: 1 });
+    const afterMove = s.game!;
+    const current = skip();
+    alice.say(delayed);
+    alice.say({ t: 'host', cmd: 'skip' });
+    alice.say({ ...current, id: 'old-game' });
+    alice.say({ ...current, phase: 'show' });
+    expect(s.game).toBe(afterMove);
+    alice.say(current);
+    expect(s.game!.at).toBe(afterMove.at + 1);
+    await vi.advanceTimersByTimeAsync(850);
+    alice.say(current);
+    expect(s.game!.at).toBe(afterMove.at + 1);
+    s.close();
+  });
+
+  it('recovers the last saved snapshot when a later write fails before a reload', async () => {
+    const s = makeSession();
+    await s.open();
+    const saved = s.game!;
+    const failure = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    s.settings({ rounds: 5 });
+    expect(s.game!.settings.rounds).toBe(5);
+    expect(s.saveFailed).toBe(true);
+    failure.mockRestore();
+    locks.held.clear();
+    const restored = makeSession();
+    await restored.open();
+    expect(restored.game!.id).toBe(saved.id);
+    expect(restored.game!.settings).toEqual(saved.settings);
+    expect(restored.saveFailed).toBe(false);
+    restored.close();
+    s.close();
+  });
+
+  it('keeps a save warning until the next successful game save', async () => {
+    const s = makeSession();
+    const fail = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    await s.open();
+    expect(s.saveFailed).toBe(true);
+    fail.mockRestore();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(s.saveFailed).toBe(true);
+    s.settings({ rounds: 4 });
+    expect(s.saveFailed).toBe(false);
+    expect(loadSavedLocal(KEY, validToy).game?.settings.rounds).toBe(4);
     s.close();
   });
 

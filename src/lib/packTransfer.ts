@@ -1,4 +1,4 @@
-import { FORMAT, MAX_FILE_BYTES, MAX_PACKS, listFields, sanitizeTransferPack, type TransferPack } from './packfile';
+import { FORMAT, HEAD_BYTES, MAX_FILE_BYTES, MAX_PACKS, NOT_A_PACK_FILE, packHeaderProblem, tooBigMessage, listFields, sanitizeTransferPack, type TransferPack } from './packfile';
 import { MAX_LEVELS } from '../games/quiz/board';
 import { CSV_META_HEADERS, CSV_PAYLOAD_HEADERS } from './packExport';
 import { parseDelimited, sniffDelimiter, unescapeSpreadsheetCell } from './packDelimited';
@@ -145,8 +145,13 @@ class Candidate {
   }
 }
 
+function checkHeader(game: Game, id: unknown, version: unknown) {
+  const error = packHeaderProblem(game, id, version);
+  if (error) throw Error(error);
+}
+
 function structured(game: Game, meta: Record<string, string>, body: string) {
-  if (meta.game && meta.game !== game) throw Error('Pack is for another game.');
+  if (meta.game) checkHeader(game, meta.game, FORMAT);
   const pack = new Candidate(game, { ...meta, private: meta.private?.toLowerCase() === 'true' });
   let section = '', category = '', categoryKey = '', catSeq = 0, question = '', hasQuestion = false;
   let secret: Raw | undefined;
@@ -231,7 +236,7 @@ function spreadsheet(game: Game, rows: string[][], forced: boolean): Candidate[]
   const groups = new Map<string, Candidate>(), signatures = new Map<string, string>();
   for (const row of rows.slice(1)) {
     const cells = Object.fromEntries(headers.map((h, i) => [h, row[i] ?? '']));
-    if (party && (cells.partyboxversion !== String(FORMAT) || cells.game !== game)) throw Error('Wrong game or unsupported CSV version.');
+    if (party) checkHeader(game, cells.game, Number(cells.partyboxversion));
     if (party) for (const h of headers) cells[h] = unescapeSpreadsheetCell(cells[h]);
     const id = party ? cells.packid : '';
     const signature = JSON.stringify(CSV_META_HEADERS.map(key).filter(h => !['kind','type','rowtype','itemtype'].includes(h)).map(h => cells[h]));
@@ -278,30 +283,36 @@ export function parsePackImport(game: Game, rawText: string, opts: { filename?: 
   const out: ImportParseResult = { format: 'unknown', drafts: [], errors: [], warnings: [], needsAiSuggestion: true };
   try {
     const limit = opts.maxBytes ?? MAX_FILE_BYTES;
-    if (rawText.length > limit || new TextEncoder().encode(rawText).length > limit) throw Error('File is too large.');
+    if (rawText.length > limit || new TextEncoder().encode(rawText).length > limit)
+      throw Error(tooBigMessage(rawText.slice(0, HEAD_BYTES), game, 'File is too large.'));
     const text = rawText.trim(), filename = opts.filename?.toLowerCase() ?? '';
     let candidates: unknown[];
     if (/^[{[]/.test(text) || /\.(json|partybox\.txt)$/.test(filename)) {
       out.format = 'json';
-      const data: unknown = JSON.parse(text);
+      let data: unknown;
+      try { data = JSON.parse(text); } catch { throw Error(NOT_A_PACK_FILE); }
       if (record(data) && ('jerkBox' in data || 'packs' in data)) {
-        if (data.jerkBox !== FORMAT || data.game !== game || !Array.isArray(data.packs)) throw Error('Wrong game or unsupported pack file.');
+        checkHeader(game, data.game, data.jerkBox);
+        if (!Array.isArray(data.packs)) throw Error(NOT_A_PACK_FILE);
+        if (!data.packs.length) throw Error('This file has no packs in it.');
         candidates = data.packs;
       } else candidates = [Array.isArray(data) ? { [fields(game)[0]]: data } : data];
     } else {
-      const forced = /\.(csv|tsv)$/.test(filename);
+      // An exported spreadsheet can contain Markdown separators in any cell.
+      const party = /^partybox_version([,\t])/i.exec(text);
+      const forced = !!party || /\.(csv|tsv)$/.test(filename);
       const isMdFile = /\.(md|markdown)$/.test(filename);
       const looksLikeStructuredText = !forced && (isMdFile || /^(?:#|\||[-*•]\s|\d+[.)]\s)/.test(text));
       const first = text.split(/[\r\n]/, 1)[0];
       const looksLikeCsvHeader = /^(?:partybox_version,|[^,\t]+,[^,\t]+)/i.test(first) && !/[|=:]/.test(first);
-      const delim = forced ? (filename.endsWith('.tsv') ? '\t' : ',')
+      const delim = party ? (party[1] === ',' ? ',' : '\t') : forced ? (filename.endsWith('.tsv') ? '\t' : ',')
         : looksLikeStructuredText ? null
         : sniffDelimiter(rawText) ?? (first.includes('\t') ? '\t' : looksLikeCsvHeader ? ',' : null);
       let packs: Candidate[] | null = null;
       if (delim && (forced || !text.split(/\r?\n/).some((l) => /\s\|\s|\s=\s/.test(l)))) {
         out.format = delim === '\t' ? 'tsv' : 'csv';
         const parsed = parseDelimited(rawText, delim);
-        if (parsed.error && (forced || first.toLowerCase().includes('partybox_version'))) throw Error(parsed.error);
+        if (parsed.error && forced) throw Error(parsed.error);
         if (!parsed.error) packs = spreadsheet(game, parsed.rows.filter(r => r.some(v => v.trim())), forced);
       }
       if (!packs) {

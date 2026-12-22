@@ -15,6 +15,7 @@ export type Seat = {
 };
 
 export type View = {
+  id: string;
   phase: L.Phase; at: number; left: number | null; total: number; paused: boolean;
   /** Lobby: the room; play: the table in seat order, then whoever watches; over: the standings. */
   players: Seat[];
@@ -63,6 +64,7 @@ function own(g: L.Game, pid: string): Partial<View> {
 
 export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: boolean; spectators?: number; online?: ReadonlySet<string> }): View {
   const v: View = {
+    id: g.id,
     phase: g.phase, at: g.at, left: L.left(g, now), paused: g.paused !== null,
     total: g.phase === 'turn' ? g.settings.seconds * 1000 : g.phase === 'show' ? L.SHOW_MS : 0,
     players: table(g).map((p) => seat(g, p)), pool: g.pool.length, log: g.log,

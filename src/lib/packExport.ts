@@ -1,6 +1,6 @@
 import { gameName } from '../app.config';
 import { serializeCsv } from './packDelimited';
-import { FORMAT, snapshotTransferPack, type TransferPack } from './packfile';
+import { FORMAT, MAX_FILE_BYTES, MAX_PACKS, snapshotTransferPack, type TransferPack } from './packfile';
 import { encodeMdValue } from './packMarkdown';
 import { slugify, type PackTransferGameId } from './packTypes';
 import type {
@@ -28,6 +28,12 @@ export const CSV_PAYLOAD_HEADERS: Record<PackTransferGameId, readonly string[]> 
   sketch: ['kind', 'text'],
   hand: ['kind', 'text'],
 };
+
+export function exportWarning(count: number, bytes: number): string {
+  if (count <= MAX_PACKS && bytes <= MAX_FILE_BYTES) return '';
+  const advice = count > 1 ? 'Export each pack separately from its editor.' : 'Split the pack into smaller packs before exporting.';
+  return `Party Box cannot import this file. Imports allow up to ${MAX_PACKS} packs and 1 MB per file. ${advice}`;
+}
 
 const extensions = { json: '.json', csv: '.csv', text: '.md' };
 export function exportFileName(game: PackTransferGameId, format: PackExportFormat, packId?: string, forShare = false): string {

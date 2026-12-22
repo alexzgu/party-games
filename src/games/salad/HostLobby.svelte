@@ -8,10 +8,10 @@
   import type { PlayerView } from './view';
   import AddBot from '../../components/room/AddBot.svelte';
   import LendAsk from '../../components/room/LendAsk.svelte';
-  import { onScreen } from '../../lib/lend';
+  import { nameList, onScreen } from '../../lib/lend';
   import StartButton from '../../components/room/StartButton.svelte';
   import { route } from '../../lib/router.svelte';
-  import { MAX_PLAYERS } from './logic';
+  import { MAX_PLAYERS, MIN_PLAYERS } from './logic';
   import { host, saladContent } from './host.svelte';
 
   let { players, online, code, link, packNames, onstart, onkick, onsettings, onrebroker }: {
@@ -22,7 +22,7 @@
   const connected = $derived(seated.filter((p) => online.has(p.pid)).length);
   const content = $derived(host.game?.phase === 'lobby' && !route.params.has('demo')
     ? saladContent(host.game.packIds, seated.length) : null);
-  const lending = $derived(onScreen(host.asked, content?.ask ?? null));
+  const lending = $derived(connected < MIN_PLAYERS ? null : onScreen(host.asked, content?.ask ?? null));
   $effect(() => {
     if (host.asked && !lending) host.dismissLending();
   });
@@ -55,11 +55,13 @@
 
     {#if !route.params.has('demo')}<AddBot onadd={() => host.addBot()} full={seated.length >= MAX_PLAYERS} />{/if}
     <div class="head settings">
-      <span>2 rounds · {packNames.join(', ')}{#if content && content.pool.length < content.need} (too few secrets for this room){/if}</span>
+      <span>2 rounds · {packNames.join(', ')}
+        {#if content?.ask && host.agreed === content.ask.key} (+ secrets from {nameList(content.ask.lenders)})
+        {:else if content && content.pool.length < content.need} (too few secrets for this room){/if}</span>
       <Button size="sm" variant="secondary" onclick={onsettings} tip="Pick the packs and how long to wait for a dropped presenter">Settings</Button>
     </div>
-    <StartButton size="lg" players={seated} {online} disabled={connected < 2 || content?.pool.length === 0} {onstart}>
-      {connected < 2 ? `Need ${2 - connected} more ${connected === 1 ? 'player' : 'players'}` : `Start with ${connected} players`}
+    <StartButton gate={host.startGate} size="lg" players={seated} {online} disabled={connected < MIN_PLAYERS || content?.pool.length === 0} {onstart}>
+      {connected < MIN_PLAYERS ? `Need ${MIN_PLAYERS - connected} more ${connected === 1 ? 'player' : 'players'}` : `Start with ${seated.length} players`}
     </StartButton>
     <ConnectionLink onchange={onrebroker} />
   </section>

@@ -4,7 +4,7 @@ import { forgetShared, moveShared, stopSending } from '../shareLog.svelte';
 import { packWrote } from '../packWrites.svelte';
 import { freshId } from '../splitPack';
 import { described, madeFromRequest, marksOf, neutralDescription, requestIn } from '../packTypes';
-import type { Marks, PackMeta } from '../packTypes';
+import type { Marks, PackMeta, PackTransferGameId } from '../packTypes';
 import { builtinsNow } from './builtins';
 
 /**
@@ -24,11 +24,46 @@ export function ordered<T extends { id: string }>(items: T[], order: string[]): 
   return items.slice().sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
 }
 
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const text = (v: unknown): v is string => typeof v === 'string';
+const strings = (v: unknown) => Array.isArray(v) && v.every(text);
+const rows = (v: unknown, valid: (row: Record<string, unknown>) => boolean) =>
+  Array.isArray(v) && v.every(row => object(row) && valid(row));
+
+// Structural checks only. A saved pack may predate today's authoring rules.
+function readable(game: PackTransferGameId, p: unknown): boolean {
+  if (!object(p) || !text(p.id) || !p.id.trim() || !text(p.name) || !text(p.blurb)) return false;
+  if (['about', 'added', 'communityId'].some(k => p[k] !== undefined && !text(p[k]))) return false;
+  if (['custom', 'private', 'shared', 'fromLibrary'].some(k => p[k] !== undefined && typeof p[k] !== 'boolean')) return false;
+  switch (game) {
+    case 'forehead': return text(p.emoji) && strings(p.words);
+    case 'dial': return rows(p.cards, c => text(c.left) && text(c.right));
+    case 'gibberish': return rows(p.cards, c => text(c.phrase) && text(c.answer) && text(c.hint));
+    case 'taboo': return rows(p.cards, c => text(c.word) && strings(c.banned));
+    case 'quiz': {
+      const columns = p.categories;
+      return Array.isArray(columns) && columns.length > 0 && rows(columns, c => text(c.name)
+        && Array.isArray(c.clues) && c.clues.length > 0 && c.clues.length === columns[0].clues.length
+        && rows(c.clues, q => text(q.clue) && text(q.answer)));
+    }
+    case 'salad': return rows(p.secrets, s => text(s.answer) && text(s.category) && text(s.level)
+      && (s.also === undefined || strings(s.also)) && object(s.words) && Object.values(s.words).every(strings));
+    case 'snark': return strings(p.prompts)
+      && (p.safety === undefined || (object(p.safety) && Object.values(p.safety).every(text)))
+      && (p.finals === undefined || rows(p.finals, f => text(f.prompt) && strings(f.house)));
+    case 'hand': return strings(p.prompts) && strings(p.answers);
+    case 'sketch': return strings(p.words) && strings(p.ideas);
+    case 'brawl': return strings(p.titles);
+    case 'trivia': return strings(p.questions);
+    case 'quick': case 'likely': case 'rather': return strings(p.prompts);
+  }
+}
+
 /**
  * Packs saved on this phone. A pack whose id matches a built-in is an edit of that built-in:
  * it replaces it everywhere until restored. Any other id is the player's own pack (`custom`).
  */
-export function customStore<T extends PackMeta & { id: string }>(key: string, game: string, index: readonly (readonly [string, string])[]) {
+export function customStore<T extends PackMeta & { id: string }>(key: string, game: PackTransferGameId, index: readonly (readonly [string, string])[]) {
   const builtinIds = new Set(index.map(([id]) => id));
   // An own pack (custom: true) whose id a later built-in also uses stays the player's own,
   // under a new id, so it is never mistaken for an edit and "restored" away. Reading only shows it
@@ -43,7 +78,15 @@ export function customStore<T extends PackMeta & { id: string }>(key: string, ga
       return { ...x, id };
     });
   };
-  const stored = (): T[] => renamed(load<T[]>(key, []));
+  const read = (): T[] => {
+    const ids = new Set<string>();
+    return load<T[]>(key, []).filter(p => {
+      if (!readable(game, p) || ids.has(p.id)) return false;
+      ids.add(p.id);
+      return true;
+    });
+  };
+  const stored = (): T[] => renamed(read());
   /** Writes the packs (false: no room), counted (packWrites.svelte.ts) so a screen comparing with them reads them again. */
   const write = (items: T[]): boolean => {
     const ok = trySave(key, items);
@@ -54,7 +97,7 @@ export function customStore<T extends PackMeta & { id: string }>(key: string, ga
   // library knows of a moved pack goes with it (shareLog.svelte.ts), so a later share updates the
   // same entry.
   function settle(): T[] {
-    const items = load<T[]>(key, []);
+    const items = read();
     const moved = renamed(items);
     if (items.some(clashes)) save(key, moved);
     items.forEach((x, i) => { if (clashes(x)) moveShared(game, x.id, moved[i].id); });

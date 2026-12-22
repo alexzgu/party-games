@@ -11,9 +11,17 @@ const base = {
   progress: [], sentences: [], guesses: [], acknowledged: [], result: null, offers: [], reshuffled: false, selected: null, awayMs: 60000,
   secret: null, draft: null, ready: false,
 } as unknown as PlayerView;
-const decide = (v: Partial<PlayerView>) => saladBrain().decide({ view: { ...base, ...v } as PlayerView, me: 'b1', left: 20000, rand: seeded(5), mem: {} });
+const decide = (v: Partial<PlayerView>) => saladBrain(() => saladPacks().flatMap(p => p.secrets)).decide({ view: { ...base, ...v } as PlayerView, me: 'b1', left: 20000, rand: seeded(5), mem: {} });
 
 describe('Word Salad bot', () => {
+  it('guesses only approved custom answers, and passes when the category is absent', () => {
+    const view = { ...base, phase: 'present' as const, presenter: 'p1', sentences: ['Picture a beach somewhere sunny.'] };
+    const look = { view, me: 'b1', left: 20000, rand: seeded(5), mem: {} };
+    const brain = saladBrain(() => [{ answer: 'Our cabin', category: 'place' }]);
+    expect(brain.decide(look)!.act()).toMatchObject([{ t: 'guess', text: 'Our cabin' }]);
+    expect(saladBrain(() => []).decide(look)).toBeNull();
+  });
+
   it('picks one of its secrets', () => {
     const offers = [{ answer: 'Taco', category: 'thing', level: 'easy' }, { answer: 'Paris', category: 'place', level: 'medium' }] as PlayerView['offers'];
     const [m] = decide({ offers })!.act() as { index: number }[];

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseDelimited } from './packDelimited';
-import { formatPackExport } from './packExport';
+import { exportWarning, formatPackExport } from './packExport';
 import { parsePackImport } from './packTransfer';
 import type { GibberishPack, PackTransferGameId, QuizBoard, SpectrumPack, WordDeck } from './packTypes';
 import {
-  commitTransferPacks, currentTransferPack, FORMAT, MAX_FILE_BYTES,
+  commitTransferPacks, currentTransferPack, FORMAT, MAX_FILE_BYTES, MAX_PACKS,
   sanitizeTransferPack, snapshotTransferPack, type TransferPack,
 } from './packfile';
 
@@ -48,6 +48,14 @@ describe.each(games)('%s portable pack', game => {
     const stored = { ...pack, shared: true, custom: true, added: '2026-12-11' };
     expect(sanitizeTransferPack(game, stored)).toEqual({ ok: true, pack, dropped: 0, warnings: [] });
     expect(snapshotTransferPack(game, stored)).toEqual(pack);
+  });
+
+  it('round-trips pasted CSV even with structured text in the blurb', () => {
+    const original = { ...pack, blurb: 'A | B, C = D' };
+    const result = parsePackImport(game, formatPackExport(game, [original], 'csv').text);
+    expect(result).toMatchObject({ format: 'csv', errors: [], warnings: [] });
+    expect(result.drafts.map(d => d.pack)).toEqual([original]);
+    expect(result.drafts[0]).toMatchObject({ private: true, dropped: 0 });
   });
 
   it.each(formats)('round-trips %s', (format, ext, detected) => {
@@ -104,6 +112,38 @@ const handwritten: [PackTransferGameId, string, object][] = [
 it.each(handwritten)('imports handwritten %s from %j', (game, text, expected) => {
   const result = parsePackImport(game, text);
   expect(result).toMatchObject({ errors: [], warnings: [], drafts: [{ pack: expected, dropped: 0 }] });
+});
+
+describe('transfer limits and diagnostics', () => {
+  it('warns only beyond the inclusive pack and byte limits', () => {
+    const many = Array.from({ length: MAX_PACKS }, (_, i) => ({ ...packs.forehead, id: 'pack-' + i }));
+    const raw = formatPackExport('forehead', many, 'json').text;
+    const json = raw + ' '.repeat(MAX_FILE_BYTES - new Blob([raw]).size);
+    expect(new Blob([json]).size).toBe(MAX_FILE_BYTES);
+    expect(exportWarning(many.length, MAX_FILE_BYTES)).toBe('');
+    expect(parsePackImport('forehead', json).drafts).toHaveLength(MAX_PACKS);
+    expect(exportWarning(many.length, MAX_FILE_BYTES + 1)).toMatch(/1 MB.*separately/);
+    expect(parsePackImport('forehead', json + ' ').drafts).toEqual([]);
+    many.push(packs.forehead);
+    const extra = formatPackExport('forehead', many, 'json').text;
+    expect(exportWarning(many.length, new Blob([extra]).size)).toMatch(/100 packs.*separately/);
+    expect(parsePackImport('forehead', extra).errors).toEqual(['Too many packs.']);
+  });
+
+  it.each(formats)('names the other game in %s, including oversized exports', format => {
+    const text = formatPackExport('dial', [packs.dial], format).text;
+    for (const maxBytes of [MAX_FILE_BYTES, 10]) {
+      expect(parsePackImport('forehead', text, { maxBytes }).errors).toEqual([expect.stringContaining('open Spectrum')]);
+    }
+  });
+
+  it.each([['song', FORMAT, 'Earworm is no longer in Party Box.'], ['dial', FORMAT + 1, 'newer Party Box']] as const)(
+    'identifies %s version %i in a file or its prefix', (game, jerkBox, message) => {
+      const json = JSON.stringify({ jerkBox, game, packs: [packs.dial] });
+      for (const text of [json, json.padEnd(MAX_FILE_BYTES + 1)]) {
+        expect(parsePackImport('forehead', text).errors).toEqual([expect.stringContaining(message)]);
+      }
+    });
 });
 
 describe('rejected imports', () => {

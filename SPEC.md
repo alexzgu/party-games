@@ -454,7 +454,9 @@ runs short mid-game (more late joiners than counted) deals its own items again.
 **Fact-check** in the Smarty Pants and Big Board editors first flags doubtful items with a model
 audit. Stage B is opt-in. “Verify N on the web” checks only the flagged items, in batches of up
 to eight with at most three searches per request. A citation shows the hostname and links to the
-source only if its URL appeared in that request's search results. Players can review the flags
+source only if its URL appeared in that request's search results. Wait until the batch finishes
+to match citations. Both a confirmation and a definite error require a matched source. An
+unsupported confirmation stays flagged for review and remains eligible for Fix. Players can review the flags
 and send items to Fix. Web verification (`web_verify`) is for public packs only and never uses
 the shared key. Anthropic uses `web_search_20250305` and OpenAI uses Responses `web_search`.
 The wizard server enables it only with `WEB_VERIFY=on`. Gemini is deferred to Phase 2b.
@@ -480,9 +482,12 @@ Import reads a file of at most
 1 MB and up to 100 packs of up to 1,000 items; checks each item with that game's own rules (the
 pack editor's or the paste route's; Big Board: 1–8 categories × 1–10 clues, cut and padded like a
 pasted board); drops what fails and says how many; leaves out a pack with nothing usable; and
-saves each pack as the player's own, ticked on its own in place of the packs ticked before (Big Board: picked), under a fresh id (`-2`, `-3`, …)
-when a built-in or a pack on the phone already has its id, so nothing is overwritten, and a fresh
-name ("Movies (2)") when one already has its name. A pack just made is likewise played on its own. A file of
+saves each pack as the player's own under a fresh id (`-2`, `-3`, …) when a built-in or a pack
+on the phone already has its id, and a fresh name ("Movies (2)") when one already has its name.
+Newly made and imported packs replace the current picks by default. Big Board picks the first.
+Snark Tank, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Smarty Pants and Most Likely To
+keep the previous picks and add the new packs. The Community strip's "+ Get" adds to the
+current picks in every multi-select game. A file of
 another game says which game to open; one of a game taken out of the app (`RETIRED_GAMES` in
 `src/app.config.ts`) says so by name, even when it is too big to read ("Earworm is no longer in
 Party Box."); anything else says it isn't a pack file.
@@ -691,8 +696,8 @@ and 1,000 overall per UTC day. Star changes cost one of 200 per pass and 5,000 o
 day. Repeating the same vote is free. With `WIZARD_SERVER` configured, the daily
 `.github/workflows/library-backup.yml` runs `worker/scripts/library-backup.mjs` to export public
 packs and keeps the artifact for 90 days.
-"Import" saves it through the pack-file import above (same checks, fresh id and name, ticked on
-its own) and leaves out items a built-in pack already has in games whose items must be new
+"Import" saves it through the pack-file import above (same checks, fresh id and name, the game's
+usual selection rule) and leaves out items a built-in pack already has in games whose items must be new
 across packs (Spectrum, Inn Co Hear Ant, Brain Freeze, Don't Say It, Snark Tank, Doodle Brawl,
 Sketchy, Bad Hand, Would You Rather, Smarty Pants, Most Likely To).
 Two filters under the order, folded with it, choose among the packs, each on its own (`cown`, `cskip` in the
@@ -1390,7 +1395,11 @@ watch without writing or voting. The phone leader can start play and skip an eli
   name already in use (see Shared room link for which names count as one) is refused; a phone that lost its storage gets its
   seat back only when the host opens it with New phone (see Shared room link). Late joiners watch until the next round (they may vote).
   A player who drops keeps their seat; unanswered prompts become "(no answer)". A kicked phone
-  cannot rejoin that room. A phone that cannot find its host for about two minutes stops trying.
+  cannot rejoin that room. A new join reports an unknown code immediately. After a welcome,
+  the phone stops reconnecting after 15 missing-host replies (about two minutes if every retry
+  gets that reply). A new welcome resets the count. Broker failures, connection timeouts and
+  silent hosts retry without a time limit and do not count as missing-host replies. The phone
+  shows which connection it is waiting for. Leaving or cancelling stops retries.
 - **Flow**: Snark Tank → "Host" or "Join". Lobby: big code, QR code of
   `<site>#/snark/join?code=ABCD`, players with colours (✕ removes, after a confirm), settings
   summary, Start (3+). Settings (`#/snark/settings`, a pack page): packs (search/sort, editor,
@@ -1501,8 +1510,10 @@ On every host screen the button that closes the room says "Close" in every phase
 first ("Close the room?", with "The game ends." while one is being played); after a game "Lobby"
 keeps the room and its players for another. Start asks first while any player's phone is
 disconnected (`StartButton`: "2 phones are disconnected. Start anyway?", naming them), since those
-players are dealt in too; the question closes when too few are left to start. In Snark Tank,
-Doodle Brawl, Sketchy and Bad Hand, Start also asks before other packs lend to picks too small
+players are dealt in too. The same check runs for a phone leader's Start. Confirm on the shared
+screen, even when a phone leads. A change to the seats or who is away invalidates the question.
+Each game keeps its lobby minimum. Word Salad requires two connected players.
+In Snark Tank, Doodle Brawl, Sketchy, Word Salad and Bad Hand, Start also asks before other packs lend to picks too small
 for the room (see "A game plays only the packs the player ticked"; each game says what it counts).
 "Leave room" on a phone (any time, after a confirm) tells the host (`{t: 'leave'}`) before the
 link closes: the player is out like a removed one (no more turns or prompts, nobody waits for

@@ -1,3 +1,4 @@
+import { StartGate } from '../../lib/room/startGate.svelte';
 import { isSpectatorJoin, leaderPid } from '../../lib/room/roles';
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
@@ -68,6 +69,7 @@ class Session {
   private bots = new Bots(this.link, likelyBrain, () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: this.game!.kicked.includes(p.pid) })) ?? [],
     (pid) => this.kick(pid));
 
+  readonly startGate = new StartGate();
   get online() { return this.link.online; }
   get status() { return this.link.status; }
   get trouble() { return this.link.trouble; }
@@ -210,6 +212,7 @@ class Session {
   start() {
     const g = this.game;
     if (!g || !g.settings.packs.length || !L.canStart(g)) return;
+    if (!this.startGate.allow(L.active(g), this.online)) return;
     this.commit(L.start(g, roomPrompts(likelyPacks(), g.settings.packs), Date.now()));
   }
 
@@ -256,6 +259,7 @@ class Session {
   }
 
   close() {
+    this.startGate.pending = '';
     this.openGen++;
     const hadGame = this.game !== null;
     if (this.game && this.game.phase !== 'over') this.history(this.game, false);

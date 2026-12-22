@@ -11,12 +11,13 @@ function dealt() {
 }
 
 /** The fields each part of a view may have: only `hand` and `drew` hold cards. */
-const VIEW = ['phase', 'at', 'left', 'total', 'paused', 'players', 'pool', 'turn', 'next', 'shown', 'log', 'hostPid', 'spectators', 'spectator', 'hand', 'drew'];
+const VIEW = ['id', 'phase', 'at', 'left', 'total', 'paused', 'players', 'pool', 'turn', 'next', 'shown', 'log', 'hostPid', 'spectators', 'spectator', 'hand', 'drew'];
 const SEAT = ['pid', 'name', 'cards', 'books', 'out', 'watching'];
 const EVENT = ['n', 'k', 'by', 'from', 'rank', 'got', 'why'];
 
 /** Every card a view shows: its own hand and the card it just drew; nothing else in it is a card. */
 function cardsIn(v: View): Card[] {
+  expect(typeof v.id).toBe('string');
   expect(Object.keys(v).every((k) => VIEW.includes(k))).toBe(true);
   for (const p of v.players) {
     expect(Object.keys(p).every((k) => SEAT.includes(k))).toBe(true);

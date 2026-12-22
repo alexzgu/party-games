@@ -1,3 +1,4 @@
+import { tableControl } from '../../lib/room/table-control';
 import { PhoneLink } from '../../lib/room/phone-link.svelte';
 import type { Rank } from '../../lib/cards/deck';
 import { LatestAsk } from './asks';
@@ -25,4 +26,7 @@ export function ask(at: number, to: string, rank: Rank): void {
 }
 
 /** Sends a host control command when this phone is the current host (oldest active player). */
-export const hostCmd = (cmd: HostCmd) => phone.send({ t: 'host', cmd });
+export function hostCmd(cmd: HostCmd): void {
+  const message = tableControl(cmd, phone.view);
+  if (message) phone.send(message);
+}

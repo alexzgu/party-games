@@ -99,6 +99,9 @@ it('passes leadership between live human seats and rejects commands from former 
   for (const pid of ['a', watcher, bot]) command(pid, 'start');
   expect(game().phase).toBe('lobby');
   command('b', 'start');
+  expect(game().phase).toBe('lobby');
+  expect(host.startGate.pending).toBeTruthy();
+  host.startGate.confirm(host.startGate.pending, () => host.start());
   expect(game().phase).toBe('draw');
   command('b', 'pause');
   expect(view('b')).toMatchObject({ paused: true, canResume: true, canNext: false });

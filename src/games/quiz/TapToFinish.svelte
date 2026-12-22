@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { skippable } from '../../lib/skippable';
 
   // Wraps a screen whose animations the room waits through (answer reveal, points, confetti,
   // entrances): any tap jumps every one of them to its end state. The game state is saved before
@@ -8,11 +9,9 @@
   let { children }: { children: Snippet } = $props();
   let root: HTMLDivElement;
   let swallow = false;
-  // CSS animations only: a button's own press transition is not something to skip.
-  const finite = (a: Animation) => 'animationName' in a && a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity;
 
   function finish(e: PointerEvent) {
-    const running = root.getAnimations({ subtree: true }).filter(finite);
+    const running = root.getAnimations({ subtree: true }).filter(skippable);
     const hit = e.target as Node;
     swallow = running.some((a) => {
       const el = (a.effect as KeyframeEffect | null)?.target;

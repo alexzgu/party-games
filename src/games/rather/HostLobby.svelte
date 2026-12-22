@@ -61,7 +61,7 @@
       <span>{packLine || 'No packs'} · {rules}</span>
       <Button size="sm" variant="secondary" onclick={() => go('/rather/settings')} tip="Pick question packs, questions per game and time to vote">Settings</Button>
     </div>
-    <StartButton size="lg" players={v.players} {online} disabled={need > 0 || none} onstart={() => { if (!demo) host.start(); }}>
+    <StartButton gate={host.startGate} size="lg" players={v.players} {online} disabled={need > 0 || none} onstart={() => { if (!demo) host.start(); }}>
       {need ? `Need ${need} more ${need === 1 ? 'player' : 'players'}` : none ? 'No questions: pick packs in Settings' : `Start with ${v.players.length} players`}
     </StartButton>
     <ConnectionLink onchange={onrebroker} />

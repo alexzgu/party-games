@@ -81,7 +81,7 @@
       <span class="sum">{summary}</span>
       <Button size="sm" variant="secondary" onclick={onsettings} tip="Pick packs, rounds, times and the kind of final">Settings</Button>
     </div>
-    <StartButton size="lg" {players} {online} disabled={!canStart(game) || !!room.problem} {onstart}>
+    <StartButton gate={host.startGate} size="lg" {players} {online} disabled={!canStart(game) || !!room.problem} {onstart}>
       {need ? `Need ${need} more ${need === 1 ? 'player' : 'players'}` : room.problem ? `${room.problem}: pick packs in Settings` : `Start with ${players.length} players`}
     </StartButton>
     <ConnectionLink onchange={onrebroker} />

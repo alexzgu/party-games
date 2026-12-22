@@ -207,6 +207,20 @@ const book = (h: Host) => (h.link as unknown as { book: { key(pid: string): stri
 const pending = (h: Host) => (h.link as unknown as { desk: { calls: Map<unknown, unknown> } }).desk.calls.size;
 
 describe.each(Object.keys(GAMES) as (keyof typeof GAMES)[])('%s seats', (game) => {
+  it('reset ends the live room and stops its timers before returning to setup', async () => {
+    const host = await load(game);
+    const player = phone(host.link, 'p1', 'Sam');
+    expect(player.types()).toContain('welcome');
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    const { resetGame } = await import('../resetGame');
+    await resetGame(game);
+    expect(player.types()).toContain('ended');
+    expect(host.game).toBeNull();
+    await vi.runOnlyPendingTimersAsync(); // let the connection deadline and deferred peer teardown finish
+    expect(vi.getTimerCount()).toBe(0);
+    expect(localStorage.getItem(`hr:${game}:host`)).toBeNull();
+  });
+
   it('open to the key, over a stale connection, mid-round and after a reload; shut to anyone else, who leaves nothing behind', async () => {
     let host = await load(game);
     const sam = phone(host.link, 'p1', 'Sam');

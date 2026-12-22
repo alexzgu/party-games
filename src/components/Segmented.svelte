@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string | number">
+  import { radioKeys } from '../lib/radioKeys';
   import { sfx } from '../lib/sound';
   import { haptic } from '../lib/haptics';
 
@@ -13,6 +14,8 @@
     suggested?: T | null;
   } = $props();
 
+  const tabStop = $derived(Math.max(0, options.findIndex(o => o.value === value)));
+
   function pick(v: T) {
     if (v === value) return;
     value = v;
@@ -23,9 +26,9 @@
 </script>
 
 <div class="seg" role="radiogroup" aria-label={label}>
-  {#each options as o (o.value)}
+  {#each options as o, i (o.value)}
     {@const sug = suggested != null && o.value === suggested && o.value !== value}
-    <button role="radio" aria-checked={o.value === value} class:on={o.value === value} class:sug
+    <button type="button" role="radio" tabindex={i === tabStop ? 0 : -1} onkeydown={radioKeys} aria-checked={o.value === value} class:on={o.value === value} class:sug
       data-tip={sug ? (o.tip ? `${o.tip} (your usual)` : 'Your usual pick') : o.tip}
       onclick={() => pick(o.value)}>{o.label}{#if sug}<span class="dot" aria-hidden="true"></span>{/if}</button>
   {/each}

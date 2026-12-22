@@ -1,11 +1,10 @@
 // Word Salad's bot brain (simple, *house*): picks one of its three secrets at random, fills each
 // clue with the first word offered for every blank and publishes it; when presenting, publishes a
 // few follow-ups. As a guesser it tells the category from the opening clue (as a player would)
-// and guesses that category's answers from the packs, a few per turn. It sees only its own
-// phone's view (and the packs a phone has).
+// and guesses from that category in the room's approved pool. The host supplies the
+// candidates locally, without putting the pool in any phone view.
 import { pickOne, quick, type Brain } from '../../lib/room/bots';
 import { newPid } from '../../lib/room/code';
-import { saladPacks } from '../../lib/packs/salad';
 import { categories, opening, type Category } from './words';
 import type { PlayerView } from './view';
 
@@ -21,7 +20,7 @@ export function categoryOf(clue: string): Category | null {
 const between = (rand: () => number, lo: number, hi: number) => lo + Math.round(rand() * (hi - lo));
 const before = (wait: number, left: number | null) => (left === null ? wait : Math.max(300, Math.min(wait, left - 1500)));
 
-export const saladBrain = (): Brain<PlayerView> => ({
+export const saladBrain = (pool: () => readonly { answer: string; category: Category }[]): Brain<PlayerView> => ({
   decide({ view: v, me, left, rand }) {
     const serial = v.serial;
     if (v.phase === 'pick' && !v.ready && v.offers.length) {
@@ -49,7 +48,7 @@ export const saladBrain = (): Brain<PlayerView> => ({
       const mine = v.guesses.filter((g) => g.pid === me).length;
       if (!category || mine >= GUESSES) return null;
       const said = new Set(v.guesses.map((g) => g.text.toLowerCase()));
-      const answers = saladPacks().flatMap((p) => p.secrets).filter((s) => s.category === category && !said.has(s.answer.toLowerCase()));
+      const answers = pool().filter((s) => s.category === category && !said.has(s.answer.toLowerCase()));
       if (!answers.length) return null;
       const act = () => [{ serial, t: 'guess', id: newPid(), text: pickOne(answers, rand).answer }];
       return { key: `guess:${serial}:${mine}`, wait: before(between(rand, 5000, 10000), left), act };

@@ -9,7 +9,7 @@
   import { joinName } from '../../lib/username';
   import { unlockAudio } from '../../lib/sound';
   import { NAME_MAX } from './logic';
-  import { SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
+  import { isSpectatorJoin, SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
   import { joinSpectator, phone } from './player.svelte';
   import Rules from './Rules.svelte';
 
@@ -20,7 +20,8 @@
   let name = $state(joinName(NAME_MAX, phone.stopped && phone.me?.name !== SPECTATOR_JOIN_NAME ? phone.me?.name : ''));
   // Trying, or connected and waiting for the host's first screen: one Join is enough.
   const joining = $derived(!fixed && phone.link !== 'idle' && phone.link !== 'stopped');
-  const ready = $derived(isCode(code) && !!name.trim() && !joining);
+  const reserved = $derived(isSpectatorJoin(name));
+  const ready = $derived(!reserved && isCode(code) && !!name.trim() && !joining);
 </script>
 
 <Screen title="Join {gameName('brawl')}" onback={() => { if (!fixed) phone.leave(); back('/brawl'); }}>
@@ -32,6 +33,7 @@
       e.currentTarget.value = code;
     }} placeholder="ABCD" autocapitalize="characters" autocomplete="off" /></label>
     <label>Your name <input bind:value={name} maxlength={NAME_MAX} autocomplete="nickname" /></label>
+    {#if reserved}<p role="status">👀 is for spectators. Choose another name to play.</p>{/if}
     <button class="join" disabled={!ready}>{joining ? 'Joining…' : 'Join'}</button>
     <Button variant="secondary" disabled={!isCode(code) || joining || fixed}
       onclick={() => { unlockAudio(); joinSpectator(code); }}>Watch as spectator</Button>

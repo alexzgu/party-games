@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../../lib/room/bots';
 import * as L from './logic';
+import { HostSession } from './host.svelte';
+import { tableControl } from '../../lib/room/table-control';
+import { view } from './view';
 
 function setup(n = 3, settings: Partial<L.Settings> = {}) {
   let g = L.newGame('g', 'HOLD', { ...L.DEFAULT_SETTINGS, ...settings });
@@ -9,6 +12,25 @@ function setup(n = 3, settings: Partial<L.Settings> = {}) {
 }
 
 describe('Texas Holdem logic', () => {
+  it('a delayed leader skip cannot fold the next player after a call', () => {
+    const session = new HostSession();
+    const g = setup(3);
+    session.game = g;
+    session.link.online = new Set(g.seats);
+    const send = session.link['hooks'].message;
+    const skip = tableControl('skip', view(g, 100, 'p0'));
+    expect(skip).toMatchObject({ cmd: 'skip', id: 'g', phase: 'bet', at: g.at });
+    send('p0', { t: 'call', at: g.at });
+    expect(session.game.turn).toBe('p1');
+    const afterCall = session.game;
+    send('p0', skip);
+    expect(session.game).toBe(afterCall);
+    expect(session.game.folded).toEqual([]);
+    send('p0', tableControl('skip', view(afterCall, 200, 'p0')));
+    expect(session.game.folded).toEqual(['p1']);
+    expect(session.game.turn).toBe('p2');
+  });
+
   it('posts blinds, deals 2 hole cards each, and preserves total chips across a full hand', () => {
     let g = setup(3, { chips: 1000, blind: 10 });
     expect(g.phase).toBe('bet');

@@ -6,7 +6,9 @@ export function load<T>(key: string, fallback: T): T {
     const raw = localStorage.getItem(PREFIX + key);
     if (raw == null) return fallback;
     const parsed = JSON.parse(raw);
-    if (fallback && typeof fallback === 'object' && !Array.isArray(fallback)) {
+    if (Array.isArray(fallback)) return Array.isArray(parsed) ? parsed as T : fallback;
+    if (fallback && typeof fallback === 'object') {
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback;
       return { ...fallback, ...parsed };
     }
     return parsed as T;

@@ -3,6 +3,7 @@
 // the change where it was made with `NO_ROOM`, and its Share waits. Fake storage only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { customBrawl, customDecks, customGibberish, customHand, customLikely, customQuick, customQuiz, customRather, customSketch, customSnark, customSpectra, customTaboo, customTrivia } from './content';
+import * as content from './content';
 import { NO_ROOM } from './packfile';
 
 let full = false;
@@ -17,9 +18,19 @@ afterEach(() => vi.unstubAllGlobals());
 // Smarty Pants and Most Likely To share ListPackEditor).
 const STORES = { customDecks, customSpectra, customGibberish, customQuick, customSnark, customTaboo, customQuiz, customBrawl, customHand, customSketch, customRather, customTrivia, customLikely };
 
+// Use real pack shapes so a successful save also passes each store's read validation.
+const examples = {
+  customDecks: content.wordDecks, customSpectra: content.spectrumPacks, customGibberish: content.gibberishPacks,
+  customQuick: content.quickPacks, customSnark: content.snarkPacks, customTaboo: content.tabooPacks,
+  customQuiz: content.quizBoards, customBrawl: content.brawlPacks, customHand: content.handPacks,
+  customSketch: content.sketchPacks, customRather: content.ratherPacks, customTrivia: content.triviaPacks,
+  customLikely: content.likelyPacks,
+};
+
 describe('a content save with no room', () => {
-  it.each(Object.entries(STORES))('in %s says so and leaves the pack as it was saved', (_, store) => {
-    const put = (p: { id: string; name: string; blurb: string }) => store.put(p as never);
+  it.each(Object.entries(STORES))('in %s says so and leaves the pack as it was saved', (key, store) => {
+    const example = examples[key as keyof typeof examples]()[0];
+    const put = (p: { id: string; name: string; blurb: string }) => store.put({ ...example, ...p } as never);
     expect(put({ id: 'my-pack', name: 'Before', blurb: '' })).toBe(true);
     full = true;
     expect(put({ id: 'my-pack', name: 'After', blurb: '' })).toBe(false);

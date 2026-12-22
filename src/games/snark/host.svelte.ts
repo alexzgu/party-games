@@ -1,3 +1,4 @@
+import { StartGate } from '../../lib/room/startGate.svelte';
 // The host screen's room: one PeerJS peer under the room's id, a link to each phone, the game
 // state, and the clock that moves the game on. It lives at module level, so the host can open
 // settings or a pack and come back without dropping anyone; only "End game" closes it. Every
@@ -79,6 +80,7 @@ class HostSession {
   get running() { return this.game !== null; }
   get status() { return this.link.status; }
   get trouble() { return this.link.trouble; }
+  readonly startGate = new StartGate();
   get online() { return this.link.online; }
 
   /** Reopens the saved room, or opens a new one; only in the tab that owns the game's saved room (owner.ts). Does nothing when already open. */
@@ -185,6 +187,10 @@ class HostSession {
       return;
     }
     this.agreed = agreed;
+    if (!this.startGate.allow(L.present(g), this.online)) {
+      if (this.asked) this.dismiss();
+      return;
+    }
     const next = { ...g, lent: lending(c, !!c.ask) };
     this.commit(L.startRound(next, this.draw(next), Date.now()));
   }
@@ -224,6 +230,7 @@ class HostSession {
 
   /** Closes the room. A game stopped before its winner goes in History as ended early, if anything was scored. */
   end(): void {
+    this.startGate.pending = '';
     const g = this.game;
     if (!g) return;
     if (!g.recorded) {

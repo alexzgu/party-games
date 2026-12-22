@@ -13,11 +13,12 @@ function dealt(n = 3) {
 }
 
 /** The fields each part of a view may have: only `hand`, `table`, `first` and events' plays hold cards. */
-const VIEW = ['phase', 'at', 'left', 'total', 'paused', 'deal', 'deals', 'scored', 'players', 'turn', 'table', 'first', 'result', 'log', 'hostPid', 'spectators', 'spectator', 'hand'];
+const VIEW = ['id', 'phase', 'at', 'left', 'total', 'paused', 'deal', 'deals', 'scored', 'players', 'turn', 'table', 'first', 'result', 'log', 'hostPid', 'spectators', 'spectator', 'hand'];
 const SEAT = ['pid', 'name', 'cards', 'points', 'passed', 'out', 'watching'];
 
 /** Every hidden card a view shows: its own hand; the table, first card and events are face up for everyone. */
 function hidden(v: View): Card[] {
+  expect(typeof v.id).toBe('string');
   expect(Object.keys(v).every((k) => VIEW.includes(k))).toBe(true);
   for (const p of v.players) expect([Object.keys(p).every((k) => SEAT.includes(k)), typeof p.cards]).toEqual([true, 'number']);
   return v.hand ?? [];

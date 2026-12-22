@@ -235,7 +235,7 @@ Search the web (a few searches in total), then give every numbered item one verd
 
 Output one line per item, exactly:
 <number> | <wrong|stale|ok> | <source URL from your search results, or none> | <concise reason under ${FACT_REASON_MAX} characters, no URL>
-Use only URLs your searches returned. No headings, commentary, markdown, or other text.`;
+Use only URLs your searches returned. Give a source for every ok or wrong verdict. No headings, commentary, markdown, or other text.`;
   const numbered = batch.map((b) => `${b.num}. ${packText(b.line, CARD_MAX)} (offline check: ${b.flag.status}, ${packText(b.flag.reason, FACT_REASON_MAX)})`);
   return { system, prompt: `${packBlock('The flagged items to verify on the web', 'items', numbered)}\n\nVerify every numbered item above, one line each.` };
 }
@@ -273,7 +273,7 @@ export interface WebVerifyRun<T> {
 }
 
 /**
- * Re-checks only Stage A's flagged items on the web, WEB_BATCH at a time; `ok` clears a flag.
+ * Re-checks only Stage A's flagged items on the web, WEB_BATCH at a time. Only a sourced `ok` clears a flag.
  * Items a batch leaves unanswered keep their model flag (never reported ok); a batch with no readable verdict throws.
  */
 export async function runWebVerify<T>(o: WebVerifyRun<T>): Promise<FactFlag[]> {
@@ -289,7 +289,7 @@ export async function runWebVerify<T>(o: WebVerifyRun<T>): Promise<FactFlag[]> {
     const batch = queue.slice(at, at + WEB_BATCH);
     const first = batch[0].index;
     const last = batch[batch.length - 1].index;
-    const got = new Set<number>();
+    const got = new Map<number, string>();
     const seen = new Map<string, WebSource>();
     const lines = batch.map((f) => ({ num: f.index + 1, line: o.lineOf(o.items[f.index]), flag: f }));
     const { system, prompt } = factWebPrompt(o.gameLabel ?? 'trivia', lines, o.itemFormat);
@@ -315,10 +315,7 @@ export async function runWebVerify<T>(o: WebVerifyRun<T>): Promise<FactFlag[]> {
         onLine: (raw) => {
           const r = parseWebFactLine(raw, first, last, seen);
           if (!r || !batch.some((f) => f.index === r.index) || got.has(r.index) || o.signal?.aborted) return;
-          got.add(r.index);
-          if (r.verdict === 'ok') out.delete(r.index);
-          else out.set(r.index, { index: r.index, status: r.verdict, reason: r.reason, basis: 'web', ...(r.source && { source: r.source }) });
-          o.onVerdict?.(r);
+          got.set(r.index, raw);
         },
       });
     } finally {
@@ -329,6 +326,18 @@ export async function runWebVerify<T>(o: WebVerifyRun<T>): Promise<FactFlag[]> {
     const nums = `items ${first + 1}–${last + 1}`;
     if (batchCtrl.signal.aborted) throw new ClaudeError(`The web check for ${nums} took too long. Try again.`);
     if (!got.size) throw new ClaudeError(`The web check for ${nums} ${stop === 'cut' ? 'was cut short' : "couldn't be read"}. Try again.`);
+    // Some providers send citations after their text. Resolve against this batch's
+    // complete search results before letting the UI clear a flag or uncheck Fix.
+    for (const raw of got.values()) {
+      const r = parseWebFactLine(raw, first, last, seen)!;
+      if (r.verdict === 'ok' && !r.source) {
+        r.verdict = 'stale';
+        r.reason = 'No matching search source. Check this item.';
+      }
+      if (r.verdict === 'ok') out.delete(r.index);
+      else out.set(r.index, { index: r.index, status: r.verdict, reason: r.reason, basis: 'web', ...(r.source && { source: r.source }) });
+      o.onVerdict?.(r);
+    }
     o.onProgress?.(at + batch.length, total);
   }
   return sortFactFlags([...out.values()]);

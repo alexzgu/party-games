@@ -1,3 +1,4 @@
+import { StartGate } from '../../lib/room/startGate.svelte';
 // The host screen's session: the room link, the saved game and its drawings, and the clock.
 import { HostLink } from '../../lib/room/host-link.svelte';
 import { newCode, newPid } from '../../lib/room/code';
@@ -97,6 +98,7 @@ class Session {
   private bots = new Bots(this.link, sketchBrain, () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: this.game!.kicked.includes(p.pid) })) ?? [],
     (pid) => this.kick(pid));
 
+  readonly startGate = new StartGate();
   get online() { return this.link.online; }
   get trouble() { return this.link.trouble; }
 
@@ -267,6 +269,10 @@ class Session {
       return;
     }
     this.agreed = agreed;
+    if (!this.startGate.allow(active(g), this.online)) {
+      if (this.asked) this.dismiss();
+      return;
+    }
     const order = active(g).map((p) => p.pid);
     const items = dealItems(c, !!c.ask, shuffle), now = Date.now();
     const next = { ...g, lent: c.ask ? c.lent.map((p) => p.id) : undefined };
@@ -328,6 +334,7 @@ class Session {
   }
 
   close() {
+    this.startGate.pending = '';
     this.generation++;
     this.watchers.clear();
     if (this.game && this.game.phase !== 'over' && this.game.phase !== 'album') this.history(this.game, false);

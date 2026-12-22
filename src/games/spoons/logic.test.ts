@@ -256,7 +256,10 @@ it('strictly parses only canonical wire messages and clamps advisory reaction ti
   expect(readToHost({ t: 'grab', deal: 1, open: true })).toEqual({ t: 'grab', deal: 1, open: true });
   expect(readToHost({ t: 'grab', deal: 1, open: false, dt: -1 })).toEqual({ t: 'grab', deal: 1, open: false, dt: 0 });
   expect(readToHost({ t: 'grab', deal: 1, open: false, dt: 8000 })).toEqual({ t: 'grab', deal: 1, open: false, dt: 7000 });
-  expect(readToHost({ t: 'host', cmd: 'skip' })).toEqual({ t: 'host', cmd: 'skip' });
+  const skip = { t: 'host', cmd: 'skip', id: 'game', at: 1, phase: 'passing' };
+  expect(readToHost(skip)).toEqual(skip);
+  expect(readToHost({ t: 'host', cmd: 'skip' })).toBeNull();
+  expect(readToHost({ ...skip, extra: true })).toBeNull();
   for (const raw of [null, [],
     { t: 'pass', beat: 0, card: '0' },
     { t: 'pass', deal: 0, beat: 0, card: '0' },

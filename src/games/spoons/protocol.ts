@@ -1,10 +1,12 @@
 import { isCard } from '../../lib/cards/deck';
 
-export type HostCmd = 'start' | 'pause' | 'skip' | 'rematch';
+import { readTableControl, type TableControl } from '../../lib/room/table-control';
+
+export type HostCmd = TableControl['cmd'];
 export type PassMsg = { t: 'pass'; deal: number; beat: number; card: string };
 export type GrabMsg = { t: 'grab'; deal: number; open: boolean; dt?: number };
 export type Move = PassMsg | GrabMsg;
-export type ToHost = Move | { t: 'host'; cmd: HostCmd };
+export type ToHost = Move | TableControl;
 
 /** Cards are numeric in the deck kit and canonical decimal strings on the pass wire. */
 export function readCard(raw: unknown): number | null {
@@ -19,10 +21,7 @@ export function readToHost(raw: unknown): ToHost | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const m = raw as Record<string, unknown>;
   const keys = Object.keys(m);
-  if (m.t === 'host' && keys.every((k) => k === 't' || k === 'cmd')) {
-    const cmd = m.cmd;
-    if (cmd === 'start' || cmd === 'pause' || cmd === 'skip' || cmd === 'rematch') return { t: 'host', cmd };
-  }
+  if (m.t === 'host') return readTableControl(m);
   if (m.t === 'pass' && keys.every((k) => k === 't' || k === 'deal' || k === 'beat' || k === 'card')
       && whole(m.deal, 1) && whole(m.beat, 0) && readCard(m.card) !== null) {
     return { t: 'pass', deal: m.deal, beat: m.beat, card: m.card as string };

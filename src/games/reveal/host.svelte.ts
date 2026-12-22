@@ -1,3 +1,4 @@
+import { StartGate } from '../../lib/room/startGate.svelte';
 import { record } from '../../lib/history';
 import { albums } from '../../lib/pictures/albums.svelte';
 import { BUILTIN_DECKS, BUILTIN_PICTURES, builtinItems } from '../../lib/pictures/builtin';
@@ -133,6 +134,7 @@ class Session {
     (pid) => this.kick(pid),
   );
 
+  readonly startGate = new StartGate();
   get online() { return this.link.online; }
   get status() { return this.link.status; }
   get trouble() { return this.link.trouble; }
@@ -299,6 +301,7 @@ class Session {
       g = this.game;
       if (gen !== this.openGen || !g || g.phase !== 'lobby' || g.settings.source !== 'photos') return;
     }
+    if (!this.startGate.allow(L.scoredPlayers(g), this.online)) return;
     const items = itemsFor(g.settings);
     const next = L.prepareStart(g, items);
     const started = L.start(next, items, Date.now(), this.localPid);
@@ -357,6 +360,7 @@ class Session {
   }
 
   close(): void {
+    this.startGate.pending = '';
     this.openGen++;
     this.opening = false;
     const owned = this.game !== null;

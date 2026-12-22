@@ -82,6 +82,9 @@
       {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
     </div>
   </header>
+  {#if !fixed && host.saveFailed}
+    <p class="connection" role="alert">Couldn’t save this game. Keep this screen open or you may lose progress.</p>
+  {/if}
   {#if !fixed && host.status !== 'open'}
     <p class="connection" role="status">{host.trouble || (host.link.elsewhere ? ELSEWHERE : `Opening room ${code}…`)}
       {#if host.trouble}<Button size="sm" variant="secondary" onclick={() => (connection = true)} tip="See how phones connect, or use a backup server">Trouble connecting?</Button>{/if}</p>

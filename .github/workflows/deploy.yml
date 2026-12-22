@@ -31,6 +31,8 @@ jobs:
       - run: npm run build
       - run: npm run check:entry
       - run: npm run check:chunks
+      - run: npx playwright-core install --with-deps --only-shell chromium
+      - run: npm run check:browser
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

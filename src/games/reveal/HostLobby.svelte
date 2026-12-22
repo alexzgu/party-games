@@ -94,7 +94,7 @@
         <Button size="sm" variant="secondary" onclick={() => go('/reveal/albums')}>Photo Albums</Button>
       </div>
     {/if}
-    <StartButton
+    <StartButton gate={host.startGate}
       size="lg"
       players={v.players}
       {online}

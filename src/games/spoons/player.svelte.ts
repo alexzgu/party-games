@@ -1,3 +1,4 @@
+import { tableControl } from '../../lib/room/table-control';
 import type { Card } from '../../lib/cards/deck';
 import { PhoneLink } from '../../lib/room/phone-link.svelte';
 import { LatestMove } from '../../lib/room/latest';
@@ -45,4 +46,7 @@ export const sendGrab = (at: number, deal: number, open: boolean, dt?: number) =
   phone.send(msg);
 };
 
-export const hostCmd = (cmd: HostCmd) => phone.send({ t: 'host', cmd });
+export function hostCmd(cmd: HostCmd): void {
+  const message = tableControl(cmd, phone.view);
+  if (message) phone.send(message);
+}

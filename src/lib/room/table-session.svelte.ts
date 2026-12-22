@@ -1,3 +1,4 @@
+import { StartGate } from './startGate.svelte';
 // Shared host session lifecycle for card-table rooms (Big 2, Go Fish, Texas Hold'em, Spoons, …):
 // HostLink wiring, local seat management & reload persistence, remote spectators with pruning,
 // leader-gated host commands, bot seating, timers, history recording, and optional broadcast coalescing.
@@ -7,6 +8,7 @@ import { seatIn } from './seats';
 import { isSpectatorJoin, leaderPid } from './roles';
 import { joinName } from '../username';
 import { Bots, isBot, type BotView, type Brain } from './bots';
+import type { TableControl, TableTurn } from './table-control';
 import type { Joined } from './seating';
 import type { SavedWithLocal } from './saved';
 
@@ -19,9 +21,8 @@ export interface TableViewOpts {
   online?: ReadonlySet<string>;
 }
 
-export interface TableGame<S> {
+export interface TableGame<S> extends TableTurn {
   code: string;
-  phase: string;
   paused: number | null;
   players: readonly { pid: string; name: string }[];
   kicked: readonly string[];
@@ -40,7 +41,7 @@ export type MoveResult<G> = G | MoveOutcome<G>;
 
 export interface TableStore<G, S> {
   loadRoom(): SavedWithLocal<G>;
-  saveGame(g: G | null, room: string, localPid: string | null): unknown;
+  saveGame(g: G | null, room: string, localPid: string | null): boolean;
   loadSettings(): S;
   saveSettings(s: S): void;
 }
@@ -69,7 +70,7 @@ export interface TableSessionConfig<G extends TableGame<S>, S, V extends BotView
   store: TableStore<G, S>;
   logic: TableLogic<G, S>;
   view(g: G, now: number, pid: string | undefined, opts: TableViewOpts): V;
-  readToHost(raw: unknown): M | HostMsg | null;
+  readToHost(raw: unknown): M | TableControl | null;
   applyMove(g: G, pid: string, msg: M, now: number): MoveResult<G>;
   history?(g: G, finished: boolean): void;
   /** Coalesce bursts of broadcasts onto the microtask queue (default false for synchronous delivery). */
@@ -93,6 +94,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
   localPid = $state<string | null>(null);
   localView = $state.raw<V | null>(null);
   localRefusals = $state(0);
+  saveFailed = $state(false);
   /** Remote spectator connection pids (receive table view only, never take a player seat). */
   spectators = $state.raw<ReadonlySet<string>>(new Set());
 
@@ -185,6 +187,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
     );
   }
 
+  readonly startGate = new StartGate();
   get online() { return this.link.online; }
   get status() { return this.link.status; }
   get trouble() { return this.link.trouble; }
@@ -212,7 +215,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
       const player = this.game.players.find((p) => p.pid === savedLocalPid);
       if (player) this.seatLocal(player.pid, player.name);
     }
-    this.cfg.store.saveGame(this.game, this.link.room, this.localPid);
+    this.save();
     this.bots.open();
     this.timer = setInterval(() => this.tick(), this.cfg.tickMs ?? 250);
   }
@@ -227,6 +230,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
   }
 
   protected seatLocal(pid: string, name: string): string | null {
+    if (isSpectatorJoin(name)) return 'Choose a player name to join.';
     const res = this.link.seat(pid, name, {
       deliver: (m) => {
         if (this.localPid !== pid) return;
@@ -237,7 +241,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
     if ('error' in res) return res.error;
     this.localPid = res.pid;
     this.lastLocalPid = res.pid;
-    this.cfg.store.saveGame(this.game, this.link.room, this.localPid);
+    this.save();
     this.broadcast();
     return null;
   }
@@ -250,7 +254,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
     this.localPid = null;
     this.localView = null;
     this.link.act(pid, { t: 'leave' });
-    this.cfg.store.saveGame(this.game, this.link.room, this.localPid);
+    this.save();
     this.broadcast();
   }
 
@@ -299,10 +303,11 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
     if (!m || !g) return;
     if (m.t === 'host') {
       if (leaderPid(g.players, g.kicked, undefined, this.online) !== pid) return;
-      const cmd = (m as HostMsg).cmd;
+      const control = m as TableControl;
+      const { cmd } = control;
       if (cmd === 'start') this.start();
       else if (cmd === 'pause') this.pause();
-      else if (cmd === 'skip') this.skip();
+      else if (cmd === 'skip' && control.id === g.id && control.at === g.at && control.phase === g.phase) this.skip();
       else if (cmd === 'rematch' && g.phase === 'over') this.rematch();
       return;
     }
@@ -317,11 +322,15 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
     }
   }
 
+  private save(): void {
+    this.saveFailed = !this.cfg.store.saveGame(this.game, this.link.room, this.localPid);
+  }
+
   protected commit(next: G): void {
     if (next === this.game) return;
     const finished = next.phase === 'over' && this.game?.phase !== 'over';
     this.game = next;
-    this.cfg.store.saveGame(next, this.link.room, this.localPid);
+    this.save();
     if (finished) this.cfg.history?.(next, true);
     this.broadcast();
   }
@@ -335,6 +344,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
   start(): void {
     const g = this.game;
     if (!g || !this.cfg.logic.canStart(g)) return;
+    if (!this.startGate.allow(g.players.filter(p => !g.kicked.includes(p.pid)), this.online)) return;
     this.commit(this.cfg.logic.start(g, Date.now()));
   }
 
@@ -381,6 +391,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
   }
 
   close(): void {
+    this.startGate.pending = '';
     this.openGen++;
     const hadGame = this.game !== null;
     if (this.game && this.game.phase !== 'over' && this.game.phase !== 'lobby') {
@@ -399,6 +410,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
     this.sentOnline = undefined;
     this.broadcastQueued = false;
     this.spectators = new Set();
+    this.saveFailed = false;
     if (hadGame) this.cfg.store.saveGame(null, '', null);
   }
 }

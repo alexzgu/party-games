@@ -39,11 +39,19 @@ export function blurActiveInput(): void {
   }
 }
 
+// replaceState never fires hashchange. Notify after both kinds of navigation.
+const listeners = new Set<() => void>();
+export function onRouteChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 function syncRoute(): void {
   const next = parse();
   if (next.path !== route.path) blurActiveInput();
   route.path = next.path;
   route.params = next.params;
+  for (const listener of listeners) listener();
 }
 
 function sync(): void {

@@ -58,7 +58,7 @@
       <span>{rules}</span>
       <Button size="sm" variant="secondary" onclick={() => go('/fish/settings')} tip="Pick the time for each turn">Settings</Button>
     </div>
-    <StartButton size="lg" players={v.players} {online} disabled={need > 0} onstart={() => { if (!demo) host.start(); }}>
+    <StartButton gate={host.startGate} size="lg" players={v.players} {online} disabled={need > 0} onstart={() => { if (!demo) host.start(); }}>
       {need ? `Need ${need} more ${need === 1 ? 'player' : 'players'}` : `Deal for ${v.players.length} players`}
     </StartButton>
     <ConnectionLink onchange={onrebroker} />

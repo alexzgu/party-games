@@ -146,3 +146,13 @@ it('excludes removed, left and house seats and guards rematch across generations
   cmd('c', 'rematch');
   expect(state()).toMatchObject({ phase: 'lobby', at: 51 });
 });
+
+it('asks on the shared screen when a phone leader starts with an away seat', () => {
+  for (const pid of ['a', 'b', 'c', 'd']) join(pid);
+  host.link.online = new Set(['b', 'c', 'd']);
+  cmd('b', 'start');
+  expect(state().phase).toBe('lobby');
+  expect(host.startGate.pending).toBeTruthy();
+  host.startGate.confirm(host.startGate.pending, () => host.start());
+  expect(state().round?.players).toContain('a');
+});

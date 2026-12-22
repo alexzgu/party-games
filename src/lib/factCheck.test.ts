@@ -422,6 +422,24 @@ describe('web_verify (runWebVerify, parseWebFactLine)', () => {
     ]);
   });
 
+  it('waits for late citations and keeps unsupported confirmations flagged for review', async () => {
+    responder = (_c, _i, onLine, onSource) => {
+      onLine('1 | ok | none | Confirmed.');
+      onLine('2 | ok | https://unseen.example.org/ | Confirmed.');
+      onLine('3 | ok | https://example.org/mercury | Confirmed.');
+      onLine('4 | wrong | https://example.org/mercury | Check Mercury.');
+      onSource(SRC);
+    };
+    const verdicts: string[] = [];
+    const out = await runWebVerify({ ...base, flags: [flag(0), flag(1), flag(2), flag(3)], onVerdict: r => verdicts.push(r.verdict) });
+    expect(verdicts).toEqual(['stale', 'stale', 'ok', 'wrong']);
+    expect(out).toEqual([
+      { index: 3, status: 'wrong', basis: 'web', reason: 'Check Mercury.', source: SRC },
+      { index: 0, status: 'stale', basis: 'web', reason: expect.stringMatching(/no matching/i) },
+      { index: 1, status: 'stale', basis: 'web', reason: expect.stringMatching(/no matching/i) },
+    ]);
+  });
+
   it('throws when a batch is cut short before any verdict', async () => {
     responder = () => 'cut';
     await expect(runWebVerify({ ...base, flags: [flag(0)] })).rejects.toThrow(/cut short/i);

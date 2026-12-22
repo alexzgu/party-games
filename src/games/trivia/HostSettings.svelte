@@ -40,7 +40,7 @@
 
 <Screen fill title="Room settings" {onback}>
   <PackList game="trivia" entries={packs.map(packEntry)} bind:selected title="Question packs" noun="questions" placeholder="Search packs and questions"
-    makeHint="Paste questions or ask the wizard" keepOnImport {onedit} {onmake} onimported={() => (packs = triviaPacks())}>
+    makeHint="New and imported packs join your current picks" keepOnImport {onedit} {onmake} onimported={() => (packs = triviaPacks())}>
     {#snippet notice()}
       {#if locked}<p class="note">A game is running: these apply to the next one.</p>{/if}
       {#if selected.length && questions < count}<p class="note">{questions} {questions === 1 ? 'question' : 'questions'} picked: a game will have {questions}.</p>{/if}

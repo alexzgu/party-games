@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radioKeys } from '../lib/radioKeys';
   import { untrack, type Snippet } from 'svelte';
   import { SORTS, loadPrefs, savePrefs, type SortKey } from '../lib/listing';
 
@@ -68,19 +69,19 @@
   </div>
 
   {#if searching}
-    <label class="search fade-in">
-      <input bind:this={input} type="search" bind:value={query} {placeholder} enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    <div class="search fade-in">
+      <input bind:this={input} type="search" aria-label={placeholder} bind:value={query} {placeholder} enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" />
       {#if query}
         {#if shown !== undefined && total !== undefined}<span class="count">{shown} of {total}</span>{/if}
         <button class="clear" aria-label="Clear search" onclick={() => { query = ''; input?.focus(); }}>✕</button>
       {/if}
-    </label>
+    </div>
   {/if}
 
   {#if sorting}
     <div class="sorts fade-in" role="radiogroup" aria-label="Sort by">
       {#each SORTS.filter((s) => packHistory || s.value !== 'notPlayed') as s (s.value)}
-        <button role="radio" aria-checked={sort === s.value} class:on={sort === s.value} onclick={() => pick(s.value)} data-tip={s.value === 'suggested' ? 'The order this list comes in' : undefined}>{s.label}</button>
+        <button type="button" role="radio" tabindex={sort === s.value ? 0 : -1} onkeydown={radioKeys} aria-checked={sort === s.value} class:on={sort === s.value} onclick={() => pick(s.value)} data-tip={s.value === 'suggested' ? 'The order this list comes in' : undefined}>{s.label}</button>
       {/each}
     </div>
   {/if}
@@ -100,7 +101,7 @@
     background: var(--bg-sunk); border: 1.5px solid var(--line); border-radius: var(--r-pill);
   }
   .search:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
-  .search input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: max(16px, 1rem); }
+  .search input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; color: var(--text); font: inherit; font-size: max(16px, 1rem); }
   .search input::-webkit-search-cancel-button { display: none; }
   .count { flex: none; font-size: 0.8rem; color: var(--text-faint); }
   .clear { position: relative; flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; display: grid; place-items: center; color: var(--text-dim); background: var(--overlay); font-size: 0.8rem; }

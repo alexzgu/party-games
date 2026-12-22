@@ -96,7 +96,7 @@
             {:else}
               In Chrome, tap the <b>⋮</b> menu then <b>Add to Home screen</b> (or <b>Install app</b>).
             {/if}
-            It keeps working with no signal once opened.
+            Once the app finishes downloading, you can play on one phone offline. Rooms, Community and AI pack creation need an internet connection.
           </p>
         {/if}
       </div>

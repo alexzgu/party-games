@@ -6,7 +6,7 @@
   import Rules from './Rules.svelte';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
   import { back } from '../../lib/router.svelte';
-  import { SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
+  import { isSpectatorJoin, SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
   import { phone } from './player.svelte';
   import { CODE_LENGTH, cleanCode } from '../../lib/room/code';
   import { NAME_MAX, cleanName } from './logic';
@@ -22,7 +22,8 @@
   // The phone's username, or after a refused join what was typed for it, so it can be fixed.
   let name = $state(joinName(NAME_MAX, stopped && startName !== SPECTATOR_JOIN_NAME ? startName : ''));
   let nameInput = $state<HTMLInputElement>();
-  const ready = $derived(code.length === CODE_LENGTH && cleanName(name) !== '');
+  const reserved = $derived(isSpectatorJoin(name));
+  const ready = $derived(!reserved && code.length === CODE_LENGTH && cleanName(name) !== '');
 
   $effect(() => { if (code.length === CODE_LENGTH && !name) nameInput?.focus(); });
 
@@ -48,6 +49,7 @@
       <input bind:this={nameInput} type="text" bind:value={name} maxlength={NAME_MAX} placeholder="Name on the big screen"
         autocomplete="nickname" autocapitalize="words" enterkeyhint="go" aria-label="Your name" />
     </label>
+    {#if reserved}<p role="status">👀 is for spectators. Choose another name to play.</p>{/if}
     <p class="faint hint">The code is on the host screen. Scanning its QR code fills it in.</p>
   </form>
   <ConnectionLink />

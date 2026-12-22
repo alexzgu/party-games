@@ -67,7 +67,7 @@ input[type='text'], input[type='password'], input[type='number'], textarea, sele
   font-size: max(16px, 1rem);
 }
 textarea { min-height: 96px; resize: vertical; }
-input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
+input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

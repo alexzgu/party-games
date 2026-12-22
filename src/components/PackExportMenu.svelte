@@ -7,13 +7,14 @@
   import type { PackTransferGameId } from '../lib/packTypes';
   import type { TransferPack } from '../lib/packfile';
   import { countTransferItems, exportFileName, formatPackExport, type PackExportFormat } from '../lib/packTransfer';
+  import { exportWarning } from '../lib/packExport';
   import { downloadFile } from '../lib/share';
 
   let { game, packs, packId, onclose }: { game: PackTransferGameId; packs: TransferPack[]; /** Names a one-pack file. */ packId?: string; onclose: () => void } = $props();
 
   // Chrome on Android shares text/plain and text/csv files but not JSON or Markdown ones.
   const FORMATS: { id: PackExportFormat; label: string; hint: string; shareType: string }[] = [
-    { id: 'json', label: '📦 JSON pack file', hint: 'Imports back into the app on any phone', shareType: 'text/plain' },
+    { id: 'json', label: '📦 JSON pack file', hint: 'Keeps all pack details for import', shareType: 'text/plain' },
     { id: 'csv', label: '📊 CSV spreadsheet', hint: 'Opens in Sheets, Excel or Numbers', shareType: 'text/csv' },
     { id: 'text', label: '📝 Markdown / text', hint: 'Readable list to paste anywhere', shareType: 'text/plain' },
   ];
@@ -25,6 +26,7 @@
   const exported = $derived(formatPackExport(game, packs, format));
   const text = $derived(exported.text);
   const file = $derived(new File([text], exportFileName(game, format, packId, false), { type: exported.mime }));
+  const warning = $derived(exportWarning(packs.length, file.size));
   const shareFile = $derived(new File([text], exportFileName(game, format, packId, true), { type: kind.shareType }));
   const canSend = $derived(typeof navigator !== 'undefined' && !!navigator.canShare?.({ files: [shareFile] }));
   const items = $derived(packs.reduce((n, p) => n + countTransferItems(game, p), 0));
@@ -61,6 +63,7 @@
   <p class="meta">{file.name}</p>
   <textarea readonly rows="6" value={text} aria-label="Exported text" onfocus={(e) => e.currentTarget.select()}></textarea>
   {#snippet footer()}
+    {#if warning}<p class="status failed" role="alert">{warning}</p>{/if}
     <p class="status" class:failed role="status">{status}</p>
     <div class="acts">
       <Button size="sm" onclick={download}>⬇️ Download</Button>

@@ -21,6 +21,7 @@ export type Seat = {
 };
 
 export type View = {
+  id: string;
   phase: L.Phase; at: number; left: number | null; total: number; paused: boolean;
   /** The deal in play and how many the game has. */
   deal: number; deals: number;
@@ -65,6 +66,7 @@ function table(g: L.Game): L.Player[] {
 
 export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: boolean; spectators?: number; online?: ReadonlySet<string> }): View {
   const v: View = {
+    id: g.id,
     phase: g.phase, at: g.at, left: L.left(g, now), paused: g.paused !== null,
     total: g.phase === 'turn' ? g.settings.seconds * 1000 : g.phase === 'result' ? L.RESULT_MS : 0,
     deal: g.deal, deals: g.settings.deals, scored: g.scored, players: table(g).map((p) => seat(g, p)), log: g.log,

@@ -59,6 +59,9 @@ it('passes command authority between connected humans', () => {
   for (const pid of ['a', bot, 'watch']) command(pid, 'start');
   expect(game().phase).toBe('lobby');
   command('b', 'start');
+  expect(game().phase).toBe('lobby');
+  expect(host.startGate.pending).toBeTruthy();
+  host.startGate.confirm(host.startGate.pending, () => host.start());
   expect(game().phase).toBe('write');
   connect('a');
   expect(view('b').hostPid).toBe('a');

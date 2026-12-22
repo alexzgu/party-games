@@ -32,8 +32,9 @@
     selected = selected.includes(id) ? selected.filter((p) => p !== id) : [...selected, id];
   }
 
-  function imported() {
+  function imported(ids: string[]) {
     packs = allSaladPacks();
+    if (ids.length) selected = ids;
     query = '';
   }
 
@@ -73,7 +74,7 @@
     </div>
   </section>
   <p class="muted">{selected.length ? content.pool.length : 0} secrets selected</p>
-  {#if selected.length && content.ask}<p class="muted">{content.ask.short} Start will ask: {question(content.ask)}</p>{/if}
+  {#if selected.length && content.ask}<p class="muted">{content.ask.short} {#if host.agreed === content.ask.key}Lending approved for this room.{:else}Start will ask: {question(content.ask)}{/if}</p>{/if}
   {#snippet actions()}
     <Button size="lg" disabled={!selected.length} onclick={done}>{selected.length ? 'Done' : 'Pick packs'}</Button>
   {/snippet}

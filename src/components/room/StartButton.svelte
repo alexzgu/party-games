@@ -4,10 +4,14 @@
   import Popup from '../Popup.svelte';
   import { unlockAudio } from '../../lib/sound';
 
+  import { rosterKey, type StartGate } from '../../lib/room/startGate.svelte';
+
   // Host lobby: Start, which asks first while any player's phone is disconnected (they are dealt
   // in like the others, so the game would wait for them). Once too few are left to start
   // (`disabled`), the question closes.
-  let { players, online, disabled, size, onstart, children }: {
+  let { gate, confirmOnly = false, players, online, disabled, size, onstart, children }: {
+    gate: StartGate;
+    confirmOnly?: boolean;
     /** Everyone who would be in the game. */
     players: readonly { pid: string; name: string }[];
     /** Who is connected; none given (demo screens): everyone. */
@@ -19,26 +23,28 @@
   } = $props();
 
   const away = $derived(online ? players.filter((p) => !online.has(p.pid)) : []);
-  let asking = $state(false);
-  const ask = $derived(away.length > 0 && !disabled);
-  $effect(() => { if (!ask) asking = false; }); // asked anew next time
+  const key = $derived(disabled ? '' : rosterKey(players, online));
+  function cancel() { gate.pending = ''; }
+  $effect(() => { if (gate.pending && gate.pending !== key) cancel(); });
+  $effect(() => () => cancel());
 
   function start() {
-    asking = false;
     if (disabled) return;
     unlockAudio();
     onstart();
   }
 </script>
 
-<Button {size} {disabled} onclick={() => { if (away.length) asking = true; else start(); }}>{@render children()}</Button>
+{#if !confirmOnly}
+  <Button {size} {disabled} onclick={start}>{@render children()}</Button>
+{/if}
 
-{#if asking && ask}
-  <Popup title="{away.length} {away.length === 1 ? 'phone is' : 'phones are'} disconnected. Start anyway?" onclose={() => (asking = false)}>
+{#if key && gate.pending === key}
+  <Popup title="{away.length} {away.length === 1 ? 'phone is' : 'phones are'} disconnected. Start anyway?" onclose={cancel}>
     <div class="ask">
       <p>Not connected: <b>{away.map((p) => p.name).join(', ')}</b>. They can rejoin with the same code.</p>
-      <Button onclick={start}>Start anyway</Button>
-      <Button variant="secondary" onclick={() => (asking = false)}>Wait</Button>
+      <Button onclick={() => gate.confirm(key, start)}>Start anyway</Button>
+      <Button variant="secondary" onclick={cancel}>Wait</Button>
     </div>
   </Popup>
 {/if}

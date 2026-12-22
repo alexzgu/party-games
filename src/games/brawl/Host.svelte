@@ -106,7 +106,7 @@
             <p role="status">{host.trouble} <Button size="sm" variant="secondary" onclick={() => (connection = true)} tip="See how phones connect, or use a backup server">Trouble connecting?</Button></p>
           {/if}
           <div class="controls">
-            <StartButton players={v.players} online={fixed ? undefined : host.online} disabled={fixed ? v.players.length < 3 : !game || !canStart(game) || !!titles?.problem} onstart={() => { if (!fixed) host.start(); }}>
+            <StartButton gate={host.startGate} players={v.players} online={fixed ? undefined : host.online} disabled={fixed ? v.players.length < 3 : !game || !canStart(game) || !!titles?.problem} onstart={() => { if (!fixed) host.start(); }}>
               {need ? `Need ${need} more ${need === 1 ? 'player' : 'players'}` : titles?.problem ? `${titles.problem}: pick packs in Settings` : `Start with ${v.players.length} players`}
             </StartButton>
             <Button variant="secondary" onclick={() => go('/brawl/settings')} tip="Pick the packs and the drawing time">Settings</Button>

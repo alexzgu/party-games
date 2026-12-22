@@ -371,6 +371,9 @@ describe('Smarty Pants remote roles', () => {
 
     oldest.close();
     younger.cmd('start'); // The old UI view does not delay host-side succession.
+    expect(host.game!.phase).toBe('lobby');
+    expect(host.startGate.pending).toBeTruthy();
+    host.startGate.confirm(host.startGate.pending, () => host.controlHere('start'));
     expect(host.game!.phase).toBe('category');
     expect(younger.view().hostPid).toBe('younger');
     expect(host.game!.questions.map((q) => q.question)).toEqual(['How many sides does a hexagon have?']);

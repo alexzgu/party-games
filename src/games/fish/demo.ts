@@ -30,7 +30,7 @@ const shown: Record<string, Event[]> = {
 };
 
 export function demo(key: string, phone: boolean): View {
-  const base = { at: 3, paused: key === 'paused', pool: 18, log: before(short) };
+  const base = { id: 'demo', at: 3, paused: key === 'paused', pool: 18, log: before(short) };
   if (key === 'lobby' || key === 'wait') return { ...base, phase: 'lobby', left: null, total: 0, players: short.map((p) => ({ ...p, cards: 0, books: [] })), pool: 0, log: [] };
   if (key === 'over') {
     const players = [...short].sort((x, y) => y.books.length - x.books.length).map((p, i) => ({ ...p, cards: 0, books: [[11, 2, 6, 8, 1], [4, 9, 13, 5], [3, 10], [12, 7]][i] }));

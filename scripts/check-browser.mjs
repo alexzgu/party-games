@@ -1,0 +1,124 @@
+// Exercise the built PWA against a disposable origin. Never change the deployment artifact.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+
+const worker = await readFile('dist/sw.js', 'utf8');
+let version = 1;
+const server = await preview({
+  configFile: false,
+  preview: { host: '127.0.0.1', port: 0 },
+  plugins: [{
+    name: 'simulate-release',
+    configurePreviewServer(server) {
+      server.middlewares.use('/sw.js', (_req, res) => {
+        res.setHeader('Content-Type', 'text/javascript');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(worker + '\n// release ' + version);
+      });
+    },
+  }],
+});
+const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
+let browser;
+try {
+  browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(12_000);
+  await page.context().route('https://**', route => route.abort());
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const button = name => page.getByRole('button', { name, exact: true });
+  await page.goto(origin + '/#/forehead');
+  await button('Games').waitFor();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  // A direct launch with a controller should pick up a new worker without
+  // replacing the document during play. Back uses replaceState on this route.
+  await page.reload();
+  await button('Games').waitFor();
+  await page.waitForFunction(() => performance.getEntriesByType('resource').some(r => r.name.includes('workbox-window')));
+  await page.evaluate(() => { window.playing = true; });
+  version++;
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    const old = navigator.serviceWorker.controller;
+    await reg.update();
+    window.previousWorker = old;
+  });
+  await page.waitForFunction(() => window.previousWorker &&
+    navigator.serviceWorker.controller !== window.previousWorker &&
+    navigator.serviceWorker.controller?.state === 'activated');
+  assert.equal(await page.evaluate(() => window.playing), true);
+  const entranceDone = () => page.waitForFunction(() => !document.getAnimations().some(a =>
+    a.animationName === 'fade-in' && a.playState === 'running'));
+  await entranceDone();
+  await button('Games').click();
+  await page.waitForFunction(() => location.hash === '#/games' && !window.playing);
+  await button('Back to the main menu').waitFor();
+  console.log('Updated on direct-launch Back to Games.');
+
+  await server.close();
+  await page.context().setOffline(true);
+  await page.reload();
+  await button('Back to the main menu').waitFor();
+  await page.evaluate(() => { location.hash = '/forehead'; });
+  await button('More pack actions').waitFor();
+  await entranceDone();
+  const community = button('Community packs');
+  // Button ignores taps for 400 ms after mounting to prevent double taps.
+  await page.waitForTimeout(450);
+  await community.click();
+  const dialog = page.getByRole('dialog', { name: 'Community packs' });
+  await dialog.waitFor();
+  assert.equal(await dialog.locator('main').count(), 0);
+  await page.keyboard.press('Tab');
+  assert.equal(await dialog.evaluate(d => d.contains(document.activeElement)), true);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal(await community.evaluate(b => document.activeElement === b), true);
+  await button('More pack actions').click();
+  await page.getByRole('menuitem', { name: /Import packs/ }).click();
+  await page.getByRole('button', { name: /Paste text/ }).click();
+  const input = page.getByLabel('Text to import');
+  await input.fill('partybox_version,game,pack_id,pack_name,blurb,private,emoji,word\r\n1,forehead,mix,Mix,A | B,true,X,Pie\r\n');
+  const draft = page.locator('.draft');
+  await draft.waitFor();
+  assert.equal(await draft.getByLabel('Pack name').inputValue(), 'Mix');
+  assert.equal(await draft.getByRole('checkbox').isChecked(), true);
+  assert.equal(await draft.locator('li').first().innerText(), 'Pie');
+  await input.fill('');
+  assert.equal(await draft.count(), 0);
+  assert.equal(await page.getByRole('button', { name: /^Save .*packs/ }).isDisabled(), true);
+  console.log('Reloaded offline with the origin stopped. Private CSV and draft invalidation passed.');
+
+  // Simulate restoring a lobby whose remote seat hasn't returned. Two local
+  // bots let us exercise the real shared-screen controls without matchmaking.
+  await page.evaluate(() => { location.hash = '/salad/host?peer=127.0.0.1:9127'; });
+  const bot = page.getByRole('button', { name: /Add bot/ });
+  await bot.waitFor();
+  await page.waitForTimeout(450);
+  await bot.click();
+  await bot.click();
+  await button('Start with 2 players').waitFor();
+  await page.evaluate(() => {
+    const room = JSON.parse(localStorage.getItem('hr:salad:host'));
+    room.players.push({ pid: 'absent', name: 'Riley', seat: 2, score: 0, roundPoints: 0, kicked: false });
+    localStorage.setItem('hr:salad:host', JSON.stringify(room));
+  });
+  await page.reload();
+  const start = button('Start with 3 players');
+  await start.waitFor();
+  await page.waitForTimeout(450);
+  await start.click();
+  await button('Start anyway').waitFor();
+  assert.match(await page.locator('body').innerText(), /Not connected: Riley/);
+  await page.waitForTimeout(450);
+  await button('Start anyway').click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('hr:salad:host')).phase === 'pick');
+  assert.deepEqual(errors, []);
+  console.log('Restored a lobby and confirmed a disconnected player before starting.');
+} finally {
+  await browser?.close();
+  if (server.httpServer.listening) await server.close();
+}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LINK_TIMEOUT } from './net';
+import { BROKER_TROUBLE, LINK_TIMEOUT } from './net';
 import { PhoneLink, type BaseView } from './phone-link.svelte';
 
 type Handlers = Record<string, (x?: unknown) => void>;
@@ -104,6 +104,7 @@ describe('PhoneLink handshake watchdog', () => {
     // ...then the watchdog notices and closes the stalled link.
     await vi.advanceTimersByTimeAsync(WATCHDOG_MS * 2);
     expect(first.closed).toBe(true);
+    expect(phone.trouble).toMatch(/host stopped responding/i);
     expect(phone.link).toBe('joining'); // still trying, not stopped
 
     // Normal reconnect backoff dials again, and this time the host answers.
@@ -191,5 +192,59 @@ describe('PhoneLink handshake watchdog', () => {
     expect(phone.link).toBe('joining');
     await vi.advanceTimersByTimeAsync(1000);
     expect(peer.dials).toHaveLength(2);
+  });
+});
+
+describe('PhoneLink retry messages', () => {
+  it('reports an unknown code immediately on a new join', () => {
+    const { phone, peer } = joining();
+    peer.on_.error({ type: 'peer-unavailable' });
+    expect(phone.link).toBe('stopped');
+    expect(phone.stopped).toContain('No game with code ABCD');
+  });
+
+  it('stops after 15 missing-host replies, keeping the seat available for a manual rejoin', async () => {
+    const { phone, peer } = joining();
+    const first = peer.dials[0];
+    first.up();
+    first.say({ t: 'welcome', pid: phone.me!.pid });
+    first.close();
+    await vi.advanceTimersByTimeAsync(1000);
+    for (let i = 1; i <= 14; i++) {
+      peer.on_.error({ type: 'peer-unavailable' });
+      expect(phone.link).toBe('lost');
+      expect(phone.trouble).toContain('host screen');
+      await vi.advanceTimersByTimeAsync(Math.min(8000, 1000 * 2 ** i));
+      expect(peer.dials).toHaveLength(i + 2);
+    }
+    peer.on_.error({ type: 'peer-unavailable' });
+    expect(phone.link).toBe('stopped');
+    expect(phone.stopped).toContain('game may have ended');
+    expect(phone.me?.code).toBe('ABCD');
+    expect(phone.trouble).toBe('');
+  });
+
+  it('keeps retrying broker errors and dial timeouts beyond two minutes, then clears the message', async () => {
+    const { phone, peer } = joining();
+    const first = peer.dials[0];
+    first.up();
+    first.say({ t: 'welcome', pid: phone.me!.pid });
+    first.close();
+    await vi.advanceTimersByTimeAsync(1000);
+    for (let i = 1; i <= 17; i++) {
+      peer.on_.error({ type: 'network' });
+      expect(phone.trouble).toBe(BROKER_TROUBLE);
+      await vi.advanceTimersByTimeAsync(Math.min(8000, 1000 * 2 ** i));
+      expect(peer.dials).toHaveLength(i + 2);
+    }
+    await vi.advanceTimersByTimeAsync(16 * (DIAL_TIMEOUT + 8000) + DIAL_TIMEOUT);
+    expect(phone.link).toBe('lost');
+    expect(phone.trouble).toContain('host timed out');
+    await vi.advanceTimersByTimeAsync(8000);
+    const last = peer.dials.at(-1)!;
+    last.up();
+    last.say({ t: 'welcome', pid: phone.me!.pid });
+    expect(phone.link).toBe('live');
+    expect(phone.trouble).toBe('');
   });
 });

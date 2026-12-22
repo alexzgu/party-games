@@ -35,7 +35,7 @@ const DIAL_TIMEOUT = 10000;
 export const ELSEWHERE = 'This game is open in another tab.';
 /** Shown when the host gave this seat to another phone. */
 export const MOVED = 'This seat moved to another phone.';
-/** Consecutive "no such room" answers (about two minutes of retries) before a phone stops looking. */
+/** "No such room" answers since the last welcome. Other failures do not spend this allowance. */
 const GIVE_UP_AFTER = 15;
 /** How long a leaving phone keeps its link open, so its goodbye reaches the host. */
 const LEAVE_GRACE = 400;
@@ -166,6 +166,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
   /** Stops trying; the old link and peer close now, or after `grace` ms so a last message gets out. */
   private halt(why: string, grace = 0): void {
     this.stopped = why;
+    this.trouble = '';
     this.sign = null;
     this.ticket = '';
     this.link = 'stopped';
@@ -212,6 +213,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
 
   private fresh(): void {
     this.peer?.destroy();
+    if (!this.trouble) this.trouble = 'Connecting to the online service…';
     const peer = makePeer(null, currentBroker());
     this.peer = peer;
     peer.on('open', () => {
@@ -219,7 +221,11 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
       this.trouble = '';
       this.dial();
     });
-    peer.on('disconnected', () => { if (this.peer === peer && this.link !== 'live') this.later(); });
+    peer.on('disconnected', () => {
+      if (this.peer !== peer || this.link === 'live') return;
+      this.trouble = BROKER_TROUBLE;
+      this.later();
+    });
     peer.on('error', (err) => {
       if (this.peer !== peer) return;
       const kind = classify(err);
@@ -235,7 +241,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
           this.halt("Can't find the host screen any more. The game may have ended.");
           return;
         }
-        this.trouble = 'Waiting for the host screen…';
+        this.trouble = 'Waiting for the host screen to come back online…';
       }
       this.later();
     });
@@ -251,7 +257,9 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
     this.parts = new Assembler();
     this.enrolled = false;
     this.sign = null;
-    const timeout = setTimeout(() => { if (this.conn === conn && !conn.open) this.lose(conn); }, DIAL_TIMEOUT);
+    const timeout = setTimeout(() => {
+      if (this.conn === conn && !conn.open) this.lose(conn, 'Connection to the host timed out. Retrying…');
+    }, DIAL_TIMEOUT);
     conn.on('open', () => {
       clearTimeout(timeout);
       if (this.conn !== conn || !this.me) return;
@@ -268,8 +276,9 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
     conn.on('error', () => this.lose(conn));
   }
 
-  private lose(conn: DataConnection): void {
+  private lose(conn: DataConnection, reason?: string): void {
     if (this.conn !== conn) return;
+    this.trouble = reason || this.trouble || 'Connection to the host dropped. Retrying…';
     this.conn = null;
     this.sign = null;
     conn.close();
@@ -300,7 +309,9 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
     const conn = this.conn;
     if (!conn) return;
     const handshake = (this.link === 'joining' || this.link === 'lost') && conn.open;
-    if ((this.link === 'live' || this.sign || handshake) && Date.now() - this.heard > LINK_TIMEOUT) this.lose(conn);
+    if ((this.link === 'live' || this.sign || handshake) && Date.now() - this.heard > LINK_TIMEOUT) {
+      this.lose(conn, 'The host stopped responding. Retrying…');
+    }
   }
 
   /**

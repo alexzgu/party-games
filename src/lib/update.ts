@@ -4,7 +4,7 @@
 // Games page's category editor) holds an update back while it is open (`holdUpdates`).
 import { registerSW } from 'virtual:pwa-register';
 import { withRefreshDeadline } from './refreshDeadline';
-import { route } from './router.svelte';
+import { onRouteChange, route } from './router.svelte';
 
 const CHECK_EVERY_MS = 60_000;
 const CHUNK_RELOAD_KEY = 'hr:chunkReloadAt';
@@ -38,7 +38,9 @@ export function onMenu(path: string): boolean {
 }
 
 function reloadIfIdle(): void {
-  if (pending && !holds && onMenu(route.path)) location.reload();
+  if (!pending || holds || !onMenu(route.path)) return;
+  pending = false;
+  location.reload();
 }
 
 /** Holds a waiting update back until the returned release is called (later calls do nothing). */
@@ -134,7 +136,7 @@ export function startUpdates(): void {
       if (reg) setInterval(() => { if (navigator.onLine) void reg.update().catch(() => {}); }, CHECK_EVERY_MS);
     },
   });
-  addEventListener('hashchange', reloadIfIdle);
+  onRouteChange(reloadIfIdle);
   addEventListener('vite:preloadError', (e) => {
     if (navigator.onLine && reloadForChunk()) (e as Event).preventDefault?.();
   });

@@ -271,7 +271,7 @@
 
 <div class="community" bind:this={wrap}>
 {#if openId}
-  <Screen title={names[0] ?? open?.name ?? 'Community pack'} onback={closePreview} backLabel="Back to the Community packs">
+  <Screen embedded={!stay} title={names[0] ?? open?.name ?? 'Community pack'} onback={closePreview} backLabel="Back to the Community packs">
     {#if open}
       <div class="about">
         {#if open.blurb}<p class="blurb">{open.blurb}</p>{/if}
@@ -309,7 +309,7 @@
     {/snippet}
   </Screen>
 {:else}
-  <Screen fill keep="community-screen" title="Community" onback={onclose} backLabel={closeLabel} actions={note ? added : undefined}>
+  <Screen embedded={!stay} fill keep="community-screen" title="Community" onback={onclose} backLabel={closeLabel} actions={note ? added : undefined}>
     <PinnedPanel kind="community" label="community-h" foldId="community-tools" foldName="filters"
       foldNote={narrowed ? 'filters on' : ''} keep="community-list" notice={pinned}>
       {#snippet top()}

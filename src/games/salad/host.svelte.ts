@@ -1,5 +1,6 @@
+import { StartGate } from '../../lib/room/startGate.svelte';
 import { allSaladPacks } from '../../lib/packs/salad';
-import { ask, count, lenders, pickedOr } from '../../lib/lend';
+import { ask, consent, count, lenders, pickedOr, stillAsked } from '../../lib/lend';
 import type { SaladPack } from '../../lib/packTypes';
 import { record } from '../../lib/history';
 import { HostLink } from '../../lib/room/host-link.svelte';
@@ -57,6 +58,7 @@ function recordGame(g: HostedGame, finished: boolean) {
 class HostSession {
   game = $state.raw<HostedGame | null>(null);
   asked = $state('');
+  agreed = $state('');
   now = $state(Date.now());
   private spectators = new Set<string>();
   private sentOnline?: ReadonlySet<string>;
@@ -94,12 +96,13 @@ class HostSession {
   });
 
   /** Bots among the game's players; one that cannot be seated again leaves the game. */
-  private bots = new Bots(this.link, saladBrain, () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: p.kicked })) ?? [],
+  private bots = new Bots(this.link, () => saladBrain(() => this.game?.pool ?? []), () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: p.kicked })) ?? [],
     (pid) => this.kick(pid));
 
   get running() { return this.game !== null; }
   get status() { return this.link.status; }
   get trouble() { return this.link.trouble; }
+  readonly startGate = new StartGate();
   get online() { return this.link.online; }
 
   /** Only in the tab that owns the game's saved room (owner.ts); another tab opens nothing. */
@@ -116,10 +119,16 @@ class HostSession {
     this.ticker = setInterval(() => this.tick(), 250);
   }
 
+  private enoughConnected(g: L.Game): boolean {
+    return L.present(g).filter(p => this.online.has(p.pid)).length >= L.MIN_PLAYERS;
+  }
+
   private sendView(pid: string): void {
     if (!this.game) return;
     const project = this.spectators.has(pid) ? spectatorView : playerView;
-    this.link.send(pid, { t: 'view', v: project(this.game, pid, Date.now(), this.leader, this.spectators.size) });
+    const v = project(this.game, pid, Date.now(), this.leader, this.spectators.size);
+    if (v.canStart) v.canStart = this.enoughConnected(this.game) && !this.asked;
+    this.link.send(pid, { t: 'view', v });
   }
 
   private get leader() {
@@ -137,6 +146,11 @@ class HostSession {
     if (next.phase === 'over' && !next.recorded) {
       recordGame(next, true);
       next = { ...next, recorded: true };
+    }
+    if (next.phase === 'lobby' && (this.agreed || this.asked)) {
+      const { ask } = saladContent(next.packIds, L.present(next).length);
+      this.asked = stillAsked(this.asked, ask);
+      this.agreed = stillAsked(this.agreed, ask);
     }
     this.game = next;
     saveGame(next, this.link.room);
@@ -174,11 +188,18 @@ class HostSession {
 
   start(yes = ''): void {
     const g = this.game;
-    if (!g || g.phase !== 'lobby') return;
+    if (!g || g.phase !== 'lobby' || !this.enoughConnected(g)) return;
     const { packs, pool, lent, ask } = saladContent(g.packIds, L.present(g).length);
     if (!L.canStart({ ...g, pool }) || (yes && (yes !== this.asked || yes !== ask?.key))) return;
-    if (ask && !yes) {
-      this.asked = ask.key;
+    const agreed = consent(ask, this.agreed, yes);
+    if (agreed === null) {
+      this.asked = ask!.key;
+      this.broadcast();
+      return;
+    }
+    this.agreed = agreed;
+    if (!this.startGate.allow(L.present(g), this.online)) {
+      if (this.asked) this.dismissLending();
       return;
     }
     const playing = [...packs, ...lent];
@@ -186,11 +207,11 @@ class HostSession {
       ...g, packIds: packs.map((p) => p.id), packLabels: playing.map((p) => p.name),
       pool: lent.length ? uniqueSecrets(playing) : pool,
     };
-    this.dismissLending();
+    this.asked = '';
     this.commit(L.startRound(next, Date.now()));
   }
 
-  dismissLending(): void { this.asked = ''; }
+  dismissLending(): void { this.asked = ''; this.broadcast(); }
   skip(): void { if (this.game) this.commit(L.step(this.game, Date.now(), this.online)); }
   pause(): void { if (this.game) this.commit(L.pause(this.game, Date.now())); }
   resume(): void {
@@ -220,6 +241,7 @@ class HostSession {
   }
 
   end(): void {
+    this.startGate.pending = '';
     if (this.game && !this.game.recorded && this.game.total) recordGame(this.game, false);
     this.link.close();
     this.bots.close();
@@ -228,7 +250,7 @@ class HostSession {
     this.spectators.clear();
     this.sentOnline = undefined;
     this.game = null;
-    this.dismissLending();
+    this.agreed = this.asked = '';
     saveGame(null, '');
   }
 }

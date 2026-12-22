@@ -1,3 +1,4 @@
+import { tableControl } from '../../lib/room/table-control';
 import { PhoneLink } from '../../lib/room/phone-link.svelte';
 import { LatestMove } from '../../lib/room/latest';
 import type { BetMsg, HostCmd, ToHost } from './protocol';
@@ -18,4 +19,7 @@ export const phone = new PhoneLink<ToHost, View>('holdem', {
 });
 
 export const sendBet = (msg: BetMsg) => phone.send(moves.set(msg));
-export const hostCmd = (cmd: HostCmd) => phone.send({ t: 'host', cmd });
+export function hostCmd(cmd: HostCmd): void {
+  const message = tableControl(cmd, phone.view);
+  if (message) phone.send(message);
+}

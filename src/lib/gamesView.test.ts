@@ -21,6 +21,9 @@ describe('categories', () => {
 });
 
 describe('shownGames', () => {
+  it('includes the solo modes of both trivia games alongside Snake', () => {
+    expect(ids(togglePick(EMPTY, 'tag:Solo'))).toEqual(['quiz', 'trivia', 'snake']);
+  });
   it('needs a game to be in every picked category', () => {
     const s = togglePick(togglePick(EMPTY, 'tag:Words'), 'tag:Teams');
     expect(ids(s)).toEqual(['taboo']);

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import * as packs from '../../lib/packs/salad';
 import classic from '../../content/salad/classic.json';
 import { SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
 import { host } from './host.svelte';
@@ -75,7 +76,10 @@ it('refreshes leadership without saving in idle and paused phases and rejects st
   command('a', 'start'); command('w', 'start');
   expect(game().phase).toBe('lobby');
   command('b', 'start');
+  expect(game().phase).toBe('lobby');
+  expect(views.get('b')?.canStart).toBe(false);
   connect('a');
+  command('a', 'start');
   command('b', 'next');
   expect(game().phase).toBe('pick');
   command('a', 'pause'); command('a', 'pause');
@@ -151,4 +155,48 @@ it('settles a deadline before checking Next and rejects an offline fallback lead
   command('a', 'next', serial);
   expect(game().phase).toBe('prepare');
   expect(game().serial).toBe(serial + 1);
+});
+
+it('requires a fresh shared-screen confirmation for the exact seats still away', () => {
+  connect('a'); connect('b'); connect('c'); disconnect('c');
+  command('a', 'start');
+  const old = host.startGate.pending;
+  expect(old).toBeTruthy();
+  expect(game().phase).toBe('lobby');
+  connect('c'); disconnect('b');
+  host.startGate.confirm(old, () => host.start());
+  expect(game().phase).toBe('lobby');
+  expect(host.startGate.pending).not.toBe(old);
+  host.startGate.confirm(host.startGate.pending, () => host.start());
+  expect(game().phase).toBe('pick');
+  expect(host.startGate.pending).toBe('');
+});
+
+it('keeps the same lending approval for rematches, forgetting it after the picks change', () => {
+  const full = packs.saladPacks()[0];
+  const tiny = { ...full, id: 'tiny', name: 'Tiny', secrets: full.secrets.slice(0, 4), custom: true };
+  vi.spyOn(packs, 'allSaladPacks').mockReturnValue([tiny, full]);
+  vi.spyOn(store, 'saveSettings').mockImplementation(() => true);
+  connect('a'); connect('b');
+  host.settings({ packIds: [tiny.id], awayMs: L.AWAY_MS });
+  command('a', 'start');
+  expect(game().phase).toBe('lobby');
+  const key = host.asked;
+  expect(key).toBeTruthy();
+  host.start(key);
+  expect(game().phase).toBe('pick');
+  expect(game().packLabels).toEqual([tiny.name, full.name]);
+  host.game = { ...game(), phase: 'over' };
+  host.rematch();
+  expect(host.agreed).toBe(key);
+  host.start();
+  expect(game().phase).toBe('pick');
+  host.game = { ...game(), phase: 'over' };
+  host.rematch();
+  host.settings({ packIds: [full.id], awayMs: L.AWAY_MS });
+  host.settings({ packIds: [tiny.id], awayMs: L.AWAY_MS });
+  host.start();
+  expect(game().phase).toBe('lobby');
+  expect(host.asked).toBe(key);
+  expect(host.agreed).toBe('');
 });

@@ -62,6 +62,17 @@
   /** Back to the pack list; from a preview, past the Community list too. */
   const closeCommunity = () => back(withoutCommunity(route.path, route.params), readView(route.params).pack ? 2 : 1);
 
+  function showCommunity(dialog: HTMLDialogElement) {
+    const opener = document.activeElement;
+    dialog.showModal();
+    return {
+      destroy() {
+        dialog.close();
+        if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+      },
+    };
+  }
+
   function fromCommunity(r: Exclude<ImportResult, { error: string }>) {
     say(importMessage(game, r));
     mine = savedPacks(game).length;
@@ -94,7 +105,10 @@
 {#if exporting && ExportMenu}<ExportMenu {game} packs={exporting} onclose={() => (exporting = null)} />{/if}
 
 {#if browsing}
-  <div class="layer" data-keep-scroll="community"><Community {game} onclose={closeCommunity} onimport={fromCommunity} {onmake} /></div>
+  <dialog use:showCommunity class="layer" data-keep-scroll="community" aria-label="Community packs"
+    oncancel={(event) => { event.preventDefault(); closeCommunity(); }}>
+    <Community {game} onclose={closeCommunity} onimport={fromCommunity} {onmake} />
+  </dialog>
 {/if}
 
 <style>
@@ -112,5 +126,5 @@
   .status { margin: 0; color: var(--text-dim); font-size: 0.9rem; line-height: 1.3; overflow-wrap: anywhere; }
   .status:empty { display: none; }
   .failed { color: var(--bad-ink); font-weight: 600; }
-  .layer { position: fixed; inset: 0; z-index: var(--z-overlay); overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
+  .layer { position: fixed; inset: 0; margin: 0; padding: 0; border: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; color: inherit; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
 </style>

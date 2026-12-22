@@ -128,7 +128,7 @@
           {/if}
           <p class="summary">{summary}</p>
           <div class="controls">
-            <StartButton players={v.players} online={fixed ? undefined : host.online} disabled={fixed ? v.players.length < 3 : !game || !canStart(game) || !!room?.problem} onstart={() => { if (!fixed) host.start(); }}>
+            <StartButton gate={host.startGate} players={v.players} online={fixed ? undefined : host.online} disabled={fixed ? v.players.length < 3 : !game || !canStart(game) || !!room?.problem} onstart={() => { if (!fixed) host.start(); }}>
               {need ? `Need ${need} more ${need === 1 ? 'player' : 'players'}` : room?.problem ? `${room.problem}: pick packs in Settings` : `Start with ${v.players.length} players`}
             </StartButton>
             <Button variant="secondary" onclick={() => go('/sketch/settings')} tip="Pick the mode, packs, rounds and times">Settings</Button>

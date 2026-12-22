@@ -67,7 +67,7 @@ const FIELD = (game: PackGameId): Field => LISTS[game][0];
 
 export { unitOf };
 
-const NOT_A_PACK_FILE = `This isn't a ${APP.name} pack file.`;
+export const NOT_A_PACK_FILE = `This isn't a ${APP.name} pack file.`;
 
 // ---- Writing
 
@@ -340,7 +340,8 @@ export interface ReadResult { packs: AnyPack[]; /** Items dropped across all pac
 
 /** A pack file's packs for `game`, or a plain-words reason it cannot be imported. */
 export function readFile(content: string, game: PackGameId): ReadResult | { error: string } {
-  if (content.length > MAX_FILE_BYTES) return { error: tooBigMessage(content.slice(0, HEAD_BYTES)) };
+  if (content.length > MAX_FILE_BYTES || new TextEncoder().encode(content).length > MAX_FILE_BYTES)
+    return { error: tooBigMessage(content.slice(0, HEAD_BYTES), game) };
   const data = parseFile(content);
   return data === null ? { error: NOT_A_PACK_FILE } : readData(data, game);
 }
@@ -357,9 +358,22 @@ export const HEAD_BYTES = 200;
  * Why a file over the size limit is refused, from its first bytes: by name when it is a pack
  * file of a game no longer in the app (an Earworm clip pack ran to 40 MB), else as too big.
  */
-export function tooBigMessage(head: string): string {
-  const id = /^\s*\{\s*"jerkBox"\s*:\s*\d+\s*,\s*"game"\s*:\s*"([a-z]+)"/.exec(head)?.[1];
-  return id && RETIRED_GAMES[id] ? retiredMessage(RETIRED_GAMES[id]) : TOO_BIG;
+export function tooBigMessage(head: string, game?: PackTransferGameId, fallback = TOO_BIG): string {
+  const json = /^\s*\{\s*"jerkBox"\s*:\s*(\d+)\s*,\s*"game"\s*:\s*"([a-z]+)"/.exec(head);
+  const csv = /^\s*partybox_version[,\t]game[,\t].*?\r?\n(\d+)[,\t]([a-z]+)[,\t]/i.exec(head);
+  const markdown = /^\s*# Pack:.*?\r?\nGame: ([a-z]+)\s/.exec(head);
+  const id = json?.[2] ?? csv?.[2] ?? markdown?.[1];
+  return id ? packHeaderProblem(game ?? id, id, Number(json?.[1] ?? csv?.[1] ?? FORMAT)) ?? fallback : fallback;
+}
+
+export function packHeaderProblem(game: string, id: unknown, version: unknown): string | undefined {
+  if (typeof version !== 'number' || typeof id !== 'string') return NOT_A_PACK_FILE;
+  if (version > FORMAT) return `This pack file is from a newer ${APP.name}. Go back to the main menu, wait a moment for the update, then try again.`;
+  if (version !== FORMAT) return NOT_A_PACK_FILE;
+  if (Object.hasOwn(RETIRED_GAMES, id)) return retiredMessage(RETIRED_GAMES[id]);
+  if (id === game) return;
+  const other = GAMES.find(g => g.id === id);
+  return other ? `This file is a ${other.name} pack; open ${other.name} to import it.` : NOT_A_PACK_FILE;
 }
 
 /** The file's JSON, or null when it is not JSON at all. */
@@ -370,13 +384,8 @@ function parseFile(content: string): unknown {
 /** The packs for `game` in a parsed pack file, or a plain-words reason it cannot be imported. */
 function readData(data: unknown, game: PackGameId): ReadResult | { error: string } {
   if (!isObj(data) || typeof data.jerkBox !== 'number' || typeof data.game !== 'string' || !Array.isArray(data.packs)) return { error: NOT_A_PACK_FILE };
-  if (data.jerkBox > FORMAT) return { error: `This pack file is from a newer ${APP.name}. Go back to the main menu, wait a moment for the update, then try again.` };
-  if (data.game !== game) {
-    const other = GAMES.find((g) => g.id === data.game);
-    const retired = RETIRED_GAMES[data.game];
-    return { error: other ? `This file is a ${other.name} pack; open ${other.name} to import it.`
-      : retired ? retiredMessage(retired) : NOT_A_PACK_FILE };
-  }
+  const error = packHeaderProblem(game, data.game, data.jerkBox);
+  if (error) return { error };
   if (!data.packs.length) return { error: 'This file has no packs in it.' };
   const packs: AnyPack[] = [];
   const problems: string[] = [];

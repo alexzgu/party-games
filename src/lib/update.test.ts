@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const sw = vi.hoisted(() => ({ needReload: () => {} }));
 vi.mock('virtual:pwa-register', () => ({ registerSW: (o: { onNeedReload: () => void }) => { sw.needReload = o.onNeedReload; } }));
 const route = vi.hoisted(() => ({ path: '/games' }));
-vi.mock('./router.svelte', () => ({ route }));
+vi.mock('./router.svelte', () => ({ route, onRouteChange: vi.fn() }));
 
 describe('updates', () => {
   afterEach(() => vi.unstubAllGlobals());

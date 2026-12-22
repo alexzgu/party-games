@@ -9,6 +9,7 @@
   // `--gutter-l` / `--gutter-r` (the side padding, safe areas included).
   let {
     title = '',
+    embedded = false,
     accent,
     onback,
     backLabel = 'Back',
@@ -21,6 +22,8 @@
     children,
   }: {
     title?: string;
+    /** A dialog inside the page already has a containing main landmark. */
+    embedded?: boolean;
     accent?: string;
     /** Defaults to the page accent set by App for the current game. */
     onback?: () => void;
@@ -69,7 +72,7 @@
     <h2 class="title" title={title}>{title}</h2>
     <div class="trailing">{@render trailing?.()}</div>
   </header>
-  <main class="body">{@render children()}</main>
+  <svelte:element this={embedded ? 'div' : 'main'} class="body">{@render children()}</svelte:element>
   {#if actions}
     <footer class="actions pinned-bg" bind:offsetHeight={footH}>{@render actions()}</footer>
   {/if}

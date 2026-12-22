@@ -59,7 +59,7 @@
       <span>{rules}</span>
       <Button size="sm" variant="secondary" onclick={() => go('/holdem/settings')} tip="Pick starting chips, blinds and turn timer">Settings</Button>
     </div>
-    <StartButton size="lg" players={v.players} {online} disabled={demo || need > 0} onstart={() => host.start()}>
+    <StartButton gate={host.startGate} size="lg" players={v.players} {online} disabled={demo || need > 0} onstart={() => host.start()}>
       {need ? `Need ${need} more ${need === 1 ? 'player' : 'players'}` : `Deal for ${v.players.length} players`}
     </StartButton>
     {#if !demo}<ConnectionLink onchange={onrebroker} />{/if}

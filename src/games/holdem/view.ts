@@ -20,6 +20,7 @@ export type Seat = {
 };
 
 export type View = {
+  id: string;
   phase: L.Phase;
   at: number;
   left: number | null;
@@ -79,6 +80,7 @@ function table(g: L.Game): L.Player[] {
 
 export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: boolean; spectators?: number; online?: ReadonlySet<string> }): View {
   const v: View = {
+    id: g.id,
     phase: g.phase,
     at: g.at,
     left: L.left(g, now),

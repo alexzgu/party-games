@@ -29,6 +29,7 @@ describe('per-game content split', () => {
   });
 
   it.each([
+    'src/lib/packTransfer.ts', 'src/lib/packExport.ts', 'src/components/PackImportModal.svelte', 'src/components/PackExportMenu.svelte',
     'src/lib/packfile.ts', 'src/lib/library.ts', 'src/lib/privateText.ts', 'src/lib/remake.ts', 'src/lib/packList.ts',
     'src/lib/shareWait.ts', 'src/lib/shareChoice.svelte.ts', 'src/components/PackList.svelte', 'src/components/SharePack.svelte',
     'src/components/CommunityPreviewStrip.svelte', 'src/components/Community.svelte', 'src/components/PickNext.svelte',
