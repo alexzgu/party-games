@@ -9,6 +9,7 @@
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
+  import PackPicture from '../../components/PackPicture.svelte';
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
   import Popup from '../../components/Popup.svelte';
   import CardPicCropper from '../../components/CardPicCropper.svelte';
@@ -28,7 +29,7 @@
     type CoverSpec,
   } from '../../lib/coverArt';
   import { renderCardCoverPic } from './bulkPicMatch';
-  import { clearThumb, setThumb, thumbFor } from '../../lib/packThumbs.svelte';
+  import { type PackThumb, clearThumb, setThumb, thumbFor } from '../../lib/packThumbs.svelte';
   import { mergeOnTop } from '../../lib/addMore';
   import { livePack, PACK_DELETED } from '../../lib/liveMerge';
   import { marksNow, withMarksOf } from '../../lib/library';
@@ -43,7 +44,8 @@
   import { sfx } from '../../lib/sound';
   import { prefs, savePrefs } from './state.svelte';
   import { findWords } from './find';
-  import { FIX, MORE_RANGE, moreWords } from './generate';
+  import { hasKey } from '../../lib/wizardRoute';
+  import { FIX, MORE_RANGE, moreWords, suggestIcons } from './generate';
   import { itemKey } from './words';
   import { DEFAULT_ICON, nextIcon } from '../../lib/icon';
   import { reveal } from '../../lib/panel';
@@ -60,7 +62,7 @@
   let deck = $state<WordDeck>(existing ?? { id: '', name: '', emoji: DEFAULT_ICON, blurb: '', words: [] });
   let edited = $state(customDecks.isEdited(openId));
   let thumbSaveError = $state('');
-  let pendingThumb = $state<string | null>(null);
+  let pendingThumb = $state<PackThumb | null>(null);
   const thumb = $derived(deck.id ? thumbFor('forehead', deck.id) : (pendingThumb ?? undefined));
   /**
    * The pack's icon: one character (an emoji, a flag or a letter). What is typed or pasted is cut
@@ -73,6 +75,37 @@
     deck.emoji = one || DEFAULT_ICON;
     persist();
   }
+  let iconIdeas = $state<string[]>([]);
+  let iconError = $state('');
+  let askingIcons = $state(false);
+  let iconRequest: AbortController | undefined;
+  $effect(() => {
+    // Discard suggestions if the player renames the pack.
+    void deck.name;
+    iconIdeas = [];
+    iconError = '';
+    askingIcons = false;
+    return () => iconRequest?.abort();
+  });
+
+  async function askIcons() {
+    const ctl = new AbortController();
+    iconRequest = ctl;
+    askingIcons = true;
+    iconError = '';
+    iconIdeas = [];
+    try {
+      const options = await suggestIcons(deck.name, deck.emoji, ctl.signal);
+      if (ctl.signal.aborted) return;
+      iconIdeas = options;
+      if (!options.length) iconError = 'No new icons this time. Try again or type one.';
+    } catch (err) {
+      if (!ctl.signal.aborted) iconError = err instanceof Error ? err.message : 'Could not suggest icons.';
+    } finally {
+      if (!ctl.signal.aborted) askingIcons = false;
+    }
+  }
+
   let draft = $state('');
   let confirmDelete = $state(false);
   let confirmRestore = $state(false);
@@ -447,12 +480,24 @@
           <label class="lbl" for="forehead-icon-in">Icon or picture</label>
           <span class="icon">
             <span class="preview" aria-hidden="true">
-              {#if thumb}<img src={thumb} alt="" /><span class="badge">{deck.emoji || DEFAULT_ICON}</span>{:else}{deck.emoji || DEFAULT_ICON}{/if}
+              {#if thumb}<PackPicture picture={thumb} /><span class="badge">{deck.emoji || DEFAULT_ICON}</span>{:else}{deck.emoji || DEFAULT_ICON}{/if}
             </span>
             <input id="forehead-icon-in" type="text" inputmode="text" value={deck.emoji} oninput={iconTyped} onfocus={(e) => e.currentTarget.select()}
               placeholder={DEFAULT_ICON} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Pack icon" />
           </span>
-          <span class="faint hint">Type or paste one emoji or letter; a picture below shows behind it on the pack</span>
+          <span class="faint hint">Type or paste one emoji or letter. The cover picture is separate.</span>
+          {#if hasKey() && deck.name.trim()}
+            <div class="icon-ideas">
+              <Button size="sm" variant="secondary" disabled={askingIcons} onclick={askIcons} tip="Ask Fizzwick for icons using only the pack name">
+                {askingIcons ? 'Thinking…' : '🧙 Suggest icons'}
+              </Button>
+              {#each iconIdeas as glyph (glyph)}
+                <button type="button" aria-label="Use {glyph} as pack icon" aria-pressed={deck.emoji === glyph}
+                  onclick={() => { deck.emoji = glyph; persist(); }}>{glyph}</button>
+              {/each}
+            </div>
+            {#if iconError}<p class="bad" role="alert">{iconError}</p>{/if}
+          {/if}
           {#if thumbSaveError && !thumb}<p class="bad" role="alert">{thumbSaveError}</p>{/if}
           <PackThumbPicker game="forehead" packId={deck.id} showPreview={false} pending={pendingThumb} onpending={(u) => (pendingThumb = u)}
             packName={deck.name.trim().replace(/\s+/g, ' ')} packEmoji={deck.emoji} isPrivate={deck.private === true} />
@@ -675,12 +720,17 @@
     flex: none; width: 64px; height: 64px; display: grid; place-items: center; border-radius: var(--r-md);
     background: var(--surface); font-size: 2.4rem; line-height: 1; overflow: hidden; position: relative;
   }
-  .preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
   /* With a picture, the icon still shows (as on the pack tile), so it is never hidden or lost. */
   .preview .badge {
     position: absolute; top: 3px; left: 3px; font-size: 1rem; line-height: 1.2; padding: 1px 4px;
     border-radius: var(--r-sm); background: rgb(10 8 20 / 0.62); color: #fff;
   }
+  .icon-ideas { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1); }
+  .icon-ideas button {
+    min-width: var(--tap-min); min-height: var(--tap-min); font-size: 1.4rem; padding: 0;
+    background: var(--surface); border: 2px solid var(--line); border-radius: var(--r-md);
+  }
+  .icon-ideas button[aria-pressed="true"] { border-color: var(--accent); }
   .icon input { flex: 1; min-width: 0; font-size: 1.4rem; }
   .hint { font-size: 0.88rem; }
   .n { font-family: var(--font-body); font-weight: 500; font-size: 0.95rem; }

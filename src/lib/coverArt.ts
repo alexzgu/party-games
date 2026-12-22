@@ -1,6 +1,6 @@
 // Procedural local cover art generator and Fizzwick cover-idea helper.
-// Everything is drawn locally onto an offscreen canvas (zero external URLs, zero SVG data URLs)
-// and validated through `isThumbDataUrl` before storing in IndexedDB.
+// Pack pictures keep the design locally so the same native emoji render in previews and lists.
+// The raster renderer is for callers that need a standalone image.
 import { streamLines } from './claude';
 import { isThumbDataUrl, THUMB_PX } from './thumbResize';
 
@@ -99,6 +99,18 @@ export function extractEmojis(input: string | undefined, max = MAX_EMOJIS): stri
     }
   }
   return out;
+}
+
+/** Only retain an allowlisted design. Copy the fields into plain data for IndexedDB,
+ * including when the editor supplied a reactive proxy. */
+export function readCover(value: unknown): CoverSpec | undefined {
+  if (!value || typeof value !== 'object') return;
+  const { palette, pattern, emojis } = value as Partial<CoverSpec>;
+  if (!palette || !PALETTE_IDS.has(palette) || !pattern || !PATTERN_IDS.has(pattern)
+    || !Array.isArray(emojis) || !emojis.length || emojis.length > MAX_EMOJIS) return;
+  const glyphs = [...emojis];
+  if (glyphs.some(g => typeof g !== 'string' || !isEmojiGrapheme(g) || splitGraphemes(g).length !== 1)) return;
+  return { palette, pattern, emojis: glyphs };
 }
 
 /** Looks up a palette by allowlisted id, falling back to `violet`. */

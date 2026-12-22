@@ -27,6 +27,43 @@ describe('thumbResize helpers', () => {
 });
 
 describe('packThumbs store', () => {
+  it('keeps the editable design across a reload and allows replacing it with a photo and clearing it', async () => {
+    const db = fakeIdb();
+    vi.resetModules();
+    const first = await import('./packThumbs.svelte');
+    const design = { palette: 'ocean', pattern: 'waves', emojis: ['🏄🏿‍♀️', '🌊', '🇦🇺'] } as const;
+    const draft = { ...design, emojis: [...design.emojis], title: 'local only' };
+    expect(await first.setThumb('forehead', 'surf', draft)).toBe(true);
+    draft.emojis.pop();
+    expect(db.data('thumbs').get('forehead:surf')).toEqual(design);
+    vi.resetModules();
+    const next = await import('./packThumbs.svelte');
+    await next.ensureThumbs();
+    expect(next.thumbFor('forehead', 'surf')).toEqual(design);
+    expect(await next.setThumb('forehead', 'surf', SAMPLE_PNG)).toBe(true);
+    expect(next.thumbFor('forehead', 'surf')).toBe(SAMPLE_PNG);
+    await next.clearThumb('forehead', 'surf');
+    expect(next.thumbFor('forehead', 'surf')).toBeUndefined();
+  });
+
+  it('rejects malformed designs on both write and read without losing legacy images', async () => {
+    const db = fakeIdb();
+    const bad = [
+      { palette: 'url(x)' }, { pattern: 'unknown' }, { emojis: [] }, { emojis: ['x'] },
+      { emojis: ['🎉🎉'] }, { emojis: ['🎉', '🎉', '🎉', '🎉'] }, { emojis: [null] },
+    ].map(fields => ({ palette: 'gold', pattern: 'glow', emojis: ['🎈'], ...fields }));
+    bad.forEach((value, i) => db.data('thumbs').set('dial:' + i, value));
+    db.data('thumbs').set('dial:old', SAMPLE_PNG);
+    vi.resetModules();
+    const { ensureThumbs, thumbFor, setThumb } = await import('./packThumbs.svelte');
+    await ensureThumbs();
+    for (const [i, value] of bad.entries()) {
+      expect(thumbFor('dial', String(i))).toBeUndefined();
+      expect(await setThumb('dial', 'old', value as Parameters<typeof setThumb>[2])).toBe(false);
+    }
+    expect(thumbFor('dial', 'old')).toBe(SAMPLE_PNG);
+  });
+
   it('stores, reads, and clears validated thumbnails per game and pack id without IndexedDB', async () => {
     vi.stubGlobal('indexedDB', undefined);
     vi.resetModules();

@@ -936,7 +936,10 @@ preview, past its list too) and ticks the new pack, as before.
   tiles). Tiles show the name, size, selection mark and any tag or warning. A local thumbnail
   fills the tile behind a dark scrim, with the emoji in its own badge. Tiles omit descriptions. A blurb match can appear
   as the search hit. Rows use a leading thumbnail, the emoji beside the name when both exist,
-  and any pack details below. In both, tapping a pack
+  and any pack details below. New generated covers keep the palette, pattern and up to three
+  emoji on the device. The picker, editor, tiles and rows use the same native emoji renderer.
+  Reopening Cover art lets the player edit that design. Older flattened covers stay as pictures.
+  In both views, tapping a pack
   ticks it (several packs; a rounded-square tick) or picks it (Big Board: exactly one, a round
   mark, a radio group), and the pencil (48 px, bottom right of a tile, right end of a row) opens it
   in that game's editor. The last item (not while searching) is "✨ Make a pack", a dashed tile or
@@ -1023,7 +1026,12 @@ shout clues; the holder tilts down for "got it", up for "pass".
   Both). Only the chosen input scores: in a Tilt round the tap zones are gone and the arrow keys
   do nothing; in a Tap round tilting does nothing. A Tilt round on a phone that cannot feel
   motion takes taps instead, so it can always be played (`accepts` in `round.ts`).
-  Between its name and its words, a pack's icon is a box that takes one character, typed or pasted ("Type or paste one emoji or letter"), shown large beside it: anything longer is cut to its first character as a person sees it (`oneIcon` in `src/lib/icon.ts`: a flag, a skin-toned or joined emoji like 👩‍🚀, or an accented letter is one), and an empty box means the default 🃏. Pack files and the Community library carry the icon (the library keeps it only when it is exactly one character); older packs keep theirs. A pack may also have a local thumbnail picture (`PackThumbPicker`, stored resized to ≤256 px square in IndexedDB via `src/lib/packThumbs.svelte.ts`, shown in `PackList` tiles and rows, never uploaded to Community).
+  Between its name and its words, a pack's icon is a box that takes one character, typed or pasted ("Type or paste one emoji or letter"), shown large beside it: anything longer is cut to its first character as a person sees it (`oneIcon` in `src/lib/icon.ts`: a flag, a skin-toned or joined emoji like 👩‍🚀, or an accented letter is one), and an empty box means the default 🃏. Pack files and the Community library carry the icon (the library keeps it only when it is exactly one character); older packs keep theirs. A pack may also have a local picture (`PackThumbPicker`, photos resized to ≤384 px square or an editable cover in IndexedDB via `src/lib/packThumbs.svelte.ts`, never uploaded to Community).
+  For new wizard packs Fizzwick suggests a category emoji in the same reply as the words, even
+  if the player named the pack. A missing or invalid suggestion falls back to a local theme.
+  The icon is editable on review and adding words preserves an existing icon. In the editor,
+  “Suggest icons” sends only the pack name in a private wizard request and offers up to three
+  choices. Only tapping a choice changes the icon. The cover picture stays independent.
   On the player's own packs (not built-ins), "🧙 Add more" (`AddMore`, `src/lib/addMore.ts`) defaults to no cap ("any") with an optional cap (see "How many"; steps 10–80) and an optional steer, then the wizard writes more in the pack's spirit (the request carries its name, description and every word, so none repeats); they stream into `Triage` for review and the kept ones go on top. No wizard: the magic-words box in place of the form.
 - **Start tap**: `unlockAudio()`, `requestMotion()` (iOS prompt), sample gravity for the sign fix
   (`axisSignFromLookingAt`) and for where the page's top is (below), `keepAwake(true)`, and on

@@ -22,6 +22,8 @@
   import WizardChanges from '../../components/WizardChanges.svelte';
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
+  import { defaultCoverFor } from '../../lib/coverArt';
+  import { DEFAULT_ICON, nextIcon } from '../../lib/icon';
   import { PackName } from '../../lib/packName.svelte';
   import { droppedNote, instantBlurb, instantWords, isInstant, remakeAsk, remakeMade, remakeChange, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
   import { back, go, route } from '../../lib/router.svelte';
@@ -147,6 +149,9 @@
         avoid: [...(targetDeck?.words ?? []), ...items],
         onItem: (w) => items.push(w),
         onName,
+        onIcon: !targetDeck && freshRun && !chosenIcon ? (glyph) => {
+          if (!ctl.signal.aborted && !chosenIcon) chosenIcon = glyph;
+        } : undefined,
       });
       if (!ctl.signal.aborted && items.length === before) error = 'Fizzwick came back empty-handed. Try again, or reword what you asked for.';
     } catch (e) {
@@ -156,8 +161,14 @@
     }
   }
 
-  /** The icon a new pack saves with, shown beside its name on the review: pasted lists get their own. */
-  const newIcon = $derived(mode === 'paste' ? '📝' : '✨');
+  // A typed icon wins even if the response is still streaming. More and retries keep it.
+  let chosenIcon = $state('');
+  const newIcon = $derived(mode === 'paste' ? '📝' : chosenIcon || defaultCoverFor(packName.saved() + ' ' + ask).emojis[0]);
+
+  function iconTyped(input: HTMLInputElement) {
+    chosenIcon = nextIcon(newIcon, input.value) || DEFAULT_ICON;
+    input.value = chosenIcon;
+  }
 
   function save(kept: string[]) {
     let id = target;
@@ -210,6 +221,7 @@
     phase = 'form';
     // An instant pack set aside: the source stays attached, for Fizzwick to make one instead.
     if (instant) { instant = false; mode = 'claude'; }
+    chosenIcon = '';
     packName.reset();
     changes.clear();
   }
@@ -293,7 +305,13 @@
           <h3>New words</h3>
           <p class="faint">Adding to {targetDeck.name}</p>
         {:else}
-          <PackNameField name={packName} icon={newIcon} bind:this={nameField} />
+          <PackNameField name={packName} bind:this={nameField}>
+            {#snippet icon()}
+              <input class="pack-icon" type="text" value={newIcon} aria-label="Pack icon" title="Type or paste an emoji or letter"
+                onfocus={(e) => e.currentTarget.select()} oninput={(e) => iconTyped(e.currentTarget)}
+                autocomplete="off" spellcheck="false" enterkeyhint="done" />
+            {/snippet}
+          </PackNameField>
         {/if}
       {/if}
     </div>
@@ -318,6 +336,7 @@
   .row { display: flex; align-items: center; gap: var(--s-2); }
   .row input { flex: 1; min-width: 0; }
   .icon { flex: none; font-size: 1.4rem; line-height: 1; }
+  input.pack-icon { flex: none; width: 3.4rem; min-height: var(--tap-min); padding: 0; text-align: center; font-size: 1.4rem; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip {
     min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong);

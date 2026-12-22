@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { PackName } from '../lib/packName.svelte';
   import { NAME_MAX } from '../lib/wizardAsk';
 
@@ -8,7 +9,8 @@
   // under exactly what it shows. A pack that saves with an icon (Heads Down.) shows it beside the
   // field, in the same row. `ahead`: the optional name on the request screen, before Fizzwick is
   // asked (`PackName.early`); left blank, he names it.
-  let { name, icon = '', ahead = false }: { name: PackName; icon?: string; ahead?: boolean } = $props();
+  const id = $props.id();
+  let { name, icon, ahead = false }: { name: PackName; icon?: Snippet; ahead?: boolean } = $props();
 
   let input: HTMLInputElement | undefined = $state();
 
@@ -32,16 +34,16 @@
     <input type="text" value={name.ahead} oninput={(e) => name.early(e.currentTarget.value)} placeholder="Leave blank for Fizzwick to name it" maxlength={NAME_MAX} autocomplete="off" enterkeyhint="done" />
   </label>
 {:else}
-  <label class="name">
-    <span class="head">
+  <div class="name">
+    <label class="head" for={id}>
       <span>Pack name</span>
       {#if name.suggested && !name.locked}<span class="pick">✨ Fizzwick’s pick · tap to rename</span>{/if}
-    </span>
+    </label>
     <span class="row">
-      {#if icon}<span class="icon" title="The pack's icon: change it in the pack's editor">{icon}</span>{/if}
-      <input bind:this={input} type="text" value={name.value} oninput={(e) => name.type(e.currentTarget.value)} {onfocus} readonly={name.locked} placeholder={name.placeholder} maxlength={NAME_MAX} autocomplete="off" enterkeyhint="done" />
+      {@render icon?.()}
+      <input {id} bind:this={input} type="text" value={name.value} oninput={(e) => name.type(e.currentTarget.value)} {onfocus} readonly={name.locked} placeholder={name.placeholder} maxlength={NAME_MAX} autocomplete="off" enterkeyhint="done" />
     </span>
-  </label>
+  </div>
 {/if}
 
 <style>
@@ -50,5 +52,4 @@
   .pick, .opt { font-weight: 500; font-size: 0.8rem; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .row { display: flex; align-items: center; gap: var(--s-2); }
   .row input, .name > input { flex: 1; min-width: 0; color: var(--text); }
-  .icon { flex: none; font-size: 1.4rem; line-height: 1; }
 </style>

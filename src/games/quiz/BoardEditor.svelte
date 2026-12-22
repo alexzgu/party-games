@@ -11,7 +11,7 @@
   import FactCheck from '../../components/FactCheck.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
-  import { clearThumb, setThumb } from '../../lib/packThumbs.svelte';
+  import { type PackThumb, clearThumb, setThumb } from '../../lib/packThumbs.svelte';
   import { fixMax } from '../../lib/fixCards';
   import { boardTiles, FIX } from './generate';
   import PinnedPanel from '../../components/PinnedPanel.svelte';
@@ -61,7 +61,7 @@
   // svelte-ignore state_referenced_locally
   let ci = $state(Math.max(0, Math.min(category, (board?.categories.length ?? 1) - 1)));
   let confirm = $state<'' | 'restore' | 'delete' | 'leave' | 'level' | 'category'>('');
-  let pendingThumb = $state<string | null>(null);
+  let pendingThumb = $state<PackThumb | null>(null);
   let savedId = $state('');
   let savingThumb = $state(false);
   let thumbError = $state('');

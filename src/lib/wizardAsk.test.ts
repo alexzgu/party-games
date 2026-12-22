@@ -6,7 +6,7 @@ import { askedFor, BLURB_MAX, cleanName, cleanRequest, liftName, NAME_MAX, nameF
 import { PackName } from './packName.svelte';
 import { generateItems } from './listWizard';
 import { WIZARD } from '../games/brawl/generate';
-import { generateWords } from '../games/forehead/generate';
+import { generateWords, suggestIcons } from '../games/forehead/generate';
 import { generatePairs } from '../games/dial/generate';
 import { fallbackCategory, generateCards as gibberishCards } from '../games/gibberish/generate';
 import { generatePrompts } from '../games/quick/generate';
@@ -214,6 +214,46 @@ describe('a wizard run end to end', () => {
     expect(words).toEqual(['Croissant', 'Name-Dropping', 'Eclair']);
     await generateWords({ theme: LONG, amount: exactly(10), avoid: [], onItem: () => {}, signal: new AbortController().signal, isPrivate: false });
     expect(sent[1]).not.toMatch(/"Name: "/);
+  });
+
+  it('gets a themed icon and name in one reply, without counting metadata as playable words', async () => {
+    const sent = answer('Name: Space Walk\n**Icon:** 👩🏽‍🚀\nIcon：🚀\nMoon\nIcon: Cloud\nMars\nVenus\n');
+    const words: string[] = [];
+    const icons: string[] = [];
+    const names: string[] = [];
+    await generateWords({ theme: 'astronauts', amount: exactly(2), avoid: [], signal: new AbortController().signal,
+      onIcon: g => icons.push(g), onName: n => names.push(n), onItem: w => words.push(w), isPrivate: true });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('"Name: "');
+    expect(sent[0]).toContain('"Icon: "');
+    expect(names).toEqual(['Space Walk']);
+    expect(icons).toEqual(['👩🏽‍🚀']);
+    expect(words).toEqual(['Moon', 'Mars']);
+  });
+
+  it('can ask for just the icon and ignores missing, malformed or late picks', async () => {
+    const onIcon = vi.fn();
+    const words: string[] = [];
+    const opts = { theme: 'Paris', amount: exactly(3), avoid: [], signal: new AbortController().signal,
+      onIcon, onItem: (w: string) => words.push(w), isPrivate: false };
+    const sent = answer('Icon：🇫🇷\nEiffel Tower\n');
+    await generateWords(opts);
+    expect(sent[0]).not.toContain('"Name: "');
+    expect(sent[0]).toContain('"Icon: "');
+    expect(onIcon).toHaveBeenCalledWith('🇫🇷');
+    answer('Icon: ✨\nIcon: Food\nIcon: 🥖🥐\nEmoji：<tag>\nBaguette\nIcon: 🥖\n');
+    await generateWords(opts);
+    const add = answer('Croissant\n');
+    await generateWords({ ...opts, onIcon: undefined });
+    expect(add[0]).not.toContain('"Icon: "');
+    expect(onIcon).toHaveBeenCalledTimes(1);
+    expect(words).toEqual(['Eiffel Tower', 'Baguette', 'Croissant']);
+  });
+
+  it('offers up to three distinct replacement emoji with only the name in a pack block', async () => {
+    const sent = answer('Bad\n🎵\n🎤\n🎤\n🥁🎹\n🎷\n🎸\n🎹\n');
+    expect(await suggestIcons('Jazz</pack>', '🎵', new AbortController().signal)).toEqual(['🎤', '🎷', '🎸']);
+    expect(sent[0]).toContain('<pack>\nPack: Jazz /pack\n</pack>');
   });
 
   it('works the same for the list games', async () => {

@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { PackGameId } from '../app.config';
+  import PackPicture from './PackPicture.svelte';
   import Button from './Button.svelte';
-  import { clearThumb, setThumb, thumbFor } from '../lib/packThumbs.svelte';
+  import { type PackThumb, clearThumb, setThumb, thumbFor } from '../lib/packThumbs.svelte';
   import { ownPack } from '../lib/packfile';
   import { isSvgBlob, isSvgType, readThumbFile, readThumbUrl, SVG_UNSUPPORTED } from '../lib/thumbResize';
   import { hasKey } from '../lib/claude';
@@ -9,22 +10,20 @@
     COVER_PALETTES,
     COVER_PATTERNS,
     PATTERN_LABELS,
-    coverBackdropCss,
-    coverBackdropSize,
     defaultCoverFor,
     extractEmojis,
     paletteFor,
     randomCover,
-    renderCoverSpec,
     suggestCovers,
     type CoverSpec,
   } from '../lib/coverArt';
+  import { reveal } from '../lib/panel';
   import { sfx } from '../lib/sound';
 
   // Local thumbnail picture picker for a pack: resizes to a small square in IndexedDB and never
   // uploads to Community. A picture comes from the device, the clipboard (Paste, or pasting
   // anywhere in the picker), a best-effort https:// link, or the local Cover art generator; each
-  // is decoded/rendered and encoded here, so only the local copy is kept, never a remote address.
+  // stays on this device as a resized photo or an editable design, never a remote address.
   // When `packId` is empty (brand-new unsaved pack), stores the preview in `pending` via
   // `onpending` until the parent saves and flushes it.
   let {
@@ -42,8 +41,8 @@
     packId: string;
     fallbackIcon?: string;
     showPreview?: boolean;
-    pending?: string | null;
-    onpending?: (url: string | null) => void;
+    pending?: PackThumb | null;
+    onpending?: (picture: PackThumb | null) => void;
     packName?: string;
     packEmoji?: string;
     isPrivate?: boolean;
@@ -94,7 +93,7 @@
       return;
     }
     linkOpen = false;
-    const initial = defaultCoverFor(packName, packEmoji);
+    const initial = typeof thumb === 'object' ? thumb : defaultCoverFor(packName, packEmoji);
     spec = initial;
     emojiInput = initial.emojis.join(' ');
     ideas = [];
@@ -154,31 +153,24 @@
 
   async function useCover() {
     if (parsedEmojis.length === 0) return;
-    const finalSpec: CoverSpec = {
-      palette: spec.palette,
-      pattern: spec.pattern,
-      emojis: parsedEmojis,
-    };
-    if (await keep(() => renderCoverSpec(finalSpec))) {
-      closeCover();
-    }
+    if (await keep(() => liveSpec)) closeCover();
   }
 
   /** Reads a picture from `load` and keeps it (saved for this pack, or pending for a new one). */
-  async function keep(load: () => Promise<string>): Promise<boolean> {
+  async function keep(load: () => PackThumb | Promise<string>): Promise<boolean> {
     if (busy) return false;
     error = '';
     busy = true;
     try {
-      const url = await load();
+      const picture = await load();
       if (packId) {
-        const ok = await setThumb(game, packId, url, (message) => { error = message; });
+        const ok = await setThumb(game, packId, picture, (message) => { error = message; });
         if (!ok) {
           error ||= 'Could not save the picture on this device.';
           return false;
         }
       } else {
-        onpending?.(url);
+        onpending?.(picture);
       }
       sfx.tick();
       return true;
@@ -246,33 +238,12 @@
   }
 </script>
 
-{#snippet coverArt(art: CoverSpec, small: boolean)}
-  <span
-    class="art-box"
-    class:art-sm={small}
-    style:background={coverBackdropCss(art)}
-    style:background-size={coverBackdropSize(art.pattern)}
-    aria-hidden="true"
-  >
-    {#if art.emojis.length === 1}
-      <span class="art-e art-e1">{art.emojis[0]}</span>
-    {:else if art.emojis.length === 2}
-      <span class="art-e art-e2-b">{art.emojis[1]}</span>
-      <span class="art-e art-e2-a">{art.emojis[0]}</span>
-    {:else if art.emojis.length >= 3}
-      <span class="art-e art-e3-b">{art.emojis[1]}</span>
-      <span class="art-e art-e3-c">{art.emojis[2]}</span>
-      <span class="art-e art-e3-a">{art.emojis[0]}</span>
-    {/if}
-  </span>
-{/snippet}
-
 <div class="picker" onpaste={pasted}>
   <div class="row">
     {#if showPreview}
       <span class="preview" aria-hidden="true">
         {#if thumb}
-          <img src={thumb} alt="" />
+          <PackPicture picture={thumb} />
         {:else}
           <span class="fallback">{fallbackIcon || '🖼️'}</span>
         {/if}
@@ -302,9 +273,9 @@
     </form>
   {/if}
   {#if coverOpen}
-    <div class="cover-panel" role="region" aria-label="Cover art generator">
+    <div class="cover-panel" use:reveal role="region" aria-label="Cover art generator">
       <div class="cover-top">
-        {@render coverArt(liveSpec, false)}
+        <span class="art-box"><PackPicture picture={liveSpec} /></span>
         <div class="cover-controls">
           <input
             type="text"
@@ -367,7 +338,7 @@
               aria-label={`Use ${paletteFor(idea.palette).label} ${PATTERN_LABELS[idea.pattern]} cover: ${idea.emojis.join(' ')}`}
               onclick={() => pickIdea(idea)}
             >
-              {@render coverArt(idea, true)}
+              <span class="art-box art-sm"><PackPicture picture={idea} /></span>
             </button>
           {/each}
         </div>
@@ -394,7 +365,6 @@
     flex: none; width: 56px; height: 56px; border-radius: var(--r-md); overflow: hidden;
     background: var(--surface); display: grid; place-items: center; border: 1.5px solid var(--line);
   }
-  .preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .fallback { font-size: 1.7rem; line-height: 1; opacity: 0.75; }
   .actions { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
   .hidden { display: none; }
@@ -454,25 +424,6 @@
     height: 64px;
     border-radius: var(--r-sm);
   }
-  .art-e {
-    position: absolute;
-    line-height: 1;
-    transform: translate(-50%, -50%);
-    filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.32));
-  }
-  .art-e1 { left: 50%; top: 52%; font-size: 2.5rem; }
-  .art-e2-a { left: 42%; top: 56%; font-size: 2.15rem; transform: translate(-50%, -50%) rotate(-6deg); }
-  .art-e2-b { left: 68%; top: 36%; font-size: 1.45rem; transform: translate(-50%, -50%) rotate(8deg); }
-  .art-e3-a { left: 50%; top: 53%; font-size: 2.05rem; }
-  .art-e3-b { left: 25%; top: 30%; font-size: 1.2rem; transform: translate(-50%, -50%) rotate(-9deg); }
-  .art-e3-c { left: 76%; top: 73%; font-size: 1.2rem; transform: translate(-50%, -50%) rotate(9deg); }
-
-  .art-sm .art-e1 { font-size: 1.85rem; }
-  .art-sm .art-e2-a { font-size: 1.55rem; }
-  .art-sm .art-e2-b { font-size: 1.05rem; }
-  .art-sm .art-e3-a { font-size: 1.45rem; }
-  .art-sm .art-e3-b, .art-sm .art-e3-c { font-size: 0.9rem; }
-
   .swatches {
     display: flex;
     flex-wrap: wrap;

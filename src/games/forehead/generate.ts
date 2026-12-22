@@ -4,9 +4,12 @@ import { inUse, morePrompt, streamMore, type MoreRun } from '../../lib/addMore';
 import type { WordDeck } from '../../lib/packTypes';
 import { cleanLine, itemKey, wordLine } from './words';
 import type { ChangeGame } from '../../lib/wizardChange';
-import { askedFor, withNameAsk } from '../../lib/wizardAsk';
+import { askedFor, NAME_WORDS, withNameAsk } from '../../lib/wizardAsk';
 import { amountLine, mostFor, type Amount, type CapRange } from '../../lib/cap';
 import { SERVER_MAX_TOKENS } from '../../lib/wizard';
+import { isEmojiGrapheme } from '../../lib/coverArt';
+import { isIcon } from '../../lib/icon';
+import { headLines, packBlock } from '../../lib/packText';
 import { fixFrom } from '../../lib/fixCards';
 
 export const THEME_CHIPS = [
@@ -25,8 +28,12 @@ Format, strictly:
 - No duplicates or near-duplicates, and no item that gives away another.`;
 
 /** The prompt for as many items as `amount` says from the player's `request`, never one in `avoid`; `named`: ask for a pack name too; `source`: a pack to remake (lib/remake.ts). */
-export function buildPrompt(request: string, amount: Amount, avoid: readonly string[], named = false, source = ''): string {
-  const parts = withNameAsk([askedFor(request, 'anything fun', source), amountLine(amount, 'items')], named);
+export function buildPrompt(request: string, amount: Amount, avoid: readonly string[], named = false, source = '', icon = false): string {
+  const parts = withNameAsk([askedFor(request, 'anything fun', source), amountLine(amount, 'items')], named && !icon);
+  if (icon) {
+    const first = named ? `Start with "Name: " and a short Title Case name (1 to ${NAME_WORDS} words). On the next line` : 'On the first line';
+    parts.push(`${first} write "Icon: " followed by exactly one emoji specific to this category. Avoid generic sparkles or stars. These headers are the only exception to the output rules. Then write the items, without emoji.`);
+  }
   const used = inUse(avoid.slice(-200), 'More in the same spirit as the items below, but none of them again (not even reworded)');
   if (used) parts.push(used);
   return parts.join('\n\n');
@@ -54,6 +61,8 @@ export interface GenerateOptions {
   onItem: (item: string) => void;
   /** When given, Fizzwick also suggests the pack's name, handed here. */
   onName?: (name: string) => void;
+  /** For new decks only, even if the player supplied a name. */
+  onIcon?: (emoji: string) => void;
   signal: AbortSignal;
   /** A pack to remake, as its source block (lib/remake.ts). */
   source?: string;
@@ -66,15 +75,26 @@ export interface GenerateOptions {
 export async function generateWords(o: GenerateOptions): Promise<void> {
   const seen = new Set(o.avoid.map(itemKey));
   let n = 0;
+  let offeredIcon = false;
   await streamLines({
-    system: SYSTEM,
-    prompt: buildPrompt(o.theme, o.amount, o.avoid, !!o.onName, o.source),
+    system: o.onIcon ? SYSTEM + '\nInclude the requested pack headers before the items. Only the Icon header may contain emoji.' : SYSTEM,
+    prompt: buildPrompt(o.theme, o.amount, o.avoid, !!o.onName, o.source, !!o.onIcon),
     signal: o.signal,
     onName: o.onName,
     onCut: o.onCut,
     isPrivate: o.isPrivate,
     maxTokens: SERVER_MAX_TOKENS,
     onLine: (line) => {
+      // Keep malformed and duplicate headers out of the word list too.
+      const header = /^\s*(?:[-*•#>]+\s*)?(?:pack\s+)?(?:icon|emoji)\s*[:：]\s*(.*)$/i.exec(line.replace(/\*\*|__|`/g, ''));
+      if (header) {
+        const glyph = header[1].trim();
+        if (n === 0 && !offeredIcon && glyph !== '✨' && isIcon(glyph) && isEmojiGrapheme(glyph)) {
+          offeredIcon = true;
+          o.onIcon?.(glyph);
+        }
+        return;
+      }
       const item = cleanLine(line);
       if (!item || n >= o.amount.limit) return;
       const k = itemKey(item);
@@ -84,6 +104,21 @@ export async function generateWords(o: GenerateOptions): Promise<void> {
       o.onItem(item);
     },
   });
+}
+
+/** The editor sends only the name, never the words or the local picture. */
+export async function suggestIcons(name: string, current: string, signal: AbortSignal): Promise<string[]> {
+  const choices = new Set<string>();
+  await streamLines({
+    system: 'Suggest three distinct emoji for this party pack category. Use one emoji per line, no labels or other text. Avoid generic stars and sparkles.',
+    prompt: packBlock('Choose icons to match this pack name', 'pack', headLines(name)),
+    tier: 'fast', maxTokens: 128, isPrivate: true, signal,
+    onLine(line) {
+      const glyph = line.trim();
+      if (choices.size < 3 && glyph !== current && isIcon(glyph) && isEmojiGrapheme(glyph)) choices.add(glyph);
+    },
+  });
+  return [...choices];
 }
 
 /** "🧙 Add more" on a pack: how many words to ask for. */

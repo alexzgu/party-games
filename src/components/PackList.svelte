@@ -25,6 +25,7 @@
 
 <script lang="ts">
   import type { PackGameId } from '../app.config';
+  import PackPicture from './PackPicture.svelte';
   import PickNext from './PickNext.svelte';
   import { history } from '../lib/history';
   import { playsFor, recentPackCounts } from '../lib/recommend';
@@ -216,15 +217,18 @@
   {@const thumb = thumbFor(game, e.id)}
   {@const photo = !!thumb && !rows}
   <li role={single ? 'presentation' : undefined} class="item" class:photo>
-    <button class="pack" class:on class:photo role={single ? 'radio' : undefined} data-pack-id={single ? e.id : undefined}
+    <button class="pack" class:on class:photo class:designed={photo && typeof thumb === 'object'} role={single ? 'radio' : undefined} data-pack-id={single ? e.id : undefined}
       tabindex={single ? (e.id === tabStop ? 0 : -1) : undefined}
       onkeydown={single ? (event) => navigate(event, e.id) : undefined}
       aria-checked={single ? on : undefined} aria-pressed={single ? undefined : on} onclick={() => tap(e.id)}>
-      {#if photo}<img class="tile-bg" src={thumb} alt="" /><span class="scrim" aria-hidden="true"></span>{/if}
+      {#if photo && thumb}
+        <span class="tile-bg"><PackPicture picture={thumb} tile /></span>
+        <span class="scrim" aria-hidden="true"></span>
+      {/if}
       <span class="mark" class:round={single} aria-hidden="true">
         {#if single}<span class="dot"></span>{:else}<svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>{/if}
       </span>
-      {#if rows && thumb}<img class="thumb" src={thumb} alt="" />{/if}
+      {#if rows && thumb}<span class="thumb"><PackPicture picture={thumb} /></span>{/if}
       {#if e.icon && !(rows && thumb)}<span class="icon" class:badge={photo} aria-hidden="true">{e.icon}</span>{/if}
       <span class="txt">
         <span class="name">{#if rows && thumb && e.icon}<span class="inline-icon" aria-hidden="true">{e.icon}</span>{/if}{e.name}{#if rows && e.tag}<span class="tag">{e.tag}</span>{/if}</span>
@@ -384,7 +388,7 @@
   .pack.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
   .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .icon { font-size: 1.7rem; line-height: 1.1; margin-bottom: var(--s-1); }
-  .thumb { width: 44px; height: 44px; border-radius: var(--r-sm); object-fit: cover; flex: none; display: block; background: var(--bg-sunk); }
+  .thumb { width: 44px; height: 44px; border-radius: var(--r-sm); overflow: hidden; flex: none; display: block; background: var(--bg-sunk); }
   .inline-icon { font-size: 1.05em; line-height: 1; }
   .name { font-family: var(--font-display); font-weight: 800; font-size: 1.12rem; line-height: 1.15; letter-spacing: -0.01em; padding-right: 30px; overflow-wrap: anywhere; }
   .blurb { color: var(--text-dim); font-size: 0.86rem; line-height: 1.28; }
@@ -407,8 +411,15 @@
 
   /* Tiles with a picture: the photo fills the tile under a dark scrim, with light words on it in
      both themes; the icon is a small badge at the top left. */
-  .tile-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgb(10 8 20 / 0.92) 0%, rgb(10 8 20 / 0.58) 52%, rgb(10 8 20 / 0.16) 100%); }
+  /* Generated art leaves the upper part clear for the emoji. Keep contrast under the text. */
+  .pack.designed { --art-height: 88px; padding-top: calc(var(--art-height) - 8px); }
+  .designed .icon.badge { position: absolute; top: var(--s-3); left: var(--s-3); }
+  .designed .scrim {
+    background: linear-gradient(to bottom, transparent calc(var(--art-height) - 32px),
+      rgb(10 8 20 / 0.72) calc(var(--art-height) - 8px), rgb(10 8 20 / 0.94));
+  }
   .pack.photo { min-height: 140px; background: rgb(10 8 20); }
   .pack.photo .txt { position: relative; justify-content: flex-end; }
   .pack.photo .name { color: #fff; }

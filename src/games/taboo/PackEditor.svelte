@@ -18,7 +18,7 @@
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
-  import { clearThumb, setThumb } from '../../lib/packThumbs.svelte';
+  import { type PackThumb, clearThumb, setThumb } from '../../lib/packThumbs.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { hasKey } from '../../lib/claude';
@@ -54,7 +54,7 @@
 
   let editing = $state<number | null>(null);
   let confirm = $state<'restore' | 'delete' | null>(null);
-  let pendingThumb = $state<string | null>(null);
+  let pendingThumb = $state<PackThumb | null>(null);
   let savingThumb = $state(false);
   let thumbError = $state('');
   let pasting = $state(false);
