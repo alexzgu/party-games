@@ -190,10 +190,7 @@
           <input type="text" maxlength="40" autocomplete="off" bind:value={name} onchange={rename} />
         </label>
         {#if unsaved && clean(name) !== pack?.name}<p class="err" role="alert">{NO_ROOM}</p>{/if}
-        <div class="field">
-          <span class="faint">Picture</span>
-          <PackThumbPicker game="dial" packId={id} packName={clean(name) || pack?.name || ''} isPrivate={pack?.private === true} />
-        </div>
+        <PackThumbPicker game="dial" packId={id} packName={clean(name) || pack?.name || ''} isPrivate={pack?.private === true} />
         {#if pack}
           <p class="status">
             <span>{pack.cards.length} {pack.cards.length === 1 ? "card" : "cards"}</span>

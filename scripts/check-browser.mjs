@@ -92,6 +92,44 @@ try {
   assert.equal(await page.getByRole('button', { name: /^Save .*packs/ }).isDisabled(), true);
   console.log('Reloaded offline with the origin stopped. Private CSV and draft invalidation passed.');
 
+  await page.evaluate(() => { location.hash = '/settings'; });
+  const tab = name => page.getByRole('tab', { name, selected: true });
+  const historyLength = await page.evaluate(() => history.length);
+  await tab('Play').press('End');
+  await tab('Device').press('Home');
+  await tab('Play').press('ArrowRight');
+  assert.equal(await tab('Display').evaluate(t => document.activeElement === t), true);
+  assert.equal(await page.evaluate(() => history.length), historyLength);
+  await page.reload();
+  await page.getByRole('tabpanel', { name: 'Display' }).waitFor();
+  assert.equal(await page.getByRole('tabpanel').count(), 1);
+  console.log('Settings tabs support keyboard navigation and offline reload without adding Back steps.');
+
+  await page.evaluate(() => { location.hash = '/forehead/deck?id=movies'; });
+  const picker = page.getByRole('group', { name: 'Pack thumbnail' });
+  await picker.waitFor();
+  assert.ok((await page.getByLabel('Pack icon', { exact: true }).boundingBox()).width < 80);
+  await page.waitForTimeout(450);
+  await picker.getByRole('button', { name: 'Use image link' }).click();
+  await picker.getByLabel('Image link', { exact: true }).waitFor();
+  await picker.getByRole('button', { name: 'Design cover' }).click();
+  await button('Use this cover').waitFor();
+  assert.equal(await picker.getByLabel('Image link', { exact: true }).count(), 0);
+  await page.waitForTimeout(450);
+  await button('Use this cover').click();
+  await button('Edit cover').waitFor();
+  await page.reload();
+  await button('Edit cover').waitFor();
+  await page.waitForTimeout(450);
+  await button('Remove thumbnail').click();
+  await button('Design cover').waitFor();
+  await button('Adapt for another game').click();
+  const games = page.getByRole('dialog', { name: 'Choose a game' });
+  assert.match(await games.innerText(), /The original stays unchanged/);
+  await page.keyboard.press('Escape');
+  await games.waitFor({ state: 'detached' });
+  console.log('Pack thumbnail design, storage, removal and game chooser passed offline.');
+
   // Simulate restoring a lobby whose remote seat hasn't returned. Two local
   // bots let us exercise the real shared-screen controls without matchmaking.
   await page.evaluate(() => { location.hash = '/salad/host?peer=127.0.0.1:9127'; });

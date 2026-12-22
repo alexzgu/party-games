@@ -335,8 +335,8 @@ Three routes, in the order the owner chose to rely on them:
    **Remaking a pack for another game** (every pack game, present and future; `src/lib/remake.ts`,
    `RemakeButton`, `RemakeSource`): a version of a pack, built-in or the player's own, made for
    another game is always a new, ordinary pack of that game; the source is never changed or
-   linked. "Remake" sits with Export and Share in every pack editor's details (tip "Make a version
-   of this pack for another game") and opens a popup "Remake for": one search box over every
+   linked. "Adapt for another game" sits with Export and Share in each pack editor's details.
+   It opens "Choose a game" with a reminder that the original stays unchanged and a search box over every
    other pack game, in the app's order (the drop-down's search). Choosing one opens that game's own
    maker (Don't Say It: its new-pack editor in wizard mode) with the source attached as one line
    at the top of the maker, "From Heads Down. · 2000s Cartoons" with ✕ to detach it (the maker is
@@ -812,6 +812,10 @@ preview, past its list too) and ticks the new pack, as before.
   "Remove wizard" (clears both). No key field and no model list. Descriptions are
   --text-dim, weight 600.
   Games page: a game name over 13 characters is one size down (min(1.32rem, 6vw)) to stay on one line.
+- **Settings** opens on Play (username, sound, vibration, repeats and learned defaults).
+  Display groups colors, pack lists, text size and spacing. Wizard holds Fizzwick access and
+  provider preferences. Device holds tilt, scoring feedback and app refresh. The selected tab
+  survives a reload. Switching tabs adds no Back steps.
 - **Username** (`src/lib/username.ts`): every phone has one. A phone without one is given a
   random friendly name the first time anything asks: an adjective and an animal from the app's
   own word lists ("Sneaky Otter"), at most 14 characters so it fits every room game's name box.
@@ -885,7 +889,7 @@ preview, past its list too) and ticks the new pack, as before.
 - **Pack editors** (every game's pack page for one pack; `Screen` with `fill`, `PinnedPanel`, the
   same layout as the pack pages): the page fits the screen and only the items scroll (words,
   cards, prompts; Big Board: the open category). Above them, pinned under the header: the pack's
-  details (Community note, status, name, Export, Share and Remake, the add form, Restore or Delete where the
+  details (Community note, status, name, Export, Share and Adapt for another game, the add form, Restore or Delete where the
   editor had them there), which fold away, then the items row (title and count, search, sort, the
   open search bar or sort chips, and at its end "Details" with an arrow, spoken "Hide pack
   details" or "Show pack details"). The actions stay pinned at the bottom as before (Add more,
@@ -943,7 +947,8 @@ preview, past its list too) and ticks the new pack, as before.
   as the search hit. Rows use a leading thumbnail, the emoji beside the name when both exist,
   and any pack details below. New generated covers keep the palette, pattern and up to three
   emoji on the device. The picker, editor, tiles and rows use the same native emoji renderer.
-  Reopening Cover art lets the player edit that design. Older flattened covers stay as pictures.
+  The Pack thumbnail preview groups Choose file, Paste image (where supported), Design cover
+  and Use image link. Edit cover reopens a saved design. Older flattened covers stay as pictures.
   In both views, tapping a pack
   ticks it (several packs; a rounded-square tick) or picks it (Big Board: exactly one, a round
   mark, a radio group), and the pencil (48 px, bottom right of a tile, right end of a row) opens it
@@ -1031,7 +1036,7 @@ shout clues; the holder tilts down for "got it", up for "pass".
   Both). Only the chosen input scores: in a Tilt round the tap zones are gone and the arrow keys
   do nothing; in a Tap round tilting does nothing. A Tilt round on a phone that cannot feel
   motion takes taps instead, so it can always be played (`accepts` in `round.ts`).
-  Between its name and its words, a pack's icon is a box that takes one character, typed or pasted ("Type or paste one emoji or letter"), shown large beside it: anything longer is cut to its first character as a person sees it (`oneIcon` in `src/lib/icon.ts`: a flag, a skin-toned or joined emoji like 👩‍🚀, or an accented letter is one), and an empty box means the default 🃏. Pack files and the Community library carry the icon (the library keeps it only when it is exactly one character); older packs keep theirs. A pack may also have a local picture (`PackThumbPicker`, photos resized to ≤384 px square or an editable cover in IndexedDB via `src/lib/packThumbs.svelte.ts`, never uploaded to Community).
+  Next to the pack name, the compact Icon field takes one typed or pasted character. Anything longer is cut to its first character as a person sees it (`oneIcon` in `src/lib/icon.ts`: a flag, a skin-toned or joined emoji like 👩‍🚀, or an accented letter is one), and an empty box means the default 🃏. Pack files and the Community library carry the icon (the library keeps it only when it is exactly one character); older packs keep theirs. A pack may also have a local picture (`PackThumbPicker`, photos resized to ≤384 px square or an editable cover in IndexedDB via `src/lib/packThumbs.svelte.ts`, never uploaded to Community).
   For new wizard packs Fizzwick suggests a category emoji in the same reply as the words, even
   if the player named the pack. A missing or invalid suggestion falls back to a local theme.
   The icon is editable on review and adding words preserves an existing icon. In the editor,

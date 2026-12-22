@@ -29,8 +29,6 @@
   let {
     game,
     packId,
-    fallbackIcon = '',
-    showPreview = true,
     pending = null,
     onpending,
     packName = '',
@@ -39,8 +37,6 @@
   }: {
     game: PackGameId;
     packId: string;
-    fallbackIcon?: string;
-    showPreview?: boolean;
     pending?: PackThumb | null;
     onpending?: (picture: PackThumb | null) => void;
     packName?: string;
@@ -153,12 +149,12 @@
 
   async function useCover() {
     if (parsedEmojis.length === 0) return;
-    if (await keep(() => liveSpec)) closeCover();
+    await keep(() => liveSpec);
   }
 
   /** Reads a picture from `load` and keeps it (saved for this pack, or pending for a new one). */
-  async function keep(load: () => PackThumb | Promise<string>): Promise<boolean> {
-    if (busy) return false;
+  async function keep(load: () => PackThumb | Promise<string>) {
+    if (busy) return;
     error = '';
     busy = true;
     try {
@@ -167,16 +163,17 @@
         const ok = await setThumb(game, packId, picture, (message) => { error = message; });
         if (!ok) {
           error ||= 'Could not save the picture on this device.';
-          return false;
+          return;
         }
       } else {
         onpending?.(picture);
       }
+      closeCover();
+      linkOpen = false;
+      link = '';
       sfx.tick();
-      return true;
     } catch (err) {
       error = err instanceof Error ? err.message : 'That file could not be read as a picture.';
-      return false;
     } finally {
       busy = false;
     }
@@ -224,10 +221,7 @@
     e?.preventDefault();
     const url = link.trim();
     if (!url) return;
-    if (await keep(() => readThumbUrl(url))) {
-      link = '';
-      linkOpen = false;
-    }
+    await keep(() => readThumbUrl(url));
   }
 
   async function remove() {
@@ -238,38 +232,39 @@
   }
 </script>
 
-<div class="picker" onpaste={pasted}>
+<div class="picker" role="group" aria-label="Pack thumbnail" onpaste={pasted}>
   <div class="row">
-    {#if showPreview}
-      <span class="preview" aria-hidden="true">
-        {#if thumb}
-          <PackPicture picture={thumb} />
-        {:else}
-          <span class="fallback">{fallbackIcon || '🖼️'}</span>
-        {/if}
-      </span>
-    {/if}
-    <div class="actions">
-      <input bind:this={input} type="file" accept="image/*" class="hidden" onchange={picked} aria-label="Choose pack picture" />
-      <Button size="sm" variant="secondary" disabled={busy} onclick={() => input?.click()} tip="Pick a thumbnail picture from your device">
-        {busy ? 'Saving…' : thumb ? 'Change picture' : 'Add picture'}
-      </Button>
-      {#if clipboardReadable}
-        <Button size="sm" variant="secondary" disabled={busy} onclick={pasteButton} tip="Uses a picture you copied (Copy Image), no need to save it first">Paste</Button>
-      {/if}
-      <Button size="sm" variant="secondary" disabled={busy} onclick={toggleCover} aria-expanded={coverOpen} tip="Generate a local square cover with gradients, patterns and emojis">
-        🎨 Cover art
-      </Button>
-      <Button size="sm" variant="ghost" disabled={busy} onclick={() => { if (!linkOpen) closeCover(); linkOpen = !linkOpen; error = ''; }} aria-expanded={linkOpen} tip="Fetch a picture from an https:// link (many sites block this)">Link</Button>
+    <span class="preview" aria-hidden="true">
       {#if thumb}
-        <Button size="sm" variant="ghost" disabled={busy} onclick={remove} tip="Removes the picture from this device">Remove</Button>
+        <PackPicture picture={thumb} />
+        {#if packEmoji}<span class="badge">{packEmoji}</span>{/if}
+      {:else}
+        <span class="fallback">{packEmoji || '🖼️'}</span>
       {/if}
+    </span>
+    <div class="caption">
+      <strong>Pack thumbnail</strong>
+      <span class="hint" role="status">{busy ? 'Saving…' : 'Only on this device'}</span>
     </div>
+    {#if thumb}
+      <Button size="sm" variant="ghost" disabled={busy} onclick={remove} label="Remove thumbnail" tip="Remove this pack’s thumbnail">Remove</Button>
+    {/if}
+  </div>
+  <input bind:this={input} type="file" accept="image/*" class="hidden" onchange={picked} aria-label="Choose pack picture" />
+  <div class="actions">
+    <Button size="sm" variant="secondary" disabled={busy} onclick={() => input?.click()} tip="Choose a picture from this device">Choose file</Button>
+    {#if clipboardReadable}
+      <Button size="sm" variant="secondary" disabled={busy} onclick={pasteButton} tip="Use the image copied to your clipboard">Paste image</Button>
+    {/if}
+    <Button size="sm" variant="secondary" disabled={busy} onclick={toggleCover} aria-expanded={coverOpen} tip="Choose colors, a pattern and up to three emojis">
+      {typeof thumb === 'object' ? 'Edit cover' : 'Design cover'}
+    </Button>
+    <Button size="sm" variant="secondary" disabled={busy} onclick={() => { if (!linkOpen) closeCover(); linkOpen = !linkOpen; error = ''; }} aria-expanded={linkOpen} tip="Load a picture from an https:// link">Use image link</Button>
   </div>
   {#if linkOpen}
-    <form class="link" onsubmit={importLink}>
-      <input type="url" inputmode="url" placeholder="https://…" bind:value={link} aria-label="Picture link" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
-      <Button size="sm" type="submit" disabled={busy || !link.trim()}>Import</Button>
+    <form class="link" use:reveal onsubmit={importLink}>
+      <input type="url" inputmode="url" placeholder="https://…" bind:value={link} aria-label="Image link" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
+      <Button size="sm" type="submit" disabled={busy || !link.trim()}>Use image</Button>
     </form>
   {/if}
   {#if coverOpen}
@@ -354,22 +349,33 @@
       </div>
     </div>
   {/if}
-  <p class="faint hint">Saved on this device only (never shared to Community).</p>
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
 </div>
 
 <style>
-  .picker { display: flex; flex-direction: column; gap: var(--s-1); }
+  .picker { display: flex; flex-direction: column; gap: var(--s-2); container-type: inline-size; }
   .row { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+  .caption { flex: 1 1 8rem; display: grid; gap: 2px; }
+  .caption .hint { color: var(--text-dim); }
   .preview {
+    position: relative;
     flex: none; width: 56px; height: 56px; border-radius: var(--r-md); overflow: hidden;
     background: var(--surface); display: grid; place-items: center; border: 1.5px solid var(--line);
   }
   .fallback { font-size: 1.7rem; line-height: 1; opacity: 0.75; }
-  .actions { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .badge { position: absolute; top: 3px; left: 3px; padding: 1px 4px; line-height: 1.2; border-radius: var(--r-sm); background: rgb(10 8 20 / 0.62); color: #fff; }
+  .actions { display: grid; gap: var(--s-2); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .actions :global(button) { padding: var(--s-1) var(--s-2); border-radius: var(--r-md); }
+  .actions :global(button[aria-expanded=true]) { color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+  .actions :global(button:last-child:nth-child(odd)) { grid-column: 1 / -1; }
+  @container (min-width: 34rem) {
+    .actions { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
+    .actions :global(button:last-child:nth-child(odd)) { grid-column: auto; }
+  }
   .hidden { display: none; }
   .link { display: flex; gap: var(--s-2); align-items: center; }
-  .link input { flex: 1; min-width: 0; }
+  .link input { flex: 1; min-width: 0; min-height: var(--tap-min); border: 1.5px solid var(--line-strong);
+    background: var(--bg-sunk); border-radius: var(--r-md); padding: var(--s-2) var(--s-3); }
   .hint { margin: 0; font-size: 0.85rem; }
   .bad { margin: 0; color: var(--bad-ink); font-weight: 600; font-size: 0.88rem; }
 
@@ -396,8 +402,10 @@
     flex-direction: column;
     gap: var(--s-2);
   }
-  .emoji-input {
-    width: 100%;
+  input.emoji-input {
+    width: min(100%, 8rem);
+    text-align: center;
+    padding-inline: var(--s-2);
     min-width: 0;
     font-size: 1.15rem;
     letter-spacing: 0.08em;

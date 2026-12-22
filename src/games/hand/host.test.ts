@@ -147,12 +147,26 @@ it('excludes removed, left and house seats and guards rematch across generations
   expect(state()).toMatchObject({ phase: 'lobby', at: 51 });
 });
 
-it('asks on the shared screen when a phone leader starts with an away seat', () => {
+function startWithAwaySeat(draw: number) {
+  vi.spyOn(Math, 'random').mockReturnValue(draw);
   for (const pid of ['a', 'b', 'c', 'd']) join(pid);
   host.link.online = new Set(['b', 'c', 'd']);
   cmd('b', 'start');
   expect(state().phase).toBe('lobby');
   expect(host.startGate.pending).toBeTruthy();
   host.startGate.confirm(host.startGate.pending, () => host.start());
+  expect(state().phase).toBe('answer');
+  expect(state().hands.a.length).toBeGreaterThan(0);
+}
+
+it('asks on the shared screen when a phone leader starts with an away seat', () => {
+  startWithAwaySeat(0.3);
+  expect(state().round?.judge).toBe('b');
   expect(state().round?.players).toContain('a');
+});
+
+it('also asks when the away seat becomes the first judge', () => {
+  startWithAwaySeat(0);
+  expect(state().round?.judge).toBe('a');
+  expect(state().round?.players).toEqual(['b', 'c', 'd']);
 });

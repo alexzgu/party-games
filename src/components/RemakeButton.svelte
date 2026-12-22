@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Remake" among a pack's own actions: a version of this pack for another game. It opens one
+  // "Adapt for another game" among a pack's own actions: a version of this pack for another game. It opens one
   // searchable list of every other pack game (the drop-down's search: lib/gamePicker.ts); choosing
   // one opens that game's maker with this pack attached (lib/remake.ts). The source is never changed.
   import type { PackGameId } from '../app.config';
@@ -29,11 +29,11 @@
   }
 </script>
 
-<Button variant="secondary" size="sm" onclick={() => { query = ''; open = true; }} tip="Make a version of this pack for another game">Remake</Button>
+<Button variant="secondary" size="sm" onclick={() => { query = ''; open = true; }} tip="Choose a game to create a new pack. The original stays unchanged.">Adapt for another game</Button>
 {#if open}
   <div use:toBody>
-  <Popup title="Remake for" onclose={() => (open = false)}>
-    <p class="faint lead">A version of {name} for another game. This pack stays as it is.</p>
+  <Popup title="Choose a game" onclose={() => (open = false)}>
+    <p class="faint lead">Create a new pack based on <b>{name}</b>. The original stays unchanged.</p>
     <input bind:value={query} type="text" inputmode="search" placeholder="Search games" aria-label="Search games" autocomplete="off" enterkeyhint="go"
       onkeydown={(e) => { if (e.key === 'Enter' && shown[0]) { e.preventDefault(); pick(shown[0].id); } }} />
     <ul class="list" aria-label="Games">

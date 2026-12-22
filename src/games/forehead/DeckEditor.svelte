@@ -9,7 +9,6 @@
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
   import LinkButton from '../../components/LinkButton.svelte';
-  import PackPicture from '../../components/PackPicture.svelte';
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
   import Popup from '../../components/Popup.svelte';
   import CardPicCropper from '../../components/CardPicCropper.svelte';
@@ -466,26 +465,25 @@
               {confirmRestore ? 'Confirm restore' : 'Restore original'}
             </Button>
           {:else}
-            <p>Comes with the game. Any change you make saves as your own version; you can restore the original later.</p>
+            <p>Edits save here. You can restore the original.</p>
           {/if}
         </div>
       {/if}
 
       <section class="stack">
-        <label class="field">
-          <span class="lbl">Name</span>
-          <input type="text" placeholder="e.g. Our Friend Group" bind:value={deck.name} oninput={persist} maxlength="40" />
-        </label>
+        <div class="identity">
+          <label class="field">
+            <span class="lbl">Icon</span>
+            <input class="pack-icon" type="text" inputmode="text" value={deck.emoji} oninput={iconTyped} onfocus={(e) => e.currentTarget.select()}
+              placeholder={DEFAULT_ICON} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Pack icon" aria-describedby="icon-hint" data-tip="Type or paste one emoji or letter" />
+            <span hidden id="icon-hint">One emoji or letter</span>
+          </label>
+          <label class="field">
+            <span class="lbl">Name</span>
+            <input type="text" placeholder="e.g. Our Friend Group" bind:value={deck.name} oninput={persist} maxlength="40" />
+          </label>
+        </div>
         <div class="field">
-          <label class="lbl" for="forehead-icon-in">Icon or picture</label>
-          <span class="icon">
-            <span class="preview" aria-hidden="true">
-              {#if thumb}<PackPicture picture={thumb} /><span class="badge">{deck.emoji || DEFAULT_ICON}</span>{:else}{deck.emoji || DEFAULT_ICON}{/if}
-            </span>
-            <input id="forehead-icon-in" type="text" inputmode="text" value={deck.emoji} oninput={iconTyped} onfocus={(e) => e.currentTarget.select()}
-              placeholder={DEFAULT_ICON} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Pack icon" />
-          </span>
-          <span class="faint hint">Type or paste one emoji or letter. The cover picture is separate.</span>
           {#if hasKey() && deck.name.trim()}
             <div class="icon-ideas">
               <Button size="sm" variant="secondary" disabled={askingIcons} onclick={askIcons} tip="Ask Fizzwick for icons using only the pack name">
@@ -499,7 +497,7 @@
             {#if iconError}<p class="bad" role="alert">{iconError}</p>{/if}
           {/if}
           {#if thumbSaveError && !thumb}<p class="bad" role="alert">{thumbSaveError}</p>{/if}
-          <PackThumbPicker game="forehead" packId={deck.id} showPreview={false} pending={pendingThumb} onpending={(u) => (pendingThumb = u)}
+          <PackThumbPicker game="forehead" packId={deck.id} pending={pendingThumb} onpending={(u) => (pendingThumb = u)}
             packName={deck.name.trim().replace(/\s+/g, ' ')} packEmoji={deck.emoji} isPrivate={deck.private === true} />
         </div>
       </section>
@@ -620,9 +618,9 @@
           <input bind:this={picInput} type="file" accept="image/*" class="hidden" onchange={picFileChosen} aria-label="Choose card picture" />
           <div class="pic-acts">
             <Button size="sm" variant="secondary" disabled={picBusy} onclick={() => { coverOpen = false; picInput?.click(); }} tip="Pick a picture from this device">Choose file</Button>
-            <Button size="sm" variant="secondary" disabled={picBusy} onclick={() => { coverOpen = false; void pasteImage(); }} tip="Use a picture you copied">Paste</Button>
-            <Button size="sm" variant="secondary" disabled={picBusy} onclick={toggleCardCover} aria-expanded={coverOpen} tip="Make a quick local 4:3 gradient and emoji picture">🎨 Cover art</Button>
-            <Button size="sm" variant="secondary" disabled={picBusy} onclick={() => { if (!linkOpen) coverOpen = false; linkOpen = !linkOpen; picError = ''; }} aria-expanded={linkOpen} tip="Load a picture from an https:// link">Link</Button>
+            <Button size="sm" variant="secondary" disabled={picBusy} onclick={() => { coverOpen = false; void pasteImage(); }} tip="Use a picture you copied">Paste image</Button>
+            <Button size="sm" variant="secondary" disabled={picBusy} onclick={toggleCardCover} aria-expanded={coverOpen} tip="Make a quick local 4:3 gradient and emoji picture">Design cover</Button>
+            <Button size="sm" variant="secondary" disabled={picBusy} onclick={() => { if (!linkOpen) coverOpen = false; linkOpen = !linkOpen; picError = ''; }} aria-expanded={linkOpen} tip="Load a picture from an https:// link">Use image link</Button>
             {#if picHas}<Button size="sm" variant="ghost" disabled={picBusy} onclick={removePic} tip="Removes the picture from this device">Remove</Button>{/if}
           </div>
           {#if coverOpen}
@@ -715,23 +713,14 @@
   .note b { color: var(--accent); }
   .field { display: flex; flex-direction: column; gap: var(--s-1); }
   .lbl { font-weight: 600; color: var(--text-dim); font-size: 0.92rem; }
-  .icon { display: flex; align-items: center; gap: var(--s-3); }
-  .preview {
-    flex: none; width: 64px; height: 64px; display: grid; place-items: center; border-radius: var(--r-md);
-    background: var(--surface); font-size: 2.4rem; line-height: 1; overflow: hidden; position: relative;
-  }
-  /* With a picture, the icon still shows (as on the pack tile), so it is never hidden or lost. */
-  .preview .badge {
-    position: absolute; top: 3px; left: 3px; font-size: 1rem; line-height: 1.2; padding: 1px 4px;
-    border-radius: var(--r-sm); background: rgb(10 8 20 / 0.62); color: #fff;
-  }
+  .identity { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: var(--s-1) var(--s-3); }
+  input.pack-icon { min-width: 0; padding: 0; text-align: center; font-size: 1.4rem; }
   .icon-ideas { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1); }
   .icon-ideas button {
     min-width: var(--tap-min); min-height: var(--tap-min); font-size: 1.4rem; padding: 0;
     background: var(--surface); border: 2px solid var(--line); border-radius: var(--r-md);
   }
   .icon-ideas button[aria-pressed="true"] { border-color: var(--accent); }
-  .icon input { flex: 1; min-width: 0; font-size: 1.4rem; }
   .hint { font-size: 0.88rem; }
   .n { font-family: var(--font-body); font-weight: 500; font-size: 0.95rem; }
   .add { display: flex; gap: var(--s-2); align-items: center; }
@@ -793,8 +782,8 @@
     display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3);
     border-radius: var(--r-md); background: var(--surface); border: 1.5px solid var(--line);
   }
-  .cover-row { display: flex; gap: var(--s-2); align-items: center; }
-  .emoji-in { flex: 1; min-width: 0; font-size: 1.15rem; letter-spacing: 0.08em; }
+  .cover-row { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+  input.emoji-in { width: min(100%, 8rem); min-width: 0; text-align: center; font-size: 1.15rem; letter-spacing: 0.08em; }
   .swatches { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
   .filter-chip, .pat-pill, .swatch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .swatch {

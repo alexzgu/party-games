@@ -401,11 +401,8 @@
             <span>Short description</span>
             <input type="text" value={board.blurb} oninput={field('blurb')} maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="What it's about" />
           </label>{/if}
-          <div class="thumb-field">
-            <span class="thumb-lbl">Picture</span>
-            <PackThumbPicker game="quiz" packId={fresh ? '' : board.id} pending={pendingThumb} onpending={(u) => (pendingThumb = u)}
-              packName={board.name.trim().replace(/\s+/g, ' ')} isPrivate={board.private === true || (fresh && share.isPrivate) || asked?.private === true} />
-          </div>
+          <PackThumbPicker game="quiz" packId={fresh ? '' : board.id} pending={pendingThumb} onpending={(u) => (pendingThumb = u)}
+            packName={board.name.trim().replace(/\s+/g, ' ')} isPrivate={board.private === true || (fresh && share.isPrivate) || asked?.private === true} />
 
           <section class="size" aria-label="Board size">
             <Stepper bind:value={() => len, setLevels} min={1} max={edit.MAX_LEVELS} label="Levels" />
@@ -540,8 +537,6 @@
   .small { font-size: 0.85rem; margin: 0; }
   .bad { color: var(--bad-ink); font-weight: 600; }
   .field { display: flex; flex-direction: column; gap: var(--s-1); font-weight: 600; color: var(--text-dim); min-width: 0; }
-  .thumb-field { display: flex; flex-direction: column; gap: var(--s-1); }
-  .thumb-lbl { font-weight: 600; color: var(--text-dim); }
   .field input { color: var(--text); }
   .grow { flex: 1; }
   .size { display: flex; flex-direction: column; gap: var(--s-2); }
