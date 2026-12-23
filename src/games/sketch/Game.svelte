@@ -45,7 +45,7 @@
         {#if openRoom}<p class="open" role="status"><b>Room {openRoom.code} is open</b> on this screen{openRoom.phase === 'lobby' ? ', in the lobby' : ', game in progress'}.</p>{/if}
         <Button size="lg" onclick={() => go('/sketch/host')} label={openRoom ? `Return to room ${openRoom.code}` : undefined} tip={openRoom ? 'Goes back to the room open on this screen' : 'Opens a room here and shows its code for phones to join'}>{openRoom ? 'Return' : 'Host'}</Button>
         <Button size="lg" variant="secondary" onclick={() => go('/sketch/join')} tip="Type in a room code to play on this device">Join</Button>
-        <p class="muted">3 to 10 players, each on their own phone. Two modes: Telephone and Draw & guess.</p>
+        <p class="muted">3–10 players. Use one phone per player plus a shared screen to host. Two modes: Telephone and Draw & guess.</p>
         <ConnectionLink />
       </div>
     </Screen>

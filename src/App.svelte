@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { route } from './lib/router.svelte';
   import { GAMES } from './app.config';
+  import { noteOpened } from './lib/gamesPage.svelte';
   import Home from './pages/Home.svelte';
   import Games from './pages/Games.svelte';
   import Settings from './pages/Settings.svelte';
@@ -40,6 +41,12 @@
   };
 
   const segment = $derived(route.path.split('/').filter(Boolean)[0] ?? '');
+
+  // Include History and QR links. A move within the same game doesn't rewrite preferences.
+  $effect(() => {
+    const game = GAMES.find(g => g.id === segment);
+    if (game) untrack(() => noteOpened(game.id));
+  });
 
   const remakeFromGame = $derived(route.params.get('from'));
 

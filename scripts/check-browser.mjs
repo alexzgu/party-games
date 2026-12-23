@@ -130,6 +130,62 @@ try {
   await games.waitFor({ state: 'detached' });
   console.log('Pack thumbnail design, storage, removal and game chooser passed offline.');
 
+  // Open an existing pack at phone width without inheriting an expanded editor.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => localStorage.removeItem('hr:editor:panel'));
+  await page.reload();
+  const details = button('Show pack details');
+  await details.waitFor();
+  assert.match(await details.innerText(), /details/i);
+  await page.waitForTimeout(450);
+  await details.click();
+  await picker.waitFor();
+  await page.getByRole('button', { name: /Paste words/ }).waitFor();
+
+  const home = async () => {
+    await page.evaluate(() => { location.hash = '/'; });
+    await button('Join room').waitFor();
+    await entranceDone();
+  };
+  await home();
+  assert.equal(await page.locator('.card .summary').count(), 21);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await button('Join room').click();
+  const join = page.getByRole('dialog', { name: 'Join a room' });
+  assert.equal(await join.locator('.choices button').count(), 13);
+  await join.getByRole('button', { name: 'Bad Hand' }).click();
+  await page.getByLabel('Room code', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => location.hash), '#/hand/join');
+  await home();
+  await button('Recent').click();
+  const recent = page.getByRole('dialog', { name: 'Recent games' });
+  assert.match(await recent.locator('.choices button').first().innerText(), /Bad Hand/);
+  await page.keyboard.press('Escape');
+  await button('Filter').click();
+  await button('Back to the main menu').waitFor();
+  await home();
+  await page.evaluate(() => localStorage.setItem('hr:history', JSON.stringify([{
+    id: 'test', game: 'trivia', at: Date.now(), title: 'Riley won', scores: [{ name: 'Riley', score: 10 }], packs: [],
+  }])));
+  await button('History').click();
+  await page.getByRole('button', { name: /Riley won/ }).click();
+  await button('Open game').waitFor();
+  await page.waitForTimeout(450);
+  await button('Open game').click();
+  await button('Host').waitFor();
+  assert.equal(await page.evaluate(() => location.hash), '#/trivia');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => { location.hash = '/trivia/host?peer=127.0.0.1:9127'; });
+  await button('Display only').waitFor();
+  await page.waitForTimeout(450);
+  await button('Display only').click();
+  await button('Play here').waitFor();
+  await page.getByText('Players · 0 / 12').waitFor();
+  await page.waitForTimeout(450);
+  await button('Play here').click();
+  await page.getByText('Players · 1 / 12').waitFor();
+  console.log('Narrow editor, room picker, Recent, History and host seat changes passed.');
+
   // Simulate restoring a lobby whose remote seat hasn't returned. Two local
   // bots let us exercise the real shared-screen controls without matchmaking.
   await page.evaluate(() => { location.hash = '/salad/host?peer=127.0.0.1:9127'; });

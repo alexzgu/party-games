@@ -731,14 +731,17 @@ preview, past its list too) and ticks the new pack, as before.
 
 ## Shared behaviour
 
-- **Home** (`#/`): the pinned header (🎲 Party Box, plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), and **Card Games** ("Everyone plays on their own device"). A "Filter & sort all games" button opens `#/games`, with Install help at the foot.
+- **Home** (`#/`): the pinned header (🎲 Party Box, plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), and **Card Games** ("Everyone plays on their own device"). Each game has a brief description. Install help stays at the foot.
+  Above the cards, Join room lists the games that support rooms by name. Pick the game to enter its code, or use the phone camera to scan the host’s QR code. Recent lists opened games when available, newest first, regardless of category filters. Filter opens `#/games`.
 - **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows up to 3 unowned, unskipped popular Community packs for that game with one-tap `+ Get` and `Browse all →`.
 - **Room roles**: all 13 room games offer “Watch as spectator”. Up to 16 remote watchers see the
   public screen, take no player seats and never count toward pack sizing. The oldest online human
   player gets the phone controls. When that player leaves, the next oldest online human takes over.
   The original host device runs the room and must stay open. Big 2, Go Fish, Texas Hold'em, Spoons,
   Would You Rather, Most Likely To and Smarty Pants seat the creator automatically. Picture Reveal
-  lets the creator guess on the TV and the phone leader pause or skip. In Snark Tank, Doodle Brawl
+  lets the creator guess on the TV and the phone leader pause or skip. These eight lobbies use
+  “Display only” to give up a seat and “Play here” to take one. Snark Tank, Word Salad, Doodle
+  Brawl, Sketchy and Bad Hand use a shared host screen in addition to the players’ phones. In Snark Tank, Doodle Brawl
   and Sketchy, generation guards reject phone commands from an earlier game state. A phone start
   that needs pack lending still asks for confirmation on the TV, as in Bad Hand.
 - **How to play**: the ? opens Quick look or Full rules and remembers the chosen tab across games.
@@ -747,8 +750,8 @@ preview, past its list too) and ticks the new pack, as before.
   and optional captions. With no entry the popup shows the rules alone. A failed load announces
   the switch to Full rules and preserves the player's preference.
 - **Games page** (`#/games`, `src/pages/Games.svelte`; Back returns to Home): every game in `GAMES`
-  as a large row (emoji, name in its colour, player count; no blurbs). Above them: the order
-  (Default, the order of `GAMES`; A–Z; Recent, the games last opened from this page first and the
+  as a large row (emoji, name in its colour, short description and player count). Above them: the order
+  (Default, the order of `GAMES`; A–Z; Recent, the games last opened on this device first, including via QR and History, and the
   never-opened ones after in default order, as they stood when the page was opened from the main
   menu, so opening a game never moves the list and Back from it finds the list as it was left),
   then, pinned under the header, the categories box: the drop-down (see Drop-down below) in its
@@ -892,8 +895,8 @@ preview, past its list too) and ticks the new pack, as before.
   details (Community note, status, name, Export, Share and Adapt for another game, the add form, Restore or Delete where the
   editor had them there), which fold away, then the items row (title and count, search, sort, the
   open search bar or sort chips, and at its end "Details" with an arrow, spoken "Hide pack
-  details" or "Show pack details"). The actions stay pinned at the bottom as before (Add more,
-  Restore original, Delete, Paste, + Card, Done). The same hairlines mark the items'
+  details" or "Show pack details"). The Details label stays visible on narrow phones. The actions stay pinned at the bottom as before (Add more,
+  Restore original, Delete, Paste words, + Card, Done). The same hairlines mark the items'
   top and bottom edges while more is scrolled away that way, and the items keep the same least
   height before the whole screen scrolls. Folding works as on the pack pages (smooth, `inert`
   while folded, first 400 ms of taps ignored, read once when the page opens so a keyboard never
@@ -1005,7 +1008,7 @@ preview, past its list too) and ticks the new pack, as before.
   Home and End move, Enter chooses.
 - **History** (`#/history`): one entry per Heads Down. round (rewritten if a word is fixed
   afterwards) and per finished Spectrum or Inn Co Hear Ant game: title, scores, packs and
-  details. The game picker above the list ("All games", then every game) shows one game's; open, delete one, or clear all. Stored on the phone only; entries of a
+  details. The game picker above the list ("All games", then every game) shows one game's; open, delete one, or clear all. Open game goes to the game’s start screen without replaying the recorded result. Stored on the phone only; entries of a
   game taken out of the app are left out.
 - **Search and sort** (`ListTools`): every pack list and every pack's contents has a search
   toggle (matches names, blurbs and the items inside; a pack found only through an item shows
@@ -1029,7 +1032,7 @@ between games (`src/lib/update.ts`).
 Heads Up-style. One player holds the phone on their forehead, screen facing out; the others
 shout clues; the holder tilts down for "got it", up for "pass".
 
-- **Setup**: the shared pack list (packs with their icon, word count); tap to select one or several (mixed); the pencil opens a pack to see, edit or restore its words (`#/forehead/deck?id=…`; its "Paste" opens Make a pack on the Paste tab; the old pack screen `#/forehead/decks` now opens setup). Add pack → New ("Make a pack") offers Paste, By hand (opens an empty pack in the editor) and 🧙 Wizard.
+- **Setup**: the shared pack list (packs with their icon, word count); tap to select one or several (mixed); the pencil opens a pack to see, edit or restore its words (`#/forehead/deck?id=…`; its "Paste words" opens Make a pack on the Paste list tab; the old pack screen `#/forehead/decks` now opens setup). Add pack → New ("Make a pack") offers Paste list, By hand (opens an empty pack in the editor) and 🧙 Wizard.
   A "Round" card (summary like "60 s rounds · tilt or tap") holds round length 30/60/90/120 s
   (default 60), Controls, Score flash (Edge vs Screen), Sound, Vibration, and (unless Controls is Tap) Calibrate tilt (`RoundSettings.svelte`). Controls: Tilt, Tap or Both (default Both on phones
   and tablets, Tap on a laptop; the old saved "Tilt", which always took taps, carries over as
@@ -2177,8 +2180,8 @@ invisible"); everyone picks a side, then the room argues about it. Two ways to p
 screen (`#/rather`, with the Return / Rejoin banner as in Bad Hand): the main way in is one phone
 read aloud (Play, the large button: "One phone reads the questions aloud and the room picks with a
 show of hands."); the second choice is a room (Host and Join under it: "Or everyone picks on their
-own phone, with a screen everyone can see (3 to 12 players)."). Its card on the main menu reads
-"3–12 players · one phone" (its tags still list both One phone and Own phones). Amounts marked *house* are ours: the folk game keeps no score.
+own phone, including the host (3–12 players)."). Its card on the main menu reads
+"3–12 players · one or own phones" (its tags still list both One phone and Own phones). Amounts marked *house* are ours: the folk game keeps no score.
 
 - **Own phones** (the second choice): 3–12 players join a host screen through the shared room link; name limit 20
   characters.
@@ -2510,8 +2513,8 @@ their own birthday"); everyone picks a player, then the room tells the story. Tw
 the start screen (`#/likely`, the shared `StartRoom` with its Return / Rejoin banner): the main way
 in is one phone read aloud (Play, the large button: "One phone reads the prompts aloud and on
 three, everyone points at someone."); the second choice is a room (Host and Join under it: "Or
-everyone votes on their own phone, with a screen everyone can see (3 to 12 players)."). Its card
-on the main menu reads "3–12 players · one phone" (tags One phone, Own phones, Funny), emoji 👉.
+everyone votes on their own phone, including the host (3–12 players)."). Its card
+on the main menu reads "3–12 players · one or own phones" (tags One phone, Own phones, Funny), emoji 👉.
 Amounts marked *house* are ours: the folk game keeps no score.
 
 - **Own phones** (the second choice): 3–12 players join a host screen through the shared room link;

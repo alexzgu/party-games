@@ -7,7 +7,7 @@
   import CategoryMenu from '../components/CategoryMenu.svelte';
   import { GAMES, type GameId } from '../app.config';
   import { categories, clearFilters, shownGames, togglePick, type Category, type GamesState, type Order } from '../lib/gamesView';
-  import { gamesPage, noteOpened, openedForOrder, setGamesPage } from '../lib/gamesPage.svelte';
+  import { gamesPage, openedForOrder, setGamesPage } from '../lib/gamesPage.svelte';
   import { tick } from 'svelte';
   import { back, go } from '../lib/router.svelte';
   import { unlockAudio, sfx } from '../lib/sound';
@@ -45,7 +45,6 @@
     unlockAudio();
     sfx.tap();
     haptic.light();
-    noteOpened(id);
     go('/' + id);
   }
 </script>
@@ -61,7 +60,7 @@
   {#if shown.length}
     <div class="list">
       {#each shown as g, i (g.id)}
-        <GameCard emoji={g.emoji} name={g.name} sub={g.players} accent={g.accent} delay={40 + Math.min(i, 8) * 50} onclick={() => open(g.id)} />
+        <GameCard emoji={g.emoji} name={g.name} sub={g.players} description={g.description} accent={g.accent} delay={40 + Math.min(i, 8) * 50} onclick={() => open(g.id)} />
       {/each}
     </div>
   {:else}

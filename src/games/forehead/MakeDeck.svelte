@@ -77,7 +77,7 @@
   type Mode = 'paste' | 'hand' | 'claude';
   // Typing by hand makes a new pack; adding to one is its own editor's job.
   const MODES: { value: Mode; label: string; tip: string }[] = [
-    { value: 'paste', label: 'Paste', tip: 'Type or paste a whole list of words' },
+    { value: 'paste', label: 'Paste list', tip: 'Type or paste a whole list of words' },
     ...(start.into ? [] : [{ value: 'hand' as const, label: 'By hand', tip: 'Type the words in one at a time' }]),
     { value: 'claude', label: '🧙 Wizard', tip: 'Fizzwick writes words from what you ask for' },
   ];
@@ -258,6 +258,7 @@
     {/if}
     <RemakeSource {source} bind:gone ondetach={() => (source = null)} />
     {#if mode === 'paste'}
+      <p class="faint">Saving a pasted list adds words on this device. Sharing to Community is separate.</p>
       <PasteList submit="Review words" label="One word or phrase per line" placeholder={'Moon Landing\nTaylor Swift\nPizza Rat, Karaoke Night'}
         parse={(t) => parsePastedWords(t, targetDeck?.words ?? [])} onadd={pasted} bind:text={pasteText}>
         {@render saveTo()}

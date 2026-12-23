@@ -46,12 +46,15 @@
       <div class="self">
         {#if localSeat}
           <span>Playing here as <b>{localSeat.name}</b></span>
-          <Button size="sm" variant="ghost" onclick={() => { joinErr = ''; host.leaveLocal(); }} tip="Leave your seat and just host on this screen">Step out</Button>
+          <Button size="sm" variant="ghost" onclick={() => { joinErr = ''; host.leaveLocal(); }} tip="Leave your seat and just host on this screen">Display only</Button>
         {:else}
-          <span>Playing from this screen too?</span>
-          <Button size="sm" variant="secondary" disabled={v.players.length >= MAX_PLAYERS} onclick={joinHere} tip="Take a seat and answer right from this device">Join as player</Button>
+          <span>This screen is for display only.</span>
+          <Button size="sm" variant="secondary" disabled={v.players.length >= MAX_PLAYERS} onclick={joinHere} tip="Take a seat and answer right from this device">Play here</Button>
         {/if}
       </div>
+      {#if localSeat && canControl}
+        <p class="muted">In display mode, the first connected player leads from their phone.</p>
+      {/if}
       {#if joinErr}<p class="bad" role="alert">{joinErr}</p>{/if}
     {/if}
     {#if v.players.length}<Seats {v} {online} {onkick} />

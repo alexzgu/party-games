@@ -21,7 +21,7 @@
   {:else if sub === 'join'}<Phone />
   {:else if sub === 'settings'}<HostSettings onback={() => back('/spoons/host')} />
   {:else}<StartRoom game="spoons" open={host.game ?? loadGame()} me={phone.me} rules={Rules}
-    about="3 to 8 players on their own phones — pass cards clockwise on the beat, hit four of a kind, and race to grab a spoon." />{/if}
+    about="3 to 8 players on their own phones, host included. Pass cards clockwise on the beat, hit four of a kind, and race to grab a spoon." />{/if}
 </div>
 
 <style>

@@ -31,7 +31,7 @@
     {/if}
     <Button size="lg" onclick={hostHere} tip={openRoom ? 'Goes back to the room open on this device' : 'Opens a room here and shows its code for phones to join'}>{openRoom ? `Room ${openRoom.code}` : 'Host'}</Button>
     <Button size="lg" variant="secondary" onclick={() => go('/hand/join')} tip="Type in a room code to play on this device">Join</Button>
-    <p class="muted">3 to 10 players, each on their own phone, and a screen everyone can see.</p>
+    <p class="muted">3–10 players. Use one phone per player plus a shared screen to host.</p>
     <ConnectionLink />
   </div>
 </Screen>

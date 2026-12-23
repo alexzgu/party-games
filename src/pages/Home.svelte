@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { APP, GAMES, type GameId } from '../app.config';
+  import { APP, GAMES } from '../app.config';
   import { go } from '../lib/router.svelte';
   import { unlockAudio, sfx } from '../lib/sound';
   import { haptic } from '../lib/haptics';
   import { forgetListings } from '../lib/communityCache';
   import { communityGames } from '../lib/communityView';
   import GameCard from '../components/GameCard.svelte';
-  import { freshOrder, noteOpened } from '../lib/gamesPage.svelte';
+  import Popup from '../components/Popup.svelte';
+  import { sortGames } from '../lib/gamesView';
+  import { freshOrder, gamesPage } from '../lib/gamesPage.svelte';
   import { homeGroups } from '../lib/homeGroups';
 
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
@@ -14,17 +16,14 @@
   let showInstall = $state(false);
 
   const sections = homeGroups(GAMES);
+  const rooms = sortGames(GAMES.filter(g => g.tags.includes('Own phones')), 'az', {});
+  const recent = $derived(sortGames(GAMES.filter(g => gamesPage.opened[g.id]), 'recent', gamesPage.opened));
+  let picker = $state<'join' | 'recent' | null>(null);
 
   function open(path: string) {
-    unlockAudio();
     sfx.tap();
     haptic.light();
     go('/' + path);
-  }
-
-  function openGame(id: GameId) {
-    noteOpened(id);
-    open(id);
   }
 
   // The Games page opened anew: its Recent order takes in the games opened since.
@@ -53,14 +52,28 @@
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 0 0 18M12 3a13.5 13.5 0 0 1 0 18"/></svg>
         </button>
       {/if}
-      <button class="gear" aria-label="History" onclick={() => { unlockAudio(); go('/history'); }} data-tip="Finished rounds and games on this device, with scores">
+      <button class="gear" aria-label="History" onclick={() => go('/history')} data-tip="Finished rounds and games on this device, with scores">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4M12 7.5V12l3 2"/></svg>
       </button>
-      <button class="gear" aria-label="Settings" onclick={() => { unlockAudio(); go('/settings'); }} data-tip="Your username, sound, colors, text size, tilt and the wizard">
+      <button class="gear" aria-label="Settings" onclick={() => go('/settings')} data-tip="Your username, sound, colors, text size, tilt and the wizard">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 0)"/></svg>
       </button>
     </div>
   </header>
+
+  <div class="shortcuts">
+    <button class="join" aria-haspopup="dialog" onclick={() => picker = 'join'}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5"/></svg>
+      Join room
+    </button>
+    {#if recent.length}
+      <button aria-haspopup="dialog" onclick={() => picker = 'recent'}>Recent</button>
+    {/if}
+    <button onclick={openAllGames} data-tip="Filter or sort all games">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+      Filter
+    </button>
+  </div>
 
   <div class="sections">
     {#each sections as sec, si (sec.id)}
@@ -73,36 +86,47 @@
         {/if}
         <div class="rows">
           {#each sec.games as g, gi (g.id)}
-            <GameCard emoji={g.emoji} name={g.name} sub={g.players} accent={g.accent} delay={Math.min((si * 3 + gi) * 45, 360)} onclick={() => openGame(g.id)} />
+            <GameCard emoji={g.emoji} name={g.name} sub={g.players} description={g.description} accent={g.accent} delay={Math.min((si * 3 + gi) * 45, 360)} onclick={() => { unlockAudio(); open(g.id); }} />
           {/each}
         </div>
       </section>
     {/each}
   </div>
 
-  <div class="footer-links">
-    <button type="button" class="all-btn" onclick={openAllGames} data-tip="Sort by A–Z or Recent, or filter by categories">
-      Filter &amp; sort all {GAMES.length} games
-    </button>
-    {#if !standalone}
-      <div class="install">
-        <button class="install-btn" onclick={() => (showInstall = !showInstall)} aria-expanded={showInstall} data-tip="Shows how to install the app on this device">
-          📲 Install help
-        </button>
-        {#if showInstall}
-          <p class="how fade-in">
-            {#if ios}
-              In Safari, tap <b>Share</b> <span aria-hidden="true">⎋</span> then <b>Add to Home Screen</b>. Open it from the new icon.
-            {:else}
-              In Chrome, tap the <b>⋮</b> menu then <b>Add to Home screen</b> (or <b>Install app</b>).
-            {/if}
-            Once the app finishes downloading, you can play on one phone offline. Rooms, Community and AI pack creation need an internet connection.
-          </p>
-        {/if}
-      </div>
-    {/if}
-  </div>
+  {#if !standalone}
+    <div class="install">
+      <button class="install-btn" onclick={() => (showInstall = !showInstall)} aria-expanded={showInstall} data-tip="Shows how to install the app on this device">
+        📲 Install help
+      </button>
+      {#if showInstall}
+        <p class="how fade-in">
+          {#if ios}
+            In Safari, tap <b>Share</b> <span aria-hidden="true">⎋</span> then <b>Add to Home Screen</b>. Open it from the new icon.
+          {:else}
+            In Chrome, tap the <b>⋮</b> menu then <b>Add to Home screen</b> (or <b>Install app</b>).
+          {/if}
+          Once the app finishes downloading, you can play on one phone offline. Rooms, Community and AI pack creation need an internet connection.
+        </p>
+      {/if}
+    </div>
+  {/if}
 </div>
+
+{#if picker}
+  {@const joining = picker === 'join'}
+  <Popup title={joining ? 'Join a room' : 'Recent games'} onclose={() => picker = null}>
+    {#if joining}
+      <p class="instructions">Scan the host’s QR code with your camera, or pick the game below to enter its code.</p>
+    {/if}
+    <div class="choices">
+      {#each joining ? rooms : recent as game (game.id)}
+        <button onclick={() => { unlockAudio(); open(game.id + (joining ? '/join' : '')); }}>
+          <span aria-hidden="true">{game.emoji}</span>{game.name}
+        </button>
+      {/each}
+    </div>
+  </Popup>
+{/if}
 
 <style>
   .home {
@@ -132,10 +156,23 @@
   }
   .note { margin: 0; font-size: 0.88rem; color: var(--text-faint); font-weight: 500; }
   .rows { display: flex; flex-direction: column; gap: var(--s-3); }
-  .footer-links { margin-top: auto; padding-top: var(--s-2); display: flex; flex-direction: column; gap: var(--s-2); }
-  .all-btn {
-    width: 100%; min-height: var(--tap); border-radius: var(--r-md); border: 1.5px solid var(--line-strong);
-    background: var(--surface); color: var(--text-dim); font-weight: 700;
+  .shortcuts { display: flex; gap: var(--s-2); }
+  .shortcuts button, .choices button {
+    display: flex; align-items: center; gap: var(--s-2); min-height: var(--tap-min); padding: var(--s-2);
+    background: var(--surface); color: var(--text); border-radius: var(--r-md); border: 0;
+    font-size: .95rem; font-weight: 700;
+  }
+  .shortcuts button { justify-content: center; flex: 1 1 auto; }
+  .shortcuts .join { background: var(--accent); color: var(--on-accent); }
+  .shortcuts svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .shortcuts button:active, .choices button:active { transform: scale(.97); }
+  .instructions { color: var(--text-dim); margin-bottom: var(--s-4); }
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--s-2); }
+  .choices button { text-align: left; padding-inline: var(--s-3); }
+  .choices span { font-size: 1.2rem; }
+  @media (max-width: 359.98px) {
+    .shortcuts svg { display: none; }
+    .logo { display: none; }
   }
   .install-btn { width: 100%; min-height: var(--tap); border-radius: var(--r-md); border: 1.5px dashed var(--line-strong); background: transparent; color: var(--text-dim); font-weight: 600; }
   .how { color: var(--text-dim); padding: var(--s-3) var(--s-2); font-size: 0.95rem; }

@@ -75,12 +75,12 @@
         <p class="muted">Play right away on one screen — tap Sharpen as the room shouts guesses.</p>
 
         <Button size="lg" variant="secondary" onclick={hostHere} tip={openRoom ? 'Goes back to the room open on this device' : 'Opens a room here and shows its code for phones to join'}>
-          {openRoom ? `Room ${openRoom.code}` : 'Host (own phones)'}
+          {openRoom ? `Room ${openRoom.code}` : 'Host'}
         </Button>
         <Button size="lg" variant="secondary" onclick={() => go('/reveal/join')} tip="Type in a room code to play on this device">
-          Join room
+          Join
         </Button>
-        <p class="muted">Or open a shared host screen and let 2–10 players draw and guess on their own phones.</p>
+        <p class="muted">Or show the picture on a shared screen. Join by phone or guess on the host screen (2–10 players).</p>
 
         <Button variant="ghost" onclick={() => go('/reveal/albums')} tip="Add your own photos on this device (never uploaded or sent to other phones)">
           🖼️ Photo Albums

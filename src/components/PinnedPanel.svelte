@@ -94,14 +94,14 @@
 {#snippet toggle()}
   {#if canFold}
     {@const note = open ? '' : foldNote}
-    <button class="fold-toggle" class:open class:noted={!!note} aria-expanded={open} aria-controls={foldId} aria-label="{open ? 'Hide' : 'Show'} {foldSpoken ?? foldName}{note ? `, ${note}` : ''}" onclick={fold} data-tip="{open ? 'Hide' : 'Show'} {foldSpoken ?? foldName}">
+    <button class="fold-toggle" class:shrinks={kind !== 'editor'} class:open class:noted={!!note} aria-expanded={open} aria-controls={foldId} aria-label="{open ? 'Hide' : 'Show'} {foldSpoken ?? foldName}{note ? `, ${note}` : ''}" onclick={fold} data-tip="{open ? 'Hide' : 'Show'} {foldSpoken ?? foldName}">
       {#if note}<span class="fold-note">{note}</span>{:else}<span class="fold-name">{foldName}</span>{/if}
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
   {/if}
 {/snippet}
 
-<section class="pinned" class:above class:below aria-labelledby={label}>
+<section class="pinned" class:editor={kind === 'editor'} class:above class:below aria-labelledby={label}>
   <div class="panel">
     {@render notice?.()}
     {#if top}
@@ -181,10 +181,12 @@
   .fold-toggle.noted { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .fold-toggle svg { transition: transform var(--dur) var(--ease-out); }
   .fold-toggle.open svg { transform: rotate(180deg); }
-  /* A narrow phone: the arrow alone, so the row's title keeps its room. */
+  /* A narrow phone: the arrow alone, so the row's title keeps its room. A pack editor keeps the
+     word; a title that no longer fits beside it goes on its own line (ListTools reads --tools-*). */
   @media (max-width: 359.98px) {
-    .fold-name { display: none; }
-    .fold-toggle { padding: 0; justify-content: center; }
+    .editor { --tools-wrap: wrap; --tools-title: auto; }
+    .shrinks .fold-name { display: none; }
+    .fold-toggle.shrinks { padding: 0; justify-content: center; }
     .fold-toggle.noted { padding: 0 6px 0 var(--s-3); }
   }
   /* A phone on its side: half a tile is enough before the whole screen scrolls. */

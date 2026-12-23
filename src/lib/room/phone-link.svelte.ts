@@ -230,7 +230,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
       if (this.peer !== peer) return;
       const kind = classify(err);
       if (kind === 'no-host' && !this.me?.joined) {
-        this.halt(`No game with code ${this.me?.code}. Check the code on the host screen.`);
+        this.halt(`No game with code ${this.me?.code}. Check the game name and code on the host screen.`);
         return;
       }
       if (kind === 'broker') this.trouble = BROKER_TROUBLE;

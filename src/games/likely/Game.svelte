@@ -41,7 +41,7 @@
   {:else if sub === 'pack'}<PackEditor id={route.params.get('id') ?? ''} onback={() => back('/likely/settings')} />
   {:else if sub === 'make'}<Make onsaved={packMade} onback={() => back('/likely/settings')} />
   {:else}<StartRoom game="likely" open={host.game ?? loadGame()} me={phone.me} rules={Rules} {play}
-    about="Or everyone votes on their own phone, with a screen everyone can see (3 to 12 players)." />{/if}
+    about="Or everyone votes on their own phone, including the host (3–12 players)." />{/if}
 </div>
 
 <style>

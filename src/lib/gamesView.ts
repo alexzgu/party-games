@@ -17,7 +17,7 @@ export interface GamesState {
   /** The categories picked; a game shows only when it is in every one. */
   picked: string[];
   own: OwnCategory[];
-  /** When each game was last opened from the Games page (ms since 1970). */
+  /** When each game was last opened (ms since 1970). */
   opened: Partial<Record<GameId, number>>;
 }
 

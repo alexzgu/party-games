@@ -311,7 +311,7 @@
         const type = item.types.find((t) => t.startsWith('image/') && t !== 'image/svg+xml');
         if (type) { cropFile = await item.getType(type); return; }
       }
-      picError = 'No picture on the clipboard. Copy a picture first, then tap Paste.';
+      picError = 'No picture on the clipboard. Copy a picture first, then tap Paste image.';
     } catch {
       picError = 'This browser could not read the clipboard. Save the picture and tap Choose file.';
     }
@@ -698,7 +698,7 @@
 
   {#snippet actions()}
     {#if deck.id && !builtin}<Button size="lg" onclick={() => (adding = true)} tip="Fizzwick writes more; you choose which to add">🧙 Add more</Button>{/if}
-    <Button size="lg" variant="secondary" onclick={paste} disabled={!deck.name.trim() && !deck.words.length} tip="Add a whole list of words at once">📋 Paste</Button>
+    <Button size="lg" variant="secondary" onclick={paste} disabled={!deck.name.trim() && !deck.words.length} tip="Add a whole list of words at once">📋 Paste words</Button>
   {/snippet}
 </Screen>
 {/if}

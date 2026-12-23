@@ -26,5 +26,5 @@ export function setGamesPage(next: GamesState): void {
   save(KEY, $state.snapshot(gamesPage));
 }
 
-/** A game opened from the Games page counts for the Recent order (from the next fresh one). */
+/** A game opening counts for Recent the next time the list is opened. */
 export const noteOpened = (id: GameId): void => setGamesPage(markOpened($state.snapshot(gamesPage), id, Date.now()));

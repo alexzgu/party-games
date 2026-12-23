@@ -89,8 +89,11 @@
 
 <style>
   .tools { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-3); }
-  .row { display: flex; align-items: center; gap: var(--s-1); min-height: 44px; }
-  .title { flex: 1; min-width: 0; }
+  /* One line, unless PinnedPanel sets --tools-* (a pack editor on a narrow phone): then a title too
+     long to sit beside the buttons takes a line of its own. The 14px between those lines keeps
+     the 44px tap area of a link in the title (Fix) off the buttons under it. */
+  .row { display: flex; flex-wrap: var(--tools-wrap, nowrap); align-items: center; justify-content: flex-end; gap: 14px var(--s-1); min-height: 44px; }
+  .title { flex: 1 1 var(--tools-title, 0%); min-width: 0; }
   .icon {
     flex: none; width: var(--tap-min); height: var(--tap-min); border: 0; border-radius: var(--r-pill); display: grid; place-items: center;
     color: var(--text-faint); background: transparent; transition: color var(--dur-fast), background var(--dur-fast);

@@ -33,7 +33,7 @@
     <p class="muted">One phone reads the questions aloud and the room picks with a show of hands.</p>
     <Button size="lg" variant="secondary" onclick={hostHere} tip={openRoom ? 'Goes back to the room open on this device' : 'Opens a room here and shows its code for phones to join'}>{openRoom ? `Room ${openRoom.code}` : 'Host'}</Button>
     <Button size="lg" variant="secondary" onclick={() => go('/rather/join')} tip="Type in a room code to play on this device">Join</Button>
-    <p class="muted">Or everyone picks on their own phone, with a screen everyone can see (3 to 12 players).</p>
+    <p class="muted">Or everyone picks on their own phone, including the host (3–12 players).</p>
     <ConnectionLink />
   </div>
 </Screen>

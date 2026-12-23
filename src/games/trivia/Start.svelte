@@ -33,7 +33,7 @@
     {/if}
     <Button size="lg" onclick={hostHere} tip={openRoom ? 'Goes back to the room open on this device' : 'Opens a room here and shows its code for phones to join'}>{openRoom ? `Room ${openRoom.code}` : 'Host'}</Button>
     <Button size="lg" variant="secondary" onclick={() => go('/trivia/join')} tip="Type in a room code to play on this device">Join</Button>
-    <p class="muted">2 to 12 players, each on their own phone, and a screen everyone can see.</p>
+    <p class="muted">2–12 players. The host plays too. Hosting on a TV? Choose Display only in the lobby.</p>
     <Button size="lg" variant="secondary" onclick={() => { unlockAudio(); go('/trivia/solo'); }} tip="Ten questions on this phone alone, no room">Solo</Button>
     <p class="muted">Or play ten questions on your own and try to beat your best score.</p>
     <ConnectionLink />

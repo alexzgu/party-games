@@ -74,12 +74,12 @@
       {#if host.localPid}
         <div class="summary">
           <span>You’re playing on this screen. In Draw & Reveal, you only guess.</span>
-          <Button size="sm" variant="secondary" onclick={() => host.leaveLocal()}>Step out</Button>
+          <Button size="sm" variant="secondary" onclick={() => host.leaveLocal()}>Display only</Button>
         </div>
       {:else}
         <form class="summary" onsubmit={joinLocal}>
           <input aria-label="TV player name" placeholder="Player name (optional)" maxlength={NAME_MAX} bind:value={seatName} />
-          <Button size="sm" variant="secondary" type="submit" disabled={v.players.length >= MAX_PLAYERS}>Play on this screen</Button>
+          <Button size="sm" variant="secondary" type="submit" disabled={v.players.length >= MAX_PLAYERS}>Play here</Button>
         </form>
         {#if joinError}<p role="status">{joinError}</p>{/if}
       {/if}

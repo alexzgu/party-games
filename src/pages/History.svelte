@@ -1,5 +1,6 @@
 <script lang="ts">
   import Screen from '../components/Screen.svelte';
+  import { go } from '../lib/router.svelte';
   import Popup from '../components/Popup.svelte';
   import Button from '../components/Button.svelte';
   import GamePicker from '../components/GamePicker.svelte';
@@ -72,6 +73,9 @@
       <ul class="details">{#each open.details as d, i (i)}<li>{d}</li>{/each}</ul>
     {/if}
     <Button variant={sureDelete ? 'danger' : 'ghost'} onclick={() => del(open!.id)}>{sureDelete ? 'Really delete?' : 'Delete'}</Button>
+    {#snippet footer()}
+      <Button onclick={() => go('/' + open!.game)}>Open game</Button>
+    {/snippet}
   </Popup>
 {/if}
 

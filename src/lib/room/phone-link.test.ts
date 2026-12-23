@@ -201,6 +201,7 @@ describe('PhoneLink retry messages', () => {
     peer.on_.error({ type: 'peer-unavailable' });
     expect(phone.link).toBe('stopped');
     expect(phone.stopped).toContain('No game with code ABCD');
+    expect(phone.stopped).toContain('game name and code');
   });
 
   it('stops after 15 missing-host replies, keeping the seat available for a manual rejoin', async () => {
