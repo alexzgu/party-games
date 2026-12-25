@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { gameName } from '../../app.config';
+  import { gameAbout, gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import HowTo from '../../components/HowTo.svelte';
@@ -41,7 +41,7 @@
   );
 </script>
 
-<Screen fill title={gameName('forehead')} accent="var(--c-forehead)" onback={() => back('/games')} backLabel="Games">
+<Screen fill title={gameName('forehead')} about={gameAbout('forehead')} accent="var(--c-forehead)" onback={() => back('/games')} backLabel="Games">
   {#snippet trailing()}
     <HowTo>
       <ol>

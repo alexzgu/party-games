@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { gameName } from '../../app.config';
+  import { gameAbout, gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import HowTo from '../../components/HowTo.svelte';
@@ -22,7 +22,7 @@
   }
 </script>
 
-<Screen title={gameName('snark')} onback={() => back('/games')} backLabel="Games">
+<Screen title={gameName('snark')} about={gameAbout('snark')} onback={() => back('/games')} backLabel="Games">
   {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
 
   {#if openRoom}
@@ -44,6 +44,7 @@
     </button>
   </div>
 
+  {#if !openRoom}<Button size="lg" variant="secondary" onclick={() => go('/snark/settings')} tip="Pick, make or import prompt packs, and set the room's rules">Packs</Button>{/if}
   <p class="faint note">3 to 8 players, each on their own phone. Phones and the host screen need the internet to find each other.</p>
   <ConnectionLink />
 </Screen>

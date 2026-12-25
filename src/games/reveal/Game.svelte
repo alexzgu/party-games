@@ -3,7 +3,7 @@
   // #/reveal (One phone vs Own phones + Photo Albums), #/reveal/play (One-Phone shout mode),
   // #/reveal/albums (local-only photo albums), #/reveal/host, #/reveal/join?code=ABCD,
   // #/reveal/settings.
-  import { gameName } from '../../app.config';
+  import { gameAbout, gameName } from '../../app.config';
   import Button from '../../components/Button.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
@@ -46,7 +46,7 @@
   {:else if sub === 'settings'}
     <HostSettings onback={() => back('/reveal/host')} onalbums={() => go('/reveal/albums')} />
   {:else}
-    <Screen title={gameName('reveal')} onback={() => back('/games')} backLabel="Games">
+    <Screen title={gameName('reveal')} about={gameAbout('reveal')} onback={() => back('/games')} backLabel="Games">
       {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
       <div class="start">
         {#if openRoom}

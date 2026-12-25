@@ -65,7 +65,7 @@ describe('Go Fish deal', () => {
   });
 
   it('seats as many players as the Games page says', () => {
-    expect(GAMES.find((g) => g.id === 'fish')!.players).toMatch(new RegExp(`^${L.MIN_PLAYERS}–${L.MAX_PLAYERS} players`));
+    expect(GAMES.find((g) => g.id === 'fish')!.players).toBe(`${L.MIN_PLAYERS}–${L.MAX_PLAYERS}`);
   });
 });
 

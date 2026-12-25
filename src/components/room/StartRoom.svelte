@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Component } from 'svelte';
-  import { gameName, type GameId } from '../../app.config';
+  import { gameAbout, gameName, type GameId } from '../../app.config';
   import Screen from '../Screen.svelte';
   import Button from '../Button.svelte';
   import HowTo from '../HowTo.svelte';
@@ -14,9 +14,11 @@
   // this device still hosts (stepped away, or reloaded) or Rejoin one this phone is seated in. With
   // `play`, one phone read aloud (`#/<game>/aloud`) comes first, as the large button, and Host and
   // Join follow as the second choice.
-  let { game, open, me, about, rules: Rules, play }: {
+  let { game, open, me, about, rules: Rules, play, packs }: {
     game: GameId; open: { code: string; phase: string } | null; me: Me | null; about: string; rules: Component;
     play?: { tip: string; about: string };
+    /** The Packs button's tip, for a game with packs; its settings page (`#/<game>/settings`) picks them. */
+    packs?: string;
   } = $props();
   const rejoin = $derived(me?.code && me.joined ? me : null);
   function hostHere() {
@@ -25,7 +27,7 @@
   }
 </script>
 
-<Screen title={gameName(game)} onback={() => back('/games')} backLabel="Games">
+<Screen title={gameName(game)} about={gameAbout(game)} onback={() => back('/games')} backLabel="Games">
   {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
   <div class="start">
     {#if open}
@@ -39,6 +41,7 @@
     {/if}
     <Button size="lg" variant={play ? 'secondary' : 'primary'} onclick={hostHere} tip={open ? 'Goes back to the room open on this device' : 'Opens a room here and shows its code for phones to join'}>{open ? `Room ${open.code}` : 'Host'}</Button>
     <Button size="lg" variant="secondary" onclick={() => go(`/${game}/join`)} tip="Type in a room code to play on this device">Join</Button>
+    {#if packs && !open}<Button size="lg" variant="secondary" onclick={() => go(`/${game}/settings`)} tip={packs}>Packs</Button>{/if}
     <p class="muted">{about}</p>
     <ConnectionLink />
   </div>

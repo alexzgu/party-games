@@ -13,6 +13,7 @@
   import Popup from '../../components/Popup.svelte';
   import CardPicCropper from '../../components/CardPicCropper.svelte';
   import BulkPicSheet from './BulkPicSheet.svelte';
+  import BulkLinkSheet from './BulkLinkSheet.svelte';
   import {
     cardPicFor, clearCardPic, clearDeckPics, getCardPic, hasCardPic, loadImageBlobFromUrl, pruneCardPics, renameCardPic, setCardPic,
   } from '../../lib/cardPics.svelte';
@@ -225,6 +226,7 @@
   let picInput: HTMLInputElement | undefined = $state();
   let bulkInput: HTMLInputElement | undefined = $state();
   let bulkFiles = $state<File[] | null>(null);
+  let bulkLinks = $state(false);
   const picNow = $derived(picWord && deck.id ? cardPicFor(deck.id, picWord) : undefined);
   const picHas = $derived(!!picWord && !!deck.id && hasCardPic(deck.id, picWord));
   const coverEmojis = $derived(extractEmojis(coverEmojiInput, 3));
@@ -543,6 +545,9 @@
             <Button size="sm" variant="secondary" onclick={() => bulkInput?.click()} tip="Pick multiple photos and match them to words by filename">
               📷 Bulk photos
             </Button>
+            <Button size="sm" variant="secondary" onclick={() => { if (deck.id || persist()) bulkLinks = true; }} tip="Paste a picture link beside each word">
+              🔗 Picture links
+            </Button>
           </div>
         {/if}
         {#if unsaved}<p class="bad" role="alert">{NO_ROOM}</p>{/if}
@@ -694,6 +699,9 @@
       files={bulkFiles}
       onclose={() => (bulkFiles = null)}
     />
+  {/if}
+  {#if bulkLinks && deck.id}
+    <BulkLinkSheet deckId={deck.id} words={deck.words} onclose={() => (bulkLinks = false)} />
   {/if}
 
   {#snippet actions()}

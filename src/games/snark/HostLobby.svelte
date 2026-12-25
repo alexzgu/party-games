@@ -2,6 +2,7 @@
   import Button from '../../components/Button.svelte';
   import Popup from '../../components/Popup.svelte';
   import Avatar from '../../components/room/Avatar.svelte';
+  import DeviceIcon from '../../components/room/DeviceIcon.svelte';
   import Qr from '../../components/room/Qr.svelte';
   import { MAX_PLAYERS, MIN_PLAYERS, canStart, present, type Game } from './logic';
   import { host, content } from './host.svelte';
@@ -67,7 +68,7 @@
           {@const here = online.has(p.pid)}
           <li class="pop-in">
             <Avatar name={p.name} color={p.color} size={40} dim={!here} />
-            <span class="name">{p.name}{#if !here}<small>away</small>{/if}</span>
+            <span class="name">{p.name}<DeviceIcon pid={p.pid} />{#if !here}<small>away</small>{/if}</span>
             <button class="kick" aria-label="Remove {p.name}" onclick={() => askKick(p.pid, p.name)}>✕</button>
           </li>
         {/each}

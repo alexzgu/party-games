@@ -16,7 +16,9 @@ export type GameTag = (typeof GAME_TAGS)[number];
 export interface GameInfo {
   id: GameId;
   name: string;
+  /** How many can play, as the card's corner sticker shows it: "3–8", "2+" or "1". */
   players: string;
+  /** One line on what you do, at the top of the game's first screen. */
   description: string;
   /** The default categories it is in. */
   tags: GameTag[];
@@ -26,27 +28,27 @@ export interface GameInfo {
 }
 
 export const GAMES: GameInfo[] = [
-  { id: 'forehead', description: 'Guess the word on your forehead', name: 'Heads Down.', players: '2+ players', tags: ['One phone', 'Words'], accent: 'var(--c-forehead)', emoji: '🤯' },
-  { id: 'dial', description: 'Give clues to a spot on a scale', name: 'Spectrum', players: '4+ players · 2 teams', tags: ['One phone', 'Teams'], accent: 'var(--c-dial)', emoji: '📡' },
-  { id: 'gibberish', description: 'Say it aloud to find the phrase', name: 'Inn Co Hear Ant', players: '3+ players', tags: ['One phone', 'Words'], accent: 'var(--c-gibberish)', emoji: '🗣️' },
-  { id: 'quiz', description: 'Pick a clue and quiz your team', name: 'Big Board', players: 'Solo or up to 10 teams', tags: ['One phone', 'Teams', 'Trivia', 'Solo'], accent: 'var(--c-quiz)', emoji: '🧠' },
-  { id: 'taboo', description: 'Give clues without banned words', name: "Don't Say It", players: '4+ players · 2 teams', tags: ['One phone', 'Teams', 'Words'], accent: 'var(--c-taboo)', emoji: '🤐' },
-  { id: 'quick', description: 'Name three before time runs out', name: 'Brain Freeze', players: '2+ players', tags: ['One phone', 'Words'], accent: 'var(--c-quick)', emoji: '🥶' },
-  { id: 'snark', description: 'Write jokes and vote for the best', name: 'Snark Tank', players: '3–8 players · own phones', tags: ['Own phones', 'Funny'], accent: 'var(--c-snark)', emoji: '🦈' },
-  { id: 'salad', description: 'Build clues from a list of words', name: 'Word Salad', players: '2–8 players · own phones', tags: ['Own phones', 'Words'], accent: 'var(--c-salad)', emoji: '🥗' },
-  { id: 'brawl', description: 'Draw fighters and vote for a winner', name: 'Doodle Brawl', players: '3–8 players · own phones', tags: ['Own phones', 'Drawing', 'Funny'], accent: 'var(--c-brawl)', emoji: '🥊' },
-  { id: 'sketch', description: 'Draw and guess, or pass it on', name: 'Sketchy', players: '3–10 players · own phones', tags: ['Own phones', 'Drawing'], accent: 'var(--c-sketch)', emoji: '✏️' },
-  { id: 'hand', description: 'Play the funniest answer card', name: 'Bad Hand', players: '3–10 players · own phones', tags: ['Own phones', 'Funny'], accent: 'var(--c-hand)', emoji: '🃏' },
-  { id: 'odd', description: 'Find who’s bluffing about the word', name: 'Odd One Out', players: '3–12 players', tags: ['One phone', 'Words'], accent: 'var(--c-odd)', emoji: '🕵️' },
-  { id: 'rather', description: 'Pick a side and see who agrees', name: 'Would You Rather', players: '3–12 players · one or own phones', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-rather)', emoji: '🤔' },
-  { id: 'fish', description: 'Ask for cards to collect sets', name: 'Go Fish', players: '2–6 players · own phones', tags: ['Own phones', 'Cards'], accent: 'var(--c-fish)', emoji: '🎣' },
-  { id: 'trivia', description: 'Race to answer trivia questions', name: 'Smarty Pants', players: '2–12 players · own phones or solo', tags: ['Own phones', 'Trivia', 'Solo'], accent: 'var(--c-trivia)', emoji: '🤓' },
-  { id: 'big2', description: 'Beat the last play to shed cards', name: 'Big 2', players: '2–4 players · own phones', tags: ['Own phones', 'Cards'], accent: 'var(--c-big2)', emoji: '♠️' },
-  { id: 'holdem', description: 'Bet and bluff your way to the pot', name: "Texas Hold'em", players: '2–8 players · own phones', tags: ['Own phones', 'Cards'], accent: 'var(--c-holdem)', emoji: '♦️' },
-  { id: 'spoons', description: 'Match four, then grab a spoon', name: 'Spoons', players: '3–8 players · own phones', tags: ['Own phones', 'Cards'], accent: 'var(--c-spoons)', emoji: '🥄' },
-  { id: 'likely', description: 'Vote for the friend who fits', name: 'Most Likely To', players: '3–12 players · one or own phones', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-likely)', emoji: '👉' },
-  { id: 'reveal', description: 'Guess the picture as it appears', name: 'Picture Reveal', players: '2–10 players · one or own phones', tags: ['One phone', 'Own phones', 'Drawing'], accent: 'var(--c-reveal)', emoji: '🖼️' },
-  { id: 'snake', description: 'Eat, grow and dodge your tail', name: 'Snake', players: '1 player', tags: ['One phone', 'Solo'], accent: 'var(--c-snake)', emoji: '🐍' },
+  { id: 'forehead', description: 'Guess the word on your forehead', name: 'Heads Down.', players: '2+', tags: ['One phone', 'Words'], accent: 'var(--c-forehead)', emoji: '🤯' },
+  { id: 'dial', description: 'Give clues to a spot on a scale', name: 'Spectrum', players: '4+', tags: ['One phone', 'Teams'], accent: 'var(--c-dial)', emoji: '📡' },
+  { id: 'gibberish', description: 'Say it aloud to find the phrase', name: 'Inn Co Hear Ant', players: '3+', tags: ['One phone', 'Words'], accent: 'var(--c-gibberish)', emoji: '🗣️' },
+  { id: 'quiz', description: 'Pick a clue and quiz your team', name: 'Big Board', players: '1+', tags: ['One phone', 'Teams', 'Trivia', 'Solo'], accent: 'var(--c-quiz)', emoji: '🧠' },
+  { id: 'taboo', description: 'Give clues without banned words', name: "Don't Say It", players: '4+', tags: ['One phone', 'Teams', 'Words'], accent: 'var(--c-taboo)', emoji: '🤐' },
+  { id: 'quick', description: 'Name three before time runs out', name: 'Brain Freeze', players: '2+', tags: ['One phone', 'Words'], accent: 'var(--c-quick)', emoji: '🥶' },
+  { id: 'snark', description: 'Write jokes and vote for the best', name: 'Snark Tank', players: '3–8', tags: ['Own phones', 'Funny'], accent: 'var(--c-snark)', emoji: '🦈' },
+  { id: 'salad', description: 'Build clues from a list of words', name: 'Word Salad', players: '2–8', tags: ['Own phones', 'Words'], accent: 'var(--c-salad)', emoji: '🥗' },
+  { id: 'brawl', description: 'Draw fighters and vote for a winner', name: 'Doodle Brawl', players: '3–8', tags: ['Own phones', 'Drawing', 'Funny'], accent: 'var(--c-brawl)', emoji: '🥊' },
+  { id: 'sketch', description: 'Draw and guess, or pass it on', name: 'Sketchy', players: '3–10', tags: ['Own phones', 'Drawing'], accent: 'var(--c-sketch)', emoji: '✏️' },
+  { id: 'hand', description: 'Play the funniest answer card', name: 'Bad Hand', players: '3–10', tags: ['Own phones', 'Funny'], accent: 'var(--c-hand)', emoji: '🃏' },
+  { id: 'odd', description: 'Find who’s bluffing about the word', name: 'Odd One Out', players: '3–12', tags: ['One phone', 'Words'], accent: 'var(--c-odd)', emoji: '🕵️' },
+  { id: 'rather', description: 'Pick a side and see who agrees', name: 'Would You Rather', players: '3–12', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-rather)', emoji: '🤔' },
+  { id: 'fish', description: 'Ask for cards to collect sets', name: 'Go Fish', players: '2–6', tags: ['Own phones', 'Cards'], accent: 'var(--c-fish)', emoji: '🎣' },
+  { id: 'trivia', description: 'Race to answer trivia questions', name: 'Smarty Pants', players: '1–12', tags: ['Own phones', 'Trivia', 'Solo'], accent: 'var(--c-trivia)', emoji: '🤓' },
+  { id: 'big2', description: 'Beat the last play to shed cards', name: 'Big 2', players: '2–4', tags: ['Own phones', 'Cards'], accent: 'var(--c-big2)', emoji: '♠️' },
+  { id: 'holdem', description: 'Bet and bluff your way to the pot', name: "Texas Hold'em", players: '2–8', tags: ['Own phones', 'Cards'], accent: 'var(--c-holdem)', emoji: '♦️' },
+  { id: 'spoons', description: 'Match four, then grab a spoon', name: 'Spoons', players: '3–8', tags: ['Own phones', 'Cards'], accent: 'var(--c-spoons)', emoji: '🥄' },
+  { id: 'likely', description: 'Vote for the friend who fits', name: 'Most Likely To', players: '3–12', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-likely)', emoji: '👉' },
+  { id: 'reveal', description: 'Guess the picture as it appears', name: 'Picture Reveal', players: '2–10', tags: ['One phone', 'Own phones', 'Drawing'], accent: 'var(--c-reveal)', emoji: '🖼️' },
+  { id: 'snake', description: 'Eat, grow and dodge your tail', name: 'Snake', players: '1', tags: ['One phone', 'Solo'], accent: 'var(--c-snake)', emoji: '🐍' },
 ];
 
 /** Games taken out of the app, by id: an old pack file of one is turned away by name. */
@@ -54,3 +56,6 @@ export const RETIRED_GAMES: Readonly<Record<string, string>> = { song: 'Earworm'
 
 /** The name players see for a game; screens read it from here, never hard-code it. */
 export const gameName = (id: GameId): string => GAMES.find((g) => g.id === id)!.name;
+
+/** What a game is, in one line; its first screen shows it under the title. */
+export const gameAbout = (id: GameId): string => GAMES.find((g) => g.id === id)!.description;

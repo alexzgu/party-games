@@ -1,5 +1,6 @@
 <script lang="ts">
   import Avatar from './Avatar.svelte';
+  import DeviceIcon from './DeviceIcon.svelte';
 
   // A vote game's players (Would You Rather, Most Likely To) with where each stands: while voting
   // (`voted` given), "✓ Voted" or "Choosing", a name dimmed until that player has voted (never
@@ -21,7 +22,7 @@
     {@const s = status(p.pid)}
     <li class:done={s === 'Voted'} class:waiting={!!voted && s !== 'Voted'}>
       <Avatar name={p.name} color={i} size={36} dim={online ? !online.has(p.pid) : false} />
-      <div class="who"><strong>{p.name}</strong>{#if s}<span>{s === 'Voted' ? '✓ ' : ''}{s}</span>{/if}</div>
+      <div class="who"><strong>{p.name}<DeviceIcon pid={p.pid} /></strong>{#if s}<span>{s === 'Voted' ? '✓ ' : ''}{s}</span>{/if}</div>
       {#if scores}<b>{p.score ?? 0}</b>{/if}
       {#if onkick}<button class="remove" aria-label="Remove {p.name}" onclick={() => onkick?.(p.pid)}>✕</button>{/if}
     </li>

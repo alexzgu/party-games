@@ -186,7 +186,7 @@ describe('Smarty Pants rounds', () => {
   });
 
   it('seats as many players as the Games page says', () => {
-    expect(GAMES.find((x) => x.id === 'trivia')!.players).toMatch(new RegExp(`^${L.MIN_PLAYERS}–${L.MAX_PLAYERS} players`));
+    expect(GAMES.find((x) => x.id === 'trivia')!.players).toBe(`1–${L.MAX_PLAYERS}`);
   });
 
   it('stops the clock while paused, and a tap then scores the time left when it stopped', () => {

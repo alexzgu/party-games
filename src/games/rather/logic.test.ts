@@ -84,7 +84,7 @@ describe('Would You Rather points', () => {
 
 describe('Would You Rather game', () => {
   it('seats as many players as the Games page says', () => {
-    expect(GAMES.find((g) => g.id === 'rather')!.players).toMatch(new RegExp(`^${L.MIN_PLAYERS}–${L.MAX_PLAYERS} players`));
+    expect(GAMES.find((g) => g.id === 'rather')!.players).toBe(`${L.MIN_PLAYERS}–${L.MAX_PLAYERS}`);
   });
 
   it('asks the next question after the reveal and ends after the last', () => {

@@ -90,9 +90,9 @@ export function turn(g: Game, next: Dir): Game {
   return { ...g2, queue: [...g2.queue, next] };
 }
 
-/** The current step interval in ms: quicker with each apple, never under MIN_STEP_MS. */
+/** The current step interval in ms: quicker with each apple, never under its speed's MIN_STEP_MS. */
 export function stepMs(g: Game): number {
-  return Math.max(MIN_STEP_MS, STEP_MS[g.settings.speed] - STEP_DROP_MS * g.eaten);
+  return Math.max(MIN_STEP_MS[g.settings.speed], STEP_MS[g.settings.speed] - STEP_DROP_MS * g.eaten);
 }
 
 /** Advances one grid step. Does nothing unless the game is being played. */

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { APP, GAMES } from '../app.config';
   import { go } from '../lib/router.svelte';
   import { unlockAudio, sfx } from '../lib/sound';
@@ -7,15 +8,30 @@
   import { communityGames } from '../lib/communityView';
   import GameCard from '../components/GameCard.svelte';
   import Popup from '../components/Popup.svelte';
-  import { sortGames } from '../lib/gamesView';
-  import { freshOrder, gamesPage } from '../lib/gamesPage.svelte';
+  import CategoryEditor from '../components/CategoryEditor.svelte';
+  import CategoryMenu from '../components/CategoryMenu.svelte';
+  import { categories, randomGame, shownGames, sortGames, togglePick, type Category } from '../lib/gamesView';
+  import { freshOrder, gamesPage, homePicks } from '../lib/gamesPage.svelte';
   import { homeGroups } from '../lib/homeGroups';
 
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   let showInstall = $state(false);
 
-  const sections = homeGroups(GAMES);
+  // The categories picked here narrow the page to one list; none picked shows the groups.
+  const cats = $derived(categories(gamesPage.own));
+  const picked = $derived(homePicks.ids.filter((id) => cats.some((c) => c.id === id)));
+  const fit = $derived(shownGames({ ...gamesPage, order: 'default', picked }));
+  const sections = $derived(picked.length ? [{ id: 'picked', title: '', note: undefined, games: fit }] : homeGroups(GAMES));
+  /** The category editor: open on an own category, or on a new one (null); closed when false. */
+  let editing = $state<Category | null | false>(false);
+  let menu: CategoryMenu | undefined = $state();
+  async function doneEditing() {
+    editing = false;
+    await tick(); // the editor's focus goes back first; when what opened it is gone, the search takes it
+    menu?.refocus();
+  }
+
   const rooms = sortGames(GAMES.filter(g => g.tags.includes('Own phones')), 'az', {});
   const recent = $derived(sortGames(GAMES.filter(g => gamesPage.opened[g.id]), 'recent', gamesPage.opened));
   let picker = $state<'join' | 'recent' | null>(null);
@@ -24,6 +40,13 @@
     sfx.tap();
     haptic.light();
     go('/' + path);
+  }
+
+  function openRandom() {
+    const game = randomGame(fit, gamesPage.opened);
+    if (!game) return;
+    unlockAudio();
+    open(game.id);
   }
 
   // The Games page opened anew: its Recent order takes in the games opened since.
@@ -69,10 +92,15 @@
     {#if recent.length}
       <button aria-haspopup="dialog" onclick={() => picker = 'recent'}>Recent</button>
     {/if}
-    <button onclick={openAllGames} data-tip="Filter or sort all games">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
-      Filter
-    </button>
+    <button onclick={openAllGames} data-tip="Every game in one list, sorted as you like">All games</button>
+  </div>
+
+  <div class="find">
+    <div class="cats">
+      <CategoryMenu bind:this={menu} categories={cats} {picked} onedit={(c) => (editing = c)}
+        ontoggle={(id) => (homePicks.ids = togglePick({ ...gamesPage, picked }, id).picked)} onclear={() => (homePicks.ids = [])} />
+    </div>
+    <button class="random" disabled={!fit.length} onclick={openRandom} aria-label="Random game" data-tip="Opens a random game from the ones shown">🎲</button>
   </div>
 
   <div class="sections">
@@ -86,11 +114,12 @@
         {/if}
         <div class="rows">
           {#each sec.games as g, gi (g.id)}
-            <GameCard emoji={g.emoji} name={g.name} sub={g.players} description={g.description} accent={g.accent} delay={Math.min((si * 3 + gi) * 45, 360)} onclick={() => { unlockAudio(); open(g.id); }} />
+            <GameCard emoji={g.emoji} name={g.name} players={g.players} description={g.description} accent={g.accent} delay={Math.min((si * 3 + gi) * 45, 360)} onclick={() => { unlockAudio(); open(g.id); }} />
           {/each}
         </div>
       </section>
     {/each}
+    {#if !fit.length}<p class="note">No games fit. Clear a category to see more.</p>{/if}
   </div>
 
   {#if !standalone}
@@ -111,6 +140,8 @@
     </div>
   {/if}
 </div>
+
+{#if editing !== false}<CategoryEditor category={editing} onclose={doneEditing} />{/if}
 
 {#if picker}
   {@const joining = picker === 'join'}
@@ -155,8 +186,13 @@
     text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim);
   }
   .note { margin: 0; font-size: 0.88rem; color: var(--text-faint); font-weight: 500; }
-  .rows { display: flex; flex-direction: column; gap: var(--s-3); }
+  .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.25rem), 1fr)); gap: var(--s-4) var(--s-3); padding-top: var(--s-1); }
   .shortcuts { display: flex; gap: var(--s-2); }
+  .find { display: flex; gap: var(--s-2); margin-top: calc(-1 * var(--s-2)); }
+  .cats { flex: 1; min-width: 0; }
+  .random { flex: none; width: var(--tap-md); min-height: var(--tap-md); border: 0; border-radius: var(--r-md); background: var(--surface); font-size: 1.5rem; }
+  .random:active { transform: scale(.94); }
+  .random:disabled { opacity: .5; }
   .shortcuts button, .choices button {
     display: flex; align-items: center; gap: var(--s-2); min-height: var(--tap-min); padding: var(--s-2);
     background: var(--surface); color: var(--text); border-radius: var(--r-md); border: 0;

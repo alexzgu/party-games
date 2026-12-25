@@ -2,6 +2,7 @@
   import InkCard from '../../components/draw/InkCard.svelte';
   import Button from '../../components/Button.svelte';
   import Avatar from '../../components/room/Avatar.svelte';
+  import DeviceIcon from '../../components/room/DeviceIcon.svelte';
   import Confetti from '../../components/room/Confetti.svelte';
   import { ordinal } from '../../lib/room/look';
   import type { Drawing } from '../../lib/ink';
@@ -33,7 +34,7 @@
     {#each v.players as p, i (p.pid)}
       <li>
         <Avatar name={p.name} color={i} size={36} dim={online ? !online.has(p.pid) : false} />
-        <strong>{p.name}</strong>
+        <strong>{p.name}<DeviceIcon pid={p.pid} /></strong>
         {#if watching(p.pid)}<span>{v.round < 2 ? 'Draws next round' : 'Votes this round'}</span>
         {:else if v.progress?.includes(p.pid)}<span>Ready</span>
         {:else if online && !online.has(p.pid)}<span>Away</span>{/if}

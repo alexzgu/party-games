@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyCells, newGame, nextRand, pause, resume, start, stepMs, swipeDir, tick, turn } from './logic';
-import { drawBoard, FALLBACK_COLORS } from './render';
+import { drawBoard, FALLBACK_COLORS, snakePath } from './render';
 import {
   BONUS_TICKS,
   COLS,
@@ -293,6 +293,35 @@ describe('food', () => {
     expect(stepMs({ ...g, eaten: 10 })).toBe(105);
     expect(stepMs({ ...g, eaten: 1000 })).toBe(65);
     expect(stepMs({ ...g, settings: { speed: 'turbo', wrap: true }, eaten: 14 })).toBe(65);
+    // Chill stays slower than Classic starts, however long the run.
+    expect(stepMs({ ...g, settings: { speed: 'chill', wrap: false }, eaten: 1000 })).toBe(125);
+  });
+});
+
+describe('snakePath', () => {
+  const g = make({ snake: [P(5, 5), P(4, 5), P(4, 6)], dir: 'right' });
+  /** The path's ends: the head's, then the tail's. */
+  const ends = (path: ReturnType<typeof snakePath>) => [path[0].to, path[path.length - 1].from];
+
+  it('slides the head in from the cell behind and the tail out of the cell it left', () => {
+    const left = P(4, 7);
+    expect(ends(snakePath(g, 0, left))).toEqual([P(4, 5), P(4, 7)]);
+    expect(ends(snakePath(g, 0.5, left))).toEqual([P(4.5, 5), P(4, 6.5)]);
+    expect(ends(snakePath(g, 1, left))).toEqual([P(5, 5), P(4, 6)]);
+  });
+
+  it('never cuts a corner: every link runs along one row or column', () => {
+    for (const t of [0, 0.3, 0.7, 1]) for (const { from, to } of snakePath(g, t, P(4, 7))) expect(from.x === to.x || from.y === to.y).toBe(true);
+  });
+
+  it('keeps the tail still on the step it grows', () => {
+    expect(ends(snakePath(g, 0.5, null))[1]).toEqual(P(4, 6));
+  });
+
+  it('crosses an edge by leaving the board, never by running back across it', () => {
+    const wrapped = make({ snake: [P(0, 5), P(COLS - 1, 5), P(COLS - 2, 5)], dir: 'right' }, WRAP);
+    const [head] = snakePath(wrapped, 0.25, P(COLS - 3, 5));
+    expect(head).toEqual({ from: P(COLS - 1, 5), to: P(COLS - 0.75, 5) });
   });
 });
 
@@ -582,6 +611,19 @@ describe('drawBoard', () => {
       expect(calls.filter((c) => c === 'fill').length).toBeGreaterThan(COLS * ROWS);
       expect(calls).toContain('arc');
     }
+  });
+
+  it('draws part-way through a step, over ready-drawn cells and across an edge', () => {
+    const g = make({ snake: [P(0, 5), P(15, 5), P(14, 5)], food: P(4, 4) }, WRAP);
+    const apples = (progress: number) => {
+      const { ctx, calls } = fakeContext();
+      drawBoard(ctx, g, 320, FALLBACK_COLORS, 0, { progress, left: P(13, 5), bite: { at: P(0, 5), golden: false }, cells: {} as CanvasImageSource });
+      expect(calls).toContain('drawImage');
+      expect(calls.filter((c) => c === 'fill').length).toBeLessThan(COLS * ROWS); // the cells were not drawn again
+      return calls.filter((c) => c === 'ellipse').length; // one leaf an apple
+    };
+    expect(apples(0.2)).toBe(2); // the one being eaten and the next
+    expect(apples(0.9)).toBe(1);
   });
 });
 

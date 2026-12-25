@@ -431,9 +431,10 @@ const LINK_BLOCKED = 'That site does not let other apps load its pictures. Copy 
 
 /**
  * Downloads a picture from an `https://` link, for framing. Only the picture's bytes are ever
- * kept; the link itself is never stored. Throws a friendly message when it cannot be loaded.
+ * kept; the link itself is never stored. Throws a friendly message when it cannot be loaded;
+ * `blocked`: the words for a site that refuses, where the usual ones name buttons not on screen.
  */
-export async function loadImageBlobFromUrl(rawUrl: string): Promise<Blob> {
+export async function loadImageBlobFromUrl(rawUrl: string, blocked = LINK_BLOCKED): Promise<Blob> {
   let url: URL;
   try {
     url = new URL(rawUrl.trim());
@@ -441,7 +442,7 @@ export async function loadImageBlobFromUrl(rawUrl: string): Promise<Blob> {
     throw new Error('That is not a link. Paste a picture link starting with https://');
   }
   return fetchImageBlob(url, {
-    blocked: LINK_BLOCKED,
+    blocked,
     http: (status) => `That link did not load (error ${status}).`,
     notImage: 'That link is not a picture. Open the picture itself and copy its link.',
     empty: 'That picture is empty.',

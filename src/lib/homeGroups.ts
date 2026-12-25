@@ -1,9 +1,9 @@
 // Home screen game grouping: puts the main one-phone favorites up front, followed by
-// More One-Phone Games, Group Games (own devices), and Card Games (own devices).
+// More One-Phone Games, Group Games (own devices), Card Games (own devices) and the games for one.
 import type { GameId, GameInfo } from '../app.config';
 
 export interface HomeGroup {
-  id: 'featured' | 'one-phone' | 'group' | 'cards';
+  id: 'featured' | 'one-phone' | 'group' | 'cards' | 'solo';
   /** Heading shown above the group; empty for the featured games right at the top. */
   title: string;
   /** Short helper note under the heading (e.g. own-device note for Group/Card games). */
@@ -22,10 +22,12 @@ export function homeGroups(games: readonly GameInfo[]): HomeGroup[] {
   const onePhone: GameInfo[] = [];
   const group: GameInfo[] = [];
   const cards: GameInfo[] = [];
+  const solo: GameInfo[] = [];
 
   for (const g of games) {
     if (featuredSet.has(g.id)) continue;
-    if (g.tags.includes('Cards')) cards.push(g);
+    if (g.players === '1') solo.push(g);
+    else if (g.tags.includes('Cards')) cards.push(g);
     else if (g.tags.includes('Own phones') && !g.tags.includes('One phone')) group.push(g);
     else onePhone.push(g);
   }
@@ -35,6 +37,7 @@ export function homeGroups(games: readonly GameInfo[]): HomeGroup[] {
     { id: 'one-phone', title: 'More One-Phone Games', note: 'Pass one phone around the room', games: onePhone },
     { id: 'group', title: 'Group Games', note: 'Everyone plays on their own device', games: group },
     { id: 'cards', title: 'Card Games', note: 'Everyone plays on their own device', games: cards },
+    { id: 'solo', title: 'Solo Games', games: solo },
   ];
   return groups.filter((sec) => sec.games.length > 0);
 }

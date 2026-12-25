@@ -33,7 +33,7 @@ describe('Big 2 deal', () => {
   });
 
   it('seats as many players as the Games page says', () => {
-    expect(GAMES.find((g) => g.id === 'big2')!.players).toMatch(new RegExp(`^${L.MIN_PLAYERS}–${L.MAX_PLAYERS} players`));
+    expect(GAMES.find((g) => g.id === 'big2')!.players).toBe(`${L.MIN_PLAYERS}–${L.MAX_PLAYERS}`);
   });
 });
 

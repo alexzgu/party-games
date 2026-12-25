@@ -40,7 +40,7 @@
     <HostSettings onback={() => back('/likely/host')} onedit={(id) => go(`/likely/pack?id=${encodeURIComponent(id)}`)} onmake={() => go('/likely/make')} />
   {:else if sub === 'pack'}<PackEditor id={route.params.get('id') ?? ''} onback={() => back('/likely/settings')} />
   {:else if sub === 'make'}<Make onsaved={packMade} onback={() => back('/likely/settings')} />
-  {:else}<StartRoom game="likely" open={host.game ?? loadGame()} me={phone.me} rules={Rules} {play}
+  {:else}<StartRoom game="likely" open={host.game ?? loadGame()} me={phone.me} rules={Rules} {play} packs="Pick, make or import prompt packs, and set the room's rules"
     about="Or everyone votes on their own phone, including the host (3–12 players)." />{/if}
 </div>
 

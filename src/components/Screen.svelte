@@ -9,6 +9,7 @@
   // `--gutter-l` / `--gutter-r` (the side padding, safe areas included).
   let {
     title = '',
+    about = '',
     embedded = false,
     accent,
     onback,
@@ -22,6 +23,8 @@
     children,
   }: {
     title?: string;
+    /** One dim line at the top of the page: what a game is, on its first screen (`gameAbout`). */
+    about?: string;
     /** A dialog inside the page already has a containing main landmark. */
     embedded?: boolean;
     accent?: string;
@@ -72,7 +75,10 @@
     <h2 class="title" title={title}>{title}</h2>
     <div class="trailing">{@render trailing?.()}</div>
   </header>
-  <svelte:element this={embedded ? 'div' : 'main'} class="body">{@render children()}</svelte:element>
+  <svelte:element this={embedded ? 'div' : 'main'} class="body">
+    {#if about}<p class="about">{about}</p>{/if}
+    {@render children()}
+  </svelte:element>
   {#if actions}
     <footer class="actions pinned-bg" bind:offsetHeight={footH}>{@render actions()}</footer>
   {/if}
@@ -115,6 +121,9 @@
   .back:active { transform: scale(0.92); }
   .trailing { display: flex; justify-content: flex-end; }
   .body { flex: 1; padding: var(--s-4) 0 var(--s-5); display: flex; flex-direction: column; gap: var(--s-4); }
+  .about { margin: calc(-1 * var(--s-2)) 0 0; text-align: center; color: var(--text-dim); font-weight: 600; }
+  /* A pack page on a short screen or a phone on its side has no room to spare. */
+  @media (max-height: 600px) { .fill .about { display: none; } }
   /* In the page's flow, so at the end of the page it sits under the content and covers none of it. */
   .actions {
     position: sticky; bottom: 0; z-index: var(--z-pinned); --pin-at: bottom;

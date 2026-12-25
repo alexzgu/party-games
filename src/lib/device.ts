@@ -1,5 +1,6 @@
-// Which kind of device this is, only to word device-specific help (Settings' sound and
-// vibration notes, the tilt check). Never used to change how a game plays.
+// Which kind of device this is, to word device-specific help (Settings' sound and vibration
+// notes, the tilt check) and to tell the host screen what each player joined on (`DeviceKind`).
+// Never used to change how a game plays.
 
 export type Device = 'iphone' | 'ipad' | 'android' | 'other';
 
@@ -12,6 +13,24 @@ export function deviceOf(userAgent: string, maxTouchPoints: number): Device {
 }
 
 export const device: Device = typeof navigator === 'undefined' ? 'other' : deviceOf(navigator.userAgent, navigator.maxTouchPoints ?? 0);
+
+/** What a player joined on, as a phone's hello says it. */
+export const DEVICE_KINDS = ['phone', 'tablet', 'computer', 'tv'] as const;
+export type DeviceKind = (typeof DEVICE_KINDS)[number];
+export const isDeviceKind = (x: unknown): x is DeviceKind => (DEVICE_KINDS as readonly unknown[]).includes(x);
+
+/** A best guess from what the browser says; one asking for desktop pages can pass for a computer. */
+export function kindOf(userAgent: string, maxTouchPoints: number): DeviceKind {
+  if (/\bTV\b|SmartTV|SMART-TV|GoogleTV|AppleTV|HbbTV|Web0S|CrKey|BRAVIA|\bAFT\w+/i.test(userAgent)) return 'tv';
+  const d = deviceOf(userAgent, maxTouchPoints);
+  if (d === 'iphone') return 'phone';
+  if (d === 'ipad') return 'tablet';
+  // Android says "Mobile" on phones only.
+  if (d === 'android') return /Mobile/i.test(userAgent) ? 'phone' : 'tablet';
+  return /Mobi/i.test(userAgent) ? 'phone' : 'computer';
+}
+
+export const deviceKind: DeviceKind = typeof navigator === 'undefined' ? 'computer' : kindOf(navigator.userAgent ?? '', navigator.maxTouchPoints ?? 0);
 
 /** How this device names itself in a sentence ("on iPhone"). */
 export const DEVICE_NAME: Record<Device, string> = { iphone: 'iPhone', ipad: 'iPad', android: 'Android', other: 'another device' };

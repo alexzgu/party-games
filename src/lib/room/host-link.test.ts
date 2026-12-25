@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HostLink, SLEEP_GAP, type HostHooks } from './host-link.svelte';
 import { LINK_TIMEOUT, PING_MS } from './net';
 import { newKey } from './seats';
+import { deviceFor } from './devices.svelte';
 
 type Handlers = Record<string, (x?: unknown) => void>;
 vi.mock('./net', async (original) => ({
@@ -50,7 +51,7 @@ function pair(): [End, End] {
 
 /** A phone on the far end: answers pings while `alive`, and counts the pings it got. */
 interface FakePhone { conn: End; alive: boolean; pings: number; got: string[] }
-function connectPhone(link: HostLink, pid: string, name: string): FakePhone {
+function connectPhone(link: HostLink, pid: string, name: string, says: object = {}): FakePhone {
   const [near, far] = pair();
   const p: FakePhone = { conn: near, alive: true, pings: 0, got: [] };
   near.on('data', (raw) => {
@@ -64,7 +65,7 @@ function connectPhone(link: HostLink, pid: string, name: string): FakePhone {
     if (m.t === 'enrol') near.send({ t: 'key', key: newKey() });
   });
   (link as unknown as { accept(c: unknown): void }).accept(far);
-  near.send({ t: 'hello', pid, name, keys: 1, tickets: 1 });
+  near.send({ t: 'hello', pid, name, keys: 1, tickets: 1, ...says });
   return p;
 }
 
@@ -132,6 +133,26 @@ async function openWith(...names: string[]): Promise<{ link: HostLink; phones: F
   expect([...link.online].sort()).toEqual(names.map((_, i) => `p${i}`));
   return { link, phones };
 }
+
+describe('HostLink knows what each player joined on', () => {
+  it('shows a known device while its player is connected, and nothing for a page that says none or nonsense', async () => {
+    const link = makeLink();
+    link.open('ABCD', '');
+    const tablet = connectPhone(link, 'p0', 'Ana', { device: 'tablet' });
+    connectPhone(link, 'p1', 'Ben');
+    connectPhone(link, 'p2', 'Cy', { device: '<b>fridge</b>' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(link.online.size).toBe(3);
+    expect(['p0', 'p1', 'p2'].map(deviceFor)).toEqual(['tablet', undefined, undefined]);
+    tablet.conn.close();
+    expect(deviceFor('p0')).toBeUndefined();
+    connectPhone(link, 'p3', 'Di', { device: 'computer' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deviceFor('p3')).toBe('computer');
+    link.close();
+    expect(deviceFor('p3')).toBeUndefined();
+  });
+});
 
 describe('HostLink keeps phones through a host screen that slept', () => {
   it('a gap between ping ticks gives every phone a fresh window and pings at once', async () => {

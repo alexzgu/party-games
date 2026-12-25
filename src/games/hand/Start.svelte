@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { gameName } from '../../app.config';
+  import { gameAbout, gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import HowTo from '../../components/HowTo.svelte';
@@ -21,7 +21,7 @@
   }
 </script>
 
-<Screen title={gameName('hand')} onback={() => back('/games')} backLabel="Games">
+<Screen title={gameName('hand')} about={gameAbout('hand')} onback={() => back('/games')} backLabel="Games">
   {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
   <div class="start">
     {#if openRoom}
@@ -31,6 +31,7 @@
     {/if}
     <Button size="lg" onclick={hostHere} tip={openRoom ? 'Goes back to the room open on this device' : 'Opens a room here and shows its code for phones to join'}>{openRoom ? `Room ${openRoom.code}` : 'Host'}</Button>
     <Button size="lg" variant="secondary" onclick={() => go('/hand/join')} tip="Type in a room code to play on this device">Join</Button>
+    {#if !openRoom}<Button size="lg" variant="secondary" onclick={() => go('/hand/settings')} tip="Pick, make or import card packs, and set the room's rules">Packs</Button>{/if}
     <p class="muted">3–10 players. Use one phone per player plus a shared screen to host.</p>
     <ConnectionLink />
   </div>

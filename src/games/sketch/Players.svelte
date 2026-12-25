@@ -1,5 +1,6 @@
 <script lang="ts">
   import Avatar from '../../components/room/Avatar.svelte';
+  import DeviceIcon from '../../components/room/DeviceIcon.svelte';
   import type { Player } from './core';
   // The room's players with a word on each (Done, Away, Watching); the lobby can remove one.
   let { players, online, status, onkick }: {
@@ -15,7 +16,7 @@
   {#each players as p, i (p.pid)}
     <li>
       <Avatar name={p.name} color={i} size={36} dim={away(p.pid)} />
-      <strong>{p.name}</strong>
+      <strong>{p.name}<DeviceIcon pid={p.pid} /></strong>
       {#if status?.(p.pid)}<span>{status(p.pid)}</span>{:else if away(p.pid)}<span>Away</span>{/if}
       {#if onkick}<button class="remove" aria-label="Remove {p.name}" onclick={() => onkick?.(p.pid)}>✕</button>{/if}
     </li>

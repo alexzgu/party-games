@@ -1,5 +1,6 @@
 <script lang="ts">
   import Avatar from '../../components/room/Avatar.svelte';
+  import DeviceIcon from '../../components/room/DeviceIcon.svelte';
   import { seatStatus } from './labels';
   import type { View } from './view';
 
@@ -13,7 +14,7 @@
     {@const status = seatStatus(v, p.pid, online)}
     <li class:done={status === 'Answered'} class:waiting={v.phase === 'answer' && status !== 'Answered'}>
       <span class="avatar"><Avatar name={p.name} color={i} size={36} dim={online ? !online.has(p.pid) : false} /></span>
-      <div class="who"><strong>{p.name}</strong>{#if status}<span>{status === 'Answered' ? '✓ ' : ''}<span class="word">{status}</span></span>{/if}</div>
+      <div class="who"><strong>{p.name}<DeviceIcon pid={p.pid} /></strong>{#if status}<span>{status === 'Answered' ? '✓ ' : ''}<span class="word">{status}</span></span>{/if}</div>
       {#if onkick}<button class="remove" aria-label="Remove {p.name}" onclick={() => onkick?.(p.pid)}>✕</button>{/if}
     </li>
   {/each}

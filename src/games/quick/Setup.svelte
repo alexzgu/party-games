@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { gameName } from '../../app.config';
+  import { gameAbout, gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import Stepper from '../../components/Stepper.svelte';
@@ -90,7 +90,7 @@
   }
 </script>
 
-<Screen fill title={gameName('quick')} onback={() => { keepRoster(); onhome(); }} backLabel="Games">
+<Screen fill title={gameName('quick')} about={gameAbout('quick')} onback={() => { keepRoster(); onhome(); }} backLabel="Games">
   {#snippet trailing()}<Rules {seconds} {target} {steal} {stealUsesTurn} />{/snippet}
 <div class="setup">
   <PackList game="quick" entries={packs.map(packEntry)} bind:selected noun="prompts" placeholder="Search packs and prompts" makeHint="Paste a list or ask the wizard"

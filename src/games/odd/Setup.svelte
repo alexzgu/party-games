@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { gameName } from '../../app.config';
+  import { gameAbout, gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import Stepper from '../../components/Stepper.svelte';
@@ -64,7 +64,7 @@
   }
 </script>
 
-<Screen fill title={gameName('odd')} onback={onhome} backLabel="Games">
+<Screen fill title={gameName('odd')} about={gameAbout('odd')} onback={onhome} backLabel="Games">
   {#snippet trailing()}<Rules {hint} {oddNeverStarts} />{/snippet}
 <div class="setup">
   <PackList game="forehead" toolsKey="odd:packs" entries={decks.map(deckEntry)} bind:selected noun="words" placeholder="Search packs and words"

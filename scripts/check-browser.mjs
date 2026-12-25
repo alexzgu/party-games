@@ -123,7 +123,7 @@ try {
   await page.waitForTimeout(450);
   await button('Remove thumbnail').click();
   await button('Design cover').waitFor();
-  await button('Adapt for another game').click();
+  await button('Adapt pack').click();
   const games = page.getByRole('dialog', { name: 'Choose a game' });
   assert.match(await games.innerText(), /The original stays unchanged/);
   await page.keyboard.press('Escape');
@@ -148,7 +148,7 @@ try {
     await entranceDone();
   };
   await home();
-  assert.equal(await page.locator('.card .summary').count(), 21);
+  assert.equal(await page.locator('.card .sticker').count(), 21);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await button('Join room').click();
   const join = page.getByRole('dialog', { name: 'Join a room' });
@@ -161,7 +161,7 @@ try {
   const recent = page.getByRole('dialog', { name: 'Recent games' });
   assert.match(await recent.locator('.choices button').first().innerText(), /Bad Hand/);
   await page.keyboard.press('Escape');
-  await button('Filter').click();
+  await button('All games').click();
   await button('Back to the main menu').waitFor();
   await home();
   await page.evaluate(() => localStorage.setItem('hr:history', JSON.stringify([{

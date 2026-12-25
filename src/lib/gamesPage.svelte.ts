@@ -26,5 +26,8 @@ export function setGamesPage(next: GamesState): void {
   save(KEY, $state.snapshot(gamesPage));
 }
 
+/** The categories picked on the main menu: until the app closes, and apart from the Games page's own picks. */
+export const homePicks = $state<{ ids: string[] }>({ ids: [] });
+
 /** A game opening counts for Recent the next time the list is opened. */
 export const noteOpened = (id: GameId): void => setGamesPage(markOpened($state.snapshot(gamesPage), id, Date.now()));

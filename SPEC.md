@@ -44,7 +44,7 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
   `bag` (deal without repeats across rounds and restarts), `content` (built-in + custom packs),
   `claude` (live generation, streamed line by line), `wizard` (effort → model), `wizardAsk` and `packName` (the wizard's request, the name he suggests and its fallback, the description), `wizardChange` and `wizardChanges` (asking for changes on a review), `wizardServer` (the magic words), `invite` and `join` (invite links), `history` (finished rounds and games),
   `paste` (reading pasted lists), `packfile` (pack files: export, import), `menu` (a menu's keys and which way it opens), `gamePicker` (the drop-down's search, and when it focuses its field), `panel` (whether a pack page's players or teams, a pack editor's details or a Community list's search and filters start shown, each kind with its own remembered choice; which edges of a part scrolling on its own have more behind them; bringing an item into view in its list), `keepScroll` (the scroll of a page's parts scrolling on their own, kept for Back), `library` (the Community library), `communityView` (where the Community packs stand, kept in the address: search, order, filters, the open pack, the page's game; the note after an import), `communityCache` (the Community lists already loaded, kept until Community is opened anew), `communityMarks` (the Community packs this phone skips), `communityPages` (loading pages until enough fit the filters), `shareLog` (what the Community library took of each pack, and which are being sent, with the way to stop each), `shareChoice.svelte` (what a save shares: the description on screen and Private), `username` and `usernameShape` (this phone's username; the rules for one, shared with the wizard server), `packList` (search, picks and counts for the shared pack list), `share` (share sheet or download), `gamesView` (the Games page's rules: default categories, the orders, the categories box's label, own category names, reading the stored choices defensively) and `gamesPage.svelte` (those choices on this phone), `update` (new versions switch in on the main menu or the Games page, held back while the category editor is open), `random`, `ink` (drawings: strokes, limits, inks, painting; Doodle Brawl and Sketchy), `cards/` (a 52-card deck and a hand's layout; see Playing cards).
-- `src/components/` — `Screen` (page frame: back button and title pinned at the top, actions pinned at the bottom), `PinnedPanel` (a page body where one part scrolls: a pinned top that folds away, a pinned row with the fold's button, the scroller with its edge hairlines, an optional pinned foot; used by `PackList`, every pack editor and the Community list), `PackList` (every pack game's pack page: pinned players or teams and packs row, the scrolling packs, the Add pack row), `ScrollWindow` (rows that grow, in a window scrolling on its own with fading edges), `GameCard` (one large row opening a page: a game, or the main menu's Games and Community packs), `CategoryEditor` (making or changing one of the Games page's own categories), `Dropdown` (the searchable drop-down box), `GamePicker` (its pick-one face choosing a game: the Community page, History), `CategoryMenu` (its pick-several face for the Games page's categories), `Popup`, `MenuButton` (a button opening a small menu),
+- `src/components/` — `Screen` (page frame: back button and title pinned at the top, actions pinned at the bottom), `PinnedPanel` (a page body where one part scrolls: a pinned top that folds away, a pinned row with the fold's button, the scroller with its edge hairlines, an optional pinned foot; used by `PackList`, every pack editor and the Community list), `PackList` (every pack game's pack page: pinned players or teams and packs row, the scrolling packs, the Add pack row), `ScrollWindow` (rows that grow, in a window scrolling on its own with fading edges), `GameCard` (one game's tile: emoji, name and a player-count sticker on the corner), `CategoryEditor` (making or changing one of the Games page's own categories), `Dropdown` (the searchable drop-down box), `GamePicker` (its pick-one face choosing a game: the Community page, History), `CategoryMenu` (its pick-several face for the Games page's categories), `Popup`, `MenuButton` (a button opening a small menu),
   `HowTo` (the "?" header button that opens a game's rules), `RulesCard` (a setup's settings
   behind one row), `Button`,
   `FitText` (text as large as its box allows), `Stepper`, `CapCount` (the wizard's "Up to" cap), `SaveTo` (the makers' searchable "Save to"), `CommunityMake` (the Community list's "+"), `Toggle`, `Triage` (review generated
@@ -335,7 +335,7 @@ Three routes, in the order the owner chose to rely on them:
    **Remaking a pack for another game** (every pack game, present and future; `src/lib/remake.ts`,
    `RemakeButton`, `RemakeSource`): a version of a pack, built-in or the player's own, made for
    another game is always a new, ordinary pack of that game; the source is never changed or
-   linked. "Adapt for another game" sits with Export and Share in each pack editor's details.
+   linked. "Adapt pack" sits with Export and Share in each pack editor's details.
    It opens "Choose a game" with a reminder that the original stays unchanged and a search box over every
    other pack game, in the app's order (the drop-down's search). Choosing one opens that game's own
    maker (Don't Say It: its new-pack editor in wizard mode) with the source attached as one line
@@ -731,8 +731,9 @@ preview, past its list too) and ticks the new pack, as before.
 
 ## Shared behaviour
 
-- **Home** (`#/`): the pinned header (🎲 Party Box, plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), and **Card Games** ("Everyone plays on their own device"). Each game has a brief description. Install help stays at the foot.
-  Above the cards, Join room lists the games that support rooms by name. Pick the game to enter its code, or use the phone camera to scan the host’s QR code. Recent lists opened games when available, newest first, regardless of category filters. Filter opens `#/games`.
+- **Home** (`#/`): the pinned header (🎲 Party Box, plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), **Card Games** ("Everyone plays on their own device") and **Solo Games** (the games for one player). Each game is a tile (`GameCard`) with its emoji, its name and how many can play as a sticker on the corner ("3–8", "2+", "1": `players` in `src/app.config.ts`), nothing else: what it is shows as one line at the top of its first screen (`Screen`'s `about`, `gameAbout`; left out of a pack page under 600 px tall) and in the mouse tip. Install help stays at the foot.
+  Above the cards, Join room lists the games that support rooms by name. Pick the game to enter its code, or use the phone camera to scan the host’s QR code. Recent lists opened games when available, newest first, regardless of category filters. All games opens `#/games`. Under them, the categories box of the Games page narrows the tiles to one list of the games in every category picked (its picks are its own, kept until the app closes), and 🎲 opens a random game from the ones shown, never the one opened last while there is another.
+- **Packs on the first screen**: a room game with packs has a Packs button by Host and Join that opens its room settings, where packs are picked, made and imported; Back returns to the first screen. While this device has a room open the button is gone, since the lobby's Settings does it for that room.
 - **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows up to 3 unowned, unskipped popular Community packs for that game with one-tap `+ Get` and `Browse all →`.
 - **Room roles**: all 13 room games offer “Watch as spectator”. Up to 16 remote watchers see the
   public screen, take no player seats and never count toward pack sizing. The oldest online human
@@ -750,7 +751,7 @@ preview, past its list too) and ticks the new pack, as before.
   and optional captions. With no entry the popup shows the rules alone. A failed load announces
   the switch to Full rules and preserves the player's preference.
 - **Games page** (`#/games`, `src/pages/Games.svelte`; Back returns to Home): every game in `GAMES`
-  as a large row (emoji, name in its colour, short description and player count). Above them: the order
+  as a tile (see Home). Above them: the order
   (Default, the order of `GAMES`; A–Z; Recent, the games last opened on this device first, including via QR and History, and the
   never-opened ones after in default order, as they stood when the page was opened from the main
   menu, so opening a game never moves the list and Back from it finds the list as it was left),
@@ -814,7 +815,6 @@ preview, past its list too) and ticks the new pack, as before.
   tapped link may not reach it). With either: "Fizzwick the Wizard lives on this phone" and
   "Remove wizard" (clears both). No key field and no model list. Descriptions are
   --text-dim, weight 600.
-  Games page: a game name over 13 characters is one size down (min(1.32rem, 6vw)) to stay on one line.
 - **Settings** opens on Play (username, sound, vibration, repeats and learned defaults).
   Display groups colors, pack lists, text size and spacing. Wizard holds Fizzwick access and
   provider preferences. Device holds tilt, scoring feedback and app refresh. The selected tab
@@ -892,7 +892,7 @@ preview, past its list too) and ticks the new pack, as before.
 - **Pack editors** (every game's pack page for one pack; `Screen` with `fill`, `PinnedPanel`, the
   same layout as the pack pages): the page fits the screen and only the items scroll (words,
   cards, prompts; Big Board: the open category). Above them, pinned under the header: the pack's
-  details (Community note, status, name, Export, Share and Adapt for another game, the add form, Restore or Delete where the
+  details (Community note, status, name, Export, Share and Adapt pack, the add form, Restore or Delete where the
   editor had them there), which fold away, then the items row (title and count, search, sort, the
   open search bar or sort chips, and at its end "Details" with an arrow, spoken "Hide pack
   details" or "Show pack details"). The Details label stays visible on narrow phones. The actions stay pinned at the bottom as before (Add more,
@@ -1032,6 +1032,12 @@ between games (`src/lib/update.ts`).
 Heads Up-style. One player holds the phone on their forehead, screen facing out; the others
 shout clues; the holder tilts down for "got it", up for "pass".
 
+- **Card pictures in bulk** (the pack editor; saved on this device only, `src/lib/cardPics.svelte.ts`):
+  "📷 Bulk photos" matches picked files to words by name (`BulkPicSheet`); "🔗 Picture links"
+  (`BulkLinkSheet`, `bulkLinks.ts`) lists every word with a link box beside it, the words without a
+  picture first. Several lines pasted into a box fill the boxes below it. "Add N pictures" loads four
+  at a time, crops each to 4:3 and saves it; the links are not kept. A link that does not load (some
+  sites refuse) says why under its box and stays there to fix, while the rest are saved.
 - **Setup**: the shared pack list (packs with their icon, word count); tap to select one or several (mixed); the pencil opens a pack to see, edit or restore its words (`#/forehead/deck?id=…`; its "Paste words" opens Make a pack on the Paste list tab; the old pack screen `#/forehead/decks` now opens setup). Add pack → New ("Make a pack") offers Paste list, By hand (opens an empty pack in the editor) and 🧙 Wizard.
   A "Round" card (summary like "60 s rounds · tilt or tap") holds round length 30/60/90/120 s
   (default 60), Controls, Score flash (Edge vs Screen), Sound, Vibration, and (unless Controls is Tap) Calibrate tilt (`RoundSettings.svelte`). Controls: Tilt, Tap or Both (default Both on phones
@@ -1588,6 +1594,10 @@ about the game, replaces nobody and changes nothing.
   screen, with no way back but joining like any phone. A page that has already redialled hears
   nothing on its old connection, so it never stops itself. A proof is judged on
   the seat as it is when its check ends (if the player left a lobby meanwhile, the seat is new again).
+- A `hello` also says what the player joined on (`device`: phone, tablet, computer or tv; `kindOf` in
+  `src/lib/device.ts`, a best guess from the browser). The host screen shows it as a small icon after
+  the player's name while they are connected (`DeviceIcon`, `lib/room/devices.svelte.ts`). It goes to
+  the host only, changes nothing about the game, and a page that says nothing shows no icon.
 - A page from before keys (its `hello` has no `keys`) is refused with "This page is out of date.
   Refresh the page, then join again." whenever it asks for a seat, new or not, before the game's
   join rules are asked (so also when the room is full or its name is in use), which it shows as it
@@ -2186,8 +2196,7 @@ invisible"); everyone picks a side, then the room argues about it. Two ways to p
 screen (`#/rather`, with the Return / Rejoin banner as in Bad Hand): the main way in is one phone
 read aloud (Play, the large button: "One phone reads the questions aloud and the room picks with a
 show of hands."); the second choice is a room (Host and Join under it: "Or everyone picks on their
-own phone, including the host (3–12 players)."). Its card on the main menu reads
-"3–12 players · one or own phones" (its tags still list both One phone and Own phones). Amounts marked *house* are ours: the folk game keeps no score.
+own phone, including the host (3–12 players)."). Its tags list both One phone and Own phones. Amounts marked *house* are ours: the folk game keeps no score.
 
 - **Own phones** (the second choice): 3–12 players join a host screen through the shared room link; name limit 20
   characters.
@@ -2519,8 +2528,7 @@ their own birthday"); everyone picks a player, then the room tells the story. Tw
 the start screen (`#/likely`, the shared `StartRoom` with its Return / Rejoin banner): the main way
 in is one phone read aloud (Play, the large button: "One phone reads the prompts aloud and on
 three, everyone points at someone."); the second choice is a room (Host and Join under it: "Or
-everyone votes on their own phone, including the host (3–12 players)."). Its card
-on the main menu reads "3–12 players · one or own phones" (tags One phone, Own phones, Funny), emoji 👉.
+everyone votes on their own phone, including the host (3–12 players)."). Tags One phone, Own phones and Funny, emoji 👉.
 Amounts marked *house* are ours: the folk game keeps no score.
 
 - **Own phones** (the second choice): 3–12 players join a host screen through the shared room link;
@@ -2673,8 +2681,10 @@ Single-player arcade Snake (`#/snake`, `Solo` + `One phone`, no packs).
   high-DPR square `<canvas>` whose palette follows Dark and Light themes (`--c-snake`,
   `--c-snake-head`). A 2-deep turn queue keeps fast corner combos responsive and prevents instant
   self-reversal. Red apples score +1 and speed up the step interval gently toward `MIN_STEP_MS`
-  (65 ms); every 5 regular apples spawns a timed golden apple worth +3 with an animated countdown
-  ring and shimmer.
+  (65 ms; Chill 125 ms, so it stays slower than Classic starts); every 5 regular apples spawns a timed golden apple worth +3 with an animated countdown
+  ring and shimmer. The game moves a cell at a time, the drawing does not: on every screen refresh
+  the head slides in from the cell behind it and the tail out of the one it left (`snakePath`), over
+  cells drawn once per size and palette. A pause keeps the place within the step.
 - **Modes & bests** (`src/games/snake/store.ts`): Speed (`Chill` / `Classic` / `Turbo`) and Edges
   (`Walls` / `Wrap`) save under `snake:settings`; changing either starts a fresh ready board. Best
   scores save per speed + edge combination under `snake:best`; finished runs with score > 0 log to

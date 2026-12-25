@@ -11,6 +11,7 @@ import { hostPeerId, newPid } from './code';
 import { Assembler, toWire } from './parts';
 import { ASK_HOST, KeyRing, ends, isKey, proofOf, signAt, type Sign } from './seats';
 import { load, remove, save } from '../storage';
+import { deviceKind } from '../device';
 
 /** idle: not in a room. joining/live/lost: trying, connected, reconnecting. stopped: told to stop (see `stopped`). */
 export type Link = 'idle' | 'joining' | 'live' | 'lost' | 'stopped';
@@ -275,7 +276,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
       if (this.conn !== conn || !this.me) return;
       this.heard = Date.now();
       this.trouble = '';
-      this.write({ t: 'hello', pid: this.me.pid, name: this.me.name, keys: 1, tickets: 1, ...(this.ticket ? { held: 1 } : {}) });
+      this.write({ t: 'hello', pid: this.me.pid, name: this.me.name, keys: 1, tickets: 1, device: deviceKind, ...(this.ticket ? { held: 1 } : {}) });
     });
     conn.on('data', (raw) => {
       if (this.conn !== conn) return;

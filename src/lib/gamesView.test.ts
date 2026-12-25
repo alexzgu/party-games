@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAMES } from '../app.config';
-import { categories, clearFilters, deleteCategory, EMPTY, freeName, MAX_OWN, markOpened, nameProblem, nextId, pickedLabel, putCategory, readState, shownGames, togglePick, type GamesState } from './gamesView';
+import { categories, clearFilters, deleteCategory, EMPTY, freeName, MAX_OWN, markOpened, nameProblem, nextId, pickedLabel, putCategory, randomGame, readState, shownGames, togglePick, type GamesState } from './gamesView';
 
 const ids = (s: GamesState) => shownGames(s).map((g) => g.id);
 const put = (s: GamesState, name: string, games: string[] = []) => {
@@ -44,6 +44,20 @@ describe('shownGames', () => {
     expect(pickedLabel(cats, ['tag:Teams'])).toBe('Teams');
     expect(pickedLabel(cats, ['tag:Funny', 'tag:Teams', 'tag:Words'])).toBe('Teams + 2');
     expect(pickedLabel(cats, ['tag:Gone'])).toBe('All categories');
+  });
+});
+
+describe('randomGame', () => {
+  const two = GAMES.slice(0, 2);
+  it('can land on every game', () => {
+    expect(randomGame(two, {}, () => 0)?.id).toBe(two[0].id);
+    expect(randomGame(two, {}, () => 0.99)?.id).toBe(two[1].id);
+  });
+  it('skips the game opened last, unless it is the only one', () => {
+    const opened = { [two[0].id]: 200, [two[1].id]: 100 };
+    for (const r of [0, 0.5, 0.99]) expect(randomGame(two, opened, () => r)?.id).toBe(two[1].id);
+    expect(randomGame(two.slice(0, 1), opened, () => 0.5)?.id).toBe(two[0].id);
+    expect(randomGame([], opened)).toBeUndefined();
   });
 });
 

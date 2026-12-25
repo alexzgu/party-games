@@ -94,7 +94,7 @@ describe('Most Likely To points', () => {
 
 describe('Most Likely To game', () => {
   it('seats as many players as the Games page says', () => {
-    expect(GAMES.find((g) => g.id === 'likely')!.players).toMatch(new RegExp(`^${L.MIN_PLAYERS}–${L.MAX_PLAYERS} players`));
+    expect(GAMES.find((g) => g.id === 'likely')!.players).toBe(`${L.MIN_PLAYERS}–${L.MAX_PLAYERS}`);
   });
 
   it('asks the next prompt after the reveal and ends after the last', () => {

@@ -26,8 +26,8 @@ export const DIRS: readonly Dir[] = ['up', 'down', 'left', 'right'];
 export const STEP_MS: Record<Speed, number> = { chill: 165, classic: 120, turbo: 85 };
 /** Each regular apple eaten shortens the step by this much… */
 export const STEP_DROP_MS = 1.5;
-/** …down to this floor. */
-export const MIN_STEP_MS = 65;
+/** …down to this floor; Chill's keeps it slower than Classic starts. */
+export const MIN_STEP_MS: Record<Speed, number> = { chill: 125, classic: 65, turbo: 65 };
 
 export interface Settings {
   speed: Speed;

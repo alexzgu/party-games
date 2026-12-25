@@ -50,6 +50,14 @@ export function shownGames(s: GamesState, games: readonly GameInfo[] = GAMES, op
   return sortGames(fit, s.order, opened);
 }
 
+/** One of `games` at random (`random`: 0 up to 1), never the one opened last while there is another. */
+export function randomGame(games: readonly GameInfo[], opened: GamesState['opened'], random: () => number = Math.random): GameInfo | undefined {
+  const last = Math.max(0, ...games.map((g) => opened[g.id] ?? 0));
+  const others = games.filter((g) => !last || opened[g.id] !== last);
+  const from = others.length ? others : games;
+  return from[Math.floor(random() * from.length)];
+}
+
 /** Default: as listed; A–Z by name; Recent: last opened first, never-opened after in default order. */
 export function sortGames(games: readonly GameInfo[], order: Order, opened: GamesState['opened']): GameInfo[] {
   const list = [...games];

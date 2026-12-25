@@ -1,5 +1,5 @@
-// Draws a Solo Snake board on a 2D canvas. No state of its own: the same game, size, colours
-// and time always draw the same picture. Colours come in resolved (see readColors) so the board
+// Draws a Solo Snake board on a 2D canvas. No state of its own: the same game, size, colours,
+// time and place within the step always draw the same picture. Colours come in resolved (see readColors) so the board
 // follows the Dark and Light themes.
 import { BONUS_TICKS, COLS, ROWS, type Dir, type Game, type Point } from './state';
 
@@ -107,17 +107,52 @@ function drawApple(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: num
   ctx.fill();
 }
 
+/** One straight stretch of the snake's body, in cells; it may run past an edge of the board. */
+export interface Link { from: Point; to: Point }
+
+/** The step from cell `a` to its neighbour `b`, over an edge when that is how they touch. */
+function stepTo(a: Point, b: Point): Point {
+  const one = (d: number, n: number) => (Math.abs(d) > 1 ? -Math.sign(d) * (n - Math.abs(d)) : d);
+  return { x: one(b.x - a.x, COLS), y: one(b.y - a.y, ROWS) };
+}
+
 /**
- * Draws the whole board into a `size`×`size` square (CSS pixels) at the context's origin.
- * `now` (ms) only animates the golden apple's shimmer.
+ * The snake's body part-way through a step (`progress`, 0 just after the last tick to 1 at the
+ * next), head first, each link from the cell behind towards the head: the head slides in from the
+ * cell behind it and the tail out of `left`, the cell it gave up on the last tick (null when it grew).
  */
-export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, size: number, colors: BoardColors = FALLBACK_COLORS, now = 0): void {
+export function snakePath(g: Game, progress: number, left: Point | null): Link[] {
+  const links: Link[] = [];
+  for (let i = 1; i < g.snake.length; i++) {
+    const from = g.snake[i];
+    const d = stepTo(from, g.snake[i - 1]);
+    const t = i === 1 ? progress : 1;
+    links.push({ from, to: { x: from.x + d.x * t, y: from.y + d.y * t } });
+  }
+  const tail = g.snake[g.snake.length - 1];
+  if (left && tail && progress < 1) {
+    const d = stepTo(tail, left);
+    links.push({ from: { x: tail.x + d.x * (1 - progress), y: tail.y + d.y * (1 - progress) }, to: tail });
+  }
+  return links;
+}
+
+/** Where to draw something so what passes one edge shows at the other: in place, and a board away. */
+function copies(a: Point, b: Point): [number, number][] {
+  const out: [number, number][] = [[0, 0]];
+  const [x0, x1, y0, y1] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
+  if (x0 < 0) out.push([COLS, 0]);
+  if (x1 > COLS - 1) out.push([-COLS, 0]);
+  if (y0 < 0) out.push([0, ROWS]);
+  if (y1 > ROWS - 1) out.push([0, -ROWS]);
+  return out;
+}
+
+/** The board and its cells, which only change with the size and colours: drawn once and reused. */
+export function drawCells(ctx: CanvasRenderingContext2D, size: number, colors: BoardColors = FALLBACK_COLORS): void {
   const cw = size / COLS;
   const ch = size / ROWS;
   const cell = Math.min(cw, ch);
-  const center = (p: Point): [number, number] => [(p.x + 0.5) * cw, (p.y + 0.5) * ch];
-
-  // Board and checkerboard cells.
   ctx.clearRect(0, 0, size, size);
   ctx.fillStyle = colors.board;
   roundedRect(ctx, 0, 0, size, size, cell * 0.6);
@@ -129,6 +164,39 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, size: number, 
       roundedRect(ctx, x * cw + gap, y * ch + gap, cw - gap * 2, ch - gap * 2, cell * 0.22);
       ctx.fill();
     }
+  }
+}
+
+/** Where the snake is within a step, and the ready-drawn cells (`drawCells`) to put under it. */
+export interface Frame {
+  progress?: number;
+  /** The cell the tail gave up on the last tick (`snakePath`). */
+  left?: Point | null;
+  /** An apple eaten on the last tick: it stays until the head has slid over it. */
+  bite?: Bite | null;
+  cells?: CanvasImageSource | null;
+}
+export interface Bite { at: Point; golden: boolean }
+
+/**
+ * Draws the whole board into a `size`×`size` square (CSS pixels) at the context's origin.
+ * `now` (ms) only animates the golden apple's shimmer.
+ */
+export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, size: number, colors: BoardColors = FALLBACK_COLORS, now = 0,
+  { progress = 1, left = null, bite = null, cells = null }: Frame = {}): void {
+  const cw = size / COLS;
+  const ch = size / ROWS;
+  const cell = Math.min(cw, ch);
+  const center = (p: Point): [number, number] => [(p.x + 0.5) * cw, (p.y + 0.5) * ch];
+
+  if (cells) {
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(cells, 0, 0, size, size);
+  } else drawCells(ctx, size, colors);
+
+  if (bite && progress < 0.6) {
+    const [cx, cy] = center(bite.at);
+    drawApple(ctx, cx, cy, cell * 0.34, bite.golden ? colors.bonus : colors.apple, colors.leaf, 0.9);
   }
 
   // Regular apple.
@@ -168,39 +236,33 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, size: number, 
     ctx.restore();
   }
 
-  // Snake: round-capped links between neighbouring segments, so the body reads as one pill.
+  // Snake: round-capped links between neighbouring segments, so the body reads as one pill. What
+  // runs past an edge of the board comes in at the other.
   const dead = g.phase === 'over' && !g.won;
   const body = dead ? colors.dead : colors.snake;
   const n = g.snake.length;
+  const path = snakePath(g, progress, left);
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.lineWidth = cell * 0.74;
   ctx.strokeStyle = body;
-  ctx.fillStyle = body;
-  for (let i = n - 1; i >= 1; i--) {
-    const a = g.snake[i];
-    const b = g.snake[i - 1];
-    ctx.globalAlpha = 1 - 0.35 * (i / Math.max(1, n - 1));
-    const [ax, ay] = center(a);
-    const [bx, by] = center(b);
-    ctx.beginPath();
-    if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1) {
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(bx, by);
+  for (let i = path.length - 1; i >= 0; i--) {
+    const { from, to } = path[i];
+    ctx.globalAlpha = 1 - 0.35 * Math.min(1, (i + 1) / Math.max(1, n - 1));
+    for (const [ox, oy] of copies(from, to)) {
+      ctx.beginPath();
+      ctx.moveTo(...center({ x: from.x + ox, y: from.y + oy }));
+      ctx.lineTo(...center({ x: to.x + ox, y: to.y + oy }));
       ctx.stroke();
-    } else {
-      // A wrap-around link: draw the segment alone rather than a line across the board.
-      ctx.arc(ax, ay, cell * 0.37, 0, Math.PI * 2);
-      ctx.fill();
     }
   }
   ctx.restore();
 
-  // Head: a gradient disc with eyes looking the way it is going.
-  if (n > 0) {
-    const head = g.snake[0];
-    const [hx, hy] = center(head);
+  // Head: a gradient disc with eyes looking the way it is going; two of them while it crosses an edge.
+  const head = path[0]?.to ?? g.snake[0];
+  for (const [ox, oy] of head ? copies(head, head) : []) {
+    const [hx, hy] = center({ x: head.x + ox, y: head.y + oy });
     const facing = g.phase === 'playing' && g.queue.length ? g.queue[0] : g.dir;
     const d = EYE_DIR[facing];
     const r = cell * 0.44;

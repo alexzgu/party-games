@@ -11,6 +11,8 @@ import { hostPeerId, newCode, newPid } from './code';
 import { Assembler, toWire } from './parts';
 import { ASK_HOST, Desk, REMOVED, SeatBook, ends, type Hello, type Recovery, type Seat } from './seats';
 import { own, release } from './owner';
+import { deviceKind, isDeviceKind, type DeviceKind } from '../device';
+import { showDevices } from './devices.svelte';
 
 export type HostStatus = 'connecting' | 'open' | 'trouble';
 
@@ -70,6 +72,8 @@ export class HostLink {
   private pidOf = new Map<DataConnection, string>();
   private heard = new Map<DataConnection, number>();
   private parts = new Map<DataConnection, Assembler>();
+  /** What each connection's hello said it is; an older page says nothing. */
+  private kinds = new Map<DataConnection, DeviceKind>();
   private locals = new Map<string, LocalSeat>();
   private pinger: ReturnType<typeof setInterval> | null = null;
   /** When the last ping tick ran, to notice a screen that slept between ticks. */
@@ -228,6 +232,7 @@ export class HostLink {
     this.pidOf.clear();
     this.heard.clear();
     this.parts.clear();
+    this.kinds.clear();
     this.desk.clear();
     this.refresh();
   }
@@ -235,6 +240,10 @@ export class HostLink {
   /** Online: every phone with a link, and every seat run here. */
   private refresh(): void {
     this.online = new Set([...this.links.keys(), ...this.locals.keys()]);
+    const on = new Map<string, DeviceKind>();
+    for (const [pid, conn] of this.links) { const kind = this.kinds.get(conn); if (kind) on.set(pid, kind); }
+    for (const pid of this.locals.keys()) if (!pid.startsWith(BOT_PID)) on.set(pid, deviceKind);
+    showDevices(on);
   }
 
   /** What a seat run here receives: a copy as it would come off the wire, a moment later. */
@@ -332,6 +341,7 @@ export class HostLink {
     this.pidOf.delete(conn);
     this.heard.delete(conn);
     this.parts.delete(conn);
+    this.kinds.delete(conn);
     if (pid && this.links.get(pid) === conn) {
       this.links.delete(pid);
       this.refresh();
@@ -373,7 +383,7 @@ export class HostLink {
   }
 
   private receive(conn: DataConnection, raw: unknown): void {
-    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; pid?: unknown; name?: unknown; keys?: unknown; tickets?: unknown; macs?: unknown; key?: unknown; held?: unknown } | null | undefined;
+    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; pid?: unknown; name?: unknown; keys?: unknown; tickets?: unknown; macs?: unknown; key?: unknown; held?: unknown; device?: unknown } | null | undefined;
     if (!msg || typeof msg !== 'object') return;
     this.heard.set(conn, Date.now());
     if (msg.t === 'pong') return;
@@ -383,7 +393,10 @@ export class HostLink {
       if (msg.t === 'proof') void this.desk.proof(conn, msg.macs);
       else if (msg.t === 'key') this.desk.key(conn, msg.key);
       // Never a ticket itself: a page that would send one is not sent one (it does not say `tickets`).
-      else if (str(msg.pid, 64) && str(msg.name, 200)) this.hello(conn, msg.pid, msg.name, { keys: msg.keys === 1, tickets: msg.tickets === 1, held: msg.held === 1 });
+      else if (str(msg.pid, 64) && str(msg.name, 200)) {
+        if (isDeviceKind(msg.device)) this.kinds.set(conn, msg.device);
+        this.hello(conn, msg.pid, msg.name, { keys: msg.keys === 1, tickets: msg.tickets === 1, held: msg.held === 1 });
+      }
       return;
     }
     if (!pid) {

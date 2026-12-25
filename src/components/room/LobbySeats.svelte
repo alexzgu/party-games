@@ -1,5 +1,6 @@
 <script lang="ts">
   import Avatar from './Avatar.svelte';
+  import DeviceIcon from './DeviceIcon.svelte';
 
   // A table game's lobby players (Go Fish, Big 2); the host's lobby adds ✕ to remove.
   let { players, online, onkick }: {
@@ -12,7 +13,7 @@
     {@const away = online ? !online.has(p.pid) : false}
     <li>
       <Avatar name={p.name} color={i} size={36} dim={away} />
-      <div class="who"><strong>{p.name}</strong>{#if away}<span>Away</span>{/if}</div>
+      <div class="who"><strong>{p.name}<DeviceIcon pid={p.pid} /></strong>{#if away}<span>Away</span>{/if}</div>
       {#if onkick}<button class="remove" aria-label="Remove {p.name}" onclick={() => onkick?.(p.pid)}>✕</button>{/if}
     </li>
   {/each}

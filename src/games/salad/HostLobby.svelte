@@ -3,6 +3,7 @@
   import Button from '../../components/Button.svelte';
   import Popup from '../../components/Popup.svelte';
   import Avatar from '../../components/room/Avatar.svelte';
+  import DeviceIcon from '../../components/room/DeviceIcon.svelte';
   import Qr from '../../components/room/Qr.svelte';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
   import type { PlayerView } from './view';
@@ -44,7 +45,7 @@
         {#each seated as p (p.pid)}
           <li>
             <Avatar name={p.name} color={p.seat} dim={!online.has(p.pid)} />
-            <b>{p.name}{#if !online.has(p.pid)} <small>Away</small>{/if}</b>
+            <b>{p.name}<DeviceIcon pid={p.pid} />{#if !online.has(p.pid)} <small>Away</small>{/if}</b>
             <button class="remove" aria-label="Remove {p.name}" onclick={() => (kicking = p)}>✕</button>
           </li>
         {/each}

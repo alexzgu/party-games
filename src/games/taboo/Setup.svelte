@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { gameName } from '../../app.config';
+  import { gameAbout, gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import Rules from './Rules.svelte';
@@ -43,7 +43,7 @@
   const sugMode = suggestPref<EndMode>('taboo', 'mode', ['score', 'rounds'])?.value;
 </script>
 
-<Screen fill title={gameName('taboo')} accent="var(--c-taboo)" onback={() => back('/games')} backLabel="Games">
+<Screen fill title={gameName('taboo')} about={gameAbout('taboo')} accent="var(--c-taboo)" onback={() => back('/games')} backLabel="Games">
   {#snippet trailing()}<Rules />{/snippet}
 
   <PackList game="taboo" {entries} bind:selected={cfg.packIds} noun="cards" placeholder="Search packs and words" makeHint="Write cards or ask the wizard" topName="teams"

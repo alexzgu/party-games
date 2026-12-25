@@ -25,4 +25,14 @@ describe('homeGroups', () => {
     expect(group?.games.map((g) => g.id)).toContain('trivia');
     expect(cards?.games.map((g) => g.id)).toEqual(['fish', 'big2', 'holdem', 'spoons']);
   });
+
+  it('keeps games for one player out of the ones passed around the room', () => {
+    const groups = homeGroups(GAMES);
+    expect(groups.find((s) => s.id === 'one-phone')?.games.map((g) => g.id)).not.toContain('snake');
+    expect(groups.find((s) => s.id === 'solo')?.games.map((g) => g.id)).toEqual(['snake']);
+  });
+
+  it('gives every game a player count short enough for the corner sticker', () => {
+    for (const g of GAMES) expect(g.players, g.name).toMatch(/^\d+(–\d+|\+)?$/);
+  });
 });

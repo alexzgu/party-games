@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { gameName } from '../../app.config';
+  import { gameAbout, gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import HowTo from '../../components/HowTo.svelte';
@@ -21,7 +21,7 @@
   }
 </script>
 
-<Screen title={gameName('salad')} onback={() => back('/games')} backLabel="Games">
+<Screen title={gameName('salad')} about={gameAbout('salad')} onback={() => back('/games')} backLabel="Games">
   {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
 
   {#if openRoom}
@@ -39,6 +39,7 @@
     <span>Give clues and type guesses on your phone. Use the four-letter code from the host.</span>
   </button>
 
+  {#if !openRoom}<Button size="lg" variant="secondary" onclick={() => go('/salad/settings')} tip="Pick or import secret packs, and set the room's rules">Packs</Button>{/if}
   <p class="muted">2–8 players, each on their own phone.</p>
   <ConnectionLink />
 </Screen>

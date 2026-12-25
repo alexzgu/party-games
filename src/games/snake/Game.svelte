@@ -10,9 +10,9 @@
   import { holdAwake } from '../../lib/wakelock';
   import Button from '../../components/Button.svelte';
   import Rules from './Rules.svelte';
-  import { BONUS_POINTS, SPEEDS, type Dir, type Game, type Settings, type Speed } from './state';
+  import { BONUS_POINTS, SPEEDS, type Dir, type Game, type Point, type Settings, type Speed } from './state';
   import { newGame, pause, resume, start, stepMs, swipeDir, tick, turn } from './logic';
-  import { drawBoard, FALLBACK_COLORS, fitCanvas, readColors, type BoardColors } from './render';
+  import { drawBoard, drawCells, FALLBACK_COLORS, fitCanvas, readColors, type Bite, type BoardColors } from './render';
   import { loadBest, loadSettings, recordBest, saveSettings } from './store';
 
   const SPEED_LABEL: Record<Speed, string> = { chill: 'Chill', classic: 'Classic', turbo: 'Turbo' };
@@ -34,6 +34,13 @@
   let lastNow = 0;
   let startBoost = false;
   let resumeGrace = false;
+  /** How far into the current step the drawing is (1: every piece in its cell), and the cell the tail left on it. */
+  let progress = 1;
+  let left: Point | null = null;
+  /** The apple eaten on that step. */
+  let bite: Bite | null = null;
+  /** The cells, drawn once per size and palette. */
+  let cells: { canvas: HTMLCanvasElement; size: number; dpr: number; colors: BoardColors } | null = null;
   let swipeId: number | null = null;
   let anchorX = 0;
   let anchorY = 0;
@@ -53,10 +60,28 @@
     colors = readColors(shellEl ?? document.documentElement);
   }
 
+  function cellsNow(): HTMLCanvasElement | null {
+    const dpr = window.devicePixelRatio || 1;
+    if (cells?.size === boardSize && cells.dpr === dpr && cells.colors === colors) return cells.canvas;
+    const canvas = document.createElement('canvas');
+    const ctx = fitCanvas(canvas, boardSize, dpr);
+    if (!ctx) return null;
+    drawCells(ctx, boardSize, colors);
+    cells = { canvas, size: boardSize, dpr, colors };
+    return canvas;
+  }
+
+  /** A new board: nothing has moved yet. */
+  function still() {
+    progress = 1;
+    left = null;
+    bite = null;
+  }
+
   function paint(now = lastNow) {
     if (!canvasEl) return;
     const ctx = fitCanvas(canvasEl, boardSize);
-    if (ctx) drawBoard(ctx, game, boardSize, colors, now);
+    if (ctx) drawBoard(ctx, game, boardSize, colors, now, { progress, left, bite, cells: cellsNow() });
   }
 
   function finishGame(final: Game) {
@@ -92,9 +117,16 @@
   function stepOnce() {
     const prev = game;
     const next = tick(prev);
+    if (next.phase === 'over' && !next.won) progress = 1; // it hit something: the last step stands, drawn whole
+    else {
+      progress = 0;
+      left = next.snake.length > prev.snake.length ? null : prev.snake[prev.snake.length - 1];
+      if (next.won) progress = 1;
+    }
     game = next;
     const ateBonus = !!prev.bonus && next.score - prev.score >= BONUS_POINTS;
     const ateFood = next.eaten > prev.eaten;
+    bite = ateBonus || ateFood ? { at: next.snake[0], golden: ateBonus } : null;
     if (next.phase === 'over') {
       finishGame(next);
     } else if (ateBonus) {
@@ -154,6 +186,7 @@
     pressedDir = null;
     newBest = false;
     savedBest = loadBest(prefs);
+    still();
     game = newGame(prefs);
   }
 
@@ -166,6 +199,7 @@
     savedBest = loadBest(prefs);
     startBoost = false;
     resumeGrace = false;
+    still();
     game = start(newGame(prefs));
   }
 
@@ -177,6 +211,7 @@
     newBest = false;
     swipeId = null;
     pressedDir = null;
+    still();
     game = newGame(next);
   }
 
@@ -339,7 +374,10 @@
     if (!playing) return;
     let raf = 0;
     let prevTs = 0;
-    let acc = startBoost ? untrack(() => stepMs(game)) * 0.65 : resumeGrace ? -320 : 0;
+    // A step picks up where a pause left it, after a moment to get ready.
+    let hold = resumeGrace ? 320 : 0;
+    let moving = progress < 1;
+    let acc = untrack(() => stepMs(game)) * (startBoost ? 0.65 : moving ? progress : 0);
     startBoost = false;
     resumeGrace = false;
 
@@ -349,14 +387,18 @@
       if (prevTs === 0) prevTs = ts;
       const dt = Math.min(200, Math.max(0, ts - prevTs));
       prevTs = ts;
-      acc += dt;
+      const waited = Math.min(hold, dt);
+      hold -= waited;
+      acc += dt - waited;
       let steps = 0;
       while (game.phase === 'playing' && acc >= stepMs(game) && steps < 2) {
         acc -= stepMs(game);
         stepOnce();
+        moving = true;
         steps++;
       }
       if (steps >= 2) acc = 0;
+      if (moving && game.phase === 'playing') progress = Math.min(1, acc / stepMs(game));
       paint(ts);
       if (game.phase === 'playing') raf = requestAnimationFrame(frame);
     };

@@ -60,7 +60,7 @@
   {#if shown.length}
     <div class="list">
       {#each shown as g, i (g.id)}
-        <GameCard emoji={g.emoji} name={g.name} sub={g.players} description={g.description} accent={g.accent} delay={40 + Math.min(i, 8) * 50} onclick={() => open(g.id)} />
+        <GameCard emoji={g.emoji} name={g.name} players={g.players} description={g.description} accent={g.accent} delay={40 + Math.min(i, 8) * 50} onclick={() => open(g.id)} />
       {/each}
     </div>
   {:else}
@@ -80,7 +80,7 @@
     margin: calc(-1 * var(--s-2)) calc(-1 * var(--gutter-r)) 0 calc(-1 * var(--gutter-l));
     padding: var(--s-2) var(--gutter-r) var(--s-2) var(--gutter-l);
   }
-  .list { display: flex; flex-direction: column; gap: var(--s-3); }
+  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.25rem), 1fr)); gap: var(--s-4) var(--s-3); }
   .none { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); }
   .none p { margin: 0; color: var(--text-dim); font-weight: 600; }
 </style>
