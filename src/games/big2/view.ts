@@ -10,7 +10,7 @@ import * as L from './logic';
 /** A player at the table. */
 export type Seat = {
   pid: string; name: string; cards: number;
-  /** Penalty points so far. */
+  /** Points won so far. */
   points: number;
   /** Out of the trick in play. */
   passed?: true;

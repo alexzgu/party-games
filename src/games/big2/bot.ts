@@ -17,7 +17,7 @@ export const needIn = (v: View): Need => ({ table: v.table ? classify(v.table.ca
 const KEEP = 0.7;
 /** What winning the trick now is worth. */
 const LEAD = 0.3;
-/** What each card gone is worth: they are penalty points if someone else goes out. */
+/** What each card gone is worth: they pay whoever goes out first. */
 const SHED = 0.5;
 /** How much more each card gone is worth as a rival runs out of cards, from `NEAR` cards down. */
 const HURRY = 3, NEAR = 8;

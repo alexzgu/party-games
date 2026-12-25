@@ -1,8 +1,8 @@
 // What Copycat remembers on this phone (localStorage via lib/storage).
-import { load, save } from '../../lib/storage';
-import { LIVES, MAX_PLAYERS } from './logic';
+import { load, remove, save } from '../../lib/storage';
+import { LIVES, MAX_PLAYERS, valid, type Game } from './logic';
 
-const PLAYERS = 'copycat:players', SETUP = 'copycat:setup', BEST = 'copycat:best';
+const PLAYERS = 'copycat:players', SETUP = 'copycat:setup', BEST = 'copycat:best', GAME = 'copycat:game';
 /** The same friends as in the other pass-round games, for a first game here. */
 const OTHERS = ['quick:players', 'gibberish:players'];
 
@@ -22,6 +22,10 @@ export function loadSetup(): Setup {
   return { solo: s?.solo === true, lives: LIVES.find((n) => n === s?.lives) ?? 1, remind: s?.remind === true };
 }
 export const saveSetup = (s: Setup): void => save(SETUP, s);
+
+/** The game going on, kept through a reload. */
+export const loadGame = (): Game | null => valid(load<unknown>(GAME, null));
+export const saveGame = (g: Game): void => (g.phase === 'over' ? remove(GAME) : save(GAME, g));
 
 export function loadBest(): number {
   const n = load<unknown>(BEST, 0);

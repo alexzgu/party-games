@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carryOn, newGame, pace, places, ready, shown, tap, winner, type Game, type Pad } from './logic';
+import { carryOn, newGame, pace, places, ready, shown, tap, valid, winner, type Game, type Pad } from './logic';
 
 const round = { lives: 1, remind: false };
 /** The player whose turn it is repeats the pattern and adds `pad`. */
@@ -52,6 +52,12 @@ describe('passed round', () => {
     const s = ready(g);
     expect(tap(s, 1)).toBe(s);
   });
+});
+
+it('takes back a saved game as it was, and nothing broken', () => {
+  const g = carryOn(bad(good(newGame(['Ana', 'Ben', 'Cy'], round), 2)));
+  expect(valid(JSON.parse(JSON.stringify(g)))).toEqual(g);
+  for (const broken of [null, {}, { ...g, turn: 3 }, { ...g, pattern: [9] }, { ...g, phase: 'repeat', at: 1 }, { ...g, players: [] }]) expect(valid(broken)).toBeNull();
 });
 
 describe('solo', () => {

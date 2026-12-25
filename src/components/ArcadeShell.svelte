@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The frame of a game that fills one screen without scrolling (Copycat, Sweet Tooth): the header
+  // The frame of a game that fills one screen without scrolling (Copycat, Sweet Tooth, Paddle Battle, Solitaire): the header
   // with Back, an optional Pause and the rules, a row of numbers, then the board in all the room
   // left. On its side, a phone gets the board on the left and the rest on the right.
   import type { Snippet } from 'svelte';
@@ -14,7 +14,7 @@
     /** The "?" was tapped: the game stops for it. */
     onrules?: () => void;
     rules: Snippet;
-    hud: Snippet;
+    hud?: Snippet;
     /** The board; it gets the room that is left and centres itself there. */
     children: Snippet;
     below?: Snippet;
@@ -36,7 +36,7 @@
       <div class="rules" onclickcapture={onrules}>{@render rules()}</div>
     </div>
   </header>
-  <div class="hud">{@render hud()}</div>
+  {#if hud}<div class="hud">{@render hud()}</div>{/if}
   <div class="stage">{@render children()}</div>
   <div class="below">{@render below?.()}</div>
 </div>

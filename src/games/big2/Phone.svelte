@@ -198,7 +198,7 @@
 {/if}
 {#if leaving}
   <Popup title="Leave the room?" onclose={() => (leaving = false)}>
-    <p>{v && v.phase !== 'lobby' && v.phase !== 'over' ? 'Your cards are set aside and still count against you. You can rejoin with the same code and keep your points.' : 'You can rejoin with the same code.'}</p>
+    <p>{v && v.phase !== 'lobby' && v.phase !== 'over' ? 'Your cards are set aside and still pay whoever wins this deal. You can rejoin with the same code and keep your points.' : 'You can rejoin with the same code.'}</p>
     <Button variant="danger" onclick={() => { if (!fixed) phone.leave(); back('/big2'); }}>Leave</Button>
     <Button variant="secondary" onclick={() => (leaving = false)}>Stay</Button>
   </Popup>

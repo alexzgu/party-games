@@ -2,7 +2,7 @@
 // first trick with it; play goes round in seat order, each play the same number of cards as the
 // lead and beating the play on the table, or a pass that sits the player out until the trick ends
 // (*house*). When everyone else has passed, the last to play leads anything. A deal ends when one
-// player has no cards; the others score penalty points for the cards they hold. Lowest total wins.
+// player has no cards, and collects points for the cards the others still hold. Highest total wins.
 import { deal, shuffledDeck, type Card } from '../../lib/cards/deck';
 import { active, isActive } from '../../lib/room/seating';
 import { classify } from './combos';
@@ -15,7 +15,7 @@ import {
 
 type Rand = () => number;
 
-/** Penalty points for the cards left at the end of a deal: one each, doubled with 10 or more, tripled with all 13 (*house*). */
+/** What the cards a player is caught with pay the deal's winner: one each, doubled with 10 or more, tripled with all 13 (*house*). */
 export const points = (cards: number): number => cards * (cards >= HAND_SIZE ? 3 : cards >= 10 ? 2 : 1);
 
 /** What the play on turn must meet. */
@@ -50,13 +50,15 @@ function advance(g: Game, pid: string, now: number, events: NewEvent[]): Game {
 
 const finish = (g: Game, now: number, events: NewEvent[] = []): Game => enter({ ...note(g, events), turn: null }, 'over', now);
 
-/** The deal is over (`out` has no cards; null: too few were left to play on): points, then the next deal or the end. */
+/** The deal is over (`out` has no cards and is paid for everyone else's; null: too few were left to play on, nobody is paid): points, then the next deal or the end. */
 function score(g: Game, out: string | null, now: number, events: NewEvent[]): Game {
   const dealt = g.roster.filter((p) => g.seats.includes(p) || p in g.gone);
   const rows = dealt.map((pid) => {
     const cards = g.seats.includes(pid) ? hand(g, pid).length : g.gone[pid];
-    return { pid, cards, points: points(cards) };
+    return { pid, cards, points: 0 };
   });
+  const winner = rows.find((r) => r.pid === out);
+  if (winner) winner.points = rows.reduce((sum, r) => sum + points(r.cards), 0);
   const totals = { ...g.totals };
   for (const r of rows) totals[r.pid] = total(g, r.pid) + r.points;
   const result: Result = { out: out ?? '', rows };

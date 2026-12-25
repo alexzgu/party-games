@@ -41,6 +41,10 @@
   --c-cross: #f9c74f;
   --c-copycat: #c4a1ff;
   --c-sweet: #ff8fb8;
+  --c-pong: #5fd3ff;
+  --c-solitaire: #a9b8ff;
+  /* Paddle Battle's table and its two sides, and Solitaire's cloth: the same in both schemes. */
+  --pong-table: #14304a; --pong-line: #f4f8ff; --pong-ball: #fff4c2; --pong-1: #ffb03b; --pong-2: #4fc3ff; --felt-solitaire: #2c3a72;
   /* Copycat's four pads and Sweet Tooth's six sweets, the same in both schemes; each also has its own shape. */
   --pad-1: #2fbf71; --pad-2: #f0503c; --pad-3: #f5c52b; --pad-4: #3d8bff; --pad-ink: #17141f;
   --sweet-1: #ef3e4a; --sweet-2: #ff9a1f; --sweet-3: #ffe14a; --sweet-4: #2fb866; --sweet-5: #3f9bff; --sweet-6: #a85be8; --sweet-shine: #fff;
@@ -209,6 +213,8 @@
   --c-cross: #8a5a00;
   --c-copycat: #6d3bc4;
   --c-sweet: #b3245f;
+  --c-pong: #0b6a94;
+  --c-solitaire: #3b4bb0;
   --c-good: #15803d;
   --c-pass: #a85207;
   --c-bad: #d1193f;

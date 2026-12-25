@@ -62,7 +62,7 @@ describe('Big 2 bot', () => {
     expect(mem.seen).toEqual(new Set(cards('3d')));
   });
 
-  it.each([2, 4])('at a table of %i, ends with far fewer points than players who lead low singles and play whatever fits', (n) => {
+  it.each([2, 4])('at a table of %i, wins far more points than players who lead low singles and play whatever fits', (n) => {
     const rand = seeded(n);
     let mine = 0, theirs = 0;
     for (let deal = 0; deal < 150; deal++) {
@@ -80,6 +80,6 @@ describe('Big 2 bot', () => {
       }
       for (const p of g.roster) if (p === me) mine += L.total(g, p); else theirs += L.total(g, p) / (n - 1);
     }
-    expect(mine).toBeLessThan(theirs * 0.7);
+    expect(mine * 0.7).toBeGreaterThan(theirs);
   }, 30_000); // 150 whole deals: over a second alone, several on a busy machine
 });

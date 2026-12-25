@@ -9,12 +9,12 @@ import * as store from './store';
 
 type MoveMsg = Exclude<ToHost, { t: 'host' }>;
 
-/** One History entry: each player's penalty points, fewest first. */
+/** One History entry: each player's points, most first. */
 function recordHistory(g: L.Game, finished: boolean) {
   if (!g.roster.length) return;
   const scores = L.standings(g).map((p) => ({ name: p.name, score: L.total(g, p.pid) }));
   const top = scores.filter((s) => s.score === scores[0]?.score).map((s) => s.name);
-  const details = [`${g.scored} of ${g.settings.deals} ${g.settings.deals === 1 ? 'deal' : 'deals'} played; fewest points wins.`];
+  const details = [`${g.scored} of ${g.settings.deals} ${g.settings.deals === 1 ? 'deal' : 'deals'} played; most points wins.`];
   record({ game: 'big2', title: top.join(' & ') + (finished ? ' won' : ' led'), finished, scores, packs: [], details });
 }
 

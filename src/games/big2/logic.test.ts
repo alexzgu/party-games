@@ -71,15 +71,15 @@ describe('Big 2 tricks', () => {
 });
 
 describe('Big 2 scoring', () => {
-  it('ends the deal when a player has no cards: one point a card, doubled from 10, tripled with all 13', () => {
+  it('ends the deal when a player has no cards, who wins a point for each card the others hold, doubled from 10, tripled with all 13', () => {
     expect([1, 9, 10, 12, 13].map(L.points)).toEqual([1, 9, 20, 24, 39]);
     const g = { ...rigged(['8d', '4c Kd', '5h 2s 6d 7d 8s 9s 10s Js Qs Ks Ah 3h'], null, { deals: 3 }) };
     const r = play(g, 'p0', '8d');
-    expect([r.phase, r.result, r.totals]).toEqual(['result', { out: 'p0', rows: [{ pid: 'p0', cards: 0, points: 0 }, { pid: 'p1', cards: 2, points: 2 }, { pid: 'p2', cards: 12, points: 24 }] }, { p0: 0, p1: 2, p2: 24 }]);
+    expect([r.phase, r.result, r.totals]).toEqual(['result', { out: 'p0', rows: [{ pid: 'p0', cards: 0, points: 26 }, { pid: 'p1', cards: 2, points: 0 }, { pid: 'p2', cards: 12, points: 0 }] }, { p0: 26, p1: 0, p2: 0 }]);
     expect(r.log.at(-1)).toMatchObject({ k: 'done', by: 'p0' });
   });
 
-  it('the next deal is led by the last winner, their lowest card not forced; after the last deal the game is over, fewest points first', () => {
+  it('the next deal is led by the last winner, their lowest card not forced; after the last deal the game is over, most points first', () => {
     const r = play(rigged(['8d', '4c Kd', '5h 2s'], null, { deals: 2 }), 'p0', '8d');
     expect(L.tick(r, r.deadline! - 1)).toBe(r);
     const next = L.tick(r, r.deadline!, seeded(4));
@@ -118,7 +118,7 @@ describe('Big 2 timer', () => {
 });
 
 describe('Big 2 players', () => {
-  it('a removed player’s cards are set aside, their turn passes on, and they score what they held', () => {
+  it('a removed player’s cards are set aside, their turn passes on, and they pay the winner for what they held', () => {
     const g = rigged(['3d 9s', '4c Kd', '5h 2s']);
     const k = L.kick(g, 'p0', 1);
     expect([L.hand(k, 'p0'), k.seats, k.turn, k.table, k.gone]).toEqual([[], ['p1', 'p2'], 'p1', null, { p0: 2 }]);
@@ -145,7 +145,7 @@ describe('Big 2 players', () => {
     expect([L.playing(back, 'p2'), view(back, 1, 'p2').players.find((p) => p.pid === 'p2')?.watching]).toEqual([false, 'deal']);
     const r = play(back, 'p0', '9s');
     const done = play({ ...r, hands: { ...r.hands, p1: cards('Kd') } }, 'p1', 'Kd');
-    expect([done.result?.rows.find((x) => x.pid === 'p2')?.points, L.tick(done, done.deadline!, seeded(2)).seats]).toEqual([2, ['p0', 'p1', 'p2']]);
+    expect([done.result?.rows.find((x) => x.pid === 'p2')?.cards, L.tick(done, done.deadline!, seeded(2)).seats]).toEqual([2, ['p0', 'p1', 'p2']]);
   });
 
   it('a late joiner watches until the next game', () => {
@@ -176,7 +176,7 @@ describe('Big 2 games', () => {
       }
       expect(g.phase).toBe('over');
       const totals = L.standings(g).map((p) => L.total(g, p.pid));
-      expect(totals).toEqual([...totals].sort((a, b) => a - b));
+      expect(totals).toEqual([...totals].sort((a, b) => b - a));
     }
   });
 });

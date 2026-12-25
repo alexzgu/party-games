@@ -42,6 +42,8 @@
     cross: () => import('./games/cross/Game.svelte'),
     copycat: () => import('./games/copycat/Game.svelte'),
     sweet: () => import('./games/sweet/Game.svelte'),
+    pong: () => import('./games/pong/Game.svelte'),
+    solitaire: () => import('./games/solitaire/Game.svelte'),
   };
 
   const segment = $derived(route.path.split('/').filter(Boolean)[0] ?? '');

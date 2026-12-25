@@ -18,6 +18,24 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-25-5',
+    title: 'Paddles and patience',
+    lines: [
+      ['🏓', `New: ${g('pong')}. One phone, two ends, no mercy.`],
+      ['♣️', `New: ${g('solitaire')}. For when nobody texts back.`],
+      ['🃏', `${g('big2')}: win the deal, win points. More is better now.`],
+      ['💾', `${g('copycat')} and ${g('sweet')} wait for you if you leave.`],
+    ],
+    play: ['pong', 'solitaire', 'big2'],
+    nerdy: [
+      `${g('pong')}: first to 7 against a friend or a bot. Hit the ball with the edge of your paddle for a sharp angle.`,
+      `${g('solitaire')}: tap or drag, undo as much as you like, turn one card or three. Leave and your game is still there.`,
+      `${g('big2')}: whoever goes out gets a point for each card the others hold, double from 10 cards, triple for all 13.`,
+      `Why? Points used to count against you, and it looked like holding cards was the goal.`,
+      `${g('copycat')} and ${g('sweet')} games survive closing the app, switching apps and reloading.`,
+    ],
+  },
+  {
     id: '2026-12-25-4',
     title: 'Monkey see, monkey tap',
     lines: [

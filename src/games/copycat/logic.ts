@@ -20,6 +20,8 @@ export interface Game {
   /** The phone plays the pattern before every turn, not only after a miss. */
   remind: boolean;
   players: Player[];
+  /** How many lives everyone started with. */
+  lives: number;
   /** Whose turn it is. */
   turn: number;
   pattern: Pad[];
@@ -42,7 +44,7 @@ const blank = { turn: 0, pattern: [], at: 0, phase: 'gate' as Phase, wrong: null
 export function newGame(names: readonly string[], { lives, remind }: Options): Game {
   const solo = names.length === 0;
   const players = (solo ? ['You'] : names).map((name) => ({ name, lives: solo ? 1 : lives, best: 0 }));
-  return { ...blank, solo, remind: solo || remind, replay: false, players };
+  return { ...blank, solo, remind: solo || remind, replay: false, players, lives: solo ? 1 : lives };
 }
 
 const anyPad = (rand: () => number): Pad => Math.min(PADS - 1, Math.floor(rand() * PADS)) as Pad;
@@ -102,6 +104,20 @@ export const places = (g: Game): number[] => [...standing(g), ...[...g.out].reve
 export function pace(length: number): { lit: number; gap: number } {
   const lit = Math.max(200, 460 - 18 * length);
   return { lit, gap: Math.round(lit * 0.38) };
+}
+
+/** A saved game, if it really is one that can go on. */
+export function valid(x: unknown): Game | null {
+  const g = x as Game | null;
+  const int = (n: unknown, min: number, max: number) => Number.isInteger(n) && (n as number) >= min && (n as number) <= max;
+  if (!g || typeof g !== 'object' || typeof g.solo !== 'boolean' || typeof g.remind !== 'boolean' || typeof g.replay !== 'boolean' || !int(g.lives, 1, 3)) return null;
+  if (!['gate', 'show', 'repeat', 'add', 'missed'].includes(g.phase) || !Array.isArray(g.players) || !Array.isArray(g.pattern) || !Array.isArray(g.out)) return null;
+  const n = g.players.length;
+  if (g.solo ? n !== 1 : n < MIN_PLAYERS || n > MAX_PLAYERS) return null;
+  if (!g.players.every((p) => p && typeof p.name === 'string' && int(p.lives, 0, 3) && int(p.best, 0, 9999)) || !int(g.turn, 0, n - 1)) return null;
+  if (!g.pattern.every((p) => int(p, 0, PADS - 1)) || !g.out.every((i) => int(i, 0, n - 1)) || !(g.wrong === null || int(g.wrong, 0, PADS - 1))) return null;
+  const inside = g.phase === 'repeat' || g.phase === 'missed';
+  return int(g.at, 0, g.pattern.length) && (!inside || g.at < g.pattern.length) && (g.phase !== 'show' || g.pattern.length > 0) && (g.phase !== 'missed' || g.wrong !== null) ? g : null;
 }
 
 /** Cleans a typed name and says why it cannot be used, if it cannot. */

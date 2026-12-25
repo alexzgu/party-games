@@ -16,7 +16,7 @@
   import Rules from './Rules.svelte';
   import { carryOn, newGame, pace, places, ready, shown, tap, winner, type Game, type Pad } from './logic';
   import { tone } from './sounds';
-  import { loadBest, recordBest } from './store';
+  import { loadBest, recordBest, saveGame } from './store';
 
   let { title, first, onleave }: { title: string; first: Game; onleave: () => void } = $props();
 
@@ -26,7 +26,8 @@
   let best = $state(loadBest());
   let newBest = $state(false);
   /** The pattern stopped part way (the rules opened, the page was hidden): it plays again from the start. */
-  let held = $state(false);
+  // svelte-ignore state_referenced_locally
+  let held = $state(first.phase === 'show');
 
   const phase = $derived(game.phase);
   const who = $derived(game.players[game.turn]);
@@ -122,7 +123,7 @@
     const names = solo ? [] : players.map((_, i) => players[(lead + i) % players.length].name);
     newBest = false;
     guarded = 0;
-    game = newGame(names, { remind, lives: first.players[0].lives });
+    game = newGame(names, { remind, lives: game.lives });
   }
 
   const hold = () => { if (phase === 'show') { stop(); held = true; } };
@@ -134,6 +135,7 @@
   }
   const hidden = () => { if (document.hidden) hold(); };
 
+  $effect(() => saveGame(game));
   $effect(() => holdAwake() ?? undefined);
   onDestroy(stop);
 </script>
@@ -153,7 +155,7 @@
           <li class:now={i === game.turn && phase !== 'over'} class:gone={p.lives <= 0} aria-current={i === game.turn && phase !== 'over' ? 'true' : undefined}>
             <span aria-hidden="true">{p.lives > 0 ? faceOf(p.name) : '💀'}</span>
             <b>{p.name}</b>
-            {#if first.players[0].lives > 1 && p.lives > 0}<small aria-label="{p.lives} {p.lives === 1 ? 'life' : 'lives'}">{'♥'.repeat(p.lives)}</small>{/if}
+            {#if game.lives > 1 && p.lives > 0}<small aria-label="{p.lives} {p.lives === 1 ? 'life' : 'lives'}">{'♥'.repeat(p.lives)}</small>{/if}
           </li>
         {/each}
       </ul>

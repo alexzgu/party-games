@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nextRand } from '../snake/logic';
-import { COLS, hint, newBoard, reshuffle, ROWS, swap, type Board, type Rand, type Special } from './logic';
+import { COLS, hint, newBoard, reshuffle, restored, ROWS, swap, type Board, type Rand, type Special } from './logic';
 
 const seeded = (seed: number): Rand => () => { const r = nextRand(seed); seed = r.seed; return r.value; };
 
@@ -72,6 +72,14 @@ it('every hinted swap works, the board stays full and settles, over many moves',
     expect(b).toHaveLength(COLS * ROWS);
     expect(new Set(b.map((t) => t.id)).size).toBe(COLS * ROWS);
   }
+});
+
+it('takes back a saved board with ids of its own, and nothing broken', () => {
+  const b = newBoard(seeded(4)), again = restored(JSON.parse(JSON.stringify(b)))!;
+  expect(again.map((t) => t.kind)).toEqual(b.map((t) => t.kind));
+  expect(new Set([...b, ...again].map((t) => t.id)).size).toBe(2 * COLS * ROWS);
+  expect(restored(b.slice(1))).toBeNull();
+  expect(restored(b.map((t) => ({ ...t, kind: 0 })))).toBeNull();
 });
 
 it('a stuck board is reshuffled into one with a move', () => {

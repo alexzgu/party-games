@@ -11,7 +11,7 @@ export function cues(before: View, now: View, me?: string): Cue[] {
     else if (e.k === 'deal') out.push({ s: 'shuffle' });
   }
   if (now.phase !== before.phase && (now.phase === 'result' || now.phase === 'over')) {
-    const best = Math.min(...now.players.map((p) => p.points));
+    const best = Math.max(...now.players.map((p) => p.points));
     const won = now.phase === 'over' ? me === undefined || now.players.some((p) => p.pid === me && p.points === best) : me === undefined || now.result?.out === me;
     return [{ s: won ? 'win' : 'lose' }];
   }

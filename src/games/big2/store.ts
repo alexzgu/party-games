@@ -11,8 +11,10 @@ function validGame(x: unknown): Game | null {
   const g = x as Game | null;
   return g && typeof g.code === 'string' && isCode(g.code) && Array.isArray(g.players) && Array.isArray(g.seats) && Array.isArray(g.roster)
     && Array.isArray(g.passed) && Array.isArray(g.log) && g.hands && typeof g.hands === 'object' && g.totals && typeof g.totals === 'object'
-    && g.gone && typeof g.gone === 'object' && g.settings && typeof g.settings === 'object' ? g : null;
+    && g.gone && typeof g.gone === 'object' && g.settings && typeof g.settings === 'object' ? rescored(g) : null;
 }
+/** A game saved under the old scoring, where points counted against you, goes on from nothing each. */
+export const rescored = (g: Game): Game => (g.scoring === 2 ? g : { ...g, scoring: 2, totals: {}, result: g.result && { ...g.result, rows: g.result.rows.map((r) => ({ ...r, points: 0 })) } });
 export const loadRoom = () => loadSavedLocal(GAME, validGame);
 export const loadGame = (): Game | null => loadRoom().game;
 export const saveGame = (g: Game | null, room: string, localPid: string | null) => keepGameLocal(GAME, g, room, localPid);

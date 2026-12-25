@@ -28,6 +28,8 @@ export const GUIDE_LOADERS: Record<GameId, GuideLoader> = {
   cross: () => import('./cross.svelte'),
   copycat: () => import('./copycat.svelte'),
   sweet: () => import('./sweet.svelte'),
+  pong: () => import('./pong.svelte'),
+  solitaire: () => import('./solitaire.svelte'),
   likely: () => import('./likely.svelte'),
 };
 

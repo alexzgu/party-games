@@ -14,7 +14,7 @@
     },
     {
       title: 'First empty hand wins the deal',
-      note: 'Shed all 13 cards first; fewest penalty points across 1, 3, or 5 deals wins.',
+      note: 'Win a point for every card the others still hold. Most points after 1, 3 or 5 deals wins.',
       art: winStep,
     },
   ];
@@ -76,7 +76,7 @@
   </div>
 {/snippet}
 
-<GuideSteps summary="Empty your hand first each deal — fewest total penalty points wins the match." {steps} />
+<GuideSteps summary="Empty your hand first and win a point for every card the others are stuck with." {steps} />
 
 <style>
   /* Step 1: 2s highest, 3♦ starts */

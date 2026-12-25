@@ -4,10 +4,10 @@ export const APP = {
   shortName: 'Party Box',
 } as const;
 
-export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2' | 'likely' | 'holdem' | 'spoons' | 'reveal' | 'snake' | 'cross' | 'copycat' | 'sweet';
+export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2' | 'likely' | 'holdem' | 'spoons' | 'reveal' | 'snake' | 'cross' | 'copycat' | 'sweet' | 'pong' | 'solitaire';
 
-/** Games whose packs players can make, import and export on a phone (Odd One Out plays Heads Down.'s; Go Fish, Big 2, Texas Hold'em, Spoons, Picture Reveal, Snake, Jaywalkers, Copycat and Sweet Tooth need none). */
-export type PackGameId = Exclude<GameId, 'salad' | 'odd' | 'fish' | 'big2' | 'holdem' | 'spoons' | 'reveal' | 'snake' | 'cross' | 'copycat' | 'sweet'>;
+/** Games whose packs players can make, import and export on a phone (Odd One Out plays Heads Down.'s; Go Fish, Big 2, Texas Hold'em, Spoons, Picture Reveal, Snake, Jaywalkers, Copycat, Sweet Tooth, Paddle Battle and Solitaire need none). */
+export type PackGameId = Exclude<GameId, 'salad' | 'odd' | 'fish' | 'big2' | 'holdem' | 'spoons' | 'reveal' | 'snake' | 'cross' | 'copycat' | 'sweet' | 'pong' | 'solitaire'>;
 
 /** The default categories on the Games page, in the order their chips show. */
 export const GAME_TAGS = ['One phone', 'Own phones', 'Teams', 'Words', 'Drawing', 'Trivia', 'Cards', 'Funny', 'Solo'] as const;
@@ -52,6 +52,8 @@ export const GAMES: GameInfo[] = [
   { id: 'snake', description: 'Eat, grow and dodge your tail', name: 'Snake', players: '1–2', tags: ['One phone', 'Own phones', 'Solo'], accent: 'var(--c-snake)', emoji: '🐍' },
   { id: 'cross', description: 'Hop as high as you can', name: 'Jaywalkers', players: '1–2', tags: ['One phone', 'Own phones', 'Solo'], accent: 'var(--c-cross)', emoji: '🦆' },
   { id: 'sweet', description: 'Swap sweets to line up three', name: 'Sweet Tooth', players: '1–2', tags: ['One phone', 'Solo'], accent: 'var(--c-sweet)', emoji: '🍬' },
+  { id: 'pong', description: 'Bat the ball past the other side', name: 'Paddle Battle', players: '1–2', tags: ['One phone', 'Solo'], accent: 'var(--c-pong)', emoji: '🏓' },
+  { id: 'solitaire', description: 'Sort the deck, ace to king', name: 'Solitaire', players: '1', tags: ['One phone', 'Cards', 'Solo'], accent: 'var(--c-solitaire)', emoji: '♣️' },
 ];
 
 /** Games taken out of the app, by id: an old pack file of one is turned away by name. */

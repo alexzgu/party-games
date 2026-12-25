@@ -199,7 +199,7 @@ try {
     await entranceDone();
   };
   await home();
-  assert.equal(await page.locator('.card .sticker').count(), 24);
+  assert.equal(await page.locator('.card .sticker').count(), 26);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await button('Join room').click();
   const join = page.getByRole('dialog', { name: 'Join a room' });

@@ -178,6 +178,13 @@ export function newBoard(rand: Rand = Math.random): Board {
   }
 }
 
+/** A saved board, if it really is one, with new ids so none clash with sweets still to come. */
+export function restored(x: unknown): Board | null {
+  if (!Array.isArray(x) || x.length !== COLS * ROWS) return null;
+  const ok = (x as (Tile | null)[]).every((t) => t && Number.isInteger(t.kind) && t.kind >= 0 && t.kind < KINDS && (t.special === null || ['row', 'col', 'burst', 'rainbow'].includes(t.special)));
+  return ok && !runs(x).length ? (x as Board).map((t) => ({ id: ++lastId, kind: t.kind, special: t.special })) : null;
+}
+
 /** The same sweets in new places, with nothing lined up and a move to make; a new board if that will not come. */
 export function reshuffle(b: Board, rand: Rand = Math.random): Board {
   for (let n = 0; n < 200; n++) {

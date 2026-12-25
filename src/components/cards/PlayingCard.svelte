@@ -5,7 +5,7 @@
   // middle; hearts and diamonds red) or, with `card` null, its back. The width is the size's
   // `--card-w-*` token and the height follows. `named` gives the face its name for screen
   // readers; a card inside a labelled button leaves that to the button.
-  let { card = null, size = 'md', named = true }: { card?: Card | null; size?: 'sm' | 'md' | 'lg'; named?: boolean } = $props();
+  let { card = null, size = 'md', named = true }: { card?: Card | null; size?: 'sm' | 'md' | 'lg' | 'own'; named?: boolean } = $props();
   const rank = $derived(card === null ? '' : rankLabel(rankOf(card)));
   /** Jacks, queens and kings wear a figure over their suit. */
   const figure = $derived(card === null ? '' : ({ 11: '\u265E\uFE0E', 12: '\u265B\uFE0E', 13: '\u265A\uFE0E' } as Record<number, string>)[rankOf(card)] ?? '');
@@ -31,6 +31,8 @@
   }
   .sm { --w: var(--card-w-sm); }
   .lg { --w: var(--card-w-lg); }
+  /* As wide as the table around it says. */
+  .own { --w: var(--card-w-own); }
   .face { background: linear-gradient(160deg, var(--card-face) 55%, color-mix(in srgb, var(--card-face) 90%, var(--card-back))); color: var(--card-black); font-family: var(--font-display); }
   .red { color: var(--card-red); }
   .corner { position: absolute; top: 4%; left: 6%; display: flex; flex-direction: column; align-items: center; line-height: 0.95; }

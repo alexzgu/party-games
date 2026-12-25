@@ -8,10 +8,10 @@
   import { unlockAudio } from '../../lib/sound';
   import Avatar from '../quick/Avatar.svelte';
   import Rules from './Rules.svelte';
-  import { checkName, LIVES, MAX_PLAYERS, MIN_PLAYERS } from './logic';
+  import { checkName, LIVES, MAX_PLAYERS, MIN_PLAYERS, type Game } from './logic';
   import { loadBest, loadPlayers, loadSetup, savePlayers, saveSetup, type Setup } from './store';
 
-  let { onstart, onhome }: { onstart: (names: string[], setup: Setup) => void; onhome: () => void } = $props();
+  let { saved, onresume, onstart, onhome }: { /** The game going on. */ saved: Game | null; onresume: () => void; onstart: (names: string[], setup: Setup) => void; onhome: () => void } = $props();
 
   const setup = $state(loadSetup());
   let names = $state(loadPlayers());
@@ -40,7 +40,8 @@
     {/if}
   </div>
   {#snippet actions()}
-    <Button size="lg" disabled={short} onclick={() => { unlockAudio(); onstart($state.snapshot(names), $state.snapshot(setup)); }}>{short ? 'Add players' : 'Start game'}</Button>
+    {#if saved}<Button size="lg" onclick={() => { unlockAudio(); onresume(); }} tip="Carries on with the game saved on this device">Resume {saved.solo ? 'solo game' : `on ${saved.players[saved.turn].name}'s turn`}</Button>{/if}
+    <Button size={saved ? 'md' : 'lg'} variant={saved ? 'secondary' : 'primary'} disabled={short} onclick={() => { unlockAudio(); onstart($state.snapshot(names), $state.snapshot(setup)); }}>{short ? 'Add players' : saved ? 'New game' : 'Start game'}</Button>
   {/snippet}
 </Screen>
 

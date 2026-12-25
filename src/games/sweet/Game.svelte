@@ -16,7 +16,7 @@
   import { COLS, colOf, hint, near, newBoard, reshuffle, rowOf, ROWS, swap, type Board, type Step, type Tile } from './logic';
   import { DUEL_MOVES, moved, MOVES, newMatch, RUSH_SECONDS, scored, timeUp, winner, type Mode } from './match';
   import { nope, pop, slide, whoosh } from './sounds';
-  import { loadBest, loadMode, recordBest, saveMode } from './store';
+  import { loadBest, loadGame, loadMode, recordBest, saveGame, saveMode } from './store';
 
   const SWAP = 170, POP = 210, FALL = 270, IDLE = 7000;
   const NAMES = ['Pink', 'Blue'];
@@ -28,11 +28,12 @@
     duel: `Two players, ${DUEL_MOVES} moves each. Make a special sweet to go again`,
   };
 
-  let mode = $state<Mode>(loadMode());
-  let phase = $state<'ready' | 'playing' | 'paused' | 'over'>('ready');
+  const kept = loadGame();
+  let mode = $state<Mode>(kept?.match.mode ?? loadMode());
+  let phase = $state<'ready' | 'playing' | 'paused' | 'over'>(kept ? 'paused' : 'ready');
   // svelte-ignore state_referenced_locally
-  let match = $state.raw(newMatch(mode));
-  let board: Board = newBoard();
+  let match = $state.raw(kept?.match ?? newMatch(mode));
+  let board: Board = kept?.board ?? newBoard();
   /** What is on screen: the sweets, and the ones popping. */
   let cells = $state.raw<(Tile | null)[]>(board);
   let popping = $state.raw(new Set<number>());
@@ -43,7 +44,7 @@
   let picked = $state<number | null>(null);
   let nudge = $state.raw<readonly number[]>([]);
   let busy = $state(false);
-  let seconds = $state(RUSH_SECONDS);
+  let seconds = $state(kept?.seconds ?? RUSH_SECONDS);
   // svelte-ignore state_referenced_locally
   let best = $state(loadBest(mode));
   let newBest = $state(false);
@@ -59,8 +60,12 @@
   let cheers = 0;
   const shout = (text: string) => (cheer = { text, n: ++cheers });
 
+  /** Kept as it stands once the sweets have settled. */
+  const keep = () => saveGame({ board, match, seconds });
+
   function fresh(play: boolean) {
     run++;
+    saveGame(null);
     match = newMatch(mode);
     board = newBoard();
     cells = board;
@@ -77,7 +82,7 @@
   }
   function pickMode(m: Mode) { mode = m; saveMode(m); fresh(false); }
   function start() { unlockAudio(); if (phase === 'over') fresh(true); else phase = 'playing'; }
-  const hold = () => { if (phase === 'playing' && mode === 'rush') { phase = 'paused'; picked = null; } };
+  const hold = () => { if (phase === 'playing' && mode === 'rush') { phase = 'paused'; picked = null; if (!busy) keep(); } };
 
   async function show(step: Step, chain: number, mine: number) {
     pop(chain);
@@ -147,9 +152,11 @@
       if (mine !== run) return;
     }
     busy = false;
+    keep();
   }
 
   function finish() {
+    saveGame(null);
     match = timeUp(match);
     busy = false;
     picked = null;

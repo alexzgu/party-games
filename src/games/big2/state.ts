@@ -44,7 +44,7 @@ export type Event = NewEvent & { n: number };
 
 /** The play on the table and who made it. */
 export type Play = { by: string; combo: Combo };
-/** A finished deal: who went out, and each player's cards left and penalty points. */
+/** A finished deal: who went out, and each player's cards left and points won (all the winner's). */
 export type Result = { out: string; rows: { pid: string; cards: number; points: number }[] };
 
 export type Game = T.Clocked & T.Logged<NewEvent> & {
@@ -59,8 +59,10 @@ export type Game = T.Clocked & T.Logged<NewEvent> & {
   hands: Record<string, Card[]>;
   /** Cards each player held when they went out of this deal (left or removed), for the points. */
   gone: Record<string, number>;
-  /** Penalty points so far. */
+  /** Points won so far. */
   totals: Record<string, number>;
+  /** Which scoring the totals are in: 2, points to the winner (1, before 2026-12-26, counted them against the others). */
+  scoring: 2;
   /** The deal in play, from 1. */
   deal: number;
   turn: string | null;
@@ -78,7 +80,7 @@ export type Game = T.Clocked & T.Logged<NewEvent> & {
 
 export const newGame = (id: string, code: string, settings: Settings): Game => ({
   id, code, settings, phase: 'lobby', at: 0, deadline: null, paused: null, frozen: null, quiet: null,
-  players: [], kicked: [], left: [], roster: [], seats: [], hands: {}, gone: {}, totals: {}, deal: 0,
+  players: [], kicked: [], left: [], roster: [], seats: [], hands: {}, gone: {}, totals: {}, scoring: 2, deal: 0,
   turn: null, table: null, passed: [], first: null, result: null, scored: 0, log: [], count: 0,
 });
 
@@ -86,10 +88,10 @@ export const newGame = (id: string, code: string, settings: Settings): Game => (
 export const playing = (g: Game, pid: string) => g.seats.includes(pid) && isActive(g, pid);
 export const hand = (g: Game, pid: string): Card[] => g.hands[pid] ?? [];
 export const total = (g: Game, pid: string) => g.totals[pid] ?? 0;
-/** The game's players still in it, fewest points first (ties keep seat order). */
+/** The game's players still in it, most points first (ties keep seat order). */
 export const standings = (g: Game) => g.roster.filter((pid) => isActive(g, pid))
   .map((pid) => g.players.find((p) => p.pid === pid)!)
-  .sort((a, b) => total(g, a.pid) - total(g, b.pid));
+  .sort((a, b) => total(g, b.pid) - total(g, a.pid));
 export const canStart = (g: Game) => g.phase === 'lobby' && active(g).length >= MIN_PLAYERS;
 
 export const enter = (g: Game, phase: Phase, now: number, ms?: number): Game => T.enter(g, phase, now, ms);

@@ -23,7 +23,7 @@ function player<V extends BotView>(brain: () => Brain<V>, rand: () => number) {
 }
 
 describe('easy bots', () => {
-  it('leave Big 2 with more points than hard ones', () => {
+  it('win far fewer Big 2 points than hard ones', () => {
     const points = { a: 0, b: 0 }, rand = seeded(5);
     for (let i = 0; i < 80; i++) {
       const move = player(big2Brain, rand);
@@ -37,7 +37,7 @@ describe('easy bots', () => {
       }
       points.a += B.total(g, 'a'); points.b += B.total(g, 'b');
     }
-    expect(points.a).toBeGreaterThan(points.b * 1.4);
+    expect(points.a * 1.4).toBeLessThan(points.b);
   });
 
   it('lay down fewer books in Go Fish', () => {

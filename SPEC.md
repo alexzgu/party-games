@@ -759,7 +759,7 @@ preview, past its list too) and ticks the new pack, as before.
 - **Packs on the first screen**: a room game with packs has a Packs button by Host and Join that opens its room settings, where packs are picked, made and imported; Back returns to the first screen. While this device has a room open the button is gone, since the lobby's Settings does it for that room.
 - **Festive main menu** (`src/lib/festive.ts`, `Festive`, `FestiveLights`): by the device's date, Christmas (December 1–26) and New Year (December 27 – January 2) put a string of lights under the main menu's header, slow snow or gold flecks behind the page and 🎄 or 🎆 in place of 🎲. Decoration only: never over text or taps, still under reduced motion, on no other page or game, and off with the switch in Settings → Display.
 - **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows the first 3 packs of For you (unowned, unskipped, no near-copies or packs mostly on the phone) for that game with one-tap `+ Get` and `Browse all →`.
-- **Room roles**: all 13 room games (not Snake or Jaywalkers, whose rooms are just for two; Copycat and Sweet Tooth have none) offer “Watch as spectator”. Up to 16 remote watchers see the
+- **Room roles**: all 13 room games (not Snake or Jaywalkers, whose rooms are just for two; Copycat, Sweet Tooth and Paddle Battle have none) offer “Watch as spectator”. Up to 16 remote watchers see the
   public screen, take no player seats and never count toward pack sizing. The oldest online human
   player gets the phone controls. When that player leaves, the next oldest online human takes over.
   The original host device runs the room and must stay open. Big 2, Go Fish, Texas Hold'em, Spoons,
@@ -2560,8 +2560,8 @@ banner as in Bad Hand). Choices marked *house* are ours where the published rule
   lowest card on the first play, a pass by the leader, for another turn, or while paused, and tells
   that phone it did not count. A phone keeps only its latest move to send again after a reconnect,
   and drops one the host refused.
-- **Scoring**: a deal ends when one player has no cards. The others score one penalty point per
-  card left, doubled with 10 or more left, tripled with all 13 (*house*). Lowest total after the
+- **Scoring**: a deal ends when one player has no cards. They win one point per card each of the
+  others has left, doubled for a player with 10 or more left, tripled for all 13 (*house*); nobody else scores. Highest total after the
   last deal wins; ties share a place. Between deals the result stays up 10 s (`RESULT_MS`, or
   Next deal): who went out and each player's cards left, points and total. The next deal is led by
   the last deal's winner, with any play (their lowest card is not forced); if they are gone, by the
@@ -2577,11 +2577,11 @@ banner as in Bad Hand). Choices marked *house* are ours where the published rule
   result and the last 8 events. Nobody sees another hand or the set-aside cards.
 - **Players**: a phone that drops keeps its hand and nobody waits but the timer. A player who is
   removed or leaves mid-deal is out of it: their cards are set aside ("Sam is out. Their cards were
-  set aside.") and count as their cards left if the deal is scored; their turn passes on (when they were to lead, the next player leads, and nothing is forced); a trick
+  set aside.") and pay the deal's winner like any other cards left; their turn passes on (when they were to lead, the next player leads, and nothing is forced); a trick
   they made the last play of goes, to lead, to the next player after them who has not passed in it
   (when all have, the next player). One who left may come back: they watch the rest of the deal and
   are dealt in at the next one, keeping their points. Fewer than two players in the game ends it;
-  fewer than two left in a deal ends that deal, nobody going out (*house*). The standings count only
+  fewer than two left in a deal ends that deal, nobody going out and nobody scoring (*house*). The standings count only
   players still in the game. Late joiners are seated and watch ("You're watching: you'll be dealt
   in at the next game."), since points add up over the whole game (*house*).
 - **Host screen** (the table): whose turn it is, large ("Maya's turn"), with the deal ("Deal 2 of
@@ -2593,7 +2593,7 @@ banner as in Bad Hand). Choices marked *house* are ours where the published rule
   paused passes the turn on as usual (or ends the deal or the game) and the game stays paused, the
   next turn's or result's clock held at its full length until the host resumes; a game that ends is
   not paused. A Players button mid-game removes a player (after a
-  confirm). Fits four 20-character names at 1366×768. The end: the standings, fewest points
+  confirm). Fits four 20-character names at 1366×768. The end: the standings, most points
   first, with confetti; Lobby (same players, a fresh game) or Close. History gets one entry on the
   host: who won, each player's points and how many deals were played (a deal the game ended in the middle of is not counted, there or on the standings).
 - **Phone**: the hand as cards in Big 2 order (`CardFan`, large; 13 cards fit a 360×640 phone with
@@ -2836,7 +2836,7 @@ board (`Play.svelte`) or, for `#/cross/open` and `#/cross/join`, the same board 
 
 A growing pattern on four pads, passed round one phone by 2–12 players or played alone (`#/copycat`, `One phone` + `Solo`, no
 packs). `Setup.svelte` keeps the players, the mode and the rules (`copycat:players`, `copycat:setup`); a game lives at
-`#/copycat/play` and is not kept across a reload.
+`#/copycat/play`, is kept through a reload (`copycat:game`) and can be resumed from the setup screen.
 
 - **Passed round** (`logic.ts`): the first player taps one pad; each next one repeats the whole pattern and adds a tap. A wrong
   pad costs a life (1 to 3 each, 1 to start with); with none left a player is out. After a miss the right pad stays lit, then the phone
@@ -2859,6 +2859,28 @@ Match three on a 7×8 board, alone or two taking turns on one phone (`#/sweet`, 
   no move is reshuffled.
 - **Modes** (`match.ts`, `sweet:mode`): **Classic**, 25 moves; **Rush**, 90 seconds, pausing by itself when the page is hidden, loses focus or
   the rules open, with the move under way at zero still counting; **Duel**, one board, 10 moves each in turn, a swap that makes a special
-  sweet being free and followed by another. Classic and Rush keep a best (`sweet:best`).
+  sweet being free and followed by another. Classic and Rush keep a best (`sweet:best`). A game going on is kept as of its last settled move (`sweet:game`) and comes back paused.
 - **Controls**: swipe a sweet, or tap it and then a neighbour; arrow keys and Enter; Space starts and pauses. After 7 seconds a swap that works wiggles.
-- Both games fill one screen through `components/ArcadeShell.svelte` (board left and the rest right on a phone on its side).
+- Copycat, Sweet Tooth, Paddle Battle and Solitaire fill one screen through `components/ArcadeShell.svelte` (board left and the rest right on a phone on its side).
+
+## Game 25 — Paddle Battle (`pong`)
+
+Two paddles and a ball for two at the ends of one phone, or one against a bot (`#/pong`, `One phone` + `Solo`, no packs).
+
+- **Rules** (`logic.ts`, 120 fixed steps a second on a 100×150 table): the ball leaves a paddle straight off its middle and up to about 58° off its
+  edges, 5.5% faster each hit up to 2.5 times. A miss is a point for the other side, who gets the next ball after 1.1 seconds. First to 7.
+- **Bots**: Easy moves slowly and only watches the ball in its half; Hard works out where it will land. Both aim worse the longer a rally goes on.
+- **Controls** (`Game.svelte`): a finger anywhere on your half, the paddle follows; two at once. Keys: arrows for the near paddle, A and D for the far
+  one, Space pauses. It pauses by itself when the page is hidden, loses focus or the rules open. The far score faces its player.
+- The mode (`pong:mode`) and longest rally (`pong:rally`) are kept; every finished game goes to History.
+
+## Game 26 — Solitaire (`solitaire`)
+
+Klondike for one (`#/solitaire`, `One phone` + `Cards` + `Solo`, among the arcade games, no packs).
+
+- **Rules** (`logic.ts`): 7 columns, 4 piles home, the stock turned one or three at a time as often as you like. Cards can come back from home.
+- **Table** (`Game.svelte`): drag a card with all that lies on it, or tap it to send it home, else onto a card, else to an empty column. Long columns
+  squeeze to fit. Keys: Tab and Enter, Space for the stock, U or Ctrl+Z to undo, H for a hint.
+- **Help**: undo without limit (each counts as a move; the last 40 survive a reload), a hint, a note when no move is left, and Finish once nothing is face down
+  (turning three: and the stock is used up).
+- The game (`solitaire:game`), wins, deals played and quickest win per way of turning (`solitaire:stats`) are kept; a win goes to History.

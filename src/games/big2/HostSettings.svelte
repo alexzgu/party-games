@@ -27,7 +27,7 @@
     <section class="opt" aria-labelledby="big2-deals">
       <h3 id="big2-deals">Deals per game</h3>
       <Segmented label="Deals per game" bind:value={deals} options={DEAL_COUNTS.map((v) => ({ value: v as number, label: `${v}` }))} />
-      <p class="hint">Points add up over the deals; the fewest wins.</p>
+      <p class="hint">Points add up over the deals; the most wins.</p>
     </section>
     <section class="opt" aria-labelledby="big2-time">
       <h3 id="big2-time">Seconds per turn</h3>

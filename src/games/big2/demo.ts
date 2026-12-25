@@ -9,8 +9,8 @@ import type { Seat, View } from './view';
 
 const LONG = ['Christopher Halloway', 'Jacqueline Westbrook', 'Kensington Blackwood', 'Bartholomew Winthrop'];
 const short: Seat[] = [
-  { pid: 'a', name: 'Jules', cards: 9, points: 4 }, { pid: 'b', name: 'Cam', cards: 6, points: 0, passed: true },
-  { pid: 'c', name: 'Rae', cards: 11, points: 12 }, { pid: 'd', name: 'Sage', cards: 7, points: 3 },
+  { pid: 'a', name: 'Jules', cards: 9, points: 4 }, { pid: 'b', name: 'Cam', cards: 6, points: 29, passed: true },
+  { pid: 'c', name: 'Rae', cards: 11, points: 0 }, { pid: 'd', name: 'Sage', cards: 7, points: 12 },
 ];
 const full: Seat[] = LONG.map((name, i) => ({ pid: i ? `f${i}` : 'a', name, cards: [13, 12, 13, 10][i], points: [24, 3, 0, 39][i] }));
 const hand = sortBig2(cardList('4c 6d 6h 8s 9c 10d Jh Ah 2c'));
@@ -23,14 +23,14 @@ const trick = (p: readonly Seat[]): Event[] => [
   { n: 23, k: 'pass', by: p[0].pid }, { n: 24, k: 'play', by: p[1].pid, cards: cardList('6c 6s') },
   { n: 25, k: 'play', by: p[2].pid, cards: pair },
 ];
-const result = { out: 'b', rows: [{ pid: 'a', cards: 4, points: 4 }, { pid: 'b', cards: 0, points: 0 }, { pid: 'c', cards: 12, points: 24 }, { pid: 'd', cards: 1, points: 1 }] };
+const result = { out: 'b', rows: [{ pid: 'a', cards: 4, points: 0 }, { pid: 'b', cards: 0, points: 29 }, { pid: 'c', cards: 12, points: 0 }, { pid: 'd', cards: 1, points: 0 }] };
 
 export function demo(key: string, phone: boolean): View {
   const base = { id: 'demo', at: 3, paused: key === 'paused', deal: 2, deals: 3, scored: 1, log: trick(key === 'full' ? full : short) };
   if (key === 'lobby' || key === 'wait') return { ...base, phase: 'lobby', left: null, total: 0, deal: 0, scored: 0, players: short.map((p) => ({ pid: p.pid, name: p.name, cards: 0, points: 0 })), log: [] };
   if (key === 'result') return { ...base, phase: 'result', left: 7000, total: 10_000, players: short.map((p) => ({ ...p, passed: undefined })), result };
   if (key === 'over') {
-    const players = [...short].sort((x, y) => x.points - y.points).map((p) => ({ ...p, passed: undefined }));
+    const players = [...short].sort((x, y) => y.points - x.points).map((p) => ({ ...p, passed: undefined }));
     return { ...base, deal: 3, scored: 3, phase: 'over', left: null, total: 0, players, result };
   }
   const players = key === 'full' ? full : key === 'watching' ? [...short.slice(1), { pid: 'a', name: 'Jules', cards: 0, points: 0, watching: 'game' as const }] : short;

@@ -4,7 +4,7 @@
   import { ordinal } from '../../lib/room/look';
   import type { View } from './view';
 
-  // The end: who won (fewest points; ties share a place) and the standings with each player's points.
+  // The end: who won (most points; ties share a place) and the standings with each player's points.
   let { v, you, size = 'md' }: { v: View; you?: string; size?: 'md' | 'lg' } = $props();
   const best = $derived(v.players[0]?.points ?? 0);
   const winners = $derived(v.players.filter((p) => p.points === best).map((p) => p.name));
@@ -13,11 +13,11 @@
 <Confetti colors={['var(--c-big2)', 'var(--card-red)', 'var(--c-gold)']} />
 <div class="end {size}">
   <h2 class="headline">{winners.length ? `${winners.join(' & ')} win${winners.length === 1 ? 's' : ''}!` : 'Game over'}</h2>
-  <p class="muted">Fewest points wins, after {v.scored} {v.scored === 1 ? 'deal' : 'deals'}.</p>
+  <p class="muted">Most points wins, after {v.scored} {v.scored === 1 ? 'deal' : 'deals'}.</p>
   <ol class="table">
     {#each v.players as p (p.pid)}
       <li class:you={p.pid === you}>
-        <span>{ordinal(1 + v.players.filter((x) => x.points < p.points).length)}</span>
+        <span>{ordinal(1 + v.players.filter((x) => x.points > p.points).length)}</span>
         <strong><Face name={p.name} />{p.name}</strong>
         <b>{p.points} {p.points === 1 ? 'point' : 'points'}</b>
       </li>
