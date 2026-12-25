@@ -17,10 +17,6 @@ export const phone = new PhoneLink<ToHost, View>('brawl', {
   },
 });
 
-export function joinSpectator(code: string): void {
-  phone.join(code, SPECTATOR_JOIN_NAME);
-}
-
 export function sendHost(cmd: HostCommand['cmd']): void {
   const v = phone.view;
   const pid = phone.me?.pid;

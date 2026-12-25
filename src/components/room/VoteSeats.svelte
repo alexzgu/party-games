@@ -20,7 +20,7 @@
 <ul class="seats">
   {#each players as p, i (p.pid)}
     {@const s = status(p.pid)}
-    <li class:done={s === 'Voted'} class:waiting={!!voted && s !== 'Voted'}>
+    <li class:arrives={s === 'Voted'} class:done={s === 'Voted'} class:waiting={!!voted && s !== 'Voted'}>
       <Avatar name={p.name} color={i} size={36} dim={online ? !online.has(p.pid) : false} />
       <div class="who"><strong>{p.name}<DeviceIcon pid={p.pid} /></strong>{#if s}<span>{s === 'Voted' ? '✓ ' : ''}{s}</span>{/if}</div>
       {#if scores}<b>{p.score ?? 0}</b>{/if}

@@ -11,7 +11,8 @@
   import { albums } from '../../lib/pictures/albums.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import { back, route } from '../../lib/router.svelte';
-  import { sfx } from '../../lib/sound';
+  import { hostCues } from '../../lib/room/hostCues.svelte';
+  import type { StepKind } from '../../lib/room/hostCues';
   import { holdAwake } from '../../lib/wakelock';
   import { demo } from './demo';
   import { host } from './host.svelte';
@@ -72,16 +73,8 @@
     return holdAwake();
   });
 
-  let previous = '';
-  $effect(() => {
-    if (!v || fixed) return;
-    const key = `${v.phase}:${v.round}:${v.phase === 'reveal' ? v.stage : 0}`;
-    if (previous && key !== previous) {
-      if (v.phase === 'roundEnd') sfx.reveal();
-      else if (v.phase === 'over') sfx.win();
-    }
-    previous = key;
-  });
+  const KIND: Partial<Record<string, StepKind>> = { draw: 'work', reveal: 'vote', roundEnd: 'reveal', over: 'over' };
+  hostCues(() => (!v || fixed ? null : { step: `${v.phase}:${v.round}`, kind: KIND[v.phase] ?? 'quiet', got: v.phase === 'draw' ? v.drawnPids.length : v.phase === 'reveal' ? v.solvedPids.length : 0, left: v.left, paused: v.paused }));
 
   function shortcuts(e: KeyboardEvent) {
     if (fixed || e.code !== 'Space' || e.repeat || e.target !== document.body || confirm || connection || kicking || showPlayers || !playing) return;

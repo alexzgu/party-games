@@ -184,6 +184,52 @@ describe('PhoneLink handshake watchdog', () => {
     expect(peer.dials).toHaveLength(dials + 1);
   });
 
+  describe('back from sleep', () => {
+    /** Seated, then `ms` in the background without the link noticing. */
+    async function slept(ms: number) {
+      const { phone, peer } = joining();
+      peer.dials[0].up();
+      peer.dials[0].say({ t: 'welcome', pid: phone.me!.pid });
+      (document as { visibilityState: string }).visibilityState = 'hidden';
+      visibilityChanged();
+      vi.setSystemTime(Date.now() + ms);
+      (document as { visibilityState: string }).visibilityState = 'visible';
+      visibilityChanged();
+      return { phone, peer, conn: peer.dials[0] };
+    }
+
+    it('gives a quiet link three seconds, not nine', async () => {
+      const { phone, peer, conn } = await slept(5000);
+      expect(phone.link).toBe('live');
+      await vi.advanceTimersByTimeAsync(3001);
+      expect(conn.closed).toBe(true);
+      expect(peer.dials).toHaveLength(2);
+    });
+
+    it('keeps a link that speaks up', async () => {
+      const { phone, conn } = await slept(5000);
+      await vi.advanceTimersByTimeAsync(1000);
+      conn.say({ t: 'ping' });
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(conn.closed).toBe(false);
+      expect(phone.link).toBe('live');
+    });
+
+    it('after a long sleep asks the online service afresh, once, as the same player', async () => {
+      const { phone, peer } = await slept(60_000);
+      expect(peer.destroyed).toBe(true);
+      expect(net.peers).toHaveLength(2);
+      const next = net.peers[1] as FakePeer;
+      next.open = true;
+      next.on_.open?.();
+      expect(next.dials).toHaveLength(1);
+      next.dials[0].up();
+      expect(next.dials[0].sent[0]).toMatchObject({ t: 'hello', pid: phone.me!.pid });
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(net.peers).toHaveLength(2);
+    });
+  });
+
   it('a dial that never opens still ends at DIAL_TIMEOUT and is retried', async () => {
     const { phone, peer } = joining();
     const first = peer.dials[0];

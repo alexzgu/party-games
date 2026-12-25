@@ -36,7 +36,7 @@
         {#each v.players.filter((p) => v.drawerPids.includes(p.pid)) as p, i (p.pid)}
           {@const done = v.drawnPids.includes(p.pid)}
           {@const away = online ? !online.has(p.pid) : false}
-          <li class:done>
+          <li class:arrives={done} class:done>
             <Avatar name={p.name} color={i} size={40} dim={away} />
             <strong>{p.name}</strong>
             <span class="badge">{done ? 'Ready ✓' : away ? 'Away' : 'Drawing…'}</span>
@@ -93,7 +93,7 @@
           {#if v.solvedPids.length}
             <div class="solved-pills">
               {#each v.solvedPids as pid (pid)}
-                <span class="solved-pill">✓ <Face name={nameOf(pid)} />{nameOf(pid)}</span>
+                <span class="solved-pill arrives">✓ <Face name={nameOf(pid)} />{nameOf(pid)}</span>
               {/each}
             </div>
           {:else}

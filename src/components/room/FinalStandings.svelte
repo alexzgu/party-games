@@ -16,9 +16,9 @@
 <div class="end {size}">
   <h2 class="headline">{winners.length ? `${winners.join(' & ')} win${winners.length === 1 ? 's' : ''}!` : 'Game over'}</h2>
   <p class="muted">{note}</p>
-  <ol class="table">
-    {#each players as p (p.pid)}
-      <li class:you={p.pid === you}><span>{ordinal(1 + players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score}</b></li>
+  <ol class="climb table">
+    {#each players as p, i (p.pid)}
+      <li style:--n={players.length - 1 - i} class:you={p.pid === you}><span>{ordinal(1 + players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score}</b></li>
     {/each}
   </ol>
 </div>

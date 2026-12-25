@@ -15,7 +15,8 @@
   import { quickPacks } from '../../lib/packs/quick';
   import { keptPicks } from '../../lib/lend';
   import { unlockAudio } from '../../lib/sound';
-  import { loadPlayers, loadSetup, savePlayers, saveSetup } from './store';
+  import { loadSetup, saveSetup } from './store';
+  import { friendsFollow, friendsNow } from '../../lib/friends.svelte';
   import { MIN_PLAYERS, SECONDS_CHOICES, TARGET_RANGE, standings, type GameOptions, type GameState } from './logic';
   import { recordPrefs, suggestPref } from '../../lib/prefLearn';
 
@@ -35,7 +36,7 @@
   // A saved game's own players are the list here: changes to it join that game on Resume.
   // svelte-ignore state_referenced_locally
   const live = saved && saved.phase !== 'win' ? saved : null;
-  let names = $state(live ? live.players.map((p) => p.name) : loadPlayers());
+  let names = $state(live ? live.players.map((p) => p.name) : friendsNow());
   let seats = $state(live ? live.players.map((_, i) => i) : []);
   let seconds = $state(prefs.seconds);
   let target = $state(prefs.target);
@@ -47,7 +48,9 @@
   // svelte-ignore state_referenced_locally
   let selected = $state(keptPicks(packs, prefs.packIds ?? firstPicks, firstPicks));
 
-  $effect(() => savePlayers($state.snapshot(names)));
+  // svelte-ignore state_referenced_locally
+  const follow = friendsFollow(names);
+  $effect(() => follow($state.snapshot(names)));
   $effect(() => saveSetup({ packIds: $state.snapshot(selected), seconds, target, steal, stealUsesTurn }));
 
   const SECONDS = SECONDS_CHOICES.map((s) => ({ value: s as number, label: `${s}s` }));

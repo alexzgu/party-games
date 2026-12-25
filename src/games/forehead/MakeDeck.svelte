@@ -3,21 +3,18 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import ImportPackButton from '../../components/ImportPackButton.svelte';
-  import CapCount from '../../components/CapCount.svelte';
   import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import SaveTo from '../../components/SaveTo.svelte';
-  import WizardEffort from '../../components/WizardEffort.svelte';
-  import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import { customDecks, wordDecks } from '../../lib/packs/forehead';
   import { dedupe, slugify } from '../../lib/packTypes';
   import type { WordDeck } from '../../lib/packTypes';
   import { ShareChoice } from '../../lib/shareChoice.svelte';
   import { hasKey, WANTS } from '../../lib/claude';
+  import WizardForm from '../../components/WizardForm.svelte';
   import MagicWords from '../../components/MagicWords.svelte';
-  import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
   import RemakeSource from '../../components/RemakeSource.svelte';
@@ -226,11 +223,6 @@
     changes.clear();
   }
 
-  function chip(t: string) {
-    theme = t;
-    sfx.tick();
-  }
-
   onDestroy(() => controller?.abort());
 
   // A Don't Say It or Sketchy pack's words need no wizard: straight to the review, under its name.
@@ -254,7 +246,7 @@
   {#if phase === 'form'}
     {#if !source}
       <Segmented label="How to make it" options={MODES} bind:value={mode} />
-      {#if !into}<ImportPackButton game="forehead" onimported={imported} />{/if}
+      {#if !into && mode === 'paste'}<ImportPackButton game="forehead" onimported={imported} />{/if}
     {/if}
     <RemakeSource {source} bind:gone ondetach={() => (source = null)} />
     {#if mode === 'paste'}
@@ -271,20 +263,9 @@
     {:else if !keyReady && demo == null}
       <MagicWords intro={WANTS} />
     {:else}
-      <form class="stack" onsubmit={(e) => { e.preventDefault(); if (ask.trim()) void run(); }}>
-        <WizardRequest id="forehead-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : "e.g. French pastries you'd find in a Paris bakery, nothing too obscure"} autofocus={!source} />
-        {#if !source}<div class="chips" aria-label="Ideas">
-          {#each THEME_CHIPS as t (t)}
-            <button type="button" class="chip" class:on={theme === t} onclick={() => chip(t)}>{t}</button>
-          {/each}
-        </div>{/if}
-        <CapCount bind:value={count} range={MAKE_RANGE} noun="words" />
-        {@render saveTo()}
-        {#if !targetDeck}<PackNameField name={packName} ahead />{/if}
-        <WizardEffort />
-        {#if !targetDeck}<PreRunPrivate checked={prePrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => { prePrivate = on; share.isPrivate = on; }} />{/if}
-        <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'words')}</Button>
-      </form>
+      <WizardForm id="forehead-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : "e.g. French pastries you'd find in a Paris bakery, nothing too obscure"} ideas={THEME_CHIPS} {source} bind:count range={MAKE_RANGE} noun="words"
+        name={targetDeck ? null : packName} isPrivate={prePrivate} onprivate={(on) => { prePrivate = on; share.isPrivate = on; }} options={saveTo} set={targetDeck ? [`Adds to ${targetDeck.name}`] : []} autofocus={!source}
+        note="You see every word as it lands, and keep the best." cta={makeLabel(count, 'words')} ready={!!ask.trim()} onrun={() => void run()} />
     {/if}
   {:else}
     <div class="head">
@@ -338,13 +319,6 @@
   .row input { flex: 1; min-width: 0; }
   .icon { flex: none; font-size: 1.4rem; line-height: 1; }
   input.pack-icon { flex: none; width: 3.4rem; min-height: var(--tap-min); padding: 0; text-align: center; font-size: 1.4rem; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip {
-    min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong);
-    background: transparent; color: var(--text-dim); font-weight: 600; font-size: 0.95rem;
-    transition: background var(--dur) ease, color var(--dur) ease, border-color var(--dur) ease;
-  }
-  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .head { display: flex; flex-direction: column; gap: 2px; }
   .head h3 { font-size: 1.5rem; }
   .word { font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; }

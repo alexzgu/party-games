@@ -3,21 +3,18 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import ImportPackButton from '../../components/ImportPackButton.svelte';
-  import CapCount from '../../components/CapCount.svelte';
   import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import SaveTo from '../../components/SaveTo.svelte';
-  import WizardEffort from '../../components/WizardEffort.svelte';
-  import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import { NO_ROOM } from '../../lib/packfile';
   import { customGibberish, gibberishPacks } from '../../lib/packs/gibberish';
   import { slugify } from '../../lib/packTypes';
   import type { GibberishCard, GibberishPack } from '../../lib/packTypes';
   import { hasKey, WANTS } from '../../lib/claude';
+  import WizardForm from '../../components/WizardForm.svelte';
   import MagicWords from '../../components/MagicWords.svelte';
-  import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
   import RemakeSource from '../../components/RemakeSource.svelte';
@@ -223,7 +220,7 @@
 <Screen title="Make a pack" onback={() => { ctrl?.abort(); onback(); }}>
   {#if !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
-    <ImportPackButton game="gibberish" onimported={([id]) => { if (id) onsaved(id); }} />
+    {#if mode === 'paste'}<ImportPackButton game="gibberish" onimported={([id]) => { if (id) onsaved(id); }} />{/if}
   {/if}
   {#if !reviewing}<RemakeSource {source} bind:gone ondetach={() => (source = null)} />{/if}
   {#if !reviewing && mode === 'paste' && !source}
@@ -235,21 +232,9 @@
   {:else if !reviewing && !keyed}
     <MagicWords intro={WANTS} demo={demoNoKey} />
   {:else if !reviewing}
-    <form class="theme" onsubmit={(e) => { e.preventDefault(); void run(); }}>
-      <WizardRequest id="gibberish-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. famous 90s movies and the stars in them, nothing too obscure'} />
-      {#if !source}<div class="chips" role="group" aria-label="Ideas">
-        {#each THEME_CHIPS as c (c)}
-          <button type="button" class="chip" class:on={theme === c} onclick={() => (theme = c)}>{c}</button>
-        {/each}
-      </div>{/if}
-      <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
-      {@render saveTo()}
-      {#if !destPack}<PackNameField name={packName} ahead />{/if}
-      <WizardEffort />
-      {#if !destPack}<PreRunPrivate checked={prePrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => { prePrivate = on; share.isPrivate = on; }} />{/if}
-      <p class="faint small">Fizzwick writes as many good ones as he can{count === null ? '' : `, up to ${count} cards`}. You keep the best.</p>
-      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'cards')}</Button>
-    </form>
+    <WizardForm id="gibberish-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. famous 90s movies and the stars in them, nothing too obscure'} ideas={THEME_CHIPS} {source} bind:count range={MAKE_RANGE} noun="cards"
+      name={destPack ? null : packName} isPrivate={prePrivate} onprivate={(on) => { prePrivate = on; share.isPrivate = on; }} options={saveTo} set={destPack ? [`Adds to ${destPack.name}`] : []}
+      note={`Fizzwick writes as many good ones as he can${count === null ? '' : `, up to ${count} cards`}. You keep the best.`} cta={makeLabel(count, 'cards')} ready={!!ask.trim()} onrun={() => void run()} />
   {:else}
     {#if !destPack}
       <PackNameField name={packName} bind:this={nameField} />
@@ -264,10 +249,6 @@
         <p>{error}</p>
         {#if !changes.writing}<Button variant="secondary" size="sm" onclick={() => run()}>Try again</Button>{/if}
       </div>
-    {/if}
-
-    {#if items.length === 0 && streaming}
-      <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
     {/if}
 
     <Triage {items} keyOf={answerKey} bind:dropped cut={changes.cut} fix={mode === 'claude' && keyed ? fix : null} cap={mode === 'claude' ? capRule(count) : null} streaming={changes.writing} stopPutsBack={changes.busy} wizard={mode === 'claude'} {share} saveName={destPack ? undefined : packName.saved()} onrename={() => nameField?.focus()} onsave={save} oncancel={cancel} onmore={mode === 'claude' ? run : undefined}>
@@ -285,14 +266,7 @@
 
 <style>
   .small { font-size: 0.9rem; }
-  .theme { display: flex; flex-direction: column; gap: var(--s-3); }
-  .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-  .chip { min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong); background: var(--surface); font-weight: 600; }
-  .chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
   .error { display: flex; flex-direction: column; gap: var(--s-2); align-items: flex-start; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: color-mix(in srgb, var(--c-bad) 16%, var(--surface)); }
-  .waiting { display: flex; align-items: center; gap: var(--s-2); color: var(--text-dim); }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.3; transform: scale(0.7); } }
   .it { display: flex; flex-direction: column; }
   .ph { font-family: var(--font-display); font-weight: 800; font-size: 1.1rem; line-height: 1.15; }
   .an { color: var(--text-dim); font-weight: 600; }

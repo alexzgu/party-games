@@ -18,7 +18,8 @@
   import type { Sent } from '../../lib/room/phone-link.svelte';
   import PhoneDraw from './PhoneDraw.svelte';
   import Stage from './Stage.svelte';
-  import Join from './Join.svelte';
+  import JoinRoom from '../../components/room/JoinRoom.svelte';
+  import { NAME_MAX } from './logic';
   import Rules from './Rules.svelte';
 
   const fixed = $derived(route.params.get('demo'));
@@ -81,7 +82,7 @@
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}
-  {#key code}<Join code={code || phone.me?.code || ''} fixed={!!fixed} />{/key}
+  {#key code}<JoinRoom game="brawl" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={!!fixed} allowSpectate />{/key}
 {:else}
   <Screen title={gameName('brawl')} onback={() => fixed ? back('/brawl') : (leaving = true)}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}

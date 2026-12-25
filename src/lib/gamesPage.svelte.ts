@@ -29,5 +29,8 @@ export function setGamesPage(next: GamesState): void {
 /** The categories picked on the main menu: until the app closes, and apart from the Games page's own picks. */
 export const homePicks = $state<{ ids: string[] }>({ ids: [] });
 
+/** How many are playing (0: not said), on the main menu and the Games page alike: until the app closes, since the next night is another crowd. */
+export const crowd = $state<{ n: number }>({ n: 0 });
+
 /** A game opening counts for Recent the next time the list is opened. */
 export const noteOpened = (id: GameId): void => setGamesPage(markOpened($state.snapshot(gamesPage), id, Date.now()));

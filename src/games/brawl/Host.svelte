@@ -27,6 +27,8 @@
   import LendAsk from '../../components/room/LendAsk.svelte';
   import { onScreen } from '../../lib/lend';
   import Rules from './Rules.svelte';
+  import { hostCues } from '../../lib/room/hostCues.svelte';
+  import type { StepKind } from '../../lib/room/hostCues';
   import { phaseLabel } from './labels';
 
   const fixed = $derived(route.params.get('demo'));
@@ -56,6 +58,9 @@
     void brokerChanged;
     return joinLink('brawl', fixed ? 'BRWK' : game?.code ?? '', brokerSetting());
   });
+
+  const KIND: Partial<Record<string, StepKind>> = { draw: 'work', challenge: 'work', vote: 'vote', payout: 'reveal', tag: 'vote', over: 'over' };
+  hostCues(() => (!v || fixed ? null : { step: `${v.phase}:${v.at}`, kind: KIND[v.phase] ?? 'quiet', got: v.progress?.length, left: v.left, paused: v.paused }));
 
   $effect(() => {
     if (fixed) return;

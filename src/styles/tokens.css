@@ -159,6 +159,9 @@
   --scrim: rgb(8 5 18 / 0.82); /* behind popups */
   --scrim-soft: rgb(0 0 0 / 0.6); /* behind bottom sheets */
   --shade: #000; /* base of drop and text shadows: color-mix(in srgb, var(--shade) 40%, transparent) */
+  /* A filled button's lit top edge, the lift at the top of its face and its lip (components/Button.svelte). */
+  --key-shine: rgb(255 255 255 / 0.22); --key-lift: 16%;
+  --key-edge: color-mix(in srgb, var(--accent) 62%, black); --key-edge-quiet: color-mix(in srgb, var(--surface) 86%, white);
   --glow: 1; /* multiplier for coloured glows: calc(40% * var(--glow)) */
   /* The page's glow at the top of the screen (base.css). */
   --page-glow: radial-gradient(120% 60% at 50% -10%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%);
@@ -240,6 +243,8 @@
   --scrim: rgb(27 21 48 / 0.42);
   --scrim-soft: rgb(27 21 48 / 0.32);
   --shade: rgb(27 21 48 / 0.45);
+  --key-shine: rgb(255 255 255 / 0.3); --key-lift: 0%;
+  --key-edge: color-mix(in srgb, var(--accent) 72%, black); --key-edge-quiet: color-mix(in srgb, var(--surface) 84%, black);
   --glow: 0.6;
   --on-danger: #a3122f;
   --bad-ink: #b3123a;

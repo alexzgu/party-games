@@ -18,7 +18,8 @@
   import Answers from './Answers.svelte';
   import HostStage from './HostStage.svelte';
   import { MIN_PLAYERS } from './logic';
-  import Join from './Join.svelte';
+  import JoinRoom from '../../components/room/JoinRoom.svelte';
+  import { NAME_MAX } from './logic';
   import PhoneHand from './PhoneHand.svelte';
   import PhonePick from './PhonePick.svelte';
   import PromptCard from './PromptCard.svelte';
@@ -101,7 +102,7 @@
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}
-  {#key code}<Join code={code || phone.me?.code || ''} fixed={!!fixed} />{/key}
+  {#key code}<JoinRoom game="hand" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={!!fixed} allowSpectate />{/key}
 {:else}
   <Screen title={gameName('hand')} onback={() => fixed ? back('/hand') : (leaving = true)}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}

@@ -7,14 +7,13 @@
   import { route, back } from '../../lib/router.svelte';
   import { holdAwake } from '../../lib/wakelock';
   import { haptic } from '../../lib/haptics';
-  import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import Rules from './Rules.svelte';
   import Avatar from '../../components/room/Avatar.svelte';
   import Timer from '../../components/room/Timer.svelte';
-  import Join from './Join.svelte';
-  import ConnectionLink from '../../components/room/ConnectionLink.svelte';
+  import JoinRoom from '../../components/room/JoinRoom.svelte';
+  import { NAME_MAX } from './logic';
   import Popup from '../../components/Popup.svelte';
   import PhoneWrite from './PhoneWrite.svelte';
   import PhoneVote from './PhoneVote.svelte';
@@ -34,16 +33,16 @@
   const fixed = demo ? demoPhone(demo) : null;
   const view = $derived(fixed ? fixed.view : phone.view);
   const link = $derived(fixed ? fixed.link : phone.link);
-  const stopped = $derived(fixed ? '' : phone.stopped);
   const trouble = $derived(fixed ? '' : phone.trouble);
 
   let now = $state(Date.now());
   const left = $derived(fixed ? (fixed.view?.left ?? null) : phone.left(now));
   const routeCode = cleanCode(route.params.get('code') ?? '');
   let leaving = $state(false);
-  function rebroker() { const me = phone.me; if (me?.code) phone.join(me.code, me.name); }
 
   onMount(() => {
+    // Another room's code was scanned: out of the one this phone was in.
+    if (!fixed && routeCode && phone.link !== 'idle' && phone.me?.code !== routeCode) phone.leave();
     const me = phone.me;
     if (!fixed && phone.link === 'idle' && me?.code && me.joined && (!routeCode || routeCode === me.code)) phone.rejoin();
     const t = setInterval(() => (now = Date.now()), 250);
@@ -70,20 +69,8 @@
 
 {#if !fixed}<SeatWait link={phone} />{/if}
 
-{#if link === 'idle' || link === 'stopped'}
-  <Join code={routeCode || (phone.me?.code ?? '')} name={phone.me?.name ?? ''} {stopped} />
-{:else if !view}
-  <Screen title="Joining {phone.me?.code ?? ''}" onback={() => { phone.leave(); back('/snark'); }} backLabel="Cancel">
-    <div class="wait">
-      <div class="spinner" aria-hidden="true"></div>
-      <p class="big">Finding the host screen…</p>
-      {#if trouble}<p class="trouble" role="alert">{trouble}</p>{/if}
-      <ConnectionLink onchange={rebroker} />
-    </div>
-    {#snippet actions()}
-      <Button variant="secondary" onclick={() => phone.leave()}>Cancel</Button>
-    {/snippet}
-  </Screen>
+{#if link === 'idle' || link === 'stopped' || !view}
+  {#key routeCode}<JoinRoom game="snark" {phone} nameMax={NAME_MAX} rules={Rules} code={routeCode || (phone.me?.code ?? '')} fixed={!!fixed} allowSpectate />{/key}
 {:else}
   {@const s = view.screen}
   <div class="phone" style:--me={playerColor(view.me.color)}>
@@ -167,10 +154,6 @@
   .lost { margin: var(--s-2) 0 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); text-align: center; font-weight: 700;
     background: color-mix(in srgb, var(--c-pass) 16%, var(--surface)); color: var(--text); }
   .body { flex: 1; display: flex; flex-direction: column; padding-top: var(--s-4); }
-  .wait { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-3); text-align: center; padding: var(--s-5) 0; }
   .big { font-family: var(--font-display); font-weight: 800; font-size: 1.8rem; line-height: 1.15; }
-  .trouble { color: var(--bad-ink); font-weight: 600; max-width: 30ch; }
-  .spinner { width: 48px; height: 48px; border-radius: 50%; border: 4px solid var(--overlay-strong); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
   .paused { padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); position: fixed; inset: 0; z-index: var(--z-overlay); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); text-align: center; }
 </style>

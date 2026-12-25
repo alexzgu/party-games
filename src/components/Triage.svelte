@@ -2,6 +2,7 @@
   import { untrack, type Snippet } from 'svelte';
   import Button from './Button.svelte';
   import LinkButton from './LinkButton.svelte';
+  import WizardStatus from './WizardStatus.svelte';
   import WizardNote from './WizardNote.svelte';
   import FixList from './FixList.svelte';
   import FixBox from './FixBox.svelte';
@@ -153,16 +154,25 @@
 </script>
 
 <div class="triage">
-  <p class="count" aria-live="polite">
-    {#if writing}<span class="dot" aria-hidden="true"></span>{/if}
-    {#if fix?.on}
-      <span class="grow">{#if fix.busy}Fixing… {/if}<b>{fix.picked.length}</b> picked · tap the ones to fix</span>
-      {#if !fix.busy}<LinkButton onclick={leaveFix} tip="Back to keeping and dropping">Done</LinkButton>{/if}
-    {:else}
-      <span class="grow">{#if other}Writing… {/if}<b>{kept.length}</b> kept · {items.length - kept.length} dropped · tap to toggle</span>
-      {#if fix && items.length && !writing}<LinkButton onclick={() => fix.toggleMode()} tip="Mark cards for Fizzwick to rewrite">Fix</LinkButton>{/if}
-    {/if}
-  </p>
+  {#if fix?.on || !wizard}
+    <p class="count" aria-live="polite">
+      {#if fix?.on}
+        <span class="grow">{#if fix.busy}Fixing… {/if}<b>{fix.picked.length}</b> picked · tap the ones to fix</span>
+        {#if !fix.busy}<LinkButton onclick={leaveFix} tip="Back to keeping and dropping">Done</LinkButton>{/if}
+      {:else}
+        <span class="grow"><b>{kept.length}</b> kept · {items.length - kept.length} dropped · tap to toggle</span>
+      {/if}
+    </p>
+  {:else}
+    <WizardStatus writing={other} got={items.length} done="Here you go!">
+      {#if items.length}
+        <span class="tally">
+          <span class="grow" aria-live="polite"><b>{kept.length}</b> kept{#if items.length > kept.length} · {items.length - kept.length} dropped{/if}. Tap any you don’t want.</span>
+          {#if fix && !writing}<LinkButton onclick={() => fix.toggleMode()} tip="Mark cards for Fizzwick to rewrite">Fix some</LinkButton>{/if}
+        </span>
+      {/if}
+    </WizardStatus>
+  {/if}
   {#if wizard && items.length}<WizardNote />{/if}
   {#snippet chips(list: T[])}
     <ul class="list">
@@ -228,8 +238,7 @@
   .triage { display: flex; flex-direction: column; gap: var(--s-3); }
   .count { color: var(--text-dim); display: flex; align-items: center; gap: var(--s-2); }
   .grow { flex: 1 1 auto; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.3; transform: scale(0.7); } }
+  .tally { display: flex; align-items: center; gap: var(--s-2); color: var(--text-dim); font-size: 0.92rem; font-weight: 500; }
   .list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
   .chip { min-height: 44px; padding: var(--s-2) var(--s-4); border-radius: var(--r-md); border: 1.5px solid var(--accent);
     background: color-mix(in srgb, var(--accent) 14%, var(--surface)); text-align: left; transition: all var(--dur-fast) ease; }

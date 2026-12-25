@@ -10,7 +10,8 @@
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import { back, route } from '../../lib/router.svelte';
-  import { sfx } from '../../lib/sound';
+  import { hostCues } from '../../lib/room/hostCues.svelte';
+  import type { StepKind } from '../../lib/room/hostCues';
   import { holdAwake } from '../../lib/wakelock';
   import { host } from './host.svelte';
   import { demo } from './demo';
@@ -44,14 +45,8 @@
     return holdAwake();
   });
 
-  let previous = '';
-  $effect(() => {
-    if (!v || fixed) return;
-    const key = `${v.phase}:${v.at}`;
-    if (previous && key !== previous && v.phase === 'reveal') sfx.reveal();
-    if (previous && key !== previous && v.phase === 'over') sfx.win();
-    previous = key;
-  });
+  const KIND: Partial<Record<string, StepKind>> = { vote: 'vote', reveal: 'reveal', over: 'over' };
+  hostCues(() => (!v || fixed ? null : { step: `${v.phase}:${v.at}`, kind: KIND[v.phase] ?? 'quiet', got: v.voted?.length, left: v.left, paused: v.paused }));
 
   function shortcuts(e: KeyboardEvent) {
     if (fixed || e.code !== 'Space' || e.repeat || e.target !== document.body || confirm || leavingSeat || connection || kicking || showPlayers || !playing) return;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAMES } from '../app.config';
-import { categories, clearFilters, deleteCategory, EMPTY, freeName, MAX_OWN, markOpened, nameProblem, nextId, pickedLabel, putCategory, randomGame, readState, shownGames, togglePick, type GamesState } from './gamesView';
+import { categories, clearFilters, crowdLabel, CROWD_MAX, deleteCategory, EMPTY, freeName, MAX_OWN, markOpened, nameProblem, nextId, pickedLabel, putCategory, randomGame, readState, seats, shownGames, togglePick, type GamesState } from './gamesView';
 
 const ids = (s: GamesState) => shownGames(s).map((g) => g.id);
 const put = (s: GamesState, name: string, games: string[] = []) => {
@@ -44,6 +44,23 @@ describe('shownGames', () => {
     expect(pickedLabel(cats, ['tag:Teams'])).toBe('Teams');
     expect(pickedLabel(cats, ['tag:Funny', 'tag:Teams', 'tag:Words'])).toBe('Teams + 2');
     expect(pickedLabel(cats, ['tag:Gone'])).toBe('All categories');
+  });
+});
+
+describe('how many of you', () => {
+  it('reads every sticker shape', () => {
+    expect([2, 3, 8, 9].map((n) => seats('3–8', n))).toEqual([false, true, true, false]);
+    expect([1, 2, 13].map((n) => seats('2+', n))).toEqual([false, true, true]);
+    expect([1, 2].map((n) => seats('1', n))).toEqual([true, false]);
+    expect(GAMES.every((g) => seats(g.players, 0))).toBe(true);
+  });
+  it('leaves something to play for any number, and narrows with the categories', () => {
+    for (let n = 1; n <= CROWD_MAX; n++) expect(shownGames(EMPTY, GAMES, {}, n).length, `${n}`).toBeGreaterThan(2);
+    const ids6 = shownGames(togglePick(EMPTY, 'tag:Cards'), GAMES, {}, 6).map((g) => g.id);
+    expect(ids6).toEqual(['fish', 'holdem', 'spoons']);
+  });
+  it('says it plainly', () => {
+    expect([0, 1, 6, 13].map(crowdLabel)).toEqual(['How many?', 'Just me', '6 of us', '13+ of us']);
   });
 });
 

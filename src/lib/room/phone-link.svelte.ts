@@ -5,7 +5,7 @@
 // The game supplies what its views look like and which queued messages a view makes stale.
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
-import { BROKER_TROUBLE, LINK_TIMEOUT, backoff, classify, makePeer } from './net';
+import { BROKER_TROUBLE, LINK_TIMEOUT, PING_MS, backoff, classify, makePeer } from './net';
 import { currentBroker } from './broker';
 import { hostPeerId, newPid } from './code';
 import { Assembler, toWire } from './parts';
@@ -39,6 +39,10 @@ export const ELSEWHERE = 'This game is open in another tab.';
 export const MOVED = 'This seat moved to another phone.';
 /** "No such room" answers since the last welcome. Other failures do not spend this allowance. */
 const GIVE_UP_AFTER = 15;
+/** After the phone wakes or its internet comes back, a link this quiet is given up on, rather than LINK_TIMEOUT: the host pings every PING_MS. */
+const WAKE_WAIT = 3000;
+/** Asleep this long, the phone's line to the online service is likely dead without having said so: a new one is quicker than waiting on it. */
+const STALE_SLEEP = 20000;
 /** How long a leaving phone keeps its link open, so its goodbye reaches the host. */
 const LEAVE_GRACE = 400;
 
@@ -89,6 +93,9 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
   private outbox: Out[] = [];
   /** Reconnected: re-send the outbox once the host's fresh view has pruned it. */
   private replay = false;
+  /** When the page went to the background (ms), 0 while it shows. */
+  private hiddenAt = 0;
+  private probe: ReturnType<typeof setTimeout> | null = null;
   private keys: KeyRing;
   /** This connection has been given a key: one each, whatever the other end asks. */
   private enrolled = false;
@@ -105,11 +112,13 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         this.check();
-        if (document.visibilityState === 'visible' && (this.link === 'lost' || this.link === 'joining') && !this.conn?.open) {
-          this.now();
-        }
+        if (document.visibilityState !== 'visible') { this.hiddenAt = Date.now(); return; }
+        const slept = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
+        this.hiddenAt = 0;
+        this.awake(slept);
       });
     }
+    if (typeof window !== 'undefined') window.addEventListener?.('online', () => this.awake(0));
   }
 
   /** Joins a room by code and name (a new attempt: an unknown code is reported, not retried). */
@@ -185,6 +194,8 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     this.link = 'stopped';
     if (this.retry) clearTimeout(this.retry);
     if (this.watchdog) clearInterval(this.watchdog);
+    if (this.probe) clearTimeout(this.probe);
+    this.probe = null;
     this.retry = null;
     this.watchdog = null;
     const conn = this.conn;
@@ -303,6 +314,26 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     if (this.link === 'stopped' || this.link === 'idle' || this.retry) return;
     if (this.link === 'live') this.link = 'lost';
     this.retry = setTimeout(() => { this.retry = null; this.connect(); }, backoff(this.attempts++));
+  }
+
+  /** The phone is back, `slept` ms after it went to the background: a dropped link is redialled at once, and one that seems up has to show it soon. */
+  private awake(slept: number): void {
+    if ((this.link === 'lost' || this.link === 'joining') && !this.conn?.open) {
+      if (slept > STALE_SLEEP) { this.peer?.destroy(); this.peer = null; }
+      this.now();
+      return;
+    }
+    const conn = this.conn;
+    if (this.link !== 'live' || !conn || Date.now() - this.heard <= PING_MS) return;
+    const heard = this.heard;
+    if (this.probe) clearTimeout(this.probe);
+    this.probe = setTimeout(() => {
+      this.probe = null;
+      if (this.conn !== conn || this.heard !== heard) return;
+      this.lose(conn, 'Reconnecting…');
+      if (slept > STALE_SLEEP) { this.peer?.destroy(); this.peer = null; }
+      this.now();
+    }, WAKE_WAIT);
   }
 
   /** Right now, e.g. when the phone is unlocked. */

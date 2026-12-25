@@ -40,13 +40,27 @@ export function categories(own: readonly OwnCategory[], games: readonly GameInfo
   return [...defaults.filter((c) => c.games.length), ...own.map((c) => ({ ...c, own: true }))];
 }
 
+/** The largest group the "How many of you?" picker names; it stands for that many or more ("13+"). */
+export const CROWD_MAX = 13;
+
+/** Whether `n` people can play, from the count on a game's sticker ("3–8", "2+", "1"); 0: any number. */
+export function seats(players: string, n: number): boolean {
+  if (!n) return true;
+  const [, low, high] = /^(\d+)(?:–(\d+)|\+)?$/.exec(players) ?? [];
+  const most = high ? +high : players.endsWith('+') ? Infinity : +low;
+  return n >= +low && n <= most;
+}
+
+/** The people button's words: "How many?", "Just me", "6 of us", "13+ of us". */
+export const crowdLabel = (n: number): string => (!n ? 'How many?' : n === 1 ? 'Just me' : `${n}${n >= CROWD_MAX ? '+' : ''} of us`);
+
 /**
- * The games to show: in every picked category, in the chosen order. Recent
- * goes by `opened`, by default the stored times (the page passes the ones it opened with).
+ * The games to show: in every picked category, for `crowd` people (0: any number), in the chosen
+ * order. Recent goes by `opened`, by default the stored times (the page passes the ones it opened with).
  */
-export function shownGames(s: GamesState, games: readonly GameInfo[] = GAMES, opened = s.opened): GameInfo[] {
+export function shownGames(s: GamesState, games: readonly GameInfo[] = GAMES, opened = s.opened, crowd = 0): GameInfo[] {
   const picked = categories(s.own, games).filter((c) => s.picked.includes(c.id));
-  const fit = games.filter((g) => picked.every((c) => c.games.includes(g.id)));
+  const fit = games.filter((g) => seats(g.players, crowd) && picked.every((c) => c.games.includes(g.id)));
   return sortGames(fit, s.order, opened);
 }
 

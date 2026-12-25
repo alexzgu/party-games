@@ -4,12 +4,14 @@
 // phone only; nobody checks that names are unique. The rules for what a username may be are in
 // usernameShape.ts, shared with the wizard server.
 import { pick } from './random';
-import { load, save } from './storage';
+import { load, remove, save } from './storage';
 import { cleanUsername, cutName, normaliseUsername } from './usernameShape';
 
 export { USERNAME_MAX } from './usernameShape';
 
 const KEY = 'username';
+/** The name last typed on a Join screen, for the next room; apart from the username, which goes out with shared packs. */
+const JOINED = 'join:name';
 
 /**
  * The words random names are made of: friendly, nothing rude in any pairing. Adjectives are at
@@ -38,6 +40,7 @@ export const randomUsername = (rand: () => number = Math.random): string => `${p
 let current: string | null = null;
 
 function keep(name: string): string {
+  if (current && current !== name) remove(JOINED); // a new username is the name from here on
   current = name;
   save(KEY, name);
   return name;
@@ -61,8 +64,20 @@ export const freshUsername = (): string => keep(randomUsername());
 
 /**
  * The name a room game's Join screen starts with: `kept` (what was typed for a join that was just
- * refused, so it can be fixed) when there is one, else the username, cut to the game's `max`.
+ * refused, so it can be fixed) when there is one, else the name typed for an earlier room, else the
+ * username, cut to the game's `max`.
  */
 export function joinName(max: number, kept = ''): string {
-  return cutName(kept.trim() ? kept : getUsername(), max);
+  return cutName(kept.trim() || typedName() || getUsername(), max);
+}
+
+/** The name typed on a Join screen before ('' when none was). */
+export const typedName = (): string => {
+  const x = load<unknown>(JOINED, '');
+  return typeof x === 'string' ? cleanUsername(x) ?? '' : '';
+};
+
+/** Keeps a name typed on a Join screen for the next room, whichever game it is; one left as offered changes nothing. */
+export function keepTypedName(name: string, max: number): void {
+  if (name.trim() && name.trim() !== joinName(max)) save(JOINED, name.trim());
 }

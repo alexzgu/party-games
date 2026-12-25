@@ -12,7 +12,7 @@
 <ul class="seats">
   {#each v.players as p, i (p.pid)}
     {@const status = seatStatus(v, p.pid, online)}
-    <li class:done={status === 'Answered'} class:waiting={v.phase === 'answer' && status !== 'Answered'}>
+    <li class:arrives={status === 'Answered'} class:done={status === 'Answered'} class:waiting={v.phase === 'answer' && status !== 'Answered'}>
       <span class="avatar"><Avatar name={p.name} color={i} size={36} dim={online ? !online.has(p.pid) : false} /></span>
       <div class="who"><strong>{p.name}<DeviceIcon pid={p.pid} /></strong>{#if status}<span>{status === 'Answered' ? '✓ ' : ''}<span class="word">{status}</span></span>{/if}</div>
       {#if onkick}<button class="remove" aria-label="Remove {p.name}" onclick={() => onkick?.(p.pid)}>✕</button>{/if}

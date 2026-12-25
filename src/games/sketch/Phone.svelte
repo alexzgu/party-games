@@ -22,7 +22,8 @@
   import Album from './Album.svelte';
   import Reveal from './Reveal.svelte';
   import Standings from './Standings.svelte';
-  import Join from './Join.svelte';
+  import JoinRoom from '../../components/room/JoinRoom.svelte';
+  import { NAME_MAX } from './core';
   import Rules from './Rules.svelte';
 
   const fixed = $derived(route.params.get('demo'));
@@ -130,7 +131,7 @@
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}
-  {#key code}<Join code={code || phone.me?.code || ''} fixed={!!fixed} />{/key}
+  {#key code}<JoinRoom game="sketch" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={!!fixed} allowSpectate />{/key}
 {:else}
   <Screen title={gameName('sketch')} fill={fits} onback={() => fixed ? back('/sketch') : (leaving = true)}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}

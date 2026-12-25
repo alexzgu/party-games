@@ -47,8 +47,8 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
 - `src/components/` — `Screen` (page frame: back button and title pinned at the top, actions pinned at the bottom), `PinnedPanel` (a page body where one part scrolls: a pinned top that folds away, a pinned row with the fold's button, the scroller with its edge hairlines, an optional pinned foot; used by `PackList`, every pack editor and the Community list), `PackList` (every pack game's pack page: pinned players or teams and packs row, the scrolling packs, the Add pack row), `ScrollWindow` (rows that grow, in a window scrolling on its own with fading edges), `GameCard` (one game's tile: emoji, name and a player-count sticker on the corner), `CategoryEditor` (making or changing one of the Games page's own categories), `Dropdown` (the searchable drop-down box), `GamePicker` (its pick-one face choosing a game: the Community page, History), `CategoryMenu` (its pick-several face for the Games page's categories), `Popup`, `MenuButton` (a button opening a small menu),
   `HowTo` (the "?" header button that opens a game's rules), `RulesCard` (a setup's settings
   behind one row), `Button`,
-  `FitText` (text as large as its box allows), `Stepper`, `CapCount` (the wizard's "Up to" cap), `SaveTo` (the makers' searchable "Save to"), `CommunityMake` (the Community list's "+"), `Toggle`, `Triage` (review generated
-  items while they stream in), `WizardEffort` (how hard Fizzwick tries, on every make page), `WizardRequest` (the box where the player tells Fizzwick what they want), `PackNameField` (a wizard pack's name on its review screen), `WizardChanges` (asking Fizzwick for changes on a review), `WizardNote` (the line that Fizzwick can be wrong, over his results), `PackFile` (the row under every pack list: ✨ Make, 🌍 Community, and ⋯ Import/Export),
+  `Champion` (who won a pass-the-phone game: the trophy drops, rays turn, the name), `FitText` (text as large as its box allows), `Stepper`, `CapCount` (the wizard's "Up to" cap), `SaveTo` (the makers' searchable "Save to"), `CommunityMake` (the Community list's "+"), `Toggle`, `Triage` (review generated
+  items while they stream in), `WizardEffort` (how hard Fizzwick tries, on every make page), `WizardForm` (the wizard's whole make form), `WizardRequest` (its box where the player says what they want), `Fizzwick` (his face and speech bubble), `WizardStatus` (what he is doing, over the review), `CrowdButton` ("How many?", on Home and the Games page), `PackNameField` (a wizard pack's name on its review screen), `WizardChanges` (asking Fizzwick for changes on a review), `WizardNote` (the line that Fizzwick can be wrong, over his results), `PackFile` (the row under every pack list: ✨ Make, 🌍 Community, and ⋯ Import/Export),
   `ExportPack` (Export), `Community` and `CommunityItems` (browse, preview, import and star
   Community packs, over a pack list or on the Community page), `ShareNote` (the small note about sharing: a failed Community share, a save that sent nothing, a shared pack's additions waiting for Share changes, where a split put the rest), `ShareLine` (the line above Save on a screen that would publish: username, what goes, description, Private), `UsernameField` (Settings' username box), `FaceField`, `FacePicker` and `Face` (a player's emoji), `draw/Canvas` (the drawing pad: colours, pens, optional eraser, undo, clear) and `draw/InkCard` (a drawing shown), `cards/PlayingCard` and `cards/CardFan` (see Playing cards), `room/StartRoom`, `room/JoinRoom` and `room/LobbySeats` (the card games' first, join and lobby screens).
 - `src/pages/` — the pages that are not a game: `Home`, `Games`, `Settings`, `History`, `News`, `CommunityPage`
@@ -113,6 +113,12 @@ Three routes, in the order the owner chose to rely on them:
    wizard is wanted: Settings and in place of the wizard's form on every make page.
    `streamLines()` hands each line over as soon as it is complete; items stream into `Triage`;
    "More" sends the items already kept so the wizard avoids repeats.
+   **The form** (`WizardForm`, every make page): Fizzwick asks a question in a speech bubble; under it
+   the request box, idea chips (🎲 picks one), one line summing up the options that opens to count,
+   name, effort and privacy, and the make button. What sharing would do is always in sight when it
+   applies, open or not. While he writes, his bubble says so with the count so far, and at the end what
+   to do next. On the review "Want it different?" has quick chips (Funnier, Easier, Harder, More
+   surprising, Shorter) over a box for anything else.
    **Asking and naming** (every game with the wizard, present and future; `src/lib/wizardAsk.ts`,
    `WizardRequest`, `PackNameField`, `packName.svelte.ts`): the player tells Fizzwick what they want
    in their own words, never a title: one box labelled "Tell Fizzwick what you want", three lines
@@ -750,7 +756,9 @@ preview, past its list too) and ticks the new pack, as before.
 ## Shared behaviour
 
 - **Home** (`#/`): the pinned header (🎲 Party Box, where the 🎲 itself, or the festive 🎄 or 🎆, is the "Random game" button: it tumbles, then opens a game from the ones shown; plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), **Card Games** ("Everyone plays on their own device") and **Arcade Games** (Snake and Jaywalkers: alone, or two on one phone). Each game is a tile (`GameCard`) with its emoji, its name and how many can play as a sticker on the corner ("3–8", "2+", "1": `players` in `src/app.config.ts`), nothing else: what it is shows as one line at the top of its first screen (`Screen`'s `about`, `gameAbout`; left out of a pack page under 600 px tall) and in the mouse tip. What's new and Install help stay at the foot.
-  Above the cards, Join room lists the games that support rooms by name. Pick the game to enter its code, or use the phone camera to scan the host’s QR code. Recent lists opened games when available, newest first, regardless of category filters. All games opens `#/games`. Under them, the categories box of the Games page narrows the tiles to one list of the games in every category picked (its picks are its own, kept until the app closes). The random game comes from the tiles shown, never the one opened last while there is another.
+  Above the cards, Join room lists the games that support rooms by name. Pick the game to enter its code, or use the phone camera to scan the host’s QR code. Recent lists opened games when available, newest first, regardless of category filters. All games opens `#/games`. Under them, the categories box of the Games page narrows the tiles to one list of the games in every category picked (its picks are its own, kept until the app closes). 
+  **How many?** (`CrowdButton`, `seats` in `src/lib/gamesView.ts`) opens a grid of 1–12, 13+ and Any, each with how many games fit; once picked it reads "6 of us" and Home and the Games page show only games that number can play. It is kept until the app closes. A lone last tile in a two-column row spans it.
+  The random game comes from the tiles shown, never the one opened last while there is another.
 - **What's new** (`#/new`, `src/pages/News.svelte`, text in `src/lib/news.ts`, loaded with the page): every update,
   newest first: its day, a title, up to six short plain lines with an emoji, buttons to play the new games, and
   the finer points under a closed "Nerdy details". It is opened from the foot of Home, or from the strip under Home's
@@ -862,6 +870,10 @@ preview, past its list too) and ticks the new pack, as before.
   Ant; remembered on that phone by name, 80 names at most). `FacePicker` has a grid of choices, a box
   for any other single emoji, and Automatic. 🤖 (bots) and 👀 (spectators) are refused. Screen readers
   skip the emoji: the name is always there.
+- **Friends list** (`src/lib/friends.ts`, `PlayerList`): Inn Co Hear Ant, Brain Freeze, Odd One Out and
+  Copycat share one list of players, so names are typed once. Someone taken off is a dashed chip under
+  the list in every one of them, back with one tap; "Forget these" clears the chips. At most 12 play and
+  16 are remembered. The first time, it starts from the longest list the four games kept before.
 - **Save to** (`SaveTo`, `src/lib/saveTo.ts`; the makers that can add to one of the player's own
   packs: Heads Down., Inn Co Hear Ant, Brain Freeze): shown only while the player has an own pack.
   Closed, one box as tall as a plain field under the label "Save to", reading "A new pack" or "Add
@@ -1224,7 +1236,7 @@ Community: "🌍 Community" is in Add pack under the pack list on setup; scales 
 Mad Gab / Incoherent-genre. Each card is a phrase of real but unrelated words that, said
 aloud, sounds like something well known ("Eye Scream" → Ice Cream).
 
-- **Setup**: player names (3+; add/remove; remembered), packs (multi-select), and behind the Rules
+- **Setup**: player names (3+; add/remove; the shared friends list below), packs (multi-select), and behind the Rules
   card ("30 s per card · first to 5 points") seconds per card (off/20/30/45/60, default 30) and
   points to win (default 5). Add pack → New makes a pack (paste a list or ask the wizard; a pasted
   card without a category gets "Anything").
@@ -1356,8 +1368,8 @@ Community: "🌍 Community" is in Add pack under the pack list on setup; words a
 Name-three-under-pressure genre. Pass the phone round; whoever is up reveals a prompt and has a
 few seconds to name three things that fit it out loud; the room judges.
 
-- **Setup**: player names (2+; add/remove; remembered, and a first visit borrows Inn Co Hear
-  Ant's list), packs (search/sort; a pencil on each opens its editor, where the player's own packs
+- **Setup**: player names (2+; add/remove; the friends list Inn Co
+  Hear Ant shares), packs (search/sort; a pencil on each opens its editor, where the player's own packs
   have "🧙 Add more" as in Heads Down.: 5–40 prompts, default 15, never one any pack on the phone has;
   Add pack → New: paste a list or ask the wizard), seconds on the clock 5/7/10 (default 5), points to win (default 7, 3–15),
   Steal (default on), and with Steal on "A steal uses the stealer's turn" (default off; saved
@@ -1465,7 +1477,9 @@ watch without writing or voting. The phone leader can start play and skip an eli
   the phone stops reconnecting after 15 missing-host replies (about two minutes if every retry
   gets that reply). A new welcome resets the count. Broker failures, connection timeouts and
   silent hosts retry without a time limit and do not count as missing-host replies. The phone
-  shows which connection it is waiting for. Leaving or cancelling stops retries.
+  shows which connection it is waiting for. A phone that wakes, or gets its network back, asks its link
+  for an answer and opens a new one after 3 s of silence instead of waiting for the old one to time
+  out; asleep for over 20 s it starts from a new connection. (`phone-link.svelte.ts` `awake`) Leaving or cancelling stops retries.
 - **Flow**: Snark Tank → "Host" or "Join". Lobby: big code, QR code of
   `<site>#/snark/join?code=ABCD`, players with colours (✕ removes, after a confirm), settings
   summary, Start (3+). Settings (`#/snark/settings`, a pack page): packs (search/sort, editor,
@@ -1589,10 +1603,20 @@ twice while the host answers) belongs to its seat in that room: it is gone when 
 being seated there (left, removed, room closed, seat moved or another room joined), so another room
 reaching the same phase never finds it already done. A
 refusal or the end of the room is shown on the join screen even on a phone that came by QR code.
-The join screen's name box starts with the phone's username, cut to that game's name limit (Snark
+Every room game has the one join screen (`components/room/JoinRoom.svelte`): a scanned code is shown as
+"Room ABCD" with "Other room" beside it in place of the code box, then the name, Join and "Watch as spectator";
+while joining, a spinner and Cancel.
+The name box starts with the name last typed on a join screen (`join:name`; forgotten when the username
+changes), else the phone's username, cut to that game's name limit (Snark
 Tank 14, Word Salad 18, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Go Fish, Smarty Pants, Big 2 and Most Likely To 20 characters); after a refused join (a name already taken,
-say) it keeps what was typed, so it can be fixed. A name typed there is for that room only (kept
-for rejoining it) and never changes the username.
+say) it keeps what was typed, so it can be fixed. A name typed there is kept for
+the next join and never changes the username.
+
+**What the room hears** (`lib/room/hostCues.ts`, all nine room games without a card table): the host screen plays a
+chime when writing or answering starts, a softer one for a vote, a note for each player who is done (each a
+step higher than the last), a tick in each of a timed step's last five seconds, a chord at a reveal and a
+fanfare at the end. Nothing on the first look, so a reloaded screen stays silent. Each player's
+row bumps as they finish, and final standings come in from last place up.
 The browser's or Android's back gesture walks the same path as Back and never lands on a closed host screen. Any message whose JSON is 15,000 UTF-8
 bytes or more is sent as numbered parts (`{t: 'part', id, i, n, s}`, at most 5,000 characters
 each) and reassembled before it is read; incomplete parts are dropped after 30 s. (PeerJS errors
@@ -1810,7 +1834,7 @@ A kit for any game played with a standard 52-card deck (Go Fish, Big 2). The two
 share their turn clock and event log (`lib/room/table.ts`), joining and leaving
 (`lib/room/seating.ts`), the one move a phone resends (`lib/room/latest.ts`), the short card
 notation of their tests and demos (`lib/cards/notation.ts`, "7s Kd 10c") and their first, join and lobby
-screens (`components/room/StartRoom`, `JoinRoom`, `LobbySeats`).
+screens (`components/room/StartRoom`, `LobbySeats`; `JoinRoom` is every room game's).
 
 - **Cards** (`deck.ts`, pure): a card is its id 0–51; its suit is `Math.floor(id / 13)` (spades,
   hearts, diamonds, clubs) and its rank `id % 13 + 1` (1 ace … 11 jack, 12 queen, 13 king). A new
@@ -2239,7 +2263,7 @@ Everyone-knows-the-word-but-one folk game. One phone goes round 3–12 players; 
 sees the same secret word, the odd one out does not, and the room talks it out. Amounts marked
 *house* are ours.
 
-- **Setup**: player names (3–12; remembered, a first visit borrows Brain Freeze's list), packs
+- **Setup**: player names (3–12; the shared friends list), packs
   (Heads Down.'s packs, built-in and own, read through `wordDecks()`; this game has no packs of
   its own and its picks are its own, see Pack list; first visit: every built-in pack but After
   Dark), and a Rules row: rounds 3–10 (default 5), Hint (default on: the odd one out is told the
@@ -2835,7 +2859,7 @@ board (`Play.svelte`) or, for `#/cross/open` and `#/cross/join`, the same board 
 ## Game 23 — Copycat (`copycat`)
 
 A growing pattern on four pads, passed round one phone by 2–12 players or played alone (`#/copycat`, `One phone` + `Solo`, no
-packs). `Setup.svelte` keeps the players, the mode and the rules (`copycat:players`, `copycat:setup`); a game lives at
+packs). `Setup.svelte` keeps the mode and the rules (`copycat:setup`; the players are the shared friends list); a game lives at
 `#/copycat/play`, is kept through a reload (`copycat:game`) and can be resumed from the setup screen.
 
 - **Passed round** (`logic.ts`): the first player taps one pad; each next one repeats the whole pattern and adds a tap. A wrong

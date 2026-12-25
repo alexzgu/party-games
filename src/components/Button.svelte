@@ -53,15 +53,20 @@
     min-height: var(--tap); padding: 0 var(--s-5);
     border-radius: var(--r-pill); border: 0;
     font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; letter-spacing: -0.01em;
-    transition: transform var(--dur-fast) var(--ease-out), background var(--dur) ease, opacity var(--dur) ease;
+    transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), background var(--dur) ease, opacity var(--dur) ease;
     width: 100%;
   }
   .btn:active:not(:disabled) { transform: scale(0.97); }
+  /* Filled buttons are keys (like the card tables', cards/MoveButton.svelte): a darker lip along the
+     bottom, inside the button so nothing around it moves, that goes when it is pressed down. */
+  .primary, .secondary, .danger { --lip: 4px; padding-bottom: 3px; box-shadow: inset 0 1.5px 0 var(--key-shine), inset 0 calc(-1 * var(--lip)) 0 var(--edge), var(--under, 0 0 #0000); }
+  .sm:is(.primary, .secondary, .danger) { --lip: 3px; padding-bottom: 2px; }
+  :is(.primary, .secondary, .danger):active:not(:disabled) { --lip: 1px; transform: translateY(2px) scale(0.985); }
   .btn:disabled { opacity: 0.4; cursor: not-allowed; }
   .lg { min-height: var(--tap-xl); font-size: 1.35rem; }
   .sm { min-height: 44px; font-size: 0.98rem; padding: 0 var(--s-4); width: auto; }
-  .primary { background: var(--accent); color: var(--on-accent); box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) calc(35% * var(--glow)), transparent); }
-  .secondary { background: var(--surface); color: var(--text); }
+  .primary { --edge: var(--key-edge); background: linear-gradient(180deg, color-mix(in srgb, white var(--key-lift), var(--accent)), var(--accent) 50%); color: var(--on-accent); --under: 0 8px 24px color-mix(in srgb, var(--accent) calc(35% * var(--glow)), transparent); }
+  .secondary { --edge: var(--key-edge-quiet); background: var(--surface); color: var(--text); }
   .ghost { background: transparent; color: var(--text-dim); }
-  .danger { background: color-mix(in srgb, var(--c-bad) 18%, var(--surface)); color: var(--on-danger); }
+  .danger { --edge: color-mix(in srgb, var(--c-bad) 45%, var(--surface)); background: color-mix(in srgb, var(--c-bad) 18%, var(--surface)); color: var(--on-danger); }
 </style>

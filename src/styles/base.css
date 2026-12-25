@@ -87,3 +87,9 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 .pop-in { animation: pop-in var(--dur-slow) var(--ease-spring) both; }
 .fade-in { animation: fade-in var(--dur) ease-out both; }
+/* Standings come in from last place up: `--n` on each row counts from the bottom (last place 0). */
+.climb > li { animation: pop-in var(--dur-slow) calc(var(--n, 0) * 90ms) var(--ease-spring) both; }
+/* A player's row the moment they are done: answered, voted, drawn. */
+@keyframes arrives { 35% { transform: scale(1.06); } }
+.arrives { animation: arrives 340ms var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .climb > li, .arrives { animation: none; } }

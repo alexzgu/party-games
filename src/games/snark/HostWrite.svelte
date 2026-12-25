@@ -37,7 +37,7 @@
       {@const todo = tasksFor(game, p.pid).length}
       {@const all = promptCount(game, p.pid)}
       {@const here = online.has(p.pid)}
-      <li class:done={todo === 0} class="pop-in">
+      <li class="pop-in" class:arrives={todo === 0} class:done={todo === 0}>
         <Avatar name={p.name} color={p.color} size={56} dim={!here && todo > 0} />
         <span class="who">
           <span class="name">{p.name}</span>

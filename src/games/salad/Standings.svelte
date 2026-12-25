@@ -8,10 +8,10 @@
   const format = (n: number) => n.toLocaleString();
 </script>
 
-<ol aria-label="Standings">
-  {#each ranked as player (player.pid)}
+<ol aria-label="Standings" class="climb">
+  {#each ranked as player, i (player.pid)}
     {@const rank = ranked.findIndex((p) => p.score === player.score) + 1}
-    <li class:first={final && rank === 1} class:you={player.pid === you}>
+    <li style:--n={ranked.length - 1 - i} class:first={final && rank === 1} class:you={player.pid === you}>
       <span class="rank">{ordinal(rank)}</span>
       <Avatar name={player.name} color={player.seat} size={36} />
       <span class="name"><b>{player.name}</b>{#if player.pid === you}<small>You</small>{/if}</span>

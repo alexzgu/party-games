@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import Button from './Button.svelte';
+  import Fizzwick from './Fizzwick.svelte';
   import { hasKey } from '../lib/wizardRoute';
   import { sayWords } from '../lib/magicWords';
   import { WIZARD_SERVER } from '../lib/wizardServer';
@@ -43,7 +44,7 @@
 
 {#if demo || !hasKey()}
   <div class="stack magic">
-    <p class="muted small">{hasServer ? intro : "🧙 Fizzwick the Wizard is not on this phone yet. Ask the host."}</p>
+    <Fizzwick>{hasServer ? intro.replace(/^🧙 /, '') : 'Fizzwick the Wizard is not on this phone yet. Ask the host.'}</Fizzwick>
     <div class="words">
       <input type={show ? 'text' : 'password'} placeholder={hasServer ? 'The magic words: a word or a few' : "For the host: the wizard's key"} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"
         maxlength="400" bind:value={words} oninput={() => (note = '')} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void say(); } }} aria-label={hasServer ? 'Magic words' : "The host's key"} />
@@ -55,7 +56,6 @@
 {#if !demo && note && (!ok || hasKey())}<p class="status" class:ok class:err={!ok} role="status">{note}</p>{/if}
 
 <style>
-  .small { font-size: 0.92rem; }
   .words { display: flex; gap: var(--s-2); }
   .words input { flex: 1; min-width: 0; }
   .show { min-height: var(--tap); padding: 0 var(--s-3); border: 1.5px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text-dim); font-weight: 600; }

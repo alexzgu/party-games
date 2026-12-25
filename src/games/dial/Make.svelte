@@ -6,16 +6,13 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import ImportPackButton from '../../components/ImportPackButton.svelte';
-  import CapCount from '../../components/CapCount.svelte';
   import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import Segmented from '../../components/Segmented.svelte';
-  import WizardEffort from '../../components/WizardEffort.svelte';
-  import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import { hasKey, WANTS } from '../../lib/claude';
+  import WizardForm from '../../components/WizardForm.svelte';
   import MagicWords from '../../components/MagicWords.svelte';
-  import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
   import RemakeSource from '../../components/RemakeSource.svelte';
@@ -255,7 +252,7 @@
   {#if step === 'theme'}
     {#if !source}
       <Segmented label="How to make it" options={MODES} bind:value={mode} />
-      <ImportPackButton game="dial" onimported={([id]) => { if (id) { selectPack(id); onuse(id); } }} />
+      {#if mode === 'paste'}<ImportPackButton game="dial" onimported={([id]) => { if (id) { selectPack(id); onuse(id); } }} />{/if}
     {/if}
     {#if savedPack}<p class="muted">Adding to <b>{savedPack.name}</b></p>{/if}
     <RemakeSource {source} bind:gone ondetach={() => (source = null)} />
@@ -266,20 +263,9 @@
   {:else if step === 'theme' && !hasKey()}
     <MagicWords intro={WANTS} />
   {:else if step === 'theme'}
-    <form class="stack" onsubmit={(e) => { e.preventDefault(); startFresh(theme); }}>
-      <WizardRequest id="dial-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. food and cooking scales that would start arguments at a dinner party'} />
-      <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
-      {#if !savedPack}<PackNameField name={packName} ahead />{/if}
-      <WizardEffort shares={!savedPack} />
-      {#if !savedPack}<PreRunPrivate checked={prePrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => { prePrivate = on; share.isPrivate = on; }} />{/if}
-      <p class="faint small">Fizzwick writes as many good ones as he can{count === null ? '' : `, up to ${count} cards`}. You keep the best.</p>
-      <Button type="submit" size="lg" tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'cards')}</Button>
-    </form>
-    {#if !source}<div class="chips" aria-label="Ideas">
-      {#each THEME_CHIPS as c (c)}
-        <button class="chip" onclick={() => startFresh(c)} data-tip="Asks Fizzwick for cards about this right away">{c}</button>
-      {/each}
-    </div>{/if}
+    <WizardForm id="dial-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. food and cooking scales that would start arguments at a dinner party'} ideas={THEME_CHIPS} {source} bind:count range={MAKE_RANGE} noun="cards"
+      name={savedPack ? null : packName} isPrivate={prePrivate} onprivate={(on) => { prePrivate = on; share.isPrivate = on; }}
+      note={`Fizzwick writes as many good ones as he can${count === null ? '' : `, up to ${count} cards`}. You keep the best.`} cta={makeLabel(count, 'cards')} ready={true} onrun={() => startFresh(theme)} />
   {:else if step === 'review'}
     {#if mode === 'paste'}
       <p class="muted">Your list. Tap a card to drop it.</p>
@@ -333,12 +319,6 @@
 
 <style>
   .note { font-size: 0.92rem; }
-  .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-  .chip {
-    min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill);
-    background: var(--surface); border: 1.5px solid var(--line-strong); font-weight: 600;
-  }
-  .chip:active { background: var(--surface-hi); }
   .err { color: var(--c-bad); font-weight: 600; }
   .pair { font-weight: 600; }
   .sep { color: var(--accent); padding: 0 2px; }

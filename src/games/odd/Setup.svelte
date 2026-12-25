@@ -14,7 +14,8 @@
   import { defaultPicks } from './deal';
   import { keptPicks } from '../../lib/lend';
   import { unlockAudio } from '../../lib/sound';
-  import { loadPlayers, loadSetup, savePlayers, saveSetup } from './store';
+  import { loadSetup, saveSetup } from './store';
+  import { friendsFollow, friendsNow } from '../../lib/friends.svelte';
   import { MIN_PLAYERS, ROUNDS_RANGE, standings, type GameOptions, type GameState } from './logic';
 
   // Players, Heads Down.'s packs (picked here, remembered for this game only; made and edited in
@@ -28,7 +29,7 @@
 
   const prefs = loadSetup();
   let decks = $state.raw(wordDecks());
-  let names = $state(loadPlayers());
+  let names = $state(friendsNow());
   let rounds = $state(prefs.rounds);
   let hint = $state(prefs.hint);
   let oddNeverStarts = $state(prefs.oddNeverStarts);
@@ -36,7 +37,9 @@
   // svelte-ignore state_referenced_locally
   let selected = $state(keptPicks(decks, prefs.packIds ?? defaultPicks(decks), defaultPicks(decks)));
 
-  $effect(() => savePlayers($state.snapshot(names)));
+  // svelte-ignore state_referenced_locally
+  const follow = friendsFollow(names);
+  $effect(() => follow($state.snapshot(names)));
   $effect(() => saveSetup({ packIds: $state.snapshot(selected), rounds, hint, oddNeverStarts }));
 
   const words = $derived(decks.filter((d) => selected.includes(d.id)).reduce((n, d) => n + d.words.length, 0));

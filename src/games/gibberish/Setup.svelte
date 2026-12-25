@@ -11,7 +11,8 @@
   import { gibberishPacks } from '../../lib/packs/gibberish';
   import { keptPicks } from '../../lib/lend';
   import { unlockAudio } from '../../lib/sound';
-  import { loadPlayers, loadSetup, savePlayers, saveSetup } from './store';
+  import { loadSetup, saveSetup } from './store';
+  import { friendsFollow, friendsNow } from '../../lib/friends.svelte';
   import { MIN_PLAYERS, TARGET_RANGE, TIMER_CHOICES, standings, type GameState } from './logic';
   import { timerLabel } from './ui';
   import { rulesSummary } from './rulesSummary';
@@ -35,7 +36,7 @@
   // A saved game's own players are the list here: changes to it join that game on Resume.
   // svelte-ignore state_referenced_locally
   const live = saved && saved.phase !== 'win' ? saved : null;
-  let names = $state(live ? live.players.map((p) => p.name) : loadPlayers());
+  let names = $state(live ? live.players.map((p) => p.name) : friendsNow());
   let seats = $state(live ? live.players.map((_, i) => i) : []);
   let seconds = $state(prefs.seconds);
   let target = $state(prefs.target);
@@ -43,7 +44,9 @@
   const firstPicks = allPacks.filter((p) => p.id !== 'after-dark').map((p) => p.id);
   let selected = $state(keptPicks(allPacks, prefs.packIds ?? firstPicks, firstPicks));
 
-  $effect(() => savePlayers($state.snapshot(names)));
+  // svelte-ignore state_referenced_locally
+  const follow = friendsFollow(names);
+  $effect(() => follow($state.snapshot(names)));
   $effect(() => saveSetup({ packIds: $state.snapshot(selected), seconds, target }));
 
   const cards = $derived(packs.filter((p) => selected.includes(p.id)).reduce((n, p) => n + p.cards.length, 0));

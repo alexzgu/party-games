@@ -10,8 +10,9 @@
   import Popup from '../components/Popup.svelte';
   import CategoryEditor from '../components/CategoryEditor.svelte';
   import CategoryMenu from '../components/CategoryMenu.svelte';
+  import CrowdButton from '../components/CrowdButton.svelte';
   import { categories, randomGame, shownGames, sortGames, togglePick, type Category } from '../lib/gamesView';
-  import { freshOrder, gamesPage, homePicks } from '../lib/gamesPage.svelte';
+  import { crowd, freshOrder, gamesPage, homePicks } from '../lib/gamesPage.svelte';
   import { homeGroups } from '../lib/homeGroups';
   import { seasonOf, SEASON_LOGO } from '../lib/festive';
   import { settings } from '../lib/settings.svelte';
@@ -34,8 +35,8 @@
   // The categories picked here narrow the page to one list; none picked shows the groups.
   const cats = $derived(categories(gamesPage.own));
   const picked = $derived(homePicks.ids.filter((id) => cats.some((c) => c.id === id)));
-  const fit = $derived(shownGames({ ...gamesPage, order: 'default', picked }));
-  const sections = $derived(picked.length ? [{ id: 'picked', title: '', note: undefined, games: fit }] : homeGroups(GAMES));
+  const fit = $derived(shownGames({ ...gamesPage, order: 'default', picked }, GAMES, {}, crowd.n));
+  const sections = $derived(picked.length ? [{ id: 'picked', title: '', note: undefined, games: fit }] : homeGroups(fit));
   /** The category editor: open on an own category, or on a new one (null); closed when false. */
   let editing = $state<Category | null | false>(false);
   let menu: CategoryMenu | undefined = $state();
@@ -127,6 +128,7 @@
   <div class="find">
     <CategoryMenu bind:this={menu} categories={cats} {picked} onedit={(c) => (editing = c)}
       ontoggle={(id) => (homePicks.ids = togglePick({ ...gamesPage, picked }, id).picked)} onclear={() => (homePicks.ids = [])} />
+    <CrowdButton />
   </div>
 
   <div class="sections">
@@ -145,7 +147,7 @@
         </div>
       </section>
     {/each}
-    {#if !fit.length}<p class="note">No games fit. Clear a category to see more.</p>{/if}
+    {#if !fit.length}<p class="note">No games fit. Clear a category{crowd.n ? ' or how many you are' : ''} to see more.</p>{/if}
   </div>
 
   <button class="foot-btn" onclick={() => open('new')} data-tip="What changed in each update">✨ What's new</button>
@@ -217,13 +219,15 @@
   @keyframes tumble { 40% { transform: translateY(-9px) rotate(200deg) scale(1.15); } to { transform: rotate(360deg); } }
   .gear { width: 44px; height: 44px; border-radius: var(--r-pill); border: 0; background: var(--surface); display: grid; place-items: center; color: var(--text-dim); flex: none; }
   .sections { margin-top: var(--s-2); display: flex; flex-direction: column; gap: var(--s-5); }
-  .group { display: flex; flex-direction: column; gap: var(--s-2); }
+  .group { container-type: inline-size; display: flex; flex-direction: column; gap: var(--s-2); }
   .group-head { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--s-1); }
   .group-head h2 {
     margin: 0; font-family: var(--font-body); font-size: 0.86rem; font-weight: 800;
     text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim);
   }
   .note { margin: 0; font-size: 0.88rem; color: var(--text-faint); font-weight: 500; }
+  /* Two tiles a row and one left over: it takes the whole row rather than leave a hole. */
+  @container (max-width: 26rem) { .rows > :global(:last-child:nth-child(odd):not(:only-child)) { grid-column: 1 / -1; } }
   .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.25rem), 1fr)); gap: var(--s-4) var(--s-3); padding-top: var(--s-1); }
   .news { display: flex; align-items: stretch; border-radius: var(--r-md); border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--bg-raised); }
   .news button { border: 0; background: transparent; min-height: var(--tap-min); }
@@ -231,7 +235,8 @@
   .news-text { min-width: 0; overflow-wrap: anywhere; }
   .news-x { flex: none; width: var(--tap-min); padding: 0; color: var(--text-dim); }
   .shortcuts { display: flex; gap: var(--s-2); }
-  .find { margin-top: calc(-1 * var(--s-2)); }
+  .find { margin-top: calc(-1 * var(--s-2)); display: flex; gap: var(--s-2); }
+  .find > :global(.dropdown) { flex: 1; min-width: 0; }
   .shortcuts button, .choices button {
     display: flex; align-items: center; gap: var(--s-2); min-height: var(--tap-min); padding: var(--s-2);
     background: var(--surface); color: var(--text); border-radius: var(--r-md); border: 0;

@@ -8,6 +8,6 @@
   let { names = $bindable(), seats = $bindable([]) }: { names: string[]; seats?: number[] } = $props();
 </script>
 
-<PlayerList faces bind:names bind:seats min={MIN_PLAYERS} max={MAX_PLAYERS} check={checkName}>
+<PlayerList faces friends bind:names bind:seats min={MIN_PLAYERS} max={MAX_PLAYERS} check={checkName}>
   {#snippet avatar(name, i)}<Avatar {name} index={i} size={32} />{/snippet}
 </PlayerList>

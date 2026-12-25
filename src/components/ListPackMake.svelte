@@ -4,14 +4,11 @@
   import Screen from './Screen.svelte';
   import Button from './Button.svelte';
   import ImportPackButton from './ImportPackButton.svelte';
-  import CapCount from './CapCount.svelte';
   import Triage from './Triage.svelte';
   import PasteList from './PasteList.svelte';
   import Segmented from './Segmented.svelte';
-  import WizardEffort from './WizardEffort.svelte';
-  import PreRunPrivate from './PreRunPrivate.svelte';
+  import WizardForm from './WizardForm.svelte';
   import MagicWords from './MagicWords.svelte';
-  import WizardRequest from './WizardRequest.svelte';
   import PackNameField from './PackNameField.svelte';
   import WizardChanges from './WizardChanges.svelte';
   import RemakeSource from './RemakeSource.svelte';
@@ -225,7 +222,7 @@
 <Screen title="Make a pack" onback={() => { ctrl?.abort(); onback(); }}>
   {#if !reviewing && !source}
     <Segmented label="How to make it" options={MODES} bind:value={mode} />
-    <ImportPackButton {game} onimported={onsaved} />
+    {#if mode === 'paste'}<ImportPackButton {game} onimported={onsaved} />{/if}
   {/if}
   {#if !reviewing}<RemakeSource {source} bind:gone ondetach={() => (source = null)} />{/if}
   {#if !reviewing && mode === 'paste' && !source}
@@ -243,20 +240,9 @@
   {:else if !reviewing && !hasKey()}
     <MagicWords intro={WANTS} />
   {:else if !reviewing}
-    <form class="stack" onsubmit={(e) => { e.preventDefault(); void run(); }}>
-      <WizardRequest id="{game}-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : requestHint} />
-      {#if !source}<div class="chips" role="group" aria-label="Ideas">
-        {#each chips as t (t)}
-          <button type="button" class="chip" class:on={theme === t} onclick={() => (theme = t)}>{t}</button>
-        {/each}
-      </div>{/if}
-      <PackNameField name={packName} ahead />
-      <CapCount bind:value={count} {range} noun={specs[0].many} />
-      <WizardEffort />
-      <PreRunPrivate checked={prePrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => { prePrivate = on; share.isPrivate = on; }} />
-      <p class="faint small">Fizzwick writes as many good ones as he can{lists ? `, up to ${lists}` : ''}. You keep the best.</p>
-      <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes it; you choose what to keep">{makeLabel(count, specs[0].many)}</Button>
-    </form>
+    <WizardForm id="{game}-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : requestHint} ideas={chips} {source} bind:count {range} noun={specs[0].many}
+      name={packName} isPrivate={prePrivate} onprivate={(on) => { prePrivate = on; share.isPrivate = on; }}
+      note={`Fizzwick writes as many good ones as he can${lists ? `, up to ${lists}` : ''}. You keep the best.`} cta={makeLabel(count, specs[0].many)} ready={!!ask.trim()} onrun={() => void run()} />
   {:else}
     <PackNameField name={packName} bind:this={nameField} />
     {#if error}
@@ -264,9 +250,6 @@
         <p>{error}</p>
         {#if !hasKey()}<MagicWords intro={WANTS} />{:else if !changes.writing}<Button variant="secondary" size="sm" onclick={() => run()}>Try again</Button>{/if}
       </div>
-    {/if}
-    {#if items.length === 0 && streaming}
-      <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your {one}…</p>
     {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
     <Triage {items} {keyOf} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={listCapRule(wizard, count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} saveName={packName.saved()} onrename={() => nameField?.focus()} draft={(k) => addItems(empty('', '', ''), specs, k) as unknown as AnyPack} onsave={save} oncancel={cancel} onmore={hasKey() ? run : undefined}>
@@ -284,13 +267,7 @@
 <style>
   .small { font-size: 0.9rem; margin: 0; }
   .field { display: flex; flex-direction: column; gap: var(--s-1); font-weight: 600; color: var(--text-dim); }
-  .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-  .chip { min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong); background: var(--surface); font-weight: 600; }
-  .chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
   .error { display: flex; flex-direction: column; gap: var(--s-2); align-items: flex-start; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: color-mix(in srgb, var(--c-bad) 16%, var(--surface)); }
-  .waiting { display: flex; align-items: center; gap: var(--s-2); color: var(--text-dim); }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.3; transform: scale(0.7); } }
   .it { display: flex; flex-direction: column; gap: 2px; text-align: left; }
   .q { font-weight: 700; }
   .tag { align-self: flex-start; font-size: max(min(var(--text-floor), calc(0.7rem / var(--text-scale))), 0.7rem); text-transform: uppercase; letter-spacing: 0.06em; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface-hi); color: var(--text-dim); }

@@ -9,7 +9,7 @@
 
 <ul class="voters" aria-label={label}>
   {#each people as p (p.name)}
-    <li class:done={p.done}>
+    <li class:arrives={p.done} class:done={p.done}>
       <Avatar name={p.name} color={p.color} {size} dim={!p.done && !!p.away} />
       <span>{p.done ? '✓ ' : ''}{p.name}</span>
     </li>

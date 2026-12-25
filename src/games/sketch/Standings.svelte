@@ -12,9 +12,9 @@
   <Confetti colors={['var(--accent)', 'var(--c-good)', 'var(--c-pass)']} />
   <h3 class="winner">{top.map((p) => p.name).join(' & ')} win{top.length === 1 ? 's' : ''}</h3>
 {/if}
-<ol>
-  {#each v.players as p (p.pid)}
-    <li><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score.toLocaleString()}</b></li>
+<ol class="climb">
+  {#each v.players as p, i (p.pid)}
+    <li style:--n={v.players.length - 1 - i}><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score.toLocaleString()}</b></li>
   {/each}
 </ol>
 

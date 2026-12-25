@@ -80,15 +80,35 @@ export function hiss(list: Hiss[], loud = 1): void {
   }
 }
 
+/** A bell-like note: the tone, a softer octave over it that fades first. */
+const bell = (f: number, t: number, d: number, g = 0.2): Note[] => [
+  { f, t, d, type: 'triangle', g }, { f: f * 2, t, d: d * 0.6, g: g * 0.35 }, { f: f * 3, t, d: d * 0.25, g: g * 0.12 },
+];
+const thump = (t: number, g = 0.3): Note => ({ f: 150, to: 60, t, d: 0.12, g });
+/** C major pentatonic, two octaves: every answer that comes in sounds a step higher. */
+const STEPS = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];
+
 export const sfx = {
-  tap: () => play([{ f: 660, t: 0, d: 0.05, type: 'triangle', g: 0.08 }]),
+  tap: () => { play([{ f: 520, to: 340, t: 0, d: 0.045, type: 'triangle', g: 0.1 }]); hiss([{ f: 2600, t: 0, d: 0.018, g: 0.06 }]); },
   tick: () => play([{ f: 880, t: 0, d: 0.06, type: 'square', g: 0.05 }]),
-  count: () => play([{ f: 523, t: 0, d: 0.16, type: 'triangle', g: 0.25 }]),
-  go: () => play([{ f: 784, t: 0, d: 0.3, type: 'triangle', g: 0.3 }, { f: 1046, t: 0, d: 0.3, type: 'sine', g: 0.15 }]),
-  correct: () => play([{ f: 880, t: 0, d: 0.1, type: 'triangle' }, { f: 1318, t: 0.08, d: 0.22, type: 'triangle' }]),
-  pass: () => play([{ f: 300, t: 0, d: 0.22, type: 'sawtooth', g: 0.1, to: 180 }]),
-  reveal: () => play([{ f: 392, t: 0, d: 0.12, type: 'triangle' }, { f: 523, t: 0.1, d: 0.12, type: 'triangle' }, { f: 784, t: 0.2, d: 0.3, type: 'triangle' }]),
-  win: () => play([523, 659, 784, 1046].map((f, i) => ({ f, t: i * 0.11, d: 0.35, type: 'triangle' as const }))),
+  count: () => play(bell(523, 0, 0.2, 0.24)),
+  go: () => play([...bell(587, 0, 0.14, 0.18), ...bell(880, 0.09, 0.4, 0.26)]),
+  correct: () => play([...bell(880, 0, 0.14), ...bell(1319, 0.08, 0.34)]),
+  pass: () => { play([{ f: 300, t: 0, d: 0.2, type: 'triangle', g: 0.16, to: 170 }]); hiss([{ f: 1400, to: 500, t: 0, d: 0.16, g: 0.12 }]); },
+  /** One more answer or vote is in: the nth. */
+  arrive: (n: number) => play([{ f: STEPS[Math.min(Math.max(n, 1), STEPS.length) - 1], t: 0, d: 0.13, type: 'triangle', g: 0.17 }, { f: 260, to: 520, t: 0, d: 0.05, g: 0.14 }]),
+  reveal: () => {
+    hiss([{ f: 500, to: 4200, t: 0, d: 0.24, g: 0.12, q: 0.7 }]);
+    play([thump(0.22), ...bell(523, 0.22, 0.5, 0.14), ...bell(659, 0.24, 0.5, 0.12), ...bell(784, 0.26, 0.55, 0.14)]);
+  },
+  win: () => {
+    play([
+      ...[523, 659, 784].flatMap((f, i) => bell(f, i * 0.1, 0.22, 0.16)), thump(0.34),
+      ...[523, 659, 784, 1047].flatMap((f) => bell(f, 0.34, 0.95, 0.1)),
+      ...[1568, 2093, 1760, 2637].map((f, i) => ({ f, t: 0.5 + i * 0.09, d: 0.25, g: 0.05 })),
+    ]);
+    hiss([{ f: 6000, to: 9000, t: 0.34, d: 0.6, g: 0.07, type: 'highpass' }]);
+  },
   buzzer: () => play([{ f: 196, t: 0, d: 0.7, type: 'square', g: 0.14 }, { f: 185, t: 0, d: 0.7, type: 'sawtooth', g: 0.1 }]),
   warn: () => play([{ f: 1200, t: 0, d: 0.05, type: 'square', g: 0.06 }]),
 };

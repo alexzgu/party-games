@@ -61,6 +61,17 @@ describe('username', () => {
     expect(u.joinName(14, '  ')).toBe('Captain Fluffy');
     expect(u.getUsername()).toBe('Captain Fluffy Whiskers'); // a join name never changes it
   });
+  it('is the name typed for the last room, until the username changes', async () => {
+    const u = await fresh();
+    u.setUsername('Captain Fluffy Whiskers');
+    u.keepTypedName('Captain Fluffy', 14); // left as offered
+    expect(u.joinName(20)).toBe('Captain Fluffy Whisk');
+    u.keepTypedName(' Maya ', 14);
+    expect(u.joinName(20)).toBe('Maya');
+    expect(u.getUsername()).toBe('Captain Fluffy Whiskers'); // never the name shared packs carry
+    u.setUsername('Sam');
+    expect(u.joinName(20)).toBe('Sam');
+  });
 });
 
 describe('what a username may be', () => {

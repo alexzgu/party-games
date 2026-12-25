@@ -17,7 +17,8 @@
   import { brokerSetting } from '../../lib/room/broker';
   import { joinLink } from '../../lib/room/look';
   import { holdAwake } from '../../lib/wakelock';
-  import { sfx } from '../../lib/sound';
+  import { hostCues } from '../../lib/room/hostCues.svelte';
+  import type { StepKind } from '../../lib/room/hostCues';
   import { host, packNames } from './host.svelte';
   import { awayWords, publicView } from './view';
   import { demoHost } from './demo';
@@ -65,10 +66,12 @@
     const key = `${view.round}:${view.phase}:${view.at}`;
     if (key === previous) return;
     stepAt = performance.now();
-    if (previous && view.phase === 'reveal') sfx.reveal();
-    if (previous && view.phase === 'over') sfx.win();
     previous = key;
   });
+
+  const KIND: Partial<Record<string, StepKind>> = { pick: 'work', prepare: 'work', present: 'vote', reveal: 'reveal', over: 'over' };
+  hostCues(() => (!view || fixed ? null
+    : { step: `${view.round}:${view.phase}:${view.at}`, kind: KIND[view.phase] ?? 'quiet', got: view.progress.length, left: view.left, paused: view.paused }));
 
   function skip() {
     if (fixed || performance.now() - stepAt < 800) return;
@@ -145,7 +148,7 @@
             <ul>
               {#each roundPlayers as p (p.pid)}
                 {@const complete = view.progress.includes(p.pid)}
-                <li class:ready={complete}>
+                <li class:arrives={complete} class:ready={complete}>
                   <Avatar name={p.name} color={p.seat} dim={!online.has(p.pid)} />
                   <b>{p.name}</b><span>{complete ? 'Ready' : online.has(p.pid) ? 'Thinking' : 'Away'}</span>
                 </li>

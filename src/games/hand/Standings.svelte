@@ -16,10 +16,10 @@
 <Confetti colors={['var(--accent)', 'var(--c-good)', 'var(--c-gold)']} />
 <div class="end {size}">
   <h2 class="headline">{houseWon ? 'The house wins. Everyone loses.' : winners.length ? `${winners.join(' & ')} win${winners.length === 1 ? 's' : ''}!` : 'Game over'}</h2>
-  <ol class="table">
+  <ol class="climb table">
     {#if v.house !== null}<li class="house"><span>House</span><strong>The house</strong><b>{v.house}</b></li>{/if}
-    {#each v.players as p (p.pid)}
-      <li class:you={p.pid === you}><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score}</b></li>
+    {#each v.players as p, i (p.pid)}
+      <li style:--n={v.players.length - 1 - i} class:you={p.pid === you}><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score}</b></li>
     {/each}
   </ol>
   {#if v.results?.length}

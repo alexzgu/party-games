@@ -22,6 +22,8 @@
   import { view } from './view';
   import { active, MAX_PLAYERS } from './core';
   import { canStart } from './logic';
+  import { hostCues } from '../../lib/room/hostCues.svelte';
+  import type { StepKind } from '../../lib/room/hostCues';
   import { phaseLabel, progress } from './labels';
   import { modeName, settingsSummary } from './summary';
   import { loadSettings } from './store';
@@ -67,6 +69,9 @@
       (!room.ask ? '' : agreed ? ` (+ ${room.kind} from ${nameList(room.ask.lenders)})` : ` (too few ${room.kind} for this room)`);
     return `${modeName(s)} · ${settingsSummary(s)}${packs}`;
   });
+
+  const KIND: Partial<Record<string, StepKind>> = { write: 'work', draw: 'work', describe: 'work', guess: 'work', reveal: 'reveal', over: 'over' };
+  hostCues(() => (!v || fixed ? null : { step: `${v.phase}:${v.at}`, kind: KIND[v.phase] ?? 'quiet', got: (v.phase === 'guess' ? v.got : v.done)?.length, left: v.left, paused: v.paused }));
 
   $effect(() => {
     if (fixed) return;

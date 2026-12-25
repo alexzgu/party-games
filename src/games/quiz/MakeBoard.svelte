@@ -5,17 +5,15 @@
   import ImportPackButton from '../../components/ImportPackButton.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import Stepper from '../../components/Stepper.svelte';
-  import WizardEffort from '../../components/WizardEffort.svelte';
-  import PreRunPrivate from '../../components/PreRunPrivate.svelte';
   import PasteList from '../../components/PasteList.svelte';
   import BoardPreview from './BoardPreview.svelte';
   import type { QuizBoard } from '../../lib/packTypes';
   import { hasKey, viaPass, WANTS } from '../../lib/claude';
   import { afterRun } from '../../lib/library';
+  import WizardForm from '../../components/WizardForm.svelte';
+  import WizardStatus from '../../components/WizardStatus.svelte';
   import MagicWords from '../../components/MagicWords.svelte';
-  import PackNameField from '../../components/PackNameField.svelte';
   import { PackName } from '../../lib/packName.svelte';
-  import WizardRequest from '../../components/WizardRequest.svelte';
   import WizardNote from '../../components/WizardNote.svelte';
   import RemakeSource from '../../components/RemakeSource.svelte';
   import { remakeAsk, remakeMade, remakeName, remakeOpen, sourceBlock } from '../../lib/remake';
@@ -145,9 +143,7 @@
   {#if live}
     <section class="live">
       <h3>{live.name}</h3>
-      <p class="count" aria-live="polite">
-        {#if streaming}<span class="dot" aria-hidden="true"></span> Fizzwick is conjuring… {/if}<b>{filled}</b> of {cats * len} clues
-      </p>
+      <WizardStatus writing={streaming} got={filled} noun="clues" done="Here you go!"><span class="faint small">{filled} of {cats * len}, easiest row first</span></WizardStatus>
       <WizardNote />
       <BoardPreview board={live} />
       {#if error}
@@ -165,7 +161,7 @@
   {:else}
     {#if !source}
       <Segmented label="How to make it" options={MODES} bind:value={mode} />
-      <ImportPackButton game="quiz" onimported={() => onback()} />
+      {#if mode === 'paste'}<ImportPackButton game="quiz" onimported={() => onback()} />{/if}
     {/if}
     <RemakeSource {source} bind:gone ondetach={() => (source = null)} />
 
@@ -192,20 +188,9 @@
         <p class="faint">Or ask the host for a built-in one: “a Big Board about {topic.trim() || '<topic>'}”. It shows up in the pack list once the site updates.</p>
       </div>
     {:else}
-      <div class="form">
-        <WizardRequest id="quiz-request" bind:value={topic} placeholder={source ? 'Anything else? e.g. only the hardest ones' : "e.g. Taylor Swift's eras for casual fans, from her country days to now"} />
-        {#if !source}<div class="chips" role="group" aria-label="Ideas">
-          {#each TOPICS as t (t)}
-            <button type="button" class="chip" class:on={topic === t} onclick={() => (topic = t)}>{t}</button>
-          {/each}
-        </div>{/if}
-        {#if !source}<PackNameField name={wizName} ahead />{/if}
-        {@render size()}
-        <WizardEffort />
-        <PreRunPrivate checked={isPrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => (isPrivate = on)} />
-        <p class="faint small">Fizzwick writes {cats * len} clues, easiest row first. You fix anything in the editor before saving.</p>
-        <Button size="lg" onclick={ask} disabled={!request.trim()} tip="Fizzwick writes it; you can change anything before saving">✨ Make pack</Button>
-      </div>
+      <WizardForm id="quiz-request" bind:value={topic} placeholder={source ? 'Anything else? e.g. only the hardest ones' : "e.g. Taylor Swift's eras for casual fans, from her country days to now"} ideas={TOPICS} {source}
+        name={wizName} {isPrivate} onprivate={(on) => (isPrivate = on)} options={size} set={[`${cats} × ${len} board`]}
+        note={`Fizzwick writes ${cats * len} clues, easiest row first. You fix anything in the editor before saving.`} cta="✨ Make pack" ready={!!request.trim()} onrun={ask} />
     {/if}
   {/if}
 
@@ -229,9 +214,6 @@
   .field { display: flex; flex-direction: column; gap: var(--s-1); font-weight: 600; color: var(--text-dim); }
   .field input { color: var(--text); }
   .steppers { display: flex; flex-direction: column; gap: var(--s-2); }
-  .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-  .chip { min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong); background: var(--surface); font-weight: 600; }
-  .chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
   .nokey { display: flex; flex-direction: column; gap: var(--s-2); color: var(--text-dim); }
   .nokey p { margin: 0; }
   .leftover {
@@ -240,9 +222,6 @@
   }
   .leftover p { margin: 0; }
   .live { display: flex; flex-direction: column; gap: var(--s-3); }
-  .count { margin: 0; color: var(--text-dim); display: flex; align-items: center; gap: var(--s-2); }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.3; transform: scale(0.7); } }
   .error { display: flex; flex-direction: column; gap: var(--s-2); align-items: flex-start; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: color-mix(in srgb, var(--c-bad) 16%, var(--surface)); }
   .error p { margin: 0; }
   .error :global(.magic) { align-self: stretch; }

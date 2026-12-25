@@ -12,6 +12,8 @@
 
   /** Only the latest change shows in full; older ones fold away so Save stays on screen. */
   const SHOWN = 1;
+  /** Changes people ask for most, one tap each (Undo is beside the box after). */
+  const QUICK = ['Funnier', 'Easier', 'Harder', 'More surprising', 'Shorter'];
   const older = $derived(changes.thread.slice(0, -SHOWN));
   const recent = $derived(changes.thread.slice(-SHOWN));
 </script>
@@ -36,8 +38,13 @@
     {/if}
     {#if changes.error}<p class="error" role="alert">{changes.error}</p>{/if}
     {#if !changes.writing}
-    <label class="lbl" for="wizard-change">Ask for changes</label>
+    <label class="lbl" for="wizard-change">Want it different?</label>
     <textarea id="wizard-change" bind:value={changes.draft} rows="1" maxlength={CHANGE_MAX} placeholder="e.g. only the ones from France" enterkeyhint="enter" autocomplete="off" autocapitalize="sentences"></textarea>
+    {#if !changes.draft.trim()}
+      <div class="quick" role="group" aria-label="Quick changes">
+        {#each QUICK as q (q)}<button type="button" onclick={() => changes.ask(q)} data-tip="Fizzwick writes the list again: {q.toLowerCase()}. You can undo it">{q}</button>{/each}
+      </div>
+    {/if}
     <div class="row">
       <Button variant="secondary" size="sm" onclick={() => changes.ask(changes.draft)} disabled={!changes.draft.trim() || changes.writing} tip="Fizzwick writes the whole list again with your change; you can undo it">Change</Button>
       {#if changes.canUndo}<Button variant="ghost" size="sm" onclick={() => changes.undo()} tip="Brings back the list as it was before the last change">Undo</Button>{/if}
@@ -57,5 +64,8 @@
   .error { margin: 0; color: var(--c-bad); font-weight: 600; font-size: 0.9rem; }
   .lbl { font-weight: 600; color: var(--text-dim); }
   textarea { min-height: max(var(--tap-min), calc(1lh + 2 * var(--s-3))); /* Compact spacing never takes it under a tappable height */ max-height: calc(4lh + 2 * var(--s-3)); field-sizing: content; overflow-y: auto; resize: none; line-height: 1.35; }
+  .quick { display: flex; gap: var(--s-2); overflow-x: auto; scrollbar-width: none; }
+  .quick button { flex: none; min-height: 44px; padding: 0 var(--s-3); border: 1.5px solid var(--line-strong); border-radius: var(--r-pill); background: transparent; color: var(--text-dim); font-weight: 600; font-size: 0.92rem; }
+  .quick button:active { background: var(--surface-hi); }
   .row { display: flex; gap: var(--s-2); }
 </style>

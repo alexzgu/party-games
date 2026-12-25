@@ -149,9 +149,6 @@
         {#if !keyed}<MagicWords intro={WANTS} />{:else if !streaming}<Button size="sm" variant="secondary" onclick={() => run()}>Try again</Button>{/if}
       </div>
     {/if}
-    {#if streaming && items.length === 0}
-      <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring more {noun}…</p>
-    {/if}
     {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
     <Triage {items} {keyOf} {streaming} {cut} cap={range ? capOf(count) : null} wizard onsave={(kept: T[]) => { unsaved = onadd(kept, share) || ''; }} oncancel={cancel} onmore={range && keyed ? run : undefined} {item} />
   {/if}
@@ -166,7 +163,4 @@
     border-radius: var(--r-md); background: color-mix(in srgb, var(--c-bad) 16%, var(--surface));
   }
   .error p { margin: 0; }
-  .waiting { display: flex; align-items: center; gap: var(--s-2); color: var(--text-dim); margin: 0; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.3; transform: scale(0.7); } }
 </style>

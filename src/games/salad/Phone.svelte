@@ -3,11 +3,9 @@
   import { onMount } from 'svelte';
   import Avatar from '../../components/room/Avatar.svelte';
   import Button from '../../components/Button.svelte';
-  import ConnectionLink from '../../components/room/ConnectionLink.svelte';
   import HostTools from '../../components/room/HostTools.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import Popup from '../../components/Popup.svelte';
-  import Screen from '../../components/Screen.svelte';
   import Timer from '../../components/room/Timer.svelte';
   import { route, back } from '../../lib/router.svelte';
   import { cleanCode, newPid } from '../../lib/room/code';
@@ -17,7 +15,8 @@
   import { awayWords } from './view';
   import type { Command, ToHost } from './protocol';
   import Rules from './Rules.svelte';
-  import Join from './Join.svelte';
+  import JoinRoom from '../../components/room/JoinRoom.svelte';
+  import { NAME_MAX } from './protocol';
   import PhoneGuess from './PhoneGuess.svelte';
   import PhoneCompose from './PhoneCompose.svelte';
   import PhonePick from './PhonePick.svelte';
@@ -56,29 +55,16 @@
     if (awake) return holdAwake();
   });
   const send = (m: ToHost) => { if (!fixed) phone.send(m); };
-  const join = (code: string, name: string) => { if (!fixed) phone.join(code, name); };
   const leave = () => { if (!fixed) phone.leave(); };
 
-  function reconnect() {
-    if (!fixed && phone.me?.code) phone.join(phone.me.code, phone.me.name);
-  }
 </script>
 
 {#if !fixed}<SeatWait link={phone} />{/if}
 
-{#if link === 'idle' || link === 'stopped'}
+{#if link === 'idle' || link === 'stopped' || !view}
   {#key routeCode}
-    <Join initialCode={routeCode || (fixed ? 'BCDF' : phone.me?.code ?? '')}
-      initialName={fixed ? '' : phone.me?.name ?? ''} stopped={fixed || differentRoom ? '' : phone.stopped}
-      onjoin={join} onleave={leave} />
+    <JoinRoom game="salad" {phone} nameMax={NAME_MAX} rules={Rules} code={routeCode || (fixed ? 'BCDF' : phone.me?.code ?? '')} fixed={!!fixed} apart={differentRoom} allowSpectate />
   {/key}
-{:else if !view}
-  <Screen title="Joining {phone.me?.code ?? ''}" onback={() => { leave(); back('/salad'); }} backLabel="Cancel">
-    <p role="status">Finding the host screen…</p>
-    {#if phone.trouble}<p role="alert">{phone.trouble}</p>{/if}
-    <Button variant="secondary" onclick={leave}>Cancel</Button>
-    <ConnectionLink onchange={reconnect} />
-  </Screen>
 {:else}
   <div class="phone">
     <header class="bar">

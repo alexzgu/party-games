@@ -18,6 +18,27 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-25-6',
+    title: 'Less typing, more playing',
+    lines: [
+      ['👥', '“How many?” Tap 6, see only games for 6.'],
+      ['✍️', 'Type your friends’ names once. Four games share the list.'],
+      ['📱', 'Scan, tap Join, done. Joining is quicker.'],
+      ['🧙', 'Fizzwick talks now. Tap an idea and let him cook.'],
+      ['🏆', 'Bigger sounds, squishier buttons, a proper trophy.'],
+    ],
+    play: ['quick', 'snark', 'rather'],
+    nerdy: [
+      '“How many?” is on the main menu and the Games page. It also narrows the random game, and resets when you close the app.',
+      `${g('gibberish')}, ${g('quick')}, ${g('odd')} and ${g('copycat')} share one list of players. Someone went home? Take them off; one tap brings them back.`,
+      'Every game on your own phones has the same Join screen, and it remembers the name you typed last.',
+      'If your phone locked or lost the Wi-Fi for a moment, it gets back into the game sooner.',
+      'Making a pack: the options fold into one line, and you can ask for funnier, easier or harder with a tap.',
+      'On the shared screen, each answer or vote plays a note, higher every time, and the last five seconds tick.',
+      'Final scores come in from last place up.',
+    ],
+  },
+  {
     id: '2026-12-25-5',
     title: 'Paddles and patience',
     lines: [

@@ -4,7 +4,8 @@
   import { onMount } from 'svelte';
   import { route, go, back } from '../../lib/router.svelte';
   import { holdAwake } from '../../lib/wakelock';
-  import { sfx } from '../../lib/sound';
+  import { hostCues } from '../../lib/room/hostCues.svelte';
+  import type { StepKind } from '../../lib/room/hostCues';
   import HowTo from '../../components/HowTo.svelte';
   import Popup from '../../components/Popup.svelte';
   import Button from '../../components/Button.svelte';
@@ -24,9 +25,10 @@
   import HostOver from './HostOver.svelte';
   import { host } from './host.svelte';
   import { brokerSetting } from '../../lib/room/broker';
-  import { timeLeft, timerLength, type Game } from './logic';
+  import { currentItem, timeLeft, timerLength, type Game } from './logic';
+  import { voters, writers } from './view';
   import { anyScored } from './record';
-  import { joinLink, roundName, secs } from './look';
+  import { joinLink, roundName } from './look';
   import { demoHost } from './demo';
 
   const demo = route.params.get('demo') ?? '';
@@ -48,29 +50,15 @@
     return holdAwake();
   });
 
-
-  // Cues for the room: a chime when writing starts, a pop for each vote, a fanfare at the end,
-  // ticks in the last five seconds of writing and voting.
-  let lastStep = '';
-  $effect(() => {
-    if (!game || fixed) return;
-    const key = `${game.round}:${game.phase}:${game.at}`;
-    if (key === lastStep) return;
-    const first = lastStep === '';
-    lastStep = key;
-    if (first) return;
-    if (game.phase === 'write') sfx.go();
-    else if (game.phase === 'vote') sfx.count();
-    else if (game.phase === 'reveal') sfx.reveal();
-    else if (game.phase === 'over') sfx.win();
+  // Cues for the room (lib/room/hostCues.ts): each step, each player done or voted, the last seconds.
+  const KIND: Partial<Record<string, StepKind>> = { write: 'work', vote: 'vote', reveal: 'reveal', over: 'over' };
+  const got = $derived.by(() => {
+    if (!game) return 0;
+    const item = currentItem(game);
+    return (game.phase === 'write' ? writers(game) : item ? voters(game, item) : []).filter((p) => p.done).length;
   });
-  let lastTick: number | null = null;
-  $effect(() => {
-    const s = secs(left);
-    if (!game || fixed || (game.phase !== 'write' && game.phase !== 'vote') || s === lastTick) return;
-    lastTick = s;
-    if (s !== null && s > 0 && s <= 5 && game.paused === null) sfx.tick();
-  });
+  hostCues(() => (!game || fixed ? null
+    : { step: `${game.round}:${game.phase}:${game.at}`, kind: KIND[game.phase] ?? 'quiet', got, left, paused: game.paused !== null }));
 
   function skip() { if (!fixed) host.skip(); }
 

@@ -1,13 +1,10 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
-  import CapCount from '../../components/CapCount.svelte';
   import { amountFor, capRule, changeFloor, type Cap, makeLabel } from '../../lib/cap';
   import Triage from '../../components/Triage.svelte';
-  import WizardEffort from '../../components/WizardEffort.svelte';
-  import PreRunPrivate from '../../components/PreRunPrivate.svelte';
+  import WizardForm from '../../components/WizardForm.svelte';
   import MagicWords from '../../components/MagicWords.svelte';
-  import WizardRequest from '../../components/WizardRequest.svelte';
   import PackNameField from '../../components/PackNameField.svelte';
   import WizardChanges from '../../components/WizardChanges.svelte';
   import { WizardChanges as Changes } from '../../lib/wizardChanges.svelte';
@@ -121,20 +118,9 @@
 {#if !reviewing && !hasKey()}
   <MagicWords intro={WANTS} />
 {:else if !reviewing}
-  <form class="stack" onsubmit={(e) => { e.preventDefault(); void run(); }}>
-    <WizardRequest id="taboo-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. summer camp memories: activities, camp food, counselors, nothing too niche'} />
-    {#if !source}<div class="chips" role="group" aria-label="Ideas">
-      {#each THEME_CHIPS as t (t)}
-        <button type="button" class="chip" class:on={theme === t} onclick={() => (theme = t)}>{t}</button>
-      {/each}
-    </div>{/if}
-    <PackNameField {name} ahead />
-    <CapCount bind:value={count} range={MAKE_RANGE} noun="cards" />
-    <WizardEffort />
-    <PreRunPrivate checked={prePrivate || source?.pack.private === true} locked={source?.pack.private === true} onchange={(on) => { prePrivate = on; share.isPrivate = on; }} />
-    <p class="faint small">Each card comes with its five banned words. You keep the good ones.</p>
-    <Button type="submit" size="lg" disabled={!ask.trim()} tip="Fizzwick writes them; you choose which to keep">{makeLabel(count, 'cards')}</Button>
-  </form>
+  <WizardForm id="taboo-request" bind:value={theme} placeholder={source ? 'Anything else? e.g. only the hardest ones' : 'e.g. summer camp memories: activities, camp food, counselors, nothing too niche'} ideas={THEME_CHIPS} {source} bind:count range={MAKE_RANGE} noun="cards"
+    name={name} isPrivate={prePrivate} onprivate={(on) => { prePrivate = on; share.isPrivate = on; }}
+    note="Each card comes with its five banned words. You keep the good ones." cta={makeLabel(count, 'cards')} ready={!!ask.trim()} onrun={() => void run()} />
 {:else}
   <PackNameField {name} bind:this={nameField} />
   {#if error}
@@ -144,9 +130,6 @@
     </div>
   {/if}
   {#if unsaved}<div class="error" role="alert"><p>{unsaved}</p></div>{/if}
-  {#if items.length === 0 && streaming}
-    <p class="waiting"><span class="dot" aria-hidden="true"></span> Fizzwick is conjuring your cards…</p>
-  {/if}
   <Triage {items} keyOf={cardId} bind:dropped cut={changes.cut} fix={hasKey() ? fix : null} cap={capRule(count)} streaming={changes.writing} stopPutsBack={changes.busy} wizard {share} saveName={name.saved()} onrename={() => nameField?.focus()} onsave={(kept) => { unsaved = onsave(name.saved(), theme, kept, share) || ''; }} oncancel={cancel} onmore={hasKey() ? run : undefined}>
     {#snippet item(c: TabooCard)}<span class="txt"><span class="w">{c.word}</span><span class="b">{c.banned.join(' · ')}</span></span>{/snippet}
     {#snippet below()}<WizardChanges {changes} />{/snippet}
@@ -154,14 +137,7 @@
 {/if}
 
 <style>
-  .small { font-size: 0.9rem; }
-  .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-  .chip { min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong); background: var(--surface); font-weight: 600; }
-  .chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
   .error { display: flex; flex-direction: column; gap: var(--s-2); align-items: flex-start; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: color-mix(in srgb, var(--c-bad) 16%, var(--surface)); }
-  .waiting { display: flex; align-items: center; gap: var(--s-2); color: var(--text-dim); }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.3; transform: scale(0.7); } }
   .txt { display: flex; flex-direction: column; gap: 2px; text-align: left; }
   .w { font-weight: 800; font-family: var(--font-display); }
   .b { font-size: 0.85rem; color: var(--text-faint); }

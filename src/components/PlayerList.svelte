@@ -5,6 +5,7 @@
   import FacePicker from './FacePicker.svelte';
   import { autoFace } from '../lib/faces';
   import { faceOf, pickedFace, setFace } from '../lib/faces.svelte';
+  import { forgetAway, friendsMissing } from '../lib/friends.svelte';
   import ScrollWindow from './ScrollWindow.svelte';
 
   // The player list on a game's setup screen (Big Board: its teams, `noun` "team"). Add makes a
@@ -17,7 +18,7 @@
   type Check = (raw: string, existing: string[]) => { name: string; error: string };
   let {
     names = $bindable(), seats = $bindable([]), min, max, check, avatar,
-    noun = 'player', nouns = 'players', newName = nextPlayerName, tally = String, keep = 0, full, note, faces = false, room,
+    noun = 'player', nouns = 'players', newName = nextPlayerName, tally = String, keep = 0, full, note, faces = false, friends = false, room,
   }: {
     names: string[]; seats?: number[]; min: number; max: number; check: Check; avatar: Snippet<[string, number]>;
     /** What a tile is, one and many: "Add team", "10 teams is the most", the heading "Teams". */
@@ -32,6 +33,8 @@
     full?: string;
     /** The avatar is the player's emoji: tapping it changes it. */
     faces?: boolean;
+    /** The list every pass-the-phone game shares: friends not in this game are offered under Add (lib/friends.ts). */
+    friends?: boolean;
     /** What the rest of the page needs, in px, when it is not a page with a pack list (ScrollWindow). */
     room?: number;
     /** Shown under the head. */
@@ -45,9 +48,11 @@
   /** Whose emoji is being picked. */
   let facing = $state('');
 
-  function add() {
+  const others = $derived(friends && names.length < max ? friendsMissing(names) : []);
+
+  function add(name = newName(names)) {
     editing = -1;
-    names = [...names, newName(names)];
+    names = [...names, name];
     seats = [...seats, -1];
     error = '';
     sfx.tap();
@@ -135,9 +140,17 @@
     </ul>
     </ScrollWindow>
   {/if}
-  <button class="add" onclick={add} disabled={names.length >= max} data-tip={names.length >= max ? undefined : `Adds another ${noun}; click the name to change it`}>
+  <button class="add" onclick={() => add()} disabled={names.length >= max} data-tip={names.length >= max ? undefined : `Adds another ${noun}; click the name to change it`}>
     {names.length >= max ? (full ?? `Max ${max}`) : `Add ${noun}`}
   </button>
+  {#if others.length}
+    <div class="others" role="group" aria-label="Friends not in this game">
+      {#each others as name (name)}
+        <button onclick={() => add(name)} aria-label="Add {name}"><span aria-hidden="true">{faces ? faceOf(name) : '+'}</span> {name}</button>
+      {/each}
+      <button class="forget" onclick={forgetAway} data-tip="Clears the names not on the list">Forget these</button>
+    </div>
+  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
 {#if facing}
@@ -172,5 +185,11 @@
   .x:active { background: var(--surface-hi); }
   .add { min-height: var(--tap-md); border-radius: var(--r-md); border: 0; background: var(--accent); color: var(--on-accent); font-weight: 800; font-family: var(--font-display); font-size: 1.05rem; }
   .add:disabled { background: var(--surface); color: var(--text-faint); }
+  /* One row that scrolls sideways: it never takes room from the packs under it. */
+  .others { display: flex; gap: var(--s-2); overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--s-1)); padding-inline: var(--s-1); }
+  .others button { flex: none; min-height: var(--tap-min); padding: 0 var(--s-3); border: 1.5px dashed var(--line-strong); border-radius: var(--r-pill);
+    background: transparent; color: var(--text-dim); font-weight: 700; font-size: 0.95rem; }
+  .others button:active { background: var(--surface-hi); }
+  .others .forget { border-color: transparent; color: var(--text-faint); font-weight: 600; font-size: 0.85rem; text-decoration: underline; text-underline-offset: 2px; }
   .error { color: var(--c-pass); font-size: 0.95rem; }
 </style>

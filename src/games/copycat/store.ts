@@ -1,21 +1,10 @@
 // What Copycat remembers on this phone (localStorage via lib/storage).
 import { load, remove, save } from '../../lib/storage';
-import { LIVES, MAX_PLAYERS, valid, type Game } from './logic';
+import { LIVES, valid, type Game } from './logic';
 
-const PLAYERS = 'copycat:players', SETUP = 'copycat:setup', BEST = 'copycat:best', GAME = 'copycat:game';
-/** The same friends as in the other pass-round games, for a first game here. */
-const OTHERS = ['quick:players', 'gibberish:players'];
+const SETUP = 'copycat:setup', BEST = 'copycat:best', GAME = 'copycat:game';
 
 export interface Setup { solo: boolean; lives: number; remind: boolean }
-
-const names = (x: unknown): string[] =>
-  Array.isArray(x) ? [...new Set(x.filter((n): n is string => typeof n === 'string' && n.trim() !== ''))].slice(0, MAX_PLAYERS) : [];
-
-export const loadPlayers = (): string[] => {
-  for (const key of [PLAYERS, ...OTHERS]) { const list = names(load<unknown>(key, null)); if (list.length) return list; }
-  return [];
-};
-export const savePlayers = (list: string[]): void => save(PLAYERS, list);
 
 export function loadSetup(): Setup {
   const s = load<Partial<Setup> | null>(SETUP, null);

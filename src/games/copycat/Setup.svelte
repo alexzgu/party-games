@@ -9,16 +9,19 @@
   import Avatar from '../quick/Avatar.svelte';
   import Rules from './Rules.svelte';
   import { checkName, LIVES, MAX_PLAYERS, MIN_PLAYERS, type Game } from './logic';
-  import { loadBest, loadPlayers, loadSetup, savePlayers, saveSetup, type Setup } from './store';
+  import { loadBest, loadSetup, saveSetup, type Setup } from './store';
+  import { friendsFollow, friendsNow } from '../../lib/friends.svelte';
 
   let { saved, onresume, onstart, onhome }: { /** The game going on. */ saved: Game | null; onresume: () => void; onstart: (names: string[], setup: Setup) => void; onhome: () => void } = $props();
 
   const setup = $state(loadSetup());
-  let names = $state(loadPlayers());
+  let names = $state(friendsNow());
   const best = loadBest();
   const short = $derived(!setup.solo && names.length < MIN_PLAYERS);
 
-  $effect(() => savePlayers($state.snapshot(names)));
+  // svelte-ignore state_referenced_locally
+  const follow = friendsFollow(names);
+  $effect(() => follow($state.snapshot(names)));
   $effect(() => saveSetup($state.snapshot(setup)));
 </script>
 
@@ -29,7 +32,7 @@
     {#if setup.solo}
       <p class="solo">The phone plays a pattern, you tap it back. It gets one longer every time.{#if best}<br /><b>Your best: {best}</b>{/if}</p>
     {:else}
-      <PlayerList faces room={440} bind:names min={MIN_PLAYERS} max={MAX_PLAYERS} check={checkName}>
+      <PlayerList faces friends room={440} bind:names min={MIN_PLAYERS} max={MAX_PLAYERS} check={checkName}>
         {#snippet avatar(name, i)}<Avatar {name} index={i} size={32} />{/snippet}
       </PlayerList>
       <div class="row">

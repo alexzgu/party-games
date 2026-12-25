@@ -33,11 +33,11 @@
   {#if v.phase !== 'lobby'}<p>Waiting for fighters</p>{/if}
   <ul class="players">
     {#each v.players as p, i (p.pid)}
-      <li>
+      <li class:arrives={v.phase !== 'lobby' && v.progress?.includes(p.pid)}>
         <Avatar name={p.name} color={i} size={36} dim={online ? !online.has(p.pid) : false} />
         <strong>{p.name}<DeviceIcon pid={p.pid} /></strong>
         {#if watching(p.pid)}<span>{v.round < 2 ? 'Draws next round' : 'Votes this round'}</span>
-        {:else if v.progress?.includes(p.pid)}<span>Ready</span>
+        {:else if v.progress?.includes(p.pid)}<span>✓ Ready</span>
         {:else if online && !online.has(p.pid)}<span>Away</span>{/if}
         {#if onkick}<button class="remove" aria-label="Remove {p.name}" onclick={() => onkick?.(p.pid)}>✕</button>{/if}
       </li>
@@ -84,9 +84,9 @@
     <Confetti colors={['var(--accent)', 'var(--c-good)', 'var(--c-pass)']} />
     <h3 class="winner">{v.players.filter((p) => p.score === v.players[0]?.score).map((p) => p.name).join(' & ')} win{v.players.filter((p) => p.score === v.players[0]?.score).length === 1 ? 's' : ''}</h3>
   {/if}
-  <ol class="players scores">
-    {#each v.players as p (p.pid)}
-      <li><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score.toLocaleString()}</b></li>
+  <ol class="climb players scores">
+    {#each v.players as p, i (p.pid)}
+      <li style:--n={v.players.length - 1 - i}><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score.toLocaleString()}</b></li>
     {/each}
   </ol>
   {#if v.results?.some((r) => r.winner !== null)}
