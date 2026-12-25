@@ -50,8 +50,17 @@ export function loadMe(game: string): Me | null {
   return m && typeof m.pid === 'string' && typeof m.name === 'string' && typeof m.code === 'string' ? (m as Me) : null;
 }
 
-export class PhoneLink<Out extends { t: string }, V extends BaseView> {
+/** What a phone has just played, picked, voted or drawn: the phase (the view's `at`) it was in, and anything the game shows of it. */
+export interface Sent { at: number }
+
+export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends Sent = Sent> {
   view = $state.raw<V | null>(null);
+  /**
+   * This seat's last action, shown at once and not sent twice while the host answers. Phase counters
+   * start again in every room, so it goes with the seat: left, removed, room closed, seat moved or
+   * another room joined. A dropped link that reconnects keeps it.
+   */
+  sent = $state.raw<S | null>(null);
   /** When the view arrived (ms), for counting its timer down. */
   viewAt = $state(0);
   link = $state<Link>('idle');
@@ -169,6 +178,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView> {
     this.trouble = '';
     this.sign = null;
     this.ticket = '';
+    this.sent = null;
     this.link = 'stopped';
     if (this.retry) clearTimeout(this.retry);
     if (this.watchdog) clearInterval(this.watchdog);

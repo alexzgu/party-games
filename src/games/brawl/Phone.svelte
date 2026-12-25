@@ -14,6 +14,7 @@
   import { artIds } from './view';
   import { phaseLabel } from './labels';
   import type { Action } from './protocol';
+  import type { Sent } from '../../lib/room/phone-link.svelte';
   import PhoneDraw from './PhoneDraw.svelte';
   import Stage from './Stage.svelte';
   import Join from './Join.svelte';
@@ -26,7 +27,10 @@
   let now = $state(Date.now());
   const remaining = $derived(fixed ? v?.left ?? null : phone.left(now));
   let leaving = $state(false);
-  let sent = $state<number | null>(null);
+  /** A demo's own taps (it has no room); a real phone's live on its link, which drops them with the seat. */
+  let demoSent = $state<Sent | null>(null);
+  /** The phase (`at`) this phone has just drawn, voted or tagged in. */
+  const sent = $derived(fixed ? demoSent : phone.sent);
   const me = $derived(fixed ? v?.players[0] : v?.players.find((p) => p.pid === phone.me?.pid));
   const roomCode = $derived(fixed ? 'BRWK' : phone.me?.code ?? '');
   const isLeader = $derived(!fixed && !!me && !v?.spectator && me.pid === v?.hostPid);
@@ -64,9 +68,12 @@
   });
 
   function send(m: Action) {
-    if (sent === m.at || v?.paused || v?.spectator) return;
-    sent = m.at;
-    if (!fixed) phone.send(m);
+    if (sent?.at === m.at || v?.paused || v?.spectator) return;
+    if (fixed) demoSent = { at: m.at };
+    else {
+      phone.sent = { at: m.at };
+      phone.send(m);
+    }
   }
 </script>
 
@@ -133,7 +140,7 @@
         {/key}
       {:else}
         {@const at = v.at}
-        <Stage v={sent === at ? { ...v, vote: false, options: undefined } : v} {art}
+        <Stage v={sent?.at === at ? { ...v, vote: false, options: undefined } : v} {art}
           onvote={(side) => send({ t: 'vote', at, side })}
           ontag={(id) => send({ t: 'tag', at, id })} />
       {/if}

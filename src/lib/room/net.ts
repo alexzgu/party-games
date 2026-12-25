@@ -2,6 +2,7 @@
 // phones to the host; game messages go phone ↔ host directly over WebRTC.
 import Peer, { type PeerJSOption } from 'peerjs';
 import type { Broker } from './broker';
+import { SITE } from '../../site.config';
 
 export const BROKER_TROUBLE = "Can't reach the online service that links phones to the host. Check the internet, or see Trouble connecting.";
 
@@ -10,7 +11,7 @@ export const PING_MS = 2500;
 export const LINK_TIMEOUT = 9000;
 
 export function makePeer(id: string | null, broker: Broker | null): Peer {
-  const opts: PeerJSOption = { debug: 1, ...(broker ?? {}) };
+  const opts: PeerJSOption = { debug: 1, config: { iceServers: SITE.iceServers }, ...(broker ?? {}) };
   return id ? new Peer(id, opts) : new Peer(opts);
 }
 

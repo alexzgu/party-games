@@ -2,8 +2,10 @@
 // checks them and hands back a session token, which then stands in for an API key. The server
 // keeps its own Anthropic key; the phone never sees it, and the words never go in a URL.
 
-/** The wizard server's address (its workers.dev URL, no trailing slash). Empty hides the magic words everywhere. */
-export const WIZARD_SERVER = 'https://jerkbox-wizard.jerkbox.workers.dev';
+import { SITE } from '../site.config';
+
+/** The wizard server's address, set in site.config.ts. Empty hides the magic words and Community everywhere. */
+export const WIZARD_SERVER = SITE.wizardServer;
 
 export type Redeemed =
   | { ok: true; token: string }

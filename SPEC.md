@@ -408,7 +408,7 @@ Three routes, in the order the owner chose to rely on them:
    An unexpected server error (a JSON 500 with the usual CORS headers and `x-wizard-reason:
    server`, no details; when saying the words, any 5xx) says "Fizzwick's tower is having
    trouble. Try again in a little while." and keeps the pass.
-   `WIZARD_SERVER` in `src/lib/wizardServer.ts` holds the server's address; empty hides the
+   `src/site.config.ts` holds the server's address (`WIZARD_SERVER`); empty hides the
    magic words everywhere (the box then says "Ask the host." and only takes the host's key).
    Something that looks like a key or invite link but is not a whole one is turned down on the
    phone ("That looks like a key but isn't a whole one.") and never sent to the server; an
@@ -1370,7 +1370,10 @@ prompts, answers and scores; 3–8 players join from their phones at the same si
 watch without writing or voting. The phone leader can start play and skip an eligible phase.
 
 - **Networking**: no server of ours. Phones and the host talk directly over WebRTC data
-  channels (PeerJS, JSON messages); PeerJS's free public broker only introduces them. The host
+  channels (PeerJS, JSON messages); PeerJS's free public broker only introduces them. The usual
+  broker, the STUN/TURN list and the wizard server's address are set in `src/site.config.ts`
+  (`VITE_ROOM_SERVER`, `VITE_ICE_SERVERS`, `VITE_WIZARD_SERVER` at build time). There is no relay
+  (TURN) by default, so two devices whose networks allow no direct path cannot connect. The host
   registers as `jerkbox-snark-<CODE>` (4 consonants, no vowels or L). `?peer=host:port` (or
   `wss://host:port/path`) on any Snark Tank address switches that device to another broker, and
   is remembered. The published site is https, so a backup broker must be reachable over
@@ -1526,7 +1529,10 @@ for the room (see "A game plays only the packs the player ticked"; each game say
 "Leave room" on a phone (any time, after a confirm) tells the host (`{t: 'leave'}`) before the
 link closes: the player is out like a removed one (no more turns or prompts, nobody waits for
 them) but may rejoin with the same code and keeps their score; a removed player may not, not even
-after Play again. A
+after Play again. What a phone has just played, picked, voted or drawn (shown at once and not sent
+twice while the host answers) belongs to its seat in that room: it is gone when the phone stops
+being seated there (left, removed, room closed, seat moved or another room joined), so another room
+reaching the same phase never finds it already done. A
 refusal or the end of the room is shown on the join screen even on a phone that came by QR code.
 The join screen's name box starts with the phone's username, cut to that game's name limit (Snark
 Tank 14, Word Salad 18, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Go Fish, Smarty Pants, Big 2 and Most Likely To 20 characters); after a refused join (a name already taken,

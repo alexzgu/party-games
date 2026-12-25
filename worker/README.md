@@ -278,8 +278,8 @@ No secret ever goes into this repo or to an AI chat. You type them into Cloudfla
    which asks for the value without showing it. The phrase list has several lines, so the
    dashboard is easier for that one.)
 5. **Tell the app where the server is.** Put the address from step 3 (no slash at the end) in
-   `WIZARD_SERVER` in `src/lib/wizardServer.ts`, or tell a chat the address and ask it to do it,
-   then push. The address is not secret. Until it is set, the app asks for no magic words: the box only takes the host's own key.
+   `WIZARD_SERVER` in `src/site.config.ts` (or build with `VITE_WIZARD_SERVER` set), or tell a chat the address and ask it to do it,
+   then push. The address is not secret. While it is empty, the app asks for no magic words: the box only takes the host's own key.
 
 ## Choosing the magic words
 

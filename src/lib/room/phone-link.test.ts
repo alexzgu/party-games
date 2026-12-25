@@ -249,3 +249,57 @@ describe('PhoneLink retry messages', () => {
     expect(phone.trouble).toBe('');
   });
 });
+
+describe('what a phone just sent', () => {
+  type Phone = PhoneLink<{ t: string }, BaseView>;
+  /** The newest dial, opened, once the phone's peer is online. */
+  function dial(): FakeConn {
+    const peer = net.peers.at(-1) as FakePeer;
+    if (!peer.open) { peer.open = true; peer.on_.open?.(); }
+    const conn = peer.dials.at(-1)!;
+    conn.up();
+    return conn;
+  }
+  const seat = (conn: FakeConn) => {
+    conn.say({ t: 'welcome', pid: 'p1' });
+    conn.say({ t: 'view', v: { left: null, paused: false } });
+  };
+  /** A phone seated in room BCDF that has just played in the phase with `at` 7. */
+  function played(): { p: Phone; conn: FakeConn } {
+    const p: Phone = new PhoneLink('hand', { keep: () => true });
+    p.join('BCDF', 'Sam');
+    const conn = dial();
+    seat(conn);
+    p.sent = { at: 7 };
+    return { p, conn };
+  }
+
+  it('stays through new views and a dropped link that reconnects', () => {
+    const { p, conn } = played();
+    conn.say({ t: 'view', v: { left: 1000, paused: false } });
+    expect(p.sent).toEqual({ at: 7 });
+    conn.close();
+    expect(p.link).toBe('lost');
+    vi.advanceTimersByTime(1000);
+    const again = dial();
+    expect(again).not.toBe(conn);
+    seat(again);
+    expect(p.link).toBe('live');
+    expect(p.sent).toEqual({ at: 7 });
+    p.leave();
+  });
+
+  it.each<[string, (p: Phone, conn: FakeConn) => void]>([
+    ['the host closes the room', (_, conn) => conn.say({ t: 'ended' })],
+    ['the host removes the player', (_, conn) => conn.say({ t: 'reject', why: 'Removed by the host.' })],
+    ['the seat moves to another phone', (_, conn) => conn.say({ t: 'replaced', moved: 1 })],
+    ['another tab takes the seat', (_, conn) => conn.say({ t: 'replaced' })],
+    ['the player leaves', (p) => p.leave()],
+    ['the phone joins another room', (p) => p.join('CDFG', 'Sam')],
+  ])('is gone when %s, so a new room reaching the same phase is not blocked', (_, end) => {
+    const { p, conn } = played();
+    end(p, conn);
+    expect(p.sent).toBeNull();
+    p.leave();
+  });
+});

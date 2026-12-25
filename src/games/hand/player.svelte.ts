@@ -17,7 +17,10 @@ function keep(m: ToHost, v: View): boolean {
 class Refusals { count = $state(0); }
 export const refusals = new Refusals();
 
-export const phone = new PhoneLink<ToHost, View>('hand', {
+/** A play, pick or vote this phone just sent, with the answer it played (shown as Played before the host's view has it). */
+export interface Played { at: number; texts?: string[] }
+
+export const phone = new PhoneLink<ToHost, View, Played>('hand', {
   keep,
   other: (m) => { if (m.t === 'refused') refusals.count++; },
 });

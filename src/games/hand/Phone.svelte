@@ -10,7 +10,7 @@
   import { back, route } from '../../lib/router.svelte';
   import { holdAwake } from '../../lib/wakelock';
   import { demo, demoStart } from './demo';
-  import { command, phone, refusals } from './player.svelte';
+  import { command, phone, refusals, type Played } from './player.svelte';
   import { nameIn } from './labels';
   import type { ToHost } from './protocol';
   import Answers from './Answers.svelte';
@@ -31,8 +31,11 @@
   let now = $state(Date.now());
   const remaining = $derived(fixed ? v?.left ?? null : phone.left(now));
   let leaving = $state(false);
+  /** A demo's own taps (it has no room); a real phone's live on its link, which drops them with the seat. */
+  let demoSent = $state<Played | null>(null);
   /** The phase (`at`) this phone has just played, picked or voted in, with what it played: shown at once, before the host answers. */
-  let sent = $state<{ at: number; texts?: string[] } | null>(null);
+  const sent = $derived(fixed ? demoSent : phone.sent);
+  const mark = (s: Played | null) => { if (fixed) demoSent = s; else phone.sent = s; };
   const pid = $derived(fixed ? 'a' : phone.me?.pid ?? '');
   const me = $derived(v?.players.find((p) => p.pid === pid));
   const name = $derived(v ? nameIn(v) : () => '');
@@ -56,7 +59,7 @@
   });
   // A play, pick or vote the host turned down (a stale hand, say): back to choosing.
   $effect(() => {
-    if (refusals.count) untrack(() => { sent = null; });
+    if (refusals.count) untrack(() => mark(null));
   });
   const awake = $derived(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
   $effect(() => {
@@ -67,7 +70,7 @@
     if (!v || v.paused) return;
     if (m.t === 'play' || m.t === 'pick' || m.t === 'vote') {
       if (done) return;
-      sent = { at: m.at, texts };
+      mark({ at: m.at, texts });
     }
     if (!fixed) phone.send(m);
   }

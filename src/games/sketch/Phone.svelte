@@ -14,6 +14,7 @@
   import { artIds } from './view';
   import { phaseLabel, progress } from './labels';
   import type { Action } from './protocol';
+  import type { Sent } from '../../lib/room/phone-link.svelte';
   import PhoneStep from './PhoneStep.svelte';
   import PhoneDrawer from './PhoneDrawer.svelte';
   import PhoneGuess from './PhoneGuess.svelte';
@@ -32,7 +33,11 @@
   let now = $state(Date.now());
   const remaining = $derived(fixed ? v?.left ?? null : phone.left(now));
   let leaving = $state(false);
-  let sent = $state<number | null>(null);
+  /** A demo's own taps (it has no room); a real phone's live on its link, which drops them with the seat. */
+  let demoSent = $state<Sent | null>(null);
+  /** The phase (`at`) this phone has just sent a line, drawing or pick in. */
+  const sent = $derived(fixed ? demoSent : phone.sent);
+  const mark = (s: Sent | null) => { if (fixed) demoSent = s; else phone.sent = s; };
   const me = $derived(fixed ? v?.players[0] : v?.players.find((p) => p.pid === phone.me?.pid));
   const roomCode = $derived(fixed ? 'SKCH' : phone.me?.code ?? '');
   const drawing = $derived(!!v && !!me && v.drawer === me.pid);
@@ -41,7 +46,7 @@
   const watching = $derived(!!v && steps && !!me && !v.order?.includes(me.pid));
   /** The Telephone draw step, or a drawing being drawn or guessed: the screen is meant to fit the
    *  phone, the pad and its buttons on screen and the guesses taking the room left under them. */
-  const fit = $derived(!!v && !watching && ((steps && v.task?.kind === 'draw' && !v.sent && sent !== v.at) || (v.phase === 'guess' && !!v.ink)));
+  const fit = $derived(!!v && !watching && ((steps && v.task?.kind === 'draw' && !v.sent && sent?.at !== v.at) || (v.phase === 'guess' && !!v.ink)));
   /** Even with the pad at its smallest and the guesses at their shortest it does not fit (a short
    *  phone, a phone on its side): the page scrolls as one piece, laid out as it always was. */
   let cramped = $state(false);
@@ -106,13 +111,13 @@
   let wasPaused = false;
   $effect(() => {
     if (!v) return;
-    if (wasPaused && !v.paused && sent === v.at && ((v.task && !v.sent) || v.offer)) sent = null;
+    if (wasPaused && !v.paused && sent?.at === v.at && ((v.task && !v.sent) || v.offer)) mark(null);
     wasPaused = v.paused;
   });
 
   function send(m: Action) {
-    if (sent === m.at || v?.paused) return;
-    sent = m.at;
+    if (sent?.at === m.at || v?.paused) return;
+    mark({ at: m.at });
     if (!fixed) phone.send(m);
   }
   function guess(text: string) {
@@ -170,7 +175,7 @@
         <p class="muted">{v.mode === 'telephone' ? 'Telephone' : 'Draw & guess'}. The game starts from the host screen. Keep this screen open.</p>
       {:else if watching}
         <p class="muted">You joined after the game started. Watch the album at the end; you’ll play the next game.</p>
-      {:else if steps && v.task && !v.sent && sent !== v.at}
+      {:else if steps && v.task && !v.sent && sent?.at !== v.at}
         {@const at = v.at}
         {#key v.task.id}
           <PhoneStep {v} {art} expired={remaining === 0} demo={!!fixed}
@@ -183,7 +188,7 @@
         <Album album={v.album} {art} />
         <p class="muted">The host turns the pages.</p>
       {:else if v.phase === 'pick'}
-        {#if drawing && v.offer && sent !== v.at}
+        {#if drawing && v.offer && sent?.at !== v.at}
           {@const at = v.at}
           <div class="offer">
             {#each v.offer as word, i (word)}

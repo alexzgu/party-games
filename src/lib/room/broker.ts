@@ -1,11 +1,12 @@
-// Which matchmaking service ("broker") phones use to find the host. Default: PeerJS's free
-// cloud broker. A `?peer=host:port` in the address (or `wss://host:port/path`) switches this
+// Which matchmaking service ("broker") phones use to find the host. Default: this site's own
+// (site.config.ts), else PeerJS's free cloud broker. A `?peer=host:port` in the address (or `wss://host:port/path`) switches this
 // device to another one; `?peer=cloud` switches back. The choice is remembered on the device and
 // carried in the join link and QR code. An https page (the published site) can only reach a
 // broker over wss://, so there it always connects securely, e.g. to a laptop's `npx peer --port
 // 9000` behind a quick tunnel (`cloudflared tunnel --url http://localhost:9000`, then
 // `?peer=<name>.trycloudflare.com:443`). Plain ws:// is for an http page only (local dev).
 import { load, remove, save } from '../storage';
+import { SITE } from '../../site.config';
 
 export interface Broker { host: string; port: number; path: string; secure: boolean }
 
@@ -29,13 +30,16 @@ export function parseBroker(raw: string, pageIsHttps = httpsPage()): Broker | nu
   return { host: m[2], port, path: m[4] || '/', secure };
 }
 
-/** The broker this device uses: null means PeerJS's cloud broker. */
+/** The backup broker chosen on this device, if any. */
+const chosen = (): Broker | null => parseBroker(load<string>(KEY, ''));
+
+/** The broker this device uses: its own choice, else the site's; null means PeerJS's cloud broker. */
 export function currentBroker(): Broker | null {
-  return parseBroker(load<string>(KEY, ''));
+  return chosen() ?? parseBroker(SITE.roomServer);
 }
 
-/** The raw setting, for links and the connection popup ('' for the cloud). */
-export const brokerSetting = (): string => (currentBroker() ? load<string>(KEY, '') : '');
+/** The device's own choice as typed, for links and the connection popup ('' for the site's usual one). */
+export const brokerSetting = (): string => (chosen() ? load<string>(KEY, '') : '');
 
 /** Saves a setting typed by hand or found in the address. Returns false when it is not valid. */
 export function setBroker(raw: string): boolean {

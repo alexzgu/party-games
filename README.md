@@ -39,4 +39,16 @@ Built-in packs live in `src/content/`. Use `npm run list -- forehead` to inspect
 
 [GitHub Pages deployment](.github/workflows/deploy.yml) checks and publishes the frontend on pushes to main. The owner deploys the [Cloudflare Worker](worker/README.md) separately. The [daily backup](.github/workflows/library-backup.yml) covers the public library. Local history, saved rooms and private packs stay on the device.
 
+## Host your own copy
+
+`npm run build` makes a static site in `dist/` that any web host can serve. These optional variables point it at your own services. They are visible in the built app, so never put a secret in them.
+
+| Variable | What it sets |
+| --- | --- |
+| `VITE_WIZARD_SERVER` | Your [Cloudflare Worker](worker/README.md)'s address. Leave it empty (`VITE_WIZARD_SERVER=`) to turn magic words and Community off. Players can still use their own AI key. |
+| `VITE_ROOM_SERVER` | Your own [PeerServer](https://github.com/peers/peerjs-server), such as `wss://rooms.example.com:443/`. The default is PeerJS's free cloud. |
+| `VITE_ICE_SERVERS` | A JSON list of STUN and TURN servers. The default is public STUN with no relay. |
+
+Unset, a copy uses this project's Worker, which refuses other sites until their address is in its `ALLOWED_ORIGINS`.
+
 See [SPEC.md](SPEC.md) for the games and [AGENTS.md](AGENTS.md) for pack formats and project conventions.
