@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cardList } from '../../lib/cards/notation';
 import { seeded } from '../../lib/room/bots';
-import { choose, holdemBrain } from './bot';
+import { choose, holdemBrain, potShare } from './bot';
 import { demo } from './demo';
 import * as L from './logic';
 import { readToHost } from './protocol';
@@ -39,6 +39,54 @@ describe('Hold’em bot', () => {
     const players = base.players.map(p => p.pid === 'a' ? { ...p, bet: 10, chips: 35 } : p);
     expect(decision('Ah As', { players, currentBet: 40, minRaise: 30 })).toEqual({ t: 'raise', at: base.at, to: 45 });
     expect(decision('Ah As', { players, currentBet: 80 })?.t).toBe('call');
+  });
+
+  it('bets top pair and two pair, and does not fold aces to a normal bet', () => {
+    const board = cardList('Kd 8s 3c');
+    const pot = { pot: 100, board, currentBet: 0 };
+    expect(decision('Ks Ah', pot)?.t).toBe('raise');
+    expect(decision('Ks 8h', pot)?.t).toBe('raise');
+    expect(decision('7c 2h', pot)?.t).toBe('check');
+    const rival = base.players.map((p) => p.pid === 'b' ? { ...p, bet: 200 } : p);
+    for (const roll of [0, 0.5, 0.99]) {
+      expect(choose({ ...base, board, players: rival, pot: 500, currentBet: 200, hole: pair('As Ah') }, 'a', () => roll)?.t).not.toBe('fold');
+    }
+  });
+
+  it('pays to draw to a flush only when the price is right', () => {
+    const board = cardList('Kd 8d 3c 2s');
+    const facing = (bet: number, pot: number) => {
+      const players = base.players.map((p) => p.pid === 'b' ? { ...p, bet } : p.pid === 'a' ? p : { ...p, folded: true as const });
+      return choose({ ...base, board, players, currentBet: bet, pot, hole: pair('7d 6d') }, 'a', () => 0.99)?.t;
+    };
+    expect(facing(40, 400)).toBe('call');
+    expect(facing(400, 500)).toBe('fold');
+  });
+
+  it('judges its chances: aces beat one random hand about 85% of the time, seven others about 39%', () => {
+    const share = (rivals: number) => potShare(cardList('As Ah'), [], Array(rivals).fill(false), seeded(5), 4000);
+    expect(share(1)).toBeGreaterThan(0.82);
+    expect(share(1)).toBeLessThan(0.88);
+    expect(share(7)).toBeGreaterThan(0.36);
+    expect(share(7)).toBeLessThan(0.41);
+  });
+
+  it('wins chips over many hands from players who call everything', () => {
+    const rand = seeded(8);
+    let net = 0;
+    for (let hand = 0; hand < 400; hand++) {
+      let g = table(4, rand);
+      g = L.dealHand({ ...g, dealerIdx: hand % 4, chips: { '0': 1000, '1': 1000, '2': 1000, '3': 1000 } }, 0, rand);
+      while (g.phase === 'bet') {
+        const pid = g.turn!;
+        const move: L.Move = pid === '0' ? choose(view(g, 1, pid), pid, rand)! : { t: (g.bets[pid] ?? 0) < g.currentBet ? 'call' : 'check' };
+        const next = L.act(g, pid, g.at, move, 1);
+        expect(next).not.toBe(g);
+        g = next;
+      }
+      net += g.chips['0'] - 1000;
+    }
+    expect(net).toBeGreaterThan(0);
   });
 
   it('waits for an actionable private turn', () => {

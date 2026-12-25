@@ -1743,8 +1743,8 @@ every player in it with such an id is seated again as a bot with the same id and
 room refuses is removed from the game; a name alone never makes a seat a bot); closing the room drops them. Bots do not count when an empty
 lobby whose code is taken moves to a new code. What a
 bot does is its game's brain (`games/<id>/bot.ts`, behind one interface in `lib/room/bots.ts`, so
-a smarter brain, say one that asks the wizard, can replace it): today's brains are simple and
-*house*. Think times (*house*): 1–4 s to pick or vote; a few seconds up to a good part of the time
+a smarter brain, say one that asks the wizard, can replace it): most brains are simple, while
+Texas Hold'em's and Big 2's play to win, and all are *house*. Think times (*house*): 1–4 s to pick or vote; a few seconds up to a good part of the time
 left to write or draw; every wait ends before the timer does; never instant, never while paused. Drawing
 bots draw a random doodle (`lib/doodle.ts`) within the drawing limits.
 
@@ -2518,8 +2518,11 @@ banner as in Bad Hand). Choices marked *house* are ours where the published rule
 - Demos at `#/big2/host?demo=` with `lobby|turn|lead|result|over|paused|full` and
   `#/big2/join?demo=` with `join|wait|turn|lead|picked|watching|result|over|full` (`full`: on the
   host a table of four 20-character names, on the phone a hand of 13 cards).
-- **Bots** (see Shared room link): on their turn, after 1–4 s, lead their lowest card, or play the
-  weakest play that beats the table, or pass when they have none (*house*).
+- **Bots** (see Shared room link): on their turn, after 1–4 s, make the play that leaves a hand
+  quickest to finish: they lead pairs and five-card hands as well as single cards, avoid breaking
+  them up, keep high cards where a lower one will do, and rarely pass with a play in hand. They
+  hurry as a rival runs low, and play high against one whose last cards could win the trick. They
+  remember the cards played this deal; they never see another hand (*house*).
 
 ## Game 17 — Most Likely To (`likely`)
 
@@ -2608,6 +2611,11 @@ Two to eight players share a poker table. Each phone shows its player's two priv
 - **Betting**: fold, check with nothing to match, call or raise, including all-in.
 - **Showdown**: the last player left wins uncontested. Otherwise the best five cards from the
   board and hand win. Each side pot goes to its eligible winners, with ties splitting that pot.
+- **Bots** (see Shared room link): on their turn, after 1–4 s, play out the rest of the hand 400
+  times with the unseen cards dealt at random (a rival who has bet gets the better of two hands) to
+  judge their share of the pot. They call when it is worth the price, bet or raise when well ahead,
+  sometimes pay the blind to see a flop, and now and then bluff. They never see another hand
+  (*house*).
 
 ## Game 19 — Spoons (`spoons`)
 

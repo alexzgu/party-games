@@ -115,3 +115,50 @@ export function evaluateBest(cards: readonly Card[]): HandRank {
   }
   return best!;
 }
+
+/** The highest card of the best run of five in a set of values (bit `v` for value `v`, ace also low), or 0. */
+function runHigh(bits: number): number {
+  const b = bits & (1 << 14) ? bits | 2 : bits;
+  for (let hi = 14; hi >= 5; hi--) if (((b >> (hi - 4)) & 31) === 31) return hi;
+  return 0;
+}
+
+/** `evaluateBest(cards).score` for 5 to 7 cards, without the name or the five cards: quick enough to run thousands of times a turn. */
+export function bestScore(cards: readonly Card[]): number {
+  const n = new Array<number>(15).fill(0);
+  const suitN = [0, 0, 0, 0], suitBits = [0, 0, 0, 0];
+  let bits = 0;
+  for (const c of cards) {
+    const v = pokerVal(c), s = Math.floor(c / 13);
+    n[v]++;
+    suitN[s]++;
+    suitBits[s] |= 1 << v;
+    bits |= 1 << v;
+  }
+  const fl = suitN.findIndex((k) => k >= 5);
+  if (fl >= 0) {
+    const run = runHigh(suitBits[fl]);
+    if (run) return packScore(8, [run]);
+  }
+  let four = 0, trip = 0, pair = 0, pair2 = 0;
+  for (let v = 14; v >= 2; v--) {
+    if (n[v] === 4) four ||= v;
+    else if (n[v] === 3 && !trip) trip = v;
+    else if (n[v] >= 2) { if (!pair) pair = v; else pair2 ||= v; }
+  }
+  /** The `k` highest values in `from`, leaving out `a` and `b`. */
+  const top = (from: number, k: number, a = 0, b = 0): number[] => {
+    const out: number[] = [];
+    for (let v = 14; v >= 2 && out.length < k; v--) if (from & (1 << v) && v !== a && v !== b) out.push(v);
+    return out;
+  };
+  if (four) return packScore(7, [four, ...top(bits, 1, four)]);
+  if (trip && pair) return packScore(6, [trip, pair]);
+  if (fl >= 0) return packScore(5, top(suitBits[fl], 5));
+  const run = runHigh(bits);
+  if (run) return packScore(4, [run]);
+  if (trip) return packScore(3, [trip, ...top(bits, 2, trip)]);
+  if (pair2) return packScore(2, [pair, pair2, ...top(bits, 1, pair, pair2)]);
+  if (pair) return packScore(1, [pair, ...top(bits, 3, pair)]);
+  return packScore(0, top(bits, 5));
+}

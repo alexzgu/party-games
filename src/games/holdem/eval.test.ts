@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cardOf } from '../../lib/cards/deck';
-import { evaluate5, evaluateBest } from './eval';
+import { cardOf, shuffledDeck } from '../../lib/cards/deck';
+import { seeded } from '../../lib/room/bots';
+import { bestScore, evaluate5, evaluateBest } from './eval';
 
 describe('Holdem hand evaluator', () => {
   it('ranks all 9 poker categories in strict ascending order', () => {
@@ -39,5 +40,18 @@ describe('Holdem hand evaluator', () => {
     const a = evaluate5([cardOf(1, 'spades'), cardOf(1, 'hearts'), cardOf(13, 'clubs'), cardOf(9, 'diamonds'), cardOf(4, 'spades')]);
     const b = evaluate5([cardOf(1, 'diamonds'), cardOf(1, 'clubs'), cardOf(13, 'spades'), cardOf(9, 'hearts'), cardOf(4, 'clubs')]);
     expect(a.score).toBe(b.score);
+  });
+
+  it('the quick score agrees with the full evaluator on 5, 6 and 7 cards', () => {
+    const rand = seeded(9);
+    const seen = new Set<number>();
+    for (let i = 0; i < 12_000; i++) {
+      // Two in three come from a deck of 16 low cards or of two suits, where the rare hands are common.
+      const cards = shuffledDeck(rand).filter((c) => i % 3 === 0 || (i % 3 === 1 ? c % 13 < 4 : c < 26)).slice(0, 5 + (i % 7) % 3);
+      const full = evaluateBest(cards);
+      seen.add(full.category);
+      if (bestScore(cards) !== full.score) expect({ cards, score: bestScore(cards) }).toEqual({ cards, score: full.score });
+    }
+    expect(seen.size).toBe(9);
   });
 });

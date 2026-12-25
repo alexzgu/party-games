@@ -5,8 +5,8 @@
 // brain (`games/<id>/bot.ts`); this file times it, names it and seats it again after a host
 // reload. The game's own saved players are the record: a bot's id starts with `BOT_PID`, which
 // the link lets no phone use; its name is only what people see.
-// Today's brains are simple (random choices, stock lines); a smarter one only has to implement
-// `Brain`.
+// Most brains are simple (random choices, stock lines); Hold'em's and Big 2's play to win. A smarter
+// one only has to implement `Brain`.
 import { BOT_MARK, BOT_PID, type HostLink, type LocalSeat } from './host-link.svelte';
 import { newPid } from './code';
 
