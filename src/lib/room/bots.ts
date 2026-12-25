@@ -5,10 +5,12 @@
 // brain (`games/<id>/bot.ts`); this file times it, names it and seats it again after a host
 // reload. The game's own saved players are the record: a bot's id starts with `BOT_PID`, which
 // the link lets no phone use; its name is only what people see.
-// Most brains are simple (random choices, stock lines); Hold'em's and Big 2's play to win. A smarter
+// Most brains are simple (random choices, stock lines); the card games' and Smarty Pants's play
+// easy or hard (`botLevel.svelte.ts`), and Hold'em's and Big 2's hard ones play to win. A smarter
 // one only has to implement `Brain`.
 import { BOT_MARK, BOT_PID, type HostLink, type LocalSeat } from './host-link.svelte';
 import { newPid } from './code';
+import { botLevel, type BotLevel } from './botLevel.svelte';
 
 /** Every view carries the time left on its timer (ms, or null) and whether the game is paused. */
 export interface BotView { left: number | null; paused: boolean }
@@ -24,6 +26,8 @@ export interface Look<V> {
   rand: () => number;
   /** The bot's memory, kept for as long as the host screen stays open. */
   mem: Record<string, unknown>;
+  /** How well it should play, in the games that offer a choice; hard when absent. */
+  level?: BotLevel;
 }
 
 /**
@@ -141,7 +145,7 @@ export class Bot<V extends BotView> implements LocalSeat {
     const v = this.view;
     if (!v || v.paused) return null;
     const left = v.left === null ? null : Math.max(0, v.left - (Date.now() - this.viewAt));
-    return { view: v, me: this.pid, left, rand: this.rand, mem: this.mem };
+    return { view: v, me: this.pid, left, rand: this.rand, mem: this.mem, level: botLevel.now };
   }
 
   private plan(): Plan | null {

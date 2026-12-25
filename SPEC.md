@@ -759,7 +759,7 @@ preview, past its list too) and ticks the new pack, as before.
 - **Packs on the first screen**: a room game with packs has a Packs button by Host and Join that opens its room settings, where packs are picked, made and imported; Back returns to the first screen. While this device has a room open the button is gone, since the lobby's Settings does it for that room.
 - **Festive main menu** (`src/lib/festive.ts`, `Festive`, `FestiveLights`): by the device's date, Christmas (December 1–26) and New Year (December 27 – January 2) put a string of lights under the main menu's header, slow snow or gold flecks behind the page and 🎄 or 🎆 in place of 🎲. Decoration only: never over text or taps, still under reduced motion, on no other page or game, and off with the switch in Settings → Display.
 - **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows the first 3 packs of For you (unowned, unskipped, no near-copies or packs mostly on the phone) for that game with one-tap `+ Get` and `Browse all →`.
-- **Room roles**: all 13 room games (not Snake or Jaywalkers, whose rooms are just for two) offer “Watch as spectator”. Up to 16 remote watchers see the
+- **Room roles**: all 13 room games (not Snake or Jaywalkers, whose rooms are just for two; Copycat and Sweet Tooth have none) offer “Watch as spectator”. Up to 16 remote watchers see the
   public screen, take no player seats and never count toward pack sizing. The oldest online human
   player gets the phone controls. When that player leaves, the next oldest online human takes over.
   The original host device runs the room and must stay open. Big 2, Go Fish, Texas Hold'em, Spoons,
@@ -1796,8 +1796,11 @@ every player in it with such an id is seated again as a bot with the same id and
 room refuses is removed from the game; a name alone never makes a seat a bot); closing the room drops them. Bots do not count when an empty
 lobby whose code is taken moves to a new code. What a
 bot does is its game's brain (`games/<id>/bot.ts`, behind one interface in `lib/room/bots.ts`, so
-a smarter brain, say one that asks the wizard, can replace it): most brains are simple, while
-Texas Hold'em's and Big 2's play to win, and all are *house*. Think times (*house*): 1–4 s to pick or vote; a few seconds up to a good part of the time
+a smarter brain, say one that asks the wizard, can replace it): most brains are simple, and all are *house*. In
+Big 2, Go Fish, Texas Hold'em, Spoons and Smarty Pants the lobby offers Easy or Hard once a bot is seated
+(`botLevel.svelte.ts`; hard by default, remembered on the device, counts at once): hard Big 2 and Hold'em
+bots play to win; easy ones play the lowest card that fits, call too much, forget who asked for what, grab
+slowly and answer 40% right instead of 75%. Think times (*house*): 1–4 s to pick or vote; a few seconds up to a good part of the time
 left to write or draw; every wait ends before the timer does; never instant, never while paused. Drawing
 bots draw a random doodle (`lib/doodle.ts`) within the drawing limits.
 
@@ -1830,19 +1833,26 @@ screens (`components/room/StartRoom`, `JoinRoom`, `LobbySeats`).
   the others along the far side (`Rivals`, `SeatChip`: emoji, card backs and count, first name, or
   the whole name where two share one), the play in the middle and their hand below; the rim glows on
   their turn. The big screen seats everyone around an oval (`CardTable`, rows below 760 px), whoever
-  is on turn lit. Played cards fly in from whoever played them and cards handed over fly between
-  players (`lib/cards/table.ts`, `Flight`); with reduced motion nothing flies. On screens up to 640 px
+  is on turn lit. Everything that moves really travels (`lib/cards/fly.ts`): places are marked
+  (`spot`), noted just before a view changes the screen (`keepPlaces`), and what appears comes from
+  where it was: a played card out of its own place in the hand, or face down from the player's seat,
+  turning over on the way; cards asked for between seats or into the hand; chips to the pot and to
+  the winner; Spoons' cards round the table. With reduced motion nothing travels. In Big 2 the play
+  that ends a deal stays 1.5 s before the result (`linger.svelte.ts`). The moves are chunky keys
+  (`MoveButton`): the main one in the game's colour with a gold ring while it can be made.
+  On screens up to 640 px
   high everything is a size smaller.
 - **Sounds** (`lib/cards/sounds.ts`): made on the spot like the app's others: shuffle, draw, slap
   (one per card), knock (pass, check), sweep, chips, spoon, splash, alarm, your turn, win and lose.
   Each game's `cues.ts` says what two views in a row sound like, and `hearTable` plays at most the
   last three; the same moment again is silent. On a phone other players' moves are faint. The app's
   sound setting covers them.
-- **Host buttons** (`components/room/HostTools`): in these four games pause, move on, leave seat,
+- **Host buttons** (`components/room/HostTools`): in every room game pause, move on, leave seat,
   players, new phone and close sit in a dashed gold strip under a "👑 Host" tab that folds it away,
   on the host screen and on the phone that leads the room. The choice is remembered on the device for
-  all four; until then it is open, but folded on a phone. A paused table shows Resume in the middle to
-  whoever may resume, so a folded strip never gets in the way.
+  all games; until then it is open, but in the card games folded on a phone. Buttons that are the
+  game itself stay outside it (Start, Lobby, turning Sketchy's album pages). While paused with the
+  strip folded, Resume shows beside the tab, or on the "Paused" card.
 
 ## Game 8 — Word Salad (`salad`)
 
@@ -2517,7 +2527,7 @@ Bad Hand). Amounts marked *house* are ours.
   and `#/trivia/join?demo=` with `join|wait|category|answer|answer-long|answered|reveal|reveal-full|over`
   (`answer-long` and `reveal-full` the longest a question and its answers may be, and `reveal-full`
   twelve players with 20-character names).
-- **Bots** (see Shared room link): answer once a question after 2–8 s, right about 55% of the time
+- **Bots** (see Shared room link): answer once a question after 2–8 s, right about 75% of the time
   (*house*). A bot's view never says which answer is right; the host screen running it tells it,
   only to play at that rate.
 
@@ -2821,3 +2831,34 @@ board (`Play.svelte`) or, for `#/cross/open` and `#/cross/join`, the same board 
   players and nobody else, no spectators, and closes when the host leaves. The host picks the mode and starts; either can pause or ask for
   another run. Both phones make the same rows from one seed and each runs its own duck, telling the other where it is
   (`words.ts`), so hops never wait for the connection; the guest's clock drifts gently onto the host's, so traffic matches. A lost connection pauses both.
+
+## Game 23 — Copycat (`copycat`)
+
+A growing pattern on four pads, passed round one phone by 2–12 players or played alone (`#/copycat`, `One phone` + `Solo`, no
+packs). `Setup.svelte` keeps the players, the mode and the rules (`copycat:players`, `copycat:setup`); a game lives at
+`#/copycat/play` and is not kept across a reload.
+
+- **Passed round** (`logic.ts`): the first player taps one pad; each next one repeats the whole pattern and adds a tap. A wrong
+  pad costs a life (1 to 3 each, 1 to start with); with none left a player is out. After a miss the right pad stays lit, then the phone
+  plays the pattern once and the next player faces the same one. The last one left wins. "Play the pattern every turn" makes it
+  easier. Whoever went out first starts the next game.
+- **Solo**: the phone adds a tap and plays the pattern before each go, quicker as it grows (460 down to 200 ms a pad). One miss ends it;
+  the longest pattern repeated is the best (`copycat:best`).
+- **Pads** (`Play.svelte`): each has its own colour, shape, corner and tone; keys 1 to 4 press them. The disc in the middle names
+  the player and is the "ready" button, deaf for the first 0.4 seconds so an extra tap by the last player never counts. Opening the rules or hiding the
+  page stops the pattern, which then plays again from the start.
+
+## Game 24 — Sweet Tooth (`sweet`)
+
+Match three on a 7×8 board, alone or two taking turns on one phone (`#/sweet`, `One phone` + `Solo`, no packs).
+
+- **Board** (`logic.ts`): six sweets, each its own colour and shape. A swap of two neighbours must line up three or more; it returns every
+  step (what goes, what goes off, what falls) and `Game.svelte` shows them in turn. 10 points a sweet, times the number of the fall.
+  Four in a line leaves an arrow sweet (clears that line), an L, T or cross a sparkler (clears 3×3), five a rainbow
+  (swapped with a sweet it clears that kind, with another rainbow the board). Two special sweets swapped both go off. A board with
+  no move is reshuffled.
+- **Modes** (`match.ts`, `sweet:mode`): **Classic**, 25 moves; **Rush**, 90 seconds, pausing by itself when the page is hidden, loses focus or
+  the rules open, with the move under way at zero still counting; **Duel**, one board, 10 moves each in turn, a swap that makes a special
+  sweet being free and followed by another. Classic and Rush keep a best (`sweet:best`).
+- **Controls**: swipe a sweet, or tap it and then a neighbour; arrow keys and Enter; Space starts and pauses. After 7 seconds a swap that works wiggles.
+- Both games fill one screen through `components/ArcadeShell.svelte` (board left and the rest right on a phone on its side).

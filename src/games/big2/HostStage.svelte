@@ -4,7 +4,7 @@
   import Timer from '../../components/room/Timer.svelte';
   import CardTable from '../../components/cards/CardTable.svelte';
   import SeatChip from '../../components/cards/SeatChip.svelte';
-  import { seatWay } from '../../lib/cards/table';
+  import { keepPlaces } from '../../lib/cards/places.svelte';
   import DealResult from './DealResult.svelte';
   import Standings from './Standings.svelte';
   import TablePlay from './TablePlay.svelte';
@@ -17,8 +17,8 @@
   let { v, online, onnext, onagain, onclose, isController = true }: {
     v: View; online?: ReadonlySet<string>; onnext?: () => void; onagain?: () => void; onclose?: () => void; isController?: boolean;
   } = $props();
+  keepPlaces(() => v);
   const name = $derived(nameIn(v));
-  const way = (pid: string) => seatWay(v.players.findIndex((p) => p.pid === pid), v.players.length);
   const recent = $derived(v.log.filter((e) => e.k !== 'deal').slice(-3).reverse());
 </script>
 
@@ -54,10 +54,10 @@
       {:else}
         <CardTable game="big2" players={v.players}>
           {#snippet seat(p, i)}
-            <SeatChip size="lg" name={p.name} color={i} cards={p.out || p.watching ? undefined : p.cards} turn={v.turn === p.pid} dim={!!(p.passed || p.out || p.watching)}
+            <SeatChip size="lg" pid={p.pid} name={p.name} color={i} cards={p.out || p.watching ? undefined : p.cards} turn={v.turn === p.pid} dim={!!(p.passed || p.out || p.watching)}
               away={!!online && !online.has(p.pid)} note={[seatStatus(v, p.pid, online), `${p.points} ${p.points === 1 ? 'pt' : 'pts'}`].filter(Boolean).join(' · ')} />
           {/snippet}
-          {#snippet middle()}<TablePlay {v} {name} {way} size="lg" />{/snippet}
+          {#snippet middle()}<TablePlay {v} {name} size="lg" />{/snippet}
         </CardTable>
         {#if recent.length}<ol class="log" aria-label="Last plays">{#each recent as e (e.n)}<li>{said(e, name)}</li>{/each}</ol>{/if}
       {/if}

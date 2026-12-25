@@ -10,6 +10,7 @@
   import { host } from './host.svelte';
   import { DEFAULT_SETTINGS, MAX_PLAYERS, MIN_PLAYERS, handSize } from './logic';
   import LobbySeats from '../../components/room/LobbySeats.svelte';
+  import { isBot } from '../../lib/room/bots';
   import AddBot from '../../components/room/AddBot.svelte';
   import StartButton from '../../components/room/StartButton.svelte';
   import type { View } from './view';
@@ -54,7 +55,7 @@
     {/if}
     {#if v.players.length}<LobbySeats players={v.players} {online} {onkick} />
     {:else}<p class="empty muted">Waiting for players. Scan the code or type it on the join screen.</p>{/if}
-    {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} />{/if}
+    {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} levels bots={v.players.filter((p) => isBot(p.pid)).length} />{/if}
     <div class="summary">
       <span>{rules}</span>
       <Button size="sm" variant="secondary" onclick={() => go('/fish/settings')} tip="Pick the time for each turn">Settings</Button>

@@ -4,6 +4,8 @@
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
   import PlayingCard from '../../components/cards/PlayingCard.svelte';
+  import MoveButton from '../../components/cards/MoveButton.svelte';
+  import { spot } from '../../lib/cards/fly';
   import { haptic } from '../../lib/haptics';
   import Felt from '../../components/cards/Felt.svelte';
   import Rivals from '../../components/cards/Rivals.svelte';
@@ -107,7 +109,7 @@
     </Felt>
 
     {#if v.hole}
-      <section class="hole-box">
+      <section class="hole-box" use:spot={`seat:${pid}`}>
         <div class="hole-head">
           <span>Your cards{#if v.handLabel} · <b>{v.handLabel}</b>{/if}</span>
           <button type="button" class="peek" onclick={() => (hideHole = !hideHole)}>{hideHole ? 'Show' : 'Hide'}</button>
@@ -127,11 +129,11 @@
     {:else if myTurn}
       <div class="actions">
         <div class="primary">
-          <Button variant="danger" disabled={sent} onclick={() => send({ t: 'fold', at: v.at })}>Fold</Button>
+          <MoveButton kind="quiet" icon="hand" disabled={sent} onclick={() => send({ t: 'fold', at: v.at })}>Fold</MoveButton>
           {#if toCall === 0}
-            <Button size="lg" disabled={sent} onclick={() => send({ t: 'check', at: v.at })}>Check</Button>
+            <MoveButton icon="check" disabled={sent} onclick={() => send({ t: 'check', at: v.at })}>Check</MoveButton>
           {:else}
-            <Button size="lg" disabled={sent} onclick={() => send({ t: 'call', at: v.at })}>Call {callAmt}</Button>
+            <MoveButton icon="chips" sub={callAmt === myChips ? 'All your chips' : ''} disabled={sent} onclick={() => send({ t: 'call', at: v.at })}>Call {callAmt}</MoveButton>
           {/if}
         </div>
         {#if presets.length}
@@ -165,7 +167,7 @@
   .turn b { color: var(--felt-turn); font: 800 1.3rem/1.2 var(--font-display); }
   .hidden-note { text-align: center; margin: var(--s-3) 0; }
   .actions { display: grid; gap: var(--s-2); position: sticky; bottom: 0; padding: var(--s-2) 0 calc(var(--safe-bottom) + var(--s-2)); background: linear-gradient(transparent, var(--bg) var(--s-2)); }
-  .primary { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s-2); }
+  .primary { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s-3); }
   .raises { display: flex; gap: 6px; justify-content: center; }
   .raises > :global(*) { flex: 0 1 auto; padding-inline: clamp(6px, 2.4vw, 14px); font-size: max(min(var(--text-floor), calc(0.8rem / var(--text-scale))), 0.8rem); white-space: nowrap; }
   .center { text-align: center; margin: 0; }

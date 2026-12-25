@@ -98,7 +98,7 @@
       {:else}
         <CardTable game="spoons" players={v.players}>
           {#snippet seat(p, i)}
-            <SeatChip size="lg" name={p.name} color={i} away={p.away || (!!online && !online.has(p.pid))} dim={p.out || p.watching} turn={v.phase === 'grab' && !p.grabbed && !p.out && !p.watching}
+            <SeatChip size="lg" pid={p.pid} name={p.name} color={i} away={p.away || (!!online && !online.has(p.pid))} dim={p.out || p.watching} turn={v.phase === 'grab' && !p.grabbed && !p.out && !p.watching}
               note={p.out ? 'Out' : p.watching ? 'Watching' : p.grabOrder !== null ? `🥄 #${p.grabOrder}` : v.phase === 'grab' ? 'Grab one!' : p.locked ? 'Ready ✓' : p.away ? 'Away' : 'Choosing…'}>
               {#snippet extra()}<span class="tally">🥄 {p.score}{#if p.letters}<em>{p.letters}</em>{/if}</span>{/snippet}
             </SeatChip>

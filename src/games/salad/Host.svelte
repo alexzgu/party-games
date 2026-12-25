@@ -9,6 +9,7 @@
   import Confetti from '../../components/room/Confetti.svelte';
   import TapToFinish from '../../components/room/TapToFinish.svelte';
   import SeatAsk from '../../components/room/SeatAsk.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import Timer from '../../components/room/Timer.svelte';
@@ -108,16 +109,16 @@
       <b>{gameName('salad')}</b>
       {#if view && view.phase !== 'lobby'}<span>Room {view.code} · Round {view.round} of 2</span>{/if}
     </div>
-    <div class="controls">
+    <div class="help"><HowTo><Rules /></HowTo></div>
+    <HostTools>
       {#if timed}<Button size="sm" variant="secondary" onclick={togglePause} tip={hostPaused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{hostPaused ? 'Resume' : 'Pause'}</Button>{/if}
       {#if view && view.phase !== 'lobby' && view.phase !== 'over'}
         {#if skipLabel}<Button size="sm" variant="secondary" onclick={skip} tip={view?.phase === 'pick' ? 'Stops waiting; undecided players get one of their secrets' : view?.phase === 'prepare' ? 'Stops waiting; unfinished opening clues are filled in' : 'Ends this turn now and shows the secret'}>{skipLabel}</Button>{/if}
         <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
       {/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
-      <HowTo><Rules /></HowTo>
       {#if game}<Button size="sm" variant="ghost" onclick={() => (ending = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
-    </div>
+    </HostTools>
   </header>
 
   {#if !fixed && host.status !== 'open'}
@@ -265,4 +266,6 @@
   .paused { position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); }
   .paused > div { display: grid; gap: var(--s-3); text-align: center; padding: var(--s-5); background: var(--surface); border: 2px solid var(--line); border-radius: var(--r-lg); }
   @media (max-width: 760px) { .turn-body { grid-template-columns: 1fr; --clues-height: 50dvh; --guesses-height: 40dvh; } }
+  .bar .where { flex: 1 1 190px; }
+  .help { display: contents; }
 </style>

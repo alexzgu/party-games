@@ -6,13 +6,13 @@
 
 | How to play | Games |
 | --- | --- |
-| One device | Heads Down., Spectrum, Inn Co Hear Ant, Big Board, Don't Say It, Brain Freeze, Odd One Out, Snake, Jaywalkers |
+| One device | Heads Down., Spectrum, Inn Co Hear Ant, Big Board, Don't Say It, Brain Freeze, Odd One Out, Copycat, Snake, Jaywalkers, Sweet Tooth |
 | One device or a room | Would You Rather, Most Likely To, Picture Reveal |
 | Solo or a room | Smarty Pants |
 | Party games with player phones | Snark Tank, Word Salad, Doodle Brawl, Sketchy, Bad Hand |
 | Card games with player phones | Go Fish, Big 2, Texas Hold'em, Spoons |
 
-Solo also includes Big Board, Snake and Jaywalkers (each also for two, on one phone or a phone each). For a room, open the host screen and leave it running. Players scan its QR code or enter the room code on their phones. Spectators can watch. The oldest connected human player can lead from their phone. The shared screen confirms a start with disconnected seats.
+Solo also includes Big Board, Copycat, Sweet Tooth (also a duel on one phone), Snake and Jaywalkers (each also for two, on one phone or a phone each). For a room, open the host screen and leave it running. Players scan its QR code or enter the room code on their phones. Spectators can watch. The oldest connected human player can lead from their phone. The shared screen confirms a start with disconnected seats.
 
 ## Packs and privacy
 

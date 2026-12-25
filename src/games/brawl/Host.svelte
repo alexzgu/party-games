@@ -7,6 +7,7 @@
   import Qr from '../../components/room/Qr.svelte';
   import Connection from '../../components/room/Connection.svelte';
   import SeatAsk from '../../components/room/SeatAsk.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
@@ -77,17 +78,16 @@
       <b>{gameName('brawl')}</b>
       {#if v && v.phase !== 'lobby'}<span>Room {fixed ? 'BRWK' : game?.code} · Round {v.round}</span>{/if}
     </div>
-    <div class="controls">
+    {#if v?.phase === 'over'}<Button size="sm" onclick={() => { if (!fixed) host.rematch(); }} tip="Back to the lobby with the same players, scores at zero">Lobby</Button>{/if}
+    <div class="help"><HowTo><Rules /></HowTo></div>
+    <HostTools onresume={v?.paused ? () => { if (!fixed) host.pause(); } : undefined}>
       {#if v && v.phase !== 'lobby' && v.phase !== 'over'}
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v.phase === 'draw' || v.phase === 'challenge' ? 'Stops the drawing now; missing fighters stay blank' : v.phase === 'vote' ? 'Counts the votes so far now' : 'Moves on without waiting for the timer'}>{skipLabel}</Button>
-      {:else if v?.phase === 'over'}
-        <Button size="sm" onclick={() => { if (!fixed) host.rematch(); }} tip="Back to the lobby with the same players, scores at zero">Lobby</Button>
       {/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
-      <HowTo><Rules /></HowTo>
       {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
-    </div>
+    </HostTools>
   </header>
   {#if v}
     {#if v.phase === 'lobby'}
@@ -163,7 +163,6 @@
   .bar { justify-content: space-between; flex-wrap: wrap; }
   .where span { color: var(--text-dim); }
   .controls { flex-wrap: wrap; justify-content: center; }
-  .bar .controls { justify-content: flex-end; }
   main { flex: 1; min-height: 0; display: grid; }
   .heading { justify-content: center; text-align: center; }
   .heading p { color: var(--text-dim); }
@@ -180,4 +179,6 @@
     .host { height: auto; min-height: 100dvh; }
     .stage { overflow: auto; }
   }
+  .bar .where { flex: 1 1 190px; }
+  .help { display: contents; }
 </style>

@@ -4,6 +4,7 @@
   import { untrack } from 'svelte';
   import { gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import Popup from '../../components/Popup.svelte';
   import Button from '../../components/Button.svelte';
@@ -114,8 +115,8 @@
           <Button onclick={() => command('rematch', at)}>Rematch</Button>
 
         {:else}
-          <Button onclick={() => command('next', at)}>{v.phase !== 'judge' ? 'Next' : v.progress?.length ? 'End judging' : 'Switch to room vote'}</Button>
-          <Button variant="secondary" onclick={() => command('pause', at)}>Pause</Button>
+          <HostTools><Button size="sm" variant="secondary" onclick={() => command('next', at)}>{v.phase !== 'judge' ? 'Next' : v.progress?.length ? 'End judging' : 'Switch to room vote'}</Button>
+          <Button size="sm" variant="secondary" onclick={() => command('pause', at)}>Pause</Button></HostTools>
         {/if}
       </div>
     {/if}
@@ -212,7 +213,7 @@
 {/if}
 
 <style>
-  .controls { display: flex; align-items: center; gap: var(--s-2); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   .play { display: grid; gap: var(--s-3); padding-bottom: var(--s-4); }
   .me { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); color: var(--text-dim); }
   .me p { overflow-wrap: anywhere; }

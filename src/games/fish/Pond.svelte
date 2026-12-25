@@ -1,12 +1,13 @@
 <script lang="ts">
   import Flight from '../../components/cards/Flight.svelte';
   import PlayingCard from '../../components/cards/PlayingCard.svelte';
+  import { spot } from '../../lib/cards/fly';
   import { nextLine, said } from './labels';
   import type { View } from './view';
 
   // The middle of the table: the pool, and what came of the ask in play, with the cards changing
-  // hands. `way`: where a player sits, from the middle.
-  let { v, name, way, size = 'md' }: { v: View; name: (pid: string) => string; way: (pid: string) => { x: number; y: number }; size?: 'md' | 'lg' } = $props();
+  // hands. What `you` get lands in your hand by itself (CardFan).
+  let { v, name, you, size = 'md' }: { v: View; name: (pid: string) => string; you?: string; size?: 'md' | 'lg' } = $props();
   const shown = $derived(v.phase === 'show' ? v.shown ?? [] : []);
   const missed = $derived(shown.some((e) => e.k === 'asked' && !e.got));
   const next = $derived(nextLine(v, name));
@@ -15,13 +16,13 @@
 <div class="pond {size}">
   <div class="pool">
     {#if v.pool}
-      <span class="stack" role="img" aria-label="{v.pool} cards in the pool">{#each Array.from({ length: Math.min(5, Math.ceil(v.pool / 5)) }) as _, i (i)}<span style:--i={i}><PlayingCard {size} /></span>{/each}</span>
+      <span class="stack" use:spot={'pool'} role="img" aria-label="{v.pool} cards in the pool">{#each Array.from({ length: Math.min(5, Math.ceil(v.pool / 5)) }) as _, i (i)}<span style:--i={i}><PlayingCard {size} /></span>{/each}</span>
     {:else}<span class="empty">Empty</span>{/if}
     <span class="count"><b>{v.pool}</b> in the pool</span>
     {#key v.at}
       {#each shown as e (e.n)}
-        {#if e.k === 'asked' && e.got}<Flight from={way(e.from)} to={way(e.by)} n={e.got} />
-        {:else if e.k === 'drew'}<Flight from={{ x: 0, y: 0 }} to={way(e.by)} />{/if}
+        {#if e.k === 'asked' && e.got && e.by !== you}<Flight from="seat:{e.from}" to="seat:{e.by}" n={e.got} />
+        {:else if e.k === 'drew' && e.by !== you}<Flight from="pool" to="seat:{e.by}" />{/if}
       {/each}
     {/key}
   </div>

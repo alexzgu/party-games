@@ -12,6 +12,7 @@
   import Connection from '../../components/room/Connection.svelte';
   import TapToFinish from '../../components/room/TapToFinish.svelte';
   import SeatAsk from '../../components/room/SeatAsk.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import HostLobby from './HostLobby.svelte';
@@ -101,7 +102,8 @@
         <span class="chip" aria-label="Room code {game.code}"><span class="jl">Join: </span><b>{game.code}</b></span>
       {/if}
     </div>
-    <div class="tools">
+    <div class="help"><HowTo><Rules /></HowTo></div>
+    <HostTools>
       {#if game && timed}
         {#if game.paused !== null}
           <button class="tool on" onclick={() => host.resume()} aria-label="Resume" data-tip="Starts the clock again on every phone">
@@ -117,11 +119,10 @@
         </button>{/if}
       {/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
-      <HowTo><Rules /></HowTo>
       {#if game}
         <Button size="sm" variant="ghost" onclick={() => (confirmEnd = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>
       {/if}
-    </div>
+    </HostTools>
   </header>
 
   {#if !fixed && host.status !== 'open'}
@@ -191,12 +192,11 @@
     min-height: 100dvh; display: flex; flex-direction: column;
     padding: calc(var(--safe-top) + var(--s-2)) calc(var(--safe-right) + clamp(12px, 2.5vw, 40px)) calc(var(--safe-bottom) + var(--s-3)) calc(var(--safe-left) + clamp(12px, 2.5vw, 40px));
   }
-  .bar { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--s-2); min-height: var(--tap-md); }
+  .bar { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-height: var(--tap-md); }
   .where { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); white-space: nowrap; overflow: hidden; font-family: var(--font-display); font-size: clamp(1rem, calc(2.2vmin * var(--text-scale)), 1.4rem); }
   .round { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .chip { flex: none; font-family: var(--font-body); font-size: 0.85em; color: var(--text-dim); padding: 4px 12px; border-radius: var(--r-pill); background: var(--overlay); }
   .chip b { color: var(--accent); letter-spacing: 0.12em; }
-  .tools { display: flex; align-items: center; gap: var(--s-2); }
   .icon {
     flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
     background: var(--overlay); color: var(--text); font-size: 1.05rem;
@@ -227,4 +227,5 @@
   }
   /* A phone as host: the room code matters more than the round's name. */
   @media (max-width: 400px) { .round { display: none; } }
+  .help { display: contents; }
 </style>

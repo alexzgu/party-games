@@ -3,6 +3,7 @@
   import { untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
+  import MoveButton from '../../components/cards/MoveButton.svelte';
   import CardFan from '../../components/cards/CardFan.svelte';
   import type { Card } from '../../lib/cards/deck';
   import { haptic } from '../../lib/haptics';
@@ -100,11 +101,11 @@
   {:else}
     <MyTable {v} {pid} />
     {#if v.hand}
-      <p class="line" class:ok={canPlay}>{line}</p>
-      <CardFan cards={hand} selected={picked} size="lg" onpick={sent ? undefined : tap} label="Your hand, {hand.length} cards" />
+      <p class="line">{canPlay ? 'Good to go!' : line}</p>
+      <CardFan cards={hand} selected={picked} size="lg" onpick={sent ? undefined : tap} owner={pid} label="Your hand, {hand.length} cards" />
       <div class="moves">
-        <Button size="lg" onclick={play} disabled={!canPlay}>Play</Button>
-        <Button size="lg" variant="secondary" onclick={pass} disabled={!canPass} tip={v.table ? 'Sits you out until this trick ends' : 'The player leading a trick cannot pass'}>Pass</Button>
+        <MoveButton icon="cards" sub={canPlay ? line : ''} onclick={play} disabled={!canPlay}>Play</MoveButton>
+        <MoveButton kind="quiet" icon="hand" onclick={pass} disabled={!canPass} tip={v.table ? 'Sits you out until this trick ends' : 'The player leading a trick cannot pass'}>Pass</MoveButton>
       </div>
     {/if}
   {/if}
@@ -116,7 +117,6 @@
   .me p { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
   .me b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent); font-family: var(--font-display); }
   .line { text-align: center; font-weight: 700; color: var(--text-dim); }
-  .line.ok { color: var(--accent); }
-  .moves { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s-2); margin-top: var(--s-2); }
+  .moves { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s-3); position: sticky; bottom: 0; z-index: 2; padding: var(--s-2) 0 calc(var(--safe-bottom) + var(--s-2)); background: linear-gradient(transparent, var(--bg) var(--s-3)); }
   .end { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-3); }
 </style>

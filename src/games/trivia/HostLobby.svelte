@@ -10,6 +10,7 @@
   import { host, chosenPacks } from './host.svelte';
   import { DEFAULT_SETTINGS, MAX_PLAYERS, MIN_PLAYERS } from './logic';
   import Seats from './Seats.svelte';
+  import { isBot } from '../../lib/room/bots';
   import AddBot from '../../components/room/AddBot.svelte';
   import StartButton from '../../components/room/StartButton.svelte';
   import type { View } from './view';
@@ -60,7 +61,7 @@
     {/if}
     {#if v.players.length}<Seats {v} {online} {onkick} />
     {:else}<p class="empty muted">Waiting for players. Scan the code or type it on the join screen.</p>{/if}
-    {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} />{/if}
+    {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} levels bots={v.players.filter((p) => isBot(p.pid)).length} />{/if}
     <div class="summary">
       <span>{packLine || 'No packs'} · {rules}</span>
       <Button size="sm" variant="secondary" onclick={() => go('/trivia/settings')} tip="Pick question packs, questions per game and time to answer">Settings</Button>

@@ -2,7 +2,7 @@
   import Felt from '../../components/cards/Felt.svelte';
   import Rivals from '../../components/cards/Rivals.svelte';
   import SeatChip from '../../components/cards/SeatChip.svelte';
-  import { rivalWay } from '../../lib/cards/table';
+  import { keepPlaces } from '../../lib/cards/places.svelte';
   import { shortNames } from '../../lib/room/names';
   import { nameIn } from './labels';
   import TablePlay from './TablePlay.svelte';
@@ -11,6 +11,7 @@
   // The table as a player sees it: the others along the far side, the play in the middle, and under it
   // whose turn it is. On a phone, and on the host's screen when the host plays (LocalPlay).
   let { v, pid }: { v: View; pid: string } = $props();
+  keepPlaces(() => v);
   const name = $derived(nameIn(v));
   const short = $derived(shortNames(v.players));
   const me = $derived(v.players.find((p) => p.pid === pid));
@@ -20,17 +21,16 @@
     const at = v.players.findIndex((p) => p.pid === pid);
     return [...v.players.slice(at + 1), ...v.players.slice(0, Math.max(0, at))].filter((p) => !p.out && !p.watching);
   });
-  const way = (by: string) => rivalWay(by === pid ? -1 : others.findIndex((p) => p.pid === by), others.length);
 </script>
 
 <div class="my">
   <Felt game="big2" glow={myTurn}>
     <Rivals players={others}>
       {#snippet seat(p)}
-        <SeatChip name={p.name} short={short.get(p.pid)} color={v.players.indexOf(p)} cards={p.cards} turn={v.turn === p.pid} dim={p.passed} note={p.passed ? 'Passed' : v.turn === p.pid ? 'Thinking…' : p.cards === 1 ? 'Last card!' : ''} />
+        <SeatChip pid={p.pid} name={p.name} short={short.get(p.pid)} color={v.players.indexOf(p)} cards={p.cards} turn={v.turn === p.pid} dim={p.passed} note={p.passed ? 'Passed' : v.turn === p.pid ? 'Thinking…' : p.cards === 1 ? 'Last card!' : ''} />
       {/snippet}
     </Rivals>
-    <TablePlay {v} {name} {way} />
+    <TablePlay {v} {name} />
     <div class="turn" role="status">
       {#if me?.watching}<p>You’re watching: you’ll be dealt in at the next {me.watching}.</p>
       {:else if myTurn}<h2 class="pop-in">Your turn!</h2>

@@ -79,7 +79,7 @@
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
     {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
     {#if isHost && playing}
-      <div class="host-bar"><HostTools>
+      <div class="host-bar"><HostTools folds>
         <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>{v.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>{skipLabel}</Button>
       </HostTools></div>

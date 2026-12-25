@@ -7,6 +7,7 @@
   import Qr from '../../components/room/Qr.svelte';
   import Connection from '../../components/room/Connection.svelte';
   import SeatAsk from '../../components/room/SeatAsk.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
@@ -95,20 +96,22 @@
       <b>{gameName('sketch')}</b>
       {#if v && v.phase !== 'lobby'}<span>Room {code}{progress(v) ? ` · ${progress(v)}` : ''}</span>{/if}
     </div>
-    <div class="controls">
+    <!-- Turning the album's pages is the game itself, so it stays out of the strip. -->
+    {#if v?.phase === 'album'}
+      <Button size="sm" variant="secondary" disabled={!v.album?.chain && !v.album?.entry} onclick={() => page(-1)} label="Previous entry" tip="Turns back one page, on every phone too">← Back</Button>
+      {#if !v.album?.end}<Button size="sm" onclick={() => page(1)} label="Next entry" tip="Turns to the next page, on every phone too">Next →</Button>{/if}
+    {:else if v?.phase === 'over'}
+      <Button size="sm" onclick={() => { if (!fixed) host.rematch(); }} tip="Back to the lobby with the same players, scores at zero">Lobby</Button>
+    {/if}
+    <div class="help"><HowTo><Rules /></HowTo></div>
+    <HostTools onresume={v?.paused ? () => { if (!fixed) host.pause(); } : undefined}>
       {#if v && timed}
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={steps ? 'Stops waiting; missing lines become ideas, missing drawings stay blank' : v.phase === 'pick' ? "Passes over this player's turn" : v.phase === 'guess' ? 'Stops the guessing and shows the word' : 'Moves on without waiting for the timer'}>{skipLabel}</Button>
-      {:else if v?.phase === 'album'}
-        <Button size="sm" variant="secondary" disabled={!v.album?.chain && !v.album?.entry} onclick={() => page(-1)} label="Previous entry" tip="Turns back one page, on every phone too">← Back</Button>
-        {#if !v.album?.end}<Button size="sm" onclick={() => page(1)} label="Next entry" tip="Turns to the next page, on every phone too">Next →</Button>{/if}
-      {:else if v?.phase === 'over'}
-        <Button size="sm" onclick={() => { if (!fixed) host.rematch(); }} tip="Back to the lobby with the same players, scores at zero">Lobby</Button>
       {/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
-      <HowTo><Rules /></HowTo>
       {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
-    </div>
+    </HostTools>
   </header>
   {#if v}
     {#if v.phase === 'lobby'}
@@ -187,7 +190,6 @@
   .bar { justify-content: space-between; flex-wrap: wrap; }
   .where span { color: var(--text-dim); }
   .controls { flex-wrap: wrap; justify-content: center; }
-  .bar .controls { justify-content: flex-end; }
   main { flex: 1; min-height: 0; display: grid; }
   .heading { justify-content: center; text-align: center; color: var(--text-dim); font-size: 1.1rem; }
   .play { grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s-2); }
@@ -202,4 +204,6 @@
   @media (max-width: 720px), (orientation: landscape) and (max-height: 540px) {
     .host { height: auto; min-height: 100dvh; }
   }
+  .bar .where { flex: 1 1 190px; }
+  .help { display: contents; }
 </style>

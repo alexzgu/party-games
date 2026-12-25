@@ -77,7 +77,7 @@
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
     {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
     {#if isHost && (v.phase === 'bet' || v.phase === 'showdown')}
-      <div class="host-bar"><HostTools>
+      <div class="host-bar"><HostTools folds>
         <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>{v.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>{v.phase === 'bet' ? 'Skip turn' : 'Next hand'}</Button>
       </HostTools></div>

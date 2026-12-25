@@ -5,6 +5,7 @@
   import HowTo from '../../components/HowTo.svelte';
   import Popup from '../../components/Popup.svelte';
   import Connection from '../../components/room/Connection.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
   import SeatAsk from '../../components/room/SeatAsk.svelte';
   import { albums } from '../../lib/pictures/albums.svelte';
@@ -99,7 +100,8 @@
         <span>Room {code}{v.round ? ` · Round ${v.round} of ${v.rounds}` : ''}</span>
       {/if}
     </div>
-    <div class="controls">
+    <div class="help"><HowTo><Rules /></HowTo></div>
+    <HostTools onresume={v?.paused ? () => { if (!fixed) host.pause(); } : undefined}>
       {#if playing}
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v?.paused ? 'Starts the clock again' : 'Stops the clock on every phone'}>
           {v?.paused ? 'Resume' : 'Pause'}
@@ -113,11 +115,10 @@
         <Button size="sm" variant="ghost" onclick={() => { guess = ''; host.leaveLocal(); }}>Step out</Button>
       {/if}
       {#if !fixed && v}<NewPhone link={host.link} players={v.players} />{/if}
-      <HowTo><Rules /></HowTo>
       {#if v}
         <Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and closes the room' : 'Closes the room'}>Close</Button>
       {/if}
-    </div>
+    </HostTools>
   </header>
 
   {#if !fixed && host.status !== 'open'}
@@ -198,11 +199,13 @@
     width: min(100%, 1600px); min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s-2);
     padding: calc(var(--safe-top) + var(--s-2)) calc(var(--safe-right) + var(--s-4)) calc(var(--safe-bottom) + var(--s-3)) calc(var(--safe-left) + var(--s-4));
   }
-  .bar, .where, .controls, .connection, .local-guess { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .bar, .where, .connection, .local-guess { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
   .local-guess { justify-content: center; }
   .local-guess input { width: min(14rem, 60%); }
-  .bar { justify-content: space-between; }
+  /* Above the paused picture, so the host can go on. */
+  .bar { justify-content: space-between; position: relative; z-index: calc(var(--z-overlay) + 1); }
   .where span { color: var(--text-dim); }
-  .bar .controls { justify-content: flex-end; }
   .connection { justify-content: space-between; padding: var(--s-2) var(--s-3); background: var(--surface); border-radius: var(--r-md); }
+  .bar .where { flex: 1 1 190px; }
+  .help { display: contents; }
 </style>

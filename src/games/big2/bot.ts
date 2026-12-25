@@ -5,7 +5,7 @@
 import { newDeck, rankOf, type Card } from '../../lib/cards/deck';
 import { quick, type Brain } from '../../lib/room/bots';
 import { classify, type Combo, type Kind } from './combos';
-import { plays, type Need } from './moves';
+import { lowestSingle, plays, type Need } from './moves';
 import { power, rankPower } from './order';
 import type { ToHost } from './protocol';
 import type { View } from './view';
@@ -141,6 +141,15 @@ export function choose(v: View, seen: Iterable<Card> = []): ToHost | null {
   return { t: 'play', at: v.at, cards: best.cards };
 }
 
+/** An easy bot's move: the lowest cards that will do, one at a time when it leads, and now and then a pass it need not make. */
+export function chooseEasy(v: View, rand: () => number): ToHost | null {
+  if (!v.hand?.length) return null;
+  const need = needIn(v);
+  if (!need.table) { const card = lowestSingle(v.hand, need); return card === null ? null : { t: 'play', at: v.at, cards: [card] }; }
+  const first = plays(v.hand, need)[0];
+  return first && (first.cards.length === v.hand.length || rand() > 0.15) ? { t: 'play', at: v.at, cards: first.cards } : { t: 'pass', at: v.at };
+}
+
 /** Adds the cards played since the last look to the bot's memory, which starts afresh with each deal. */
 function remember(v: View, mem: Record<string, unknown>): Set<Card> {
   const key = `${v.id}:${v.deal}`;
@@ -153,14 +162,14 @@ function remember(v: View, mem: Record<string, unknown>): Set<Card> {
 }
 
 export const big2Brain = (): Brain<View> => ({
-  decide({ view: v, me, left, rand, mem }) {
+  decide({ view: v, me, left, rand, mem, level }) {
     if (v.phase !== 'turn') return null;
     const seen = remember(v, mem);
     if (v.turn !== me || !v.hand?.length) return null;
     // Chosen only when it is time to act: the plan is asked for every second.
     return {
       key: `move:${v.at}`, wait: quick(rand, left),
-      act: () => { const move = choose(v, seen); return move ? [move] : []; },
+      act: () => { const move = level === 'easy' ? chooseEasy(v, rand) : choose(v, seen); return move ? [move] : []; },
     };
   },
 });

@@ -5,6 +5,7 @@
   import Qr from '../../components/room/Qr.svelte';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
   import LobbySeats from '../../components/room/LobbySeats.svelte';
+  import { isBot } from '../../lib/room/bots';
   import AddBot from '../../components/room/AddBot.svelte';
   import StartButton from '../../components/room/StartButton.svelte';
   import { go } from '../../lib/router.svelte';
@@ -55,7 +56,7 @@
     {/if}
     {#if v.players.length}<LobbySeats players={v.players} {online} {onkick} />
     {:else}<p class="empty muted">Waiting for players. Scan the code or type it on the join screen.</p>{/if}
-    {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} />{/if}
+    {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} levels bots={v.players.filter((p) => isBot(p.pid)).length} />{/if}
     <div class="summary">
       <span>{rules}</span>
       <Button size="sm" variant="secondary" onclick={() => { if (!demo) go('/spoons/settings'); }} tip="Pick number of rounds and passing pace">Settings</Button>

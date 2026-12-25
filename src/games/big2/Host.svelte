@@ -14,6 +14,7 @@
   import { hearTable } from '../../lib/cards/hear.svelte';
   import { holdAwake } from '../../lib/wakelock';
   import { host } from './host.svelte';
+  import { lingering } from './linger.svelte';
   import { cues } from './cues';
   import { demo } from './demo';
   import { view } from './view';
@@ -27,6 +28,9 @@
   const game = $derived(host.game);
   const v = $derived(fixed ? demo(fixed, false) : game ? view(game, host.now, undefined, { spectators: host.spectatorCount, online: host.online }) : null);
   const localV = $derived(!fixed && host.localPid && game ? view(game, host.now, host.localPid, { spectators: host.spectatorCount, online: host.online }) : null);
+  /** What the table shows: a deal's last play stays a moment before its result. */
+  const table = lingering(), mine = lingering();
+  const shown = $derived(v && table(v)), localShown = $derived(localV && mine(localV));
   const code = $derived(fixed ? 'BGTW' : game?.code ?? '');
   const playing = $derived(!!v && v.phase !== 'lobby' && v.phase !== 'over');
   let confirm = $state(false);
@@ -47,7 +51,7 @@
     return holdAwake();
   });
 
-  hearTable(() => (fixed ? null : localV ?? v), cues, () => host.localPid || undefined);
+  hearTable(() => (fixed ? null : localShown ?? shown), cues, () => host.localPid || undefined);
 
   function shortcuts(e: KeyboardEvent) {
     if (fixed || e.code !== 'Space' || e.repeat || e.target !== document.body || confirm || connection || kicking || showPlayers || !playing) return;
@@ -65,7 +69,7 @@
       {#if v && v.phase !== 'lobby'}<span>Room {code}</span>{/if}
     </div>
     <div class="help"><HowTo><Rules /></HowTo></div>
-    <HostTools>
+    <HostTools folds>
       {#if playing}
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v?.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v?.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v?.phase === 'turn' ? 'Passes for the player whose turn it is, or plays their lowest card when they lead' : 'Deals the next deal without waiting'}>{v?.phase === 'turn' ? 'Play for them' : 'Next'}</Button>
@@ -88,12 +92,12 @@
   {#if v}
     {#if v.phase === 'lobby'}
       <HostLobby {v} {code} demo={!!fixed} {brokerChanged} online={fixed ? undefined : host.online} onkick={fixed ? undefined : askKick} onrebroker={rebroker} />
-    {:else if localV && host.localPid}
-      <LocalPlay v={localV} pid={host.localPid} remaining={localV.left} refusals={host.localRefusals}
+    {:else if localShown && localV && host.localPid}
+      <LocalPlay v={localShown} pid={host.localPid} remaining={localV.left} refusals={host.localRefusals}
         onplay={(at, cards) => host.playLocal(at, cards)} onpass={(at) => host.passLocal(at)}
         onagain={() => host.rematch()} onclose={() => (confirm = true)} />
-    {:else}
-      <HostStage {v} online={fixed ? undefined : host.online}
+    {:else if shown}
+      <HostStage v={shown} online={fixed ? undefined : host.online}
         onnext={() => { if (!fixed) host.skip(); }} onagain={() => { if (!fixed) host.rematch(); }} onclose={() => (confirm = true)} />
     {/if}
   {:else}<p>{host.link.elsewhere ? ELSEWHERE : 'Opening room…'}</p>{/if}

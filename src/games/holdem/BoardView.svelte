@@ -1,10 +1,18 @@
 <script lang="ts">
   import Face from '../../components/Face.svelte';
   import PlayingCard from '../../components/cards/PlayingCard.svelte';
+  import Flight from '../../components/cards/Flight.svelte';
+  import { spot } from '../../lib/cards/fly';
+  import { keepPlaces } from '../../lib/cards/places.svelte';
   import type { View } from './view';
 
   // Community board, pot, street, and showdown results shared by table/spectator and player views.
   let { v, size = 'md' }: { v: View; size?: 'sm' | 'md' | 'lg' } = $props();
+  keepPlaces(() => v);
+  /** What happened since this board came up: bets go to the pot, folded cards too, winnings to the winner. */
+  // svelte-ignore state_referenced_locally
+  const since = v.log.at(-1)?.n ?? 0;
+  const moves = $derived(v.log.filter((e) => e.n > since));
   const streetLabel = $derived(
     v.street === 'preflop' ? 'Pre-flop' : v.street === 'flop' ? 'Flop' : v.street === 'turn' ? 'Turn' : 'River',
   );
@@ -12,6 +20,13 @@
 </script>
 
 <section class="board {size}" aria-label="The board">
+  {#snippet chip()}<i class="chip"></i>{/snippet}
+  {#each moves as e (e.n)}
+    {#if e.k === 'call' || e.k === 'raise'}<Flight from="seat:{e.by}" to="pot" n={e.k === 'raise' ? 4 : 2} what={chip} />
+    {:else if e.k === 'fold'}<Flight from="seat:{e.by}" to="pot" n={2} />
+    {:else if e.k === 'win'}{#each e.winners.filter((w) => w.amount > 0) as w (w.pid)}<Flight from="pot" to="seat:{w.pid}" n={4} what={chip} />{/each}{/if}
+  {/each}
+  <span class="pot-spot" use:spot={'pot'}></span>
   <p class="street">Hand {v.handNum} · {streetLabel}</p>
   <div class="cards" aria-label="Community cards">
     {#each v.board as card, i (card)}
@@ -49,7 +64,10 @@
 </section>
 
 <style>
-  .board { display: grid; justify-items: center; gap: var(--s-2); min-width: 0; width: 100%; color: var(--felt-text); }
+  .chip { display: block; width: 22px; height: 22px; border-radius: 50%; border: 4px dashed var(--card-face); background: var(--card-red); box-shadow: 0 2px 5px rgb(0 0 0 / 0.5); }
+  .lg .chip { width: 32px; height: 32px; border-width: 6px; }
+  .pot-spot { position: absolute; left: 50%; bottom: 14px; width: 1px; height: 1px; }
+  .board { position: relative; display: grid; justify-items: center; gap: var(--s-2); min-width: 0; width: 100%; color: var(--felt-text); }
   .board.lg { --card-w-lg: clamp(60px, 6.6vw, 104px); }
   .board.md { --card-w-md: clamp(46px, 14vw, 60px); }
   @media (max-height: 640px) { .board.md { --card-w-md: 40px; gap: 4px; } .md .street { display: none; } }

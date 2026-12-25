@@ -4,6 +4,7 @@
   import { untrack } from 'svelte';
   import { gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import Popup from '../../components/Popup.svelte';
   import Button from '../../components/Button.svelte';
@@ -121,8 +122,10 @@
         {#if leader}<Button onclick={() => command('rematch')}>Play again</Button>{/if}
       {/if}
       {#if leader && (v.phase === 'vote' || v.phase === 'reveal')}
-        <Button variant="secondary" onclick={() => command('pause')}>Pause</Button>
-        <Button variant="secondary" onclick={() => command('skip')}>{v.phase === 'vote' ? 'Reveal' : v.last ? 'Results' : 'Next'}</Button>
+        <div class="host-bar"><HostTools>
+          <Button size="sm" variant="secondary" onclick={() => command('pause')}>Pause</Button>
+          <Button size="sm" variant="secondary" onclick={() => command('skip')}>{v.phase === 'vote' ? 'Reveal' : v.last ? 'Results' : 'Next'}</Button>
+        </HostTools></div>
       {/if}
       <Button variant="ghost" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>
     </div>
@@ -148,4 +151,5 @@
   .lost { padding: var(--s-2) var(--s-3); text-align: center; border-radius: var(--r-md); background: var(--surface); }
   .paused { position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); padding: max(var(--s-4), var(--safe-top)) max(var(--s-4), var(--safe-right)) max(var(--s-4), var(--safe-bottom)) max(var(--s-4), var(--safe-left)); }
   .paused > div { display: grid; gap: var(--s-2); text-align: center; padding: var(--s-5); background: var(--surface); border-radius: var(--r-lg); }
+  .host-bar { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 </style>

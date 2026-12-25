@@ -68,7 +68,7 @@
       {#if v && v.phase !== 'lobby'}<span>Room {code}</span>{/if}
     </div>
     <div class="help"><HowTo><Rules /></HowTo></div>
-    <HostTools>
+    <HostTools folds>
       {#if playing}
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }}>{v?.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }}>{skipLabel}</Button>

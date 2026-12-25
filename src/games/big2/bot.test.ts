@@ -81,5 +81,5 @@ describe('Big 2 bot', () => {
       for (const p of g.roster) if (p === me) mine += L.total(g, p); else theirs += L.total(g, p) / (n - 1);
     }
     expect(mine).toBeLessThan(theirs * 0.7);
-  });
+  }, 30_000); // 150 whole deals: over a second alone, several on a busy machine
 });

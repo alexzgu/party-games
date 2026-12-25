@@ -17,7 +17,7 @@
   type Check = (raw: string, existing: string[]) => { name: string; error: string };
   let {
     names = $bindable(), seats = $bindable([]), min, max, check, avatar,
-    noun = 'player', nouns = 'players', newName = nextPlayerName, tally = String, keep = 0, full, note, faces = false,
+    noun = 'player', nouns = 'players', newName = nextPlayerName, tally = String, keep = 0, full, note, faces = false, room,
   }: {
     names: string[]; seats?: number[]; min: number; max: number; check: Check; avatar: Snippet<[string, number]>;
     /** What a tile is, one and many: "Add team", "10 teams is the most", the heading "Teams". */
@@ -32,6 +32,8 @@
     full?: string;
     /** The avatar is the player's emoji: tapping it changes it. */
     faces?: boolean;
+    /** What the rest of the page needs, in px, when it is not a page with a pack list (ScrollWindow). */
+    room?: number;
     /** Shown under the head. */
     note?: Snippet;
   } = $props();
@@ -99,7 +101,7 @@
   </div>
   {@render note?.()}
   {#if names.length}
-    <ScrollWindow bind:this={tiles}>
+    <ScrollWindow {room} bind:this={tiles}>
     <ul class="list">
       {#each names as name, i (name)}
         <li class="pop-in" class:fixed={names.length <= keep}>

@@ -5,9 +5,9 @@ import { load, save } from './storage';
 
 export const NEWS = {
   /** The id of the first entry in news.ts; news.test.ts keeps the two the same. */
-  id: '2026-12-25-3',
+  id: '2026-12-25-4',
   /** What the strip says after "New:", a few words. */
-  teaser: 'The card games got real tables',
+  teaser: 'Two new games to waste time on',
 };
 
 const KEY = 'news:seen';

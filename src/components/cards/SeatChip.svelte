@@ -1,14 +1,17 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { spot } from '../../lib/cards/fly';
   import Avatar from '../room/Avatar.svelte';
   import PlayingCard from './PlayingCard.svelte';
 
   // A player at a card table: emoji, name, the backs of the cards they hold and a word on what they
   // are doing. `turn`: lit up. With `onpick` it is a button (Go Fish: whom to ask).
-  let { name, short = name, color, cards, note = '', turn = false, dim = false, away = false, size = 'md', picked, onpick, disabled = false, extra }: {
+  let { pid, name, short = name, color, cards, note = '', turn = false, dim = false, away = false, size = 'md', picked, onpick, disabled = false, extra }: {
+    /** Marks where this player sits, for what comes and goes (lib/cards/fly.ts). */ pid?: string;
     name: string; /** What a small seat shows. */ short?: string; color: number; cards?: number; note?: string; turn?: boolean; dim?: boolean; away?: boolean; size?: 'md' | 'lg';
     picked?: boolean; onpick?: () => void; disabled?: boolean; extra?: Snippet;
   } = $props();
+  const seat = $derived(pid ? `seat:${pid}` : undefined);
   const STACK = $derived(size === 'lg' ? 7 : 3);
 </script>
 
@@ -16,16 +19,16 @@
   <span class="top"><Avatar {name} {color} size={size === 'lg' ? 40 : 28} dim={away} /><b title={short === name ? undefined : name}>{short}</b></span>
   {#if cards !== undefined}
     <span class="held" role="img" aria-label="{cards} {cards === 1 ? 'card' : 'cards'}">
-      <span class="pile" aria-hidden="true">{#each Array.from({ length: Math.min(cards, STACK) }) as _, i (i)}<PlayingCard size="sm" />{/each}</span><strong>{cards}</strong>
+      <span class="pile" aria-hidden="true" use:spot={cards ? seat : undefined}>{#each Array.from({ length: Math.min(cards, STACK) }) as _, i (i)}<PlayingCard size="sm" />{/each}</span><strong>{cards}</strong>
     </span>
   {/if}
   {@render extra?.()}
-  {#if note}<span class="note">{note}</span>{/if}
+  {#if note}{#key note}<span class="note">{note}</span>{/key}{/if}
 {/snippet}
 
 {#if onpick}
-  <button type="button" class="seat {size}" class:turn class:dim class:picked aria-pressed={!!picked} {disabled} onclick={onpick}>{@render body()}</button>
-{:else}<div class="seat {size}" class:turn class:dim>{@render body()}</div>{/if}
+  <button type="button" class="seat {size}" class:turn class:dim class:picked aria-pressed={!!picked} {disabled} use:spot={seat} onclick={onpick}>{@render body()}</button>
+{:else}<div class="seat {size}" class:turn class:dim use:spot={seat}>{@render body()}</div>{/if}
 
 <style>
   .seat {
@@ -44,6 +47,9 @@
   .pile > :global(.card + .card) { margin-left: -11px; }
   strong { font: 800 1rem/1 var(--font-display); }
   .note { font-size: max(min(var(--text-floor), calc(0.78rem / var(--text-scale))), 0.78rem); font-weight: 700; color: var(--felt-dim); line-height: 1.15; }
+  .note { animation: said 260ms var(--ease-spring); }
+  @keyframes said { from { scale: 0.5; opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .note { animation: none; } }
   .turn { border-color: var(--felt-turn); box-shadow: 0 0 18px color-mix(in srgb, var(--felt-turn) 50%, transparent); }
   .turn .note { color: var(--felt-turn); }
   .dim { opacity: 0.55; }

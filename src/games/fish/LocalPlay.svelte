@@ -3,11 +3,12 @@
   import { untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
+  import MoveButton from '../../components/cards/MoveButton.svelte';
   import CardFan from '../../components/cards/CardFan.svelte';
   import PlayingCard from '../../components/cards/PlayingCard.svelte';
   import { cardName, rankOf, rankPlural, type Card, type Rank } from '../../lib/cards/deck';
   import { haptic } from '../../lib/haptics';
-  import { nameIn } from './labels';
+  import { cameFrom, nameIn } from './labels';
   import Books from './Books.svelte';
   import MyTable from './MyTable.svelte';
   import Standings from './Standings.svelte';
@@ -90,11 +91,11 @@
     {/if}
     {#if v.hand}
       {#if hand.length}
-        <CardFan cards={hand} selected={picked} onpick={myTurn && !asking ? tapCard : undefined} label="Your hand, {hand.length} cards" />
+        <CardFan cards={hand} selected={picked} onpick={myTurn && !asking ? tapCard : undefined} owner={pid} origin={cameFrom(v, pid)} label="Your hand, {hand.length} cards" />
       {:else}<p class="muted">No cards in your hand. On your turn you draw one from the pool.</p>{/if}
     {/if}
     {#if myTurn}
-      <Button size="lg" onclick={send} disabled={!mine?.rank || !mine.to || asking || v.paused}>{askLabel}</Button>
+      <MoveButton icon="ask" onclick={send} disabled={!mine?.rank || !mine.to || asking || v.paused}>{askLabel}</MoveButton>
     {/if}
     {#if me && !me.watching}<div class="books"><span>Your books</span><Books books={me.books} /></div>{/if}
   {/if}

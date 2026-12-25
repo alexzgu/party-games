@@ -65,7 +65,7 @@
       {#if v && v.phase !== 'lobby'}<span>Room {code}</span>{/if}
     </div>
     <div class="help"><HowTo><Rules /></HowTo></div>
-    <HostTools>
+    <HostTools folds>
       {#if playing}
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v?.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v?.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v?.phase === 'turn' ? 'Asks for the player whose turn it is: a random card of theirs from a random player' : 'Moves on without waiting'}>{v?.phase === 'turn' ? 'Ask for them' : 'Next'}</Button>

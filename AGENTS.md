@@ -304,7 +304,8 @@ on the page, 90 in the worker, six assets at once). Use `bigStore` for Brawl and
 Keep IndexedDB opens retryable and preserve the quota handling in `SeatBook` and history.
 
 Big 2, Go Fish, Hold'em and Spoons share one card table (`src/components/cards/`), its sounds (`src/lib/cards/sounds.ts`,
-a `cues.ts` per game) and the folding host strip (`src/components/room/HostTools.svelte`).
+a `cues.ts` per game) and its movement (`src/lib/cards/fly.ts`). Host buttons of every room game go in
+`src/components/room/HostTools.svelte`.
 
 A game, new or old, plays only the packs the player ticked: work out in one function what a whole
 game needs and, when the picks fall short, ask before another pack lends (`src/lib/lend.ts`,

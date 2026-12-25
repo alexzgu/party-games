@@ -8,6 +8,7 @@
   import Popup from '../../components/Popup.svelte';
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
+  import MoveButton from '../../components/cards/MoveButton.svelte';
   import CardFan from '../../components/cards/CardFan.svelte';
   import JoinRoom from '../../components/room/JoinRoom.svelte';
   import LobbySeats from '../../components/room/LobbySeats.svelte';
@@ -26,6 +27,7 @@
   import Rules from './Rules.svelte';
   import Standings from './Standings.svelte';
   import MyTable from './MyTable.svelte';
+  import { lingering } from './linger.svelte';
   import { cues } from './cues';
   import { hearTable } from '../../lib/cards/hear.svelte';
   import { cardSfx } from '../../lib/cards/sounds';
@@ -34,7 +36,8 @@
 
   const fixed = $derived(route.params.get('demo'));
   const code = $derived(route.params.get('code') ?? '');
-  const v = $derived(fixed ? fixed === 'join' ? null : demo(fixed, true) : phone.view);
+  const linger = lingering();
+  const v = $derived(fixed ? fixed === 'join' ? null : demo(fixed, true) : linger(phone.view));
   let now = $state(Date.now());
   const remaining = $derived(fixed ? v?.left ?? null : phone.left(now));
   let leaving = $state(false);
@@ -124,8 +127,8 @@
 
 {#snippet moveBar()}
   <div class="moves">
-    <Button size="lg" onclick={play} disabled={!canPlay}>Play</Button>
-    <Button size="lg" variant="secondary" onclick={skip} disabled={!canPass} tip={v?.table ? 'Sits you out until this trick ends' : 'The player leading a trick cannot pass'}>Pass</Button>
+    <MoveButton icon="cards" sub={canPlay ? line : ''} onclick={play} disabled={!canPlay}>Play</MoveButton>
+    <MoveButton kind="quiet" icon="hand" onclick={skip} disabled={!canPass} tip={v?.table ? 'Sits you out until this trick ends' : 'The player leading a trick cannot pass'}>Pass</MoveButton>
   </div>
 {/snippet}
 
@@ -156,7 +159,7 @@
       <div class="me">
         <p>{#if me}<b><Face name={me.name} />{me.name}</b><span>&nbsp;·&nbsp;</span>{/if}<span>{v.phase === 'lobby' ? `Room ${fixed ? 'BGTW' : phone.me?.code ?? ''}` : v.phase === 'over' ? 'Game over' : `Deal ${v.deal} of ${v.deals}${me ? ` · ${me.points} ${me.points === 1 ? 'pt' : 'pts'}` : ''}`}</span></p>
         {#if isHost && (v.phase === 'turn' || v.phase === 'result')}
-          <HostTools>
+          <HostTools folds>
             <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>{v.paused ? 'Resume' : 'Pause'}</Button>
             <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>{v.phase === 'turn' ? 'Play for them' : 'Next deal'}</Button>
           </HostTools>
@@ -181,8 +184,8 @@
       {:else}
         <MyTable {v} {pid} />
         {#if v.hand}
-          <p class="line" class:ok={canPlay}>{line}</p>
-          <CardFan cards={hand} selected={picked} size="lg" onpick={sent ? undefined : tap} label="Your hand, {hand.length} cards" />
+          <p class="line">{canPlay ? 'Good to go!' : line}</p>
+          <CardFan cards={hand} selected={picked} size="lg" onpick={sent ? undefined : tap} owner={pid} label="Your hand, {hand.length} cards" />
         {/if}
       {/if}
       <!-- While holding cards in play the back arrow leaves (after asking), so the hand stays in view. -->
@@ -210,7 +213,6 @@
   .spec-bar { color: var(--text-dim); font-weight: 700; }
   h2 { overflow-wrap: anywhere; }
   .line { text-align: center; font-weight: 700; color: var(--text-dim); }
-  .line.ok { color: var(--accent); }
-  .moves { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s-2); }
+  .moves { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s-3); }
   .lost { padding: var(--s-2) var(--s-3); text-align: center; border-radius: var(--r-md); background: var(--surface); }
 </style>

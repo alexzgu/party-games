@@ -12,7 +12,7 @@
   const note = $derived(row ? row.label : p.out ? 'Out' : p.watching ? 'Next hand' : p.allin ? 'All in!' : p.folded ? 'Folded' : v.turn === p.pid ? 'Thinking…' : '');
 </script>
 
-<SeatChip {size} name={p.name} {short} color={v.players.indexOf(p)} turn={v.turn === p.pid || !!row?.won} dim={!!(p.folded || p.out || p.watching)} {away} {note}>
+<SeatChip {size} pid={p.pid} name={p.name} {short} color={v.players.indexOf(p)} turn={v.turn === p.pid || !!row?.won} dim={!!(p.folded || p.out || p.watching)} {away} {note}>
   {#snippet extra()}
     <span class="money {size}">{#if row?.cards}<span class="shown">{#each row.cards as card (card)}<PlayingCard {card} size="sm" />{/each}</span>{/if}{#if p.dealer}<em aria-label="Dealer">D</em>{/if}<b>{p.chips}</b>{#if row?.won}<span class="bet">+{row.won}</span>{:else if p.bet && v.phase === 'bet'}{#key p.bet}<span class="bet">+{p.bet}<span class="vh"> bet</span></span>{/key}{/if}</span>
   {/snippet}

@@ -4,10 +4,10 @@ export const APP = {
   shortName: 'Party Box',
 } as const;
 
-export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2' | 'likely' | 'holdem' | 'spoons' | 'reveal' | 'snake' | 'cross';
+export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2' | 'likely' | 'holdem' | 'spoons' | 'reveal' | 'snake' | 'cross' | 'copycat' | 'sweet';
 
-/** Games whose packs players can make, import and export on a phone (Odd One Out plays Heads Down.'s; Go Fish, Big 2, Texas Hold'em, Spoons, Picture Reveal, Snake and Jaywalkers need none). */
-export type PackGameId = Exclude<GameId, 'salad' | 'odd' | 'fish' | 'big2' | 'holdem' | 'spoons' | 'reveal' | 'snake' | 'cross'>;
+/** Games whose packs players can make, import and export on a phone (Odd One Out plays Heads Down.'s; Go Fish, Big 2, Texas Hold'em, Spoons, Picture Reveal, Snake, Jaywalkers, Copycat and Sweet Tooth need none). */
+export type PackGameId = Exclude<GameId, 'salad' | 'odd' | 'fish' | 'big2' | 'holdem' | 'spoons' | 'reveal' | 'snake' | 'cross' | 'copycat' | 'sweet'>;
 
 /** The default categories on the Games page, in the order their chips show. */
 export const GAME_TAGS = ['One phone', 'Own phones', 'Teams', 'Words', 'Drawing', 'Trivia', 'Cards', 'Funny', 'Solo'] as const;
@@ -40,6 +40,7 @@ export const GAMES: GameInfo[] = [
   { id: 'sketch', description: 'Draw and guess, or pass it on', name: 'Sketchy', players: '3–10', tags: ['Own phones', 'Drawing'], accent: 'var(--c-sketch)', emoji: '✏️' },
   { id: 'hand', description: 'Play the funniest answer card', name: 'Bad Hand', players: '3–10', tags: ['Own phones', 'Funny'], accent: 'var(--c-hand)', emoji: '🃏' },
   { id: 'odd', description: 'Find who’s bluffing about the word', name: 'Odd One Out', players: '3–12', tags: ['One phone', 'Words'], accent: 'var(--c-odd)', emoji: '🕵️' },
+  { id: 'copycat', description: 'Repeat the pattern, then add to it', name: 'Copycat', players: '1–12', tags: ['One phone', 'Solo'], accent: 'var(--c-copycat)', emoji: '🐱' },
   { id: 'rather', description: 'Pick a side and see who agrees', name: 'Would You Rather', players: '3–12', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-rather)', emoji: '🤔' },
   { id: 'fish', description: 'Ask for cards to collect sets', name: 'Go Fish', players: '2–6', tags: ['Own phones', 'Cards'], accent: 'var(--c-fish)', emoji: '🎣' },
   { id: 'trivia', description: 'Race to answer trivia questions', name: 'Smarty Pants', players: '1–12', tags: ['Own phones', 'Trivia', 'Solo'], accent: 'var(--c-trivia)', emoji: '🤓' },
@@ -50,6 +51,7 @@ export const GAMES: GameInfo[] = [
   { id: 'reveal', description: 'Guess the picture as it appears', name: 'Picture Reveal', players: '2–10', tags: ['One phone', 'Own phones', 'Drawing'], accent: 'var(--c-reveal)', emoji: '🖼️' },
   { id: 'snake', description: 'Eat, grow and dodge your tail', name: 'Snake', players: '1–2', tags: ['One phone', 'Own phones', 'Solo'], accent: 'var(--c-snake)', emoji: '🐍' },
   { id: 'cross', description: 'Hop as high as you can', name: 'Jaywalkers', players: '1–2', tags: ['One phone', 'Own phones', 'Solo'], accent: 'var(--c-cross)', emoji: '🦆' },
+  { id: 'sweet', description: 'Swap sweets to line up three', name: 'Sweet Tooth', players: '1–2', tags: ['One phone', 'Solo'], accent: 'var(--c-sweet)', emoji: '🍬' },
 ];
 
 /** Games taken out of the app, by id: an old pack file of one is turned away by name. */

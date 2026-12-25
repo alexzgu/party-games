@@ -102,13 +102,26 @@ export function choose(v: View, pid: string, rand: () => number = Math.random): 
   return { t: ahead >= 0.42 || share >= price / (pot + price) + care ? 'call' : 'fold', at: v.at };
 }
 
+/** An easy bot's move: it likes to see the next card, so it calls far too much, and raises only with a hand it can hardly lose with. It never bluffs. */
+export function chooseEasy(v: View, pid: string, rand: () => number = Math.random): BetMsg | null {
+  const me = v.players.find((p) => p.pid === pid);
+  if (!canMove(v, me)) return null;
+  const price = Math.min(Math.max(0, v.currentBet - me.bet), me.chips), maxTo = me.bet + me.chips;
+  const rivals = v.players.filter((p) => p.pid !== pid && isLive(p));
+  // It reckons everybody holds any two cards, however much they bet.
+  const share = potShare(v.hole!, v.board, rivals.map(() => false), rand, 60);
+  if (!v.raiseLocked && maxTo > v.currentBet && rivals.some((p) => !p.allin) && share > 0.8 && rand() < 0.5) return { t: 'raise', at: v.at, to: Math.min(maxTo, v.currentBet + v.minRaise) };
+  if (!price) return { t: 'check', at: v.at };
+  return { t: rand() < 0.1 || share < (price / (v.pot + price)) * 0.6 ? 'fold' : 'call', at: v.at };
+}
+
 export const holdemBrain = (): Brain<View> => ({
-  decide({ view: v, me, left, rand }) {
+  decide({ view: v, me, left, rand, level }) {
     if (!canMove(v, v.players.find((p) => p.pid === me))) return null;
     // Chosen only when it is time to act: the plan is asked for every second.
     return {
       key: `bet:${v.at}`, wait: quick(rand, left),
-      act: () => { const move = choose(v, me, rand); return move ? [move] : []; },
+      act: () => { const move = (level === 'easy' ? chooseEasy : choose)(v, me, rand); return move ? [move] : []; },
     };
   },
 });

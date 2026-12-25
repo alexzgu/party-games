@@ -4,6 +4,7 @@
   import { untrack } from 'svelte';
   import { gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import Popup from '../../components/Popup.svelte';
   import Button from '../../components/Button.svelte';
@@ -102,9 +103,9 @@
         <Timer left={remaining} total={v.total} paused={v.paused} size={46} />
       </div>
       {#if isHost && v.phase !== 'lobby' && v.phase !== 'over'}
-        <div class="controls">
+        <div class="controls"><HostTools>
           <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>Pause</Button>
-          <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>{v.phase === 'category' ? 'Show' : v.phase === 'answer' ? 'Reveal' : v.last ? 'Results' : 'Next'}</Button>
+          <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>{v.phase === 'category' ? 'Show' : v.phase === 'answer' ? 'Reveal' : v.last ? 'Results' : 'Next'}</Button></HostTools>
         </div>
       {/if}
       {#if v.phase === 'lobby'}

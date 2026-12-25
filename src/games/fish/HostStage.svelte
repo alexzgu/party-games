@@ -4,7 +4,7 @@
   import Timer from '../../components/room/Timer.svelte';
   import CardTable from '../../components/cards/CardTable.svelte';
   import SeatChip from '../../components/cards/SeatChip.svelte';
-  import { seatWay } from '../../lib/cards/table';
+  import { keepPlaces } from '../../lib/cards/places.svelte';
   import Pond from './Pond.svelte';
   import { RANKS } from '../../lib/cards/deck';
   import Books from './Books.svelte';
@@ -18,8 +18,8 @@
   let { v, online, onnext, onagain, onclose, isController = true }: {
     v: View; online?: ReadonlySet<string>; onnext?: () => void; onagain?: () => void; onclose?: () => void; isController?: boolean;
   } = $props();
+  keepPlaces(() => v);
   const name = $derived(nameIn(v));
-  const way = (pid: string) => seatWay(v.players.findIndex((p) => p.pid === pid), v.players.length);
   const down = $derived(v.players.reduce((n, p) => n + p.books.length, 0));
   const shownN = $derived(new Set(v.shown?.map((e) => e.n) ?? []));
   const earlier = $derived(v.log.filter((e) => !shownN.has(e.n)).slice(-3).reverse());
@@ -51,12 +51,12 @@
       </div>
       <CardTable game="fish" players={v.players}>
         {#snippet seat(p, i)}
-          <SeatChip size="lg" name={p.name} color={i} cards={p.out || p.watching ? undefined : p.cards} turn={v.turn === p.pid} dim={!!(p.out || p.watching)}
+          <SeatChip size="lg" pid={p.pid} name={p.name} color={i} cards={p.out || p.watching ? undefined : p.cards} turn={v.turn === p.pid} dim={!!(p.out || p.watching)}
             away={!!online && !online.has(p.pid)} note={seatStatus(v, p.pid, online)}>
             {#snippet extra()}{#if p.books.length}<Books books={p.books} />{/if}{/snippet}
           </SeatChip>
         {/snippet}
-        {#snippet middle()}<Pond {v} {name} {way} size="lg" />{/snippet}
+        {#snippet middle()}<Pond {v} {name} size="lg" />{/snippet}
       </CardTable>
       {#if earlier.length}<ol class="log" aria-label="Before that">{#each earlier as e (e.n)}<li>{said(e, name)}</li>{/each}</ol>{/if}
       {#if isController && v.phase === 'show'}<div class="next"><Button size="lg" onclick={onnext}>Next</Button></div>{/if}

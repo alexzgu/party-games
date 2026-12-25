@@ -4,6 +4,7 @@
   import { gameName } from '../../app.config';
   import Button from '../../components/Button.svelte';
   import Canvas from '../../components/draw/Canvas.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import Popup from '../../components/Popup.svelte';
   import JoinRoom from '../../components/room/JoinRoom.svelte';
@@ -136,9 +137,9 @@
       </div>
 
       {#if !fixed && isLeader && v.phase !== 'lobby' && v.phase !== 'over'}
-        <div class="leader-controls">
+        <div class="leader-controls"><HostTools>
           <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>Pause</Button>
-          <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>Skip</Button>
+          <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>Skip</Button></HostTools>
         </div>
       {/if}
 
@@ -340,7 +341,7 @@
   .mini-scores li.solved span { color: var(--c-good); font-weight: 700; }
   .mini-scores small { font-size: 0.85rem; }
 
-  .leader-controls { display: flex; gap: var(--s-2); }
+  .leader-controls { display: flex; flex-wrap: wrap; gap: var(--s-2); }
   .paused {
     padding: max(var(--s-4), var(--safe-top)) max(var(--s-4), var(--safe-right)) max(var(--s-4), var(--safe-bottom)) max(var(--s-4), var(--safe-left));
     position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center;

@@ -1,6 +1,13 @@
-import { rankPlural, rankWord } from '../../lib/cards/deck';
+import { rankOf, rankPlural, rankWord, type Card } from '../../lib/cards/deck';
 import type { Event } from './state';
 import type { View } from './view';
+
+/** Where a card new in this player's hand came from (lib/cards/fly.ts): whoever they asked, or the pool. */
+export const cameFrom = (v: View, pid: string) => (card: Card): string | undefined => {
+  if (card === v.drew) return 'pool';
+  const e = v.shown?.find((x) => x.k === 'asked' && x.by === pid && x.got && x.rank === rankOf(card));
+  return e?.k === 'asked' ? `seat:${e.from}` : undefined;
+};
 
 /** A player's name in a view. */
 export const nameIn = (v: View) => (pid: string) => v.players.find((p) => p.pid === pid)?.name ?? 'A player who left';

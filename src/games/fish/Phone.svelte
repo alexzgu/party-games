@@ -8,6 +8,7 @@
   import Popup from '../../components/Popup.svelte';
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
+  import MoveButton from '../../components/cards/MoveButton.svelte';
   import CardFan from '../../components/cards/CardFan.svelte';
   import PlayingCard from '../../components/cards/PlayingCard.svelte';
   import { cardName, rankOf, rankPlural, type Card, type Rank } from '../../lib/cards/deck';
@@ -16,7 +17,7 @@
   import { holdAwake } from '../../lib/wakelock';
   import { demo, demoPick } from './demo';
   import { ask, hostCmd, phone, refusals } from './player.svelte';
-  import { nameIn } from './labels';
+  import { cameFrom, nameIn } from './labels';
   import Books from './Books.svelte';
   import HostStage from './HostStage.svelte';
   import { cues } from './cues';
@@ -114,7 +115,7 @@
 </script>
 
 {#snippet askBar()}
-  <Button size="lg" onclick={send} disabled={!mine?.rank || !mine.to || asking || v?.paused}>{askLabel}</Button>
+  <MoveButton icon="ask" onclick={send} disabled={!mine?.rank || !mine.to || asking || v?.paused}>{askLabel}</MoveButton>
 {/snippet}
 
 {#if !fixed}<SeatWait link={phone} />{/if}
@@ -144,7 +145,7 @@
       <div class="me">
         <p>{#if me}<b><Face name={me.name} />{me.name}</b>{' · '}{/if}{v.phase === 'lobby' ? `Room ${fixed ? 'GFSH' : phone.me?.code ?? ''}` : v.phase === 'over' ? 'Game over' : `Pool ${v.pool}`}</p>
         {#if isHost && (v.phase === 'turn' || v.phase === 'show')}
-          <HostTools>
+          <HostTools folds>
             <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>{v.paused ? 'Resume' : 'Pause'}</Button>
             <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>{v.phase === 'turn' ? 'Ask for them' : 'Next'}</Button>
           </HostTools>
@@ -170,7 +171,7 @@
         {/if}
         {#if v.hand}
           {#if hand.length}
-            <CardFan cards={hand} selected={picked} onpick={myTurn && !asking ? tapCard : undefined} label="Your hand, {hand.length} cards" />
+            <CardFan cards={hand} selected={picked} onpick={myTurn && !asking ? tapCard : undefined} owner={pid} origin={cameFrom(v, pid)} label="Your hand, {hand.length} cards" />
           {:else}<p class="muted">No cards in your hand. On your turn you draw one from the pool.</p>{/if}
         {/if}
         {#if me && !me.watching}<div class="books"><span>Your books</span><Books books={me.books} /></div>{/if}

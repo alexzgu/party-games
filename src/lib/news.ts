@@ -18,6 +18,27 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-25-4',
+    title: 'Monkey see, monkey tap',
+    lines: [
+      ['🐱', `New: ${g('copycat')}. Tap the pattern, add one, pass it on.`],
+      ['🍬', `New: ${g('sweet')}. Swap sweets. Lose an hour.`],
+      ['🃏', 'Cards slide out of your hand now. Chips and spoons fly too.'],
+      ['🤖', 'Bots too good? Set them to Easy.'],
+    ],
+    play: ['copycat', 'sweet', 'big2'],
+    nerdy: [
+      `${g('copycat')}: 2 to 12 players on one phone, or solo. Each pad has its own shape and note, so you can learn it by ear.`,
+      `Too hard? Give everyone up to 3 lives, or have the phone play the pattern before every turn.`,
+      `${g('sweet')}: 25 moves, 90 seconds, or a duel where two of you take turns on one board.`,
+      'Line up four for an arrow, an L or T for a sparkler, five for a rainbow. Swap two of those and stand back.',
+      'In the card games, everything moves from where it was: a hand, a seat, the pile or the pot.',
+      `${g('big2')}, ${g('fish')} and ${g('holdem')} have bigger, clearer buttons for your move.`,
+      `Easy and Hard bots: ${g('big2')}, ${g('fish')}, ${g('holdem')}, ${g('spoons')} and ${g('trivia')}. Add a bot and the choice appears.`,
+      'Every game played in a room now has the folding host strip, with Resume always in reach.',
+    ],
+  },
+  {
     id: '2026-12-25-3',
     title: 'Pull up a chair',
     lines: [

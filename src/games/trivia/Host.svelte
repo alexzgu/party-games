@@ -6,6 +6,7 @@
   import Popup from '../../components/Popup.svelte';
   import Connection from '../../components/room/Connection.svelte';
   import SeatAsk from '../../components/room/SeatAsk.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import { back, route } from '../../lib/router.svelte';
@@ -69,8 +70,9 @@
       <b>{gameName('trivia')}</b>
       {#if v && v.phase !== 'lobby'}<span>Room {code} · Question {v.n} of {v.count}</span>{/if}
     </div>
-    <div class="controls">
-      {#if !canControl && leader}<span>{leader} is hosting</span>{/if}
+    {#if !canControl && leader}<span>{leader} is hosting</span>{/if}
+    <div class="help"><HowTo><Rules /></HowTo></div>
+    <HostTools onresume={v?.paused && canControl ? () => { if (!fixed) host.controlHere('pause'); } : undefined}>
       {#if playing && canControl}
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.controlHere('pause'); }} tip={v?.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v?.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.controlHere('skip'); }} tip={v?.phase === 'category' ? 'Shows the question now' : v?.phase === 'answer' ? 'Shows the right answer now' : 'Moves on without waiting for the timer'}>{v?.phase === 'category' ? 'Show' : v?.phase === 'answer' ? 'Reveal' : v?.last ? 'Results' : 'Next'}</Button>
@@ -82,9 +84,8 @@
         <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
       {/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players.filter((p) => p.pid !== host.localPid)} />{/if}
-      <HowTo><Rules /></HowTo>
       {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
-    </div>
+    </HostTools>
   </header>
   {#if !fixed && host.status !== 'open'}
     <p class="connection" role="status">{host.trouble || (host.link.elsewhere ? ELSEWHERE : `Opening room ${code}…`)}
@@ -148,9 +149,10 @@
     width: min(100%, 1600px); min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s-2);
     padding: calc(var(--safe-top) + var(--s-2)) calc(var(--safe-right) + var(--s-4)) calc(var(--safe-bottom) + var(--s-3)) calc(var(--safe-left) + var(--s-4));
   }
-  .bar, .where, .controls, .connection { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .bar, .where, .connection { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
   .bar { justify-content: space-between; }
   .where span { color: var(--text-dim); }
-  .bar .controls { justify-content: flex-end; }
   .connection { justify-content: space-between; padding: var(--s-2) var(--s-3); background: var(--surface); border-radius: var(--r-md); }
+  .bar .where { flex: 1 1 190px; }
+  .help { display: contents; }
 </style>

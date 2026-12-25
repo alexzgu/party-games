@@ -9,6 +9,7 @@
   import Felt from '../../components/cards/Felt.svelte';
   import Rivals from '../../components/cards/Rivals.svelte';
   import SeatChip from '../../components/cards/SeatChip.svelte';
+  import { comeFrom, spot } from '../../lib/cards/fly';
   import { cardSfx } from '../../lib/cards/sounds';
   import { shortNames } from '../../lib/room/names';
   import { roundStatus } from './labels';
@@ -45,6 +46,8 @@
   const roundKey = $derived(`${v.id}:${v.round}:${v.deal}`);
   const grabKey = $derived(`${roundKey}:${v.phase}`);
   const activeSeats = $derived(v.players.filter((p) => !p.out && !p.watching));
+  /** Who passes to this player: the seat before theirs (the first is dealt from the deck). */
+  const upstream = $derived(activeSeats[activeSeats.findIndex((p) => p.pid === pid) - 1]?.pid);
   const lockedCount = $derived(activeSeats.filter((p) => p.locked).length);
   const hand = $derived(v.you?.hand ?? []);
   const lockedCard = $derived(v.you?.picked ?? (pendingPass?.key === beatKey ? pendingPass.card : null));
@@ -228,7 +231,7 @@
       <Felt game="spoons" glow={grabEnabled}>
         <Rivals players={others}>
           {#snippet seat(p)}
-            <SeatChip name={p.name} short={short.get(p.pid)} color={v.players.indexOf(p)} away={p.away} dim={p.out || p.watching}
+            <SeatChip pid={p.pid} name={p.name} short={short.get(p.pid)} color={v.players.indexOf(p)} away={p.away} dim={p.out || p.watching}
               note={p.out ? 'Out' : p.watching ? 'Next round' : p.grabOrder !== null ? `🥄 #${p.grabOrder}` : v.phase === 'passing' ? (p.locked ? 'Ready ✓' : 'Choosing…') : v.phase === 'grab' ? 'No spoon yet' : ''}>
               {#snippet extra()}{#if p.letters}<span class="seat-letters">{p.letters}</span>{/if}{/snippet}
             </SeatChip>
@@ -256,12 +259,13 @@
       </Felt>
 
       {#if v.you}
-        <div class="hand-row" role="group" aria-label="Your 4 cards">
+        <div class="hand-row" use:spot={`seat:${pid}`} role="group" aria-label="Your 4 cards">
           {#each hand as card, i (card)}
             {@const isLocked = lockedCard === String(card)}
             <button
               type="button"
               class="card-btn"
+              use:comeFrom={{ from: [upstream ? `seat:${upstream}` : ''] }}
               style:--i={i}
               class:picked={isLocked}
               class:dimmed={lockedCard !== null && !isLocked && v.phase === 'passing'}

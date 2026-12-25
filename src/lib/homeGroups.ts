@@ -12,7 +12,7 @@ export interface HomeGroup {
 }
 
 const FEATURED_IDS: readonly GameId[] = ['forehead', 'dial', 'gibberish'];
-const ARCADE_IDS: readonly GameId[] = ['snake', 'cross'];
+const ARCADE_IDS: readonly GameId[] = ['snake', 'cross', 'sweet'];
 
 /** Splits `games` into the Home screen sections, preserving their order within each section. */
 export function homeGroups(games: readonly GameInfo[]): HomeGroup[] {

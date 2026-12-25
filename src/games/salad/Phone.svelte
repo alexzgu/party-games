@@ -4,6 +4,7 @@
   import Avatar from '../../components/room/Avatar.svelte';
   import Button from '../../components/Button.svelte';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import Popup from '../../components/Popup.svelte';
   import Screen from '../../components/Screen.svelte';
@@ -97,10 +98,12 @@
         {:else if view.phase === 'over'}
           <Button onclick={() => command('rematch')}>Lobby</Button>
         {:else}
-          <Button onclick={() => command(view.hostPaused ? 'resume' : 'pause')}>{view.hostPaused ? 'Resume' : 'Pause'}</Button>
-          <Button disabled={view.hostPaused} onclick={() => command('next')}>
+          <HostTools onresume={view.hostPaused ? () => command('resume') : undefined}>
+          <Button size="sm" variant="secondary" onclick={() => command(view.hostPaused ? 'resume' : 'pause')}>{view.hostPaused ? 'Resume' : 'Pause'}</Button>
+          <Button size="sm" variant="secondary" disabled={view.hostPaused} onclick={() => command('next')}>
             {view.phase === 'pick' ? 'End picking' : view.phase === 'prepare' ? 'End preparation' : view.phase === 'present' ? 'Skip turn' : 'Next'}
           </Button>
+          </HostTools>
         {/if}
       </nav>
     {/if}
