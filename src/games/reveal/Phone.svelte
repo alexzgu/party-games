@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import { untrack } from 'svelte';
   import { gameName } from '../../app.config';
   import Button from '../../components/Button.svelte';
@@ -127,7 +128,7 @@
           {#if v.spectator}
             <b>👀 Spectating</b>
           {:else if me}
-            <b>{me.name}</b> · {me.score} pts
+            <b><Face name={me.name} />{me.name}</b> · {me.score} pts
           {/if}
           {#if progress(v)} · {progress(v)}{:else} · Room {fixed ? 'DEMO' : phone.me?.code ?? ''}{/if}
         </p>
@@ -212,7 +213,7 @@
           <ul class="feed">
             {#each [...v.feed].reverse().slice(0, 6) as entry, idx (`${entry.pid}-${entry.at}-${idx}`)}
               <li class:close={entry.close}>
-                <b>{nameOf(entry.pid)}</b>
+                <b><Face name={nameOf(entry.pid)} />{nameOf(entry.pid)}</b>
                 <span>{entry.text}</span>
               </li>
             {/each}
@@ -222,7 +223,7 @@
         <ul class="mini-scores">
           {#each [...v.players].sort((a, b) => b.score - a.score) as p (p.pid)}
             <li class:solved={p.solved} class:me-row={p.pid === pid}>
-              <span>{p.solved ? '✓ ' : ''}{p.name}</span>
+              <span>{p.solved ? '✓ ' : ''}<Face name={p.name} />{p.name}</span>
               <b>{p.score}</b>
             </li>
           {/each}
@@ -239,7 +240,7 @@
         <ul class="mini-scores">
           {#each v.standings as p (p.pid)}
             <li class:solved={!!v.solved[p.pid]} class:me-row={p.pid === pid}>
-              <span>{p.name}{#if v.solved[p.pid]} <small class="good">+{v.solved[p.pid].points}</small>{/if}</span>
+              <span><Face name={p.name} />{p.name}{#if v.solved[p.pid]} <small class="good">+{v.solved[p.pid].points}</small>{/if}</span>
               <b>{p.score}</b>
             </li>
           {/each}

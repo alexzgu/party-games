@@ -16,6 +16,9 @@ import { doneSending, isSending, lastShared, noteShared, startSending, type Shar
 import { saveSettings, settings } from './settings.svelte';
 import { getUsername } from './username';
 import { cleanUsername } from './usernameShape';
+import { coverKey, readCover, type CoverSpec } from './coverShape';
+import { coverOf, ensureThumbs, thumbsRead } from './packThumbs.svelte';
+import { itemHashes, readSketch } from './packSketch';
 import { WIZARD_SERVER } from './wizardServer';
 import { BLURB_MAX } from './wizardAsk';
 import { aboutOf } from './addMore';
@@ -141,6 +144,10 @@ export interface LibraryPack {
   starred?: boolean;
   /** The sharing phone's username; packs shared before usernames have none. */
   username?: string;
+  /** Its designed cover, when it was shared with one. */
+  cover?: CoverSpec;
+  /** Its fingerprint (packSketch.ts), in the catalog only. */
+  sketch?: string;
 }
 
 export interface LibraryFull extends LibraryPack {
@@ -153,7 +160,8 @@ export interface LibraryFull extends LibraryPack {
   leftOut?: number;
 }
 
-export type Sort = 'stars' | 'new';
+/** The list's orders: `foryou` is worked out on the phone from the catalog (communityRank.ts), the others by the server. */
+export type Sort = 'foryou' | 'stars' | 'new';
 export type Failure = 'offline' | 'server' | 'missing' | 'pass' | 'limited' | 'big' | 'broken' | 'private' | 'unseen' | 'changed' | 'stopped' | 'madePrivate';
 export type Got<T> = ({ ok: true } & T) | { ok: false; reason: Failure; message?: string };
 
@@ -209,10 +217,12 @@ function summaryOf(game: PackGameId, x: unknown): LibraryPack | null {
   const name = text(r.name, 60);
   if (!id || !name || r.game !== game) return null;
   const username = cleanUsername(r.username);
+  const cover = readCover(r.cover);
   return {
     id, game, name, blurb: text(r.blurb, 140, true) ?? '', count: num(r.count), stars: num(r.stars), created: num(r.created), updated: num(r.updated),
     ...(typeof r.starred === 'boolean' ? { starred: r.starred } : {}),
     ...(username ? { username } : {}),
+    ...(cover ? { cover } : {}),
   };
 }
 
@@ -221,7 +231,7 @@ function summaryOf(game: PackGameId, x: unknown): LibraryPack | null {
  * `pass: false` asks without the pass even when there is one: the list then has no `starred`
  * marks, and an unsearched page comes from the server's shared edge cache instead of the database.
  */
-export async function listPacks(game: PackGameId, o: { q?: string; sort?: Sort; page?: number; signal?: AbortSignal; pass?: boolean } = {}): Promise<Got<{ packs: LibraryPack[]; more: boolean }>> {
+export async function listPacks(game: PackGameId, o: { q?: string; sort?: Exclude<Sort, 'foryou'>; page?: number; signal?: AbortSignal; pass?: boolean } = {}): Promise<Got<{ packs: LibraryPack[]; more: boolean }>> {
   const params = new URLSearchParams({ game, sort: o.sort ?? 'stars', page: String(o.page ?? 1) });
   if (o.q?.trim()) params.set('q', o.q.trim());
   const r = await call(`/library/packs?${params}`, { signal: o.signal }, o.pass ?? true);
@@ -231,30 +241,37 @@ export async function listPacks(game: PackGameId, o: { q?: string; sort?: Sort; 
   return { ok: true, packs, more: r.body.more === true };
 }
 
-export interface CatalogPack {
-  id: string;
-  game: PackGameId;
-  name: string;
-  blurb: string;
-  stars: number;
-  count: number;
+/** Packs an older server's catalog stopped at, without saying whether there were more. */
+const OLD_CATALOG = 150;
+
+/**
+ * Every pack of a game, without its items but with its sketch (up to the server's 400, most stars
+ * first; `more` when there are others), asked for without the pass; the first page of the list
+ * from a server without the catalog.
+ */
+export async function getCatalog(game: PackGameId, signal?: AbortSignal): Promise<Got<{ packs: LibraryPack[]; more: boolean }>> {
+  const r = await call(`/library/catalog?game=${encodeURIComponent(game)}`, { signal });
+  if (!r.ok || !Array.isArray(r.body.packs)) {
+    return !r.ok && r.reason !== 'missing' && r.reason !== 'broken' ? r : listPacks(game, { sort: 'stars', signal, pass: false });
+  }
+  const raw = r.body.packs.slice(0, 1000);
+  const packs = raw.flatMap((x) => {
+    const pack = summaryOf(game, x);
+    const sketch: unknown = (x as { sketch?: unknown } | null)?.sketch;
+    return pack ? [{ ...pack, ...(typeof sketch === 'string' && readSketch(sketch).length ? { sketch } : {}) }] : [];
+  });
+  return { ok: true, packs, more: typeof r.body.more === 'boolean' ? r.body.more : raw.length >= OLD_CATALOG };
 }
 
-/** Metadata only, with a first-page fallback for servers without the catalog route. */
-export async function fetchCatalog(game: PackGameId, signal?: AbortSignal): Promise<CatalogPack[]> {
-  if (!libraryOn(game) || signal?.aborted) return [];
-  const select = ({ id, game, name, blurb, stars, count }: LibraryPack): CatalogPack =>
-    ({ id, game, name, blurb, stars, count });
-  const r = await call(`/library/catalog?game=${encodeURIComponent(game)}`, { signal });
-  if (signal?.aborted) return [];
-  if (r.ok && Array.isArray(r.body.packs)) {
-    return r.body.packs.flatMap((raw) => {
-      const pack = summaryOf(game, raw);
-      return pack ? [select(pack)] : [];
-    });
+/** The numbers of everything in this phone's packs of a game, built-in ones too: what "For you" compares listed packs with, here only. */
+export async function knownItems(game: PackGameId): Promise<Set<number>> {
+  try { await ensureBuiltins(game); } catch { /* offline: its own packs only */ }
+  const known = new Set<number>();
+  for (const p of [...builtinPacks(game), ...ownPacks(game)]) {
+    const { items, extra } = packParts(game, p);
+    for (const n of itemHashes(game, items, extra)) known.add(n);
   }
-  const page = await listPacks(game, { sort: 'stars', signal, pass: false });
-  return page.ok && !signal?.aborted ? page.packs.map(select) : [];
+  return known;
 }
 
 /** One pack whole, rebuilt with its game's own fields (anything else in the answer is never read). */
@@ -309,12 +326,17 @@ export async function publishPack(game: PackGameId, pack: AnyPack, share: ShareV
   if (signal?.aborted) return { ok: false, reason: 'stopped' };
   const sent = { ...saved, blurb: cleanDescription(game, share.description) };
   const localId = lastShared(game, sent.id)?.localId ?? sent.id;
-  const body = { game, ...contentOf(game, sent), localId, username: getUsername() };
   const ctrl = startSending(game, sent.id);
   const follow = () => ctrl.abort();
   signal?.addEventListener('abort', follow, { once: true });
   let r: Awaited<ReturnType<typeof call>>;
+  let cover: CoverSpec | undefined;
   try {
+    // A designed cover goes with the pack (the line on screen says so); a photo never does.
+    if (!thumbsRead() && globalThis.indexedDB) await ensureThumbs();
+    if (ctrl.signal.aborted) return { ok: false, reason: 'stopped' };
+    cover = coverOf(game, sent.id);
+    const body = { game, ...contentOf(game, sent), localId, username: getUsername(), ...(cover ? { cover } : {}) };
     r = await call('/library/packs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal }, true);
   } finally {
     signal?.removeEventListener('abort', follow);
@@ -332,7 +354,7 @@ export async function publishPack(game: PackGameId, pack: AnyPack, share: ShareV
   const marked = markPackShared(game, sent.id, sent.blurb);
   const communityId = typeof r.body.id === 'string' ? r.body.id : lastShared(game, sent.id)?.communityId;
   // Deleted meanwhile: nothing is kept of it, so a new pack under its id was never shared.
-  if (ownPack(game, sent.id)) noteShared(game, sent.id, { print: packPrint(game, sent), localId, ...(communityId ? { communityId } : {}) });
+  if (ownPack(game, sent.id)) noteShared(game, sent.id, { print: packPrint(game, sent), localId, ...(communityId ? { communityId } : {}), ...(cover ? { cover: coverKey(cover) } : {}) });
   // The library took it, but the pack is private now: the screen says "Already shared: this stops updates".
   if (!marked && ownPack(game, sent.id)?.private === true) return { ok: false, reason: 'madePrivate' };
   return { ok: true, id: String(r.body.id) };
@@ -385,6 +407,9 @@ export function shareStatus(game: string, pack: AnyPack, last: SharedRecord | un
   if (sending) return 'sending';
   if (pack.shared !== true) return 'new';
   if (!last) return 'unsent';
+  // A cover designed, changed or taken off since is a change too, once this phone's pictures are read.
+  const cover = coverKey(coverOf(game, pack.id));
+  if (thumbsRead() && cover !== (last.cover ?? '')) return 'changed';
   return last.print === packPrint(game as PackGameId, pack) ? 'current' : 'changed';
 }
 
@@ -587,7 +612,7 @@ export function importLibraryPack(game: PackGameId, pack: LibraryFull): ImportRe
   const read = pack.ready ?? readLibraryPack(game, pack);
   if ('error' in read) return read;
   const problems = read.dropped ? [...read.problems, `${read.dropped} already in the built-in packs left out.`] : read.problems;
-  const saved = savePacks(game, [{ ...read.pack, fromLibrary: true, communityId: pack.id }]);
+  const saved = savePacks(game, [{ ...read.pack, ...(pack.cover ? { cover: pack.cover } : {}), fromLibrary: true, communityId: pack.id }]);
   if (!saved.length) return { error: NO_ROOM };
   return { saved, skipped: read.skipped, problems };
 }

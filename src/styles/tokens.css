@@ -36,10 +36,15 @@
   --c-reveal: #22d3ee;
   --c-snake: #2ee58d;
   --c-snake-head: #92f8c2;
+  --c-cross: #f9c74f;
+  /* Jaywalkers' board: the same scene in both schemes. */
+  --cross-grass: #3f8f4f; --cross-grass-2: #58aa66; --cross-road: #3a3d4d; --cross-road-2: #8c90a3; --cross-water: #2673b8; --cross-water-2: #4c97d6;
+  --cross-log: #9a6235; --cross-log-2: #6f4424; --cross-glass: #cfe6ff; --cross-beak: #ff8c2e; --cross-duck-1: #ffd84d; --cross-duck-2: #63c7ff;
   --c-good: #3ddc84;
   --c-pass: #ffb020;
   --c-bad: #ff4d6d;
   --c-gold: #ffd166;
+  --c-snow: #e6ecff;
   /* The main menu's two rows: Games and Community packs. */
   --c-games: var(--c-gibberish);
   --c-community: var(--c-dial);
@@ -189,10 +194,12 @@
   --c-reveal: #0e7490;
   --c-snake: #0a7b4f;
   --c-snake-head: #2eb87d;
+  --c-cross: #8a5a00;
   --c-good: #15803d;
   --c-pass: #a85207;
   --c-bad: #d1193f;
   --c-gold: #a16207;
+  --c-snow: #a9b4d8;
   --c-team-a: #c2410c;
   --c-team-b: #1d4ed8;
   /* Smarty Pants's third answer stays yellow, with dark text (the light scheme's team yellow is brown, too near the orange). */

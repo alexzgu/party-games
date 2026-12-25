@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import Button from '../../components/Button.svelte';
   import TapToFinish from '../../components/room/TapToFinish.svelte';
   import Timer from '../../components/room/Timer.svelte';
@@ -72,7 +73,7 @@
               {#if res.grabs.length}
                 <ol class="claim-list">
                   {#each res.grabs as claim (claim.pid)}
-                    <li><span class="rank">#{claim.rank}</span><b>{nameOf(claim.pid)}</b></li>
+                    <li><span class="rank">#{claim.rank}</span><b><Face name={nameOf(claim.pid)} />{nameOf(claim.pid)}</b></li>
                   {/each}
                 </ol>
               {:else}
@@ -85,7 +86,7 @@
                 <ul class="miss-list">
                   {#each res.losers as pid (pid)}
                     {@const seat = v.players.find((p) => p.pid === pid)}
-                    <li><b>{nameOf(pid)}</b>{#if seat?.letters}<span class="letters">{seat.letters}</span>{/if}</li>
+                    <li><b><Face name={nameOf(pid)} />{nameOf(pid)}</b>{#if seat?.letters}<span class="letters">{seat.letters}</span>{/if}</li>
                   {/each}
                 </ul>
               {:else}

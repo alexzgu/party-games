@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import FitText from '../../components/FitText.svelte';
   import { sides } from './rules';
   import type { Side, Tally } from './logic';
@@ -25,7 +26,7 @@
   {#if tally}
     {#if tally.winner === side}<span class="badge">★ Bigger side · +1 each</span>{/if}
     <span class="count"><b>{tally.counts[side]}</b> {tally.counts[side] === 1 ? 'vote' : 'votes'}{total ? ` · ${pct(side)}%` : ''}</span>
-    {#if name && tally.voters[side].length}<span class="names">{tally.voters[side].map(name).join(', ')}</span>{/if}
+    {#if name && tally.voters[side].length}<span class="names">{#each tally.voters[side] as pid, i (pid)}{i ? ', ' : ''}<Face name={name(pid)} />{name(pid)}{/each}</span>{/if}
   {/if}
 {/snippet}
 

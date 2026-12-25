@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { untrack } from 'svelte';
   import { gameName } from '../../app.config';
@@ -151,7 +152,7 @@
     <div class="play" inert={v.paused}>
       {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
       <div class="me">
-        <p>{#if me}<b>{me.name}</b>{#if isHost}<span class="host-pill">Host</span>{/if}<span>&nbsp;·&nbsp;</span>{/if}<span>{v.phase === 'lobby' ? `Room ${fixed ? 'BGTW' : phone.me?.code ?? ''}` : v.phase === 'over' ? 'Game over' : `Deal ${v.deal} of ${v.deals}${me ? ` · ${me.points} ${me.points === 1 ? 'pt' : 'pts'}` : ''}`}</span></p>
+        <p>{#if me}<b><Face name={me.name} />{me.name}</b>{#if isHost}<span class="host-pill">Host</span>{/if}<span>&nbsp;·&nbsp;</span>{/if}<span>{v.phase === 'lobby' ? `Room ${fixed ? 'BGTW' : phone.me?.code ?? ''}` : v.phase === 'over' ? 'Game over' : `Deal ${v.deal} of ${v.deals}${me ? ` · ${me.points} ${me.points === 1 ? 'pt' : 'pts'}` : ''}`}</span></p>
         <Timer left={remaining} total={v.total} paused={v.paused} size={40} />
       </div>
       {#if isHost && (v.phase === 'turn' || v.phase === 'result')}

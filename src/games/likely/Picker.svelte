@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import { shortNames } from './labels';
   import type { Seat } from './view';
 
@@ -14,7 +15,7 @@
 <div class="picker" class:chosen={picked !== undefined} role="group" aria-label="Players">
   {#each players as p (p.pid)}
     <button class:on={picked === p.pid} aria-pressed={picked === p.pid} aria-label="{p.name}{p.pid === me ? ' (you)' : ''}" {disabled}
-      onclick={() => onpick(p.pid)}><span>{names.get(p.pid)}</span>{#if p.pid === me}<small>you</small>{/if}</button>
+      onclick={() => onpick(p.pid)}><span><Face name={p.name} />{names.get(p.pid)}</span>{#if p.pid === me}<small>you</small>{/if}</button>
   {/each}
 </div>
 

@@ -12,6 +12,7 @@ import { Assembler, toWire } from './parts';
 import { ASK_HOST, KeyRing, ends, isKey, proofOf, signAt, type Sign } from './seats';
 import { load, remove, save } from '../storage';
 import { deviceKind } from '../device';
+import { ownFace, showRoomFaces } from '../faces.svelte';
 
 /** idle: not in a room. joining/live/lost: trying, connected, reconnecting. stopped: told to stop (see `stopped`). */
 export type Link = 'idle' | 'joining' | 'live' | 'lost' | 'stopped';
@@ -180,6 +181,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     this.sign = null;
     this.ticket = '';
     this.sent = null;
+    if (this.link !== 'idle') showRoomFaces(null);
     this.link = 'stopped';
     if (this.retry) clearTimeout(this.retry);
     if (this.watchdog) clearInterval(this.watchdog);
@@ -276,7 +278,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
       if (this.conn !== conn || !this.me) return;
       this.heard = Date.now();
       this.trouble = '';
-      this.write({ t: 'hello', pid: this.me.pid, name: this.me.name, keys: 1, tickets: 1, device: deviceKind, ...(this.ticket ? { held: 1 } : {}) });
+      this.write({ t: 'hello', pid: this.me.pid, name: this.me.name, keys: 1, tickets: 1, device: deviceKind, ...(ownFace() ? { face: ownFace() } : {}), ...(this.ticket ? { held: 1 } : {}) });
     });
     conn.on('data', (raw) => {
       if (this.conn !== conn) return;
@@ -345,7 +347,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     this.write({ t: 'key', key: this.keys.make(room) });
   }
 
-  private receive(msg: { t: string; pid?: unknown; v?: unknown; why?: unknown; ask?: unknown; room?: unknown; nonce?: unknown; moved?: unknown; i?: unknown; ticket?: unknown; held?: unknown }): void {
+  private receive(msg: { t: string; pid?: unknown; v?: unknown; why?: unknown; ask?: unknown; room?: unknown; nonce?: unknown; moved?: unknown; faces?: unknown; i?: unknown; ticket?: unknown; held?: unknown }): void {
     this.heard = Date.now();
     switch (msg.t) {
       case 'ping': this.write({ t: 'pong' }); break;
@@ -358,6 +360,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
         break;
       case 'welcome':
         if (this.me && typeof msg.pid === 'string') this.setMe({ ...this.me, pid: msg.pid, joined: true });
+        if (this.link !== 'lost') showRoomFaces([]); // the host says who picked what right after, if anyone did
         this.link = 'live';
         this.sign = null;
         this.ticket = '';
@@ -378,6 +381,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
         }
         break;
       }
+      case 'faces': showRoomFaces(msg.faces); break;
       case 'replaced': // said on the connection this page uses now; an old one it redialled from is not heard
         // Moved: stops, saving nothing (another tab of this browser may be the new phone, sharing the saved player).
         this.halt(msg.moved === 1 ? MOVED : ELSEWHERE);

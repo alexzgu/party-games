@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { gameName } from '../../app.config';
   import { untrack } from 'svelte';
@@ -153,7 +154,7 @@
           {#if remote.canRematch}<Button onclick={() => sendHost({ cmd: 'rematch' })}>Rematch</Button>{/if}
         </nav>
       {/if}
-      {#if me && v.phase !== 'guess' && !(steps && v.task && !v.sent)}<p class="me"><b>{me.name}</b>{v.mode === 'guess' ? ` · ${me.score.toLocaleString()} pts` : ''} · Room {roomCode}</p>{/if}
+      {#if me && v.phase !== 'guess' && !(steps && v.task && !v.sent)}<p class="me"><b><Face name={me.name} />{me.name}</b>{v.mode === 'guess' ? ` · ${me.score.toLocaleString()} pts` : ''} · Room {roomCode}</p>{/if}
       {#if v.phase !== 'lobby'}
         <div class="heading">
           <div>

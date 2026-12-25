@@ -2,6 +2,7 @@
   import { gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
+  import FaceField from '../../components/FaceField.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
   import { back } from '../../lib/router.svelte';
@@ -28,11 +29,11 @@
   {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
   <form onsubmit={(e) => { e.preventDefault(); if (ready && !fixed) { unlockAudio(); phone.join(code, name.trim()); } }}>
     {#if !fixed && (phone.stopped || phone.trouble)}<p role="status">{phone.stopped || phone.trouble}</p>{/if}
-    <label>Room code <input value={code} maxlength={6} oninput={(e) => {
+    <label>Room code <input type="text" value={code} maxlength={6} oninput={(e) => {
       code = cleanCode(e.currentTarget.value);
       e.currentTarget.value = code;
     }} placeholder="ABCD" autocapitalize="characters" autocomplete="off" /></label>
-    <label>Your name <input bind:value={name} maxlength={NAME_MAX} autocomplete="nickname" /></label>
+    <FaceField {name}><label>Your name <input type="text" bind:value={name} maxlength={NAME_MAX} autocomplete="nickname" /></label></FaceField>
     {#if reserved}<p role="status">👀 is for spectators. Choose another name to play.</p>{/if}
     <button class="join" disabled={!ready}>{joining ? 'Joining…' : 'Join'}</button>
     <Button variant="secondary" disabled={!isCode(code) || joining || fixed}

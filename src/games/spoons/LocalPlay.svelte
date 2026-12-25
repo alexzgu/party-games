@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import { untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
@@ -151,7 +152,7 @@
   <div class="me">
     <p>
       {#if me}
-        <b>{me.name}</b>
+        <b><Face name={me.name} />{me.name}</b>
         {#if v.hostPid === pid}<span class="badge">Host</span>{/if}
         <span>·</span>
       {/if}
@@ -199,7 +200,7 @@
             <h3>Claimed</h3>
             <ol>
               {#each res.grabs as c (c.pid)}
-                <li class:you-row={c.pid === pid}><span class="rank">#{c.rank}</span><b>{nameOf(c.pid)}</b></li>
+                <li class:you-row={c.pid === pid}><span class="rank">#{c.rank}</span><b><Face name={nameOf(c.pid)} />{nameOf(c.pid)}</b></li>
               {/each}
             </ol>
           </div>
@@ -210,7 +211,7 @@
             <ul>
               {#each res.losers as lpid (lpid)}
                 {@const seat = v.players.find((p) => p.pid === lpid)}
-                <li class:you-row={lpid === pid}><b>{nameOf(lpid)}</b>{#if seat?.letters}<span class="letters">{seat.letters}</span>{/if}</li>
+                <li class:you-row={lpid === pid}><b><Face name={nameOf(lpid)} />{nameOf(lpid)}</b>{#if seat?.letters}<span class="letters">{seat.letters}</span>{/if}</li>
               {/each}
             </ul>
           </div>

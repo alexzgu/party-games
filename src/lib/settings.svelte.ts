@@ -31,6 +31,8 @@ export interface Settings {
   spacing: Spacing;
   /** Locally learn frequently used game settings to use as defaults and suggestions. */
   learnPrefs: boolean;
+  /** Holiday lights and snow on the main menu, in season (festive.ts). */
+  festive: boolean;
 }
 
 export const TEXT_SIZES = ['small', 'normal', 'large'] as const;
@@ -70,6 +72,7 @@ const DEFAULTS: Settings = {
   packView: 'tiles',
   wizardNoteSeen: false,
   learnPrefs: true,
+  festive: true,
   ...DISPLAY_DEFAULT,
 };
 

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { SqlStorageLike, SqlValue } from './env';
 import { DUMP_PAGE, EXPORT_PAGE, Library, listSql, SQL } from './libraryObject';
 import { fakeSql } from './testing';
+import { sketchOf } from '../../src/lib/packSketch';
 
 const plan = (sql: SqlStorageLike, query: string, ...args: SqlValue[]): string =>
   sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query}`, ...args).toArray().map((r) => r.detail).join('\n');
@@ -78,6 +79,8 @@ describe('library schema', () => {
       expect(sql.exec('SELECT * FROM publishes').toArray()).toHaveLength(1);
       expect(sql.exec('SELECT * FROM quotas').toArray()).toEqual([]);
       expect(sql.exec('PRAGMA table_info(packs)').toArray().some((c) => c.name === 'username')).toBe(true);
+      // Packs from before sketches get theirs on the first wake.
+      expect(sql.exec('SELECT DISTINCT sketch FROM packs').toArray()).toEqual([{ sketch: sketchOf('quick', ['x']) }]);
     }
   });
 

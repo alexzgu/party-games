@@ -2,9 +2,11 @@
 // are kept from opening Community until it is opened anew (from the main menu or Add pack), in
 // memory and in the tab's session storage, so Back from a preview or an import, a tab switch or a
 // reload shows the same list at once, tall enough for its scroll to come back.
+import type { Why } from './communityRank';
 import type { LibraryPack, Sort } from './library';
 
-export type Listing = { packs: LibraryPack[]; more: boolean; page: number };
+/** `why`: in a "For you" list, why some packs are further down (communityRank.ts), by id. */
+export type Listing = { packs: LibraryPack[]; more: boolean; page: number; why?: Record<string, Why> };
 
 const STORE = 'hr:community-lists';
 /** Lists kept at most; the oldest go first. */
@@ -16,7 +18,7 @@ export const MAX_KEPT_PACKS = 10 * PAGE;
 /** A list as session storage keeps it: its first pages up to MAX_KEPT_PACKS, so "Show more" carries on from there after a reload. */
 export function keptShape(l: Listing): Listing {
   if (l.packs.length <= MAX_KEPT_PACKS) return l;
-  return { packs: l.packs.slice(0, MAX_KEPT_PACKS), more: true, page: MAX_KEPT_PACKS / PAGE };
+  return { ...l, packs: l.packs.slice(0, MAX_KEPT_PACKS), more: true, page: MAX_KEPT_PACKS / PAGE };
 }
 
 export const listingKey = (game: string, q: string, sort: Sort): string => JSON.stringify([game, q.trim(), sort]);

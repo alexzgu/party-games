@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import Confetti from '../../components/room/Confetti.svelte';
   import { ordinal } from '../../lib/room/look';
   import { compareStandings } from './labels';
@@ -19,7 +20,7 @@
       {@const place = 1 + v.players.filter((x) => compareStandings(x, p) < 0).length}
       <li class:you={p.pid === you}>
         <span class="place">{ordinal(place)}</span>
-        <strong>{p.name}</strong>
+        <strong><Face name={p.name} />{p.name}</strong>
         {#if p.letters}<span class="letters" aria-label="Letters {p.letters}">{p.letters}</span>{/if}
         <b>🥄 {p.score}</b>
       </li>

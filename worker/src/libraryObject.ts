@@ -3,6 +3,8 @@
 // with no await in between, so every check-and-write is atomic (and committed together).
 import type { DurableObjectNamespaceLike, SqlStateLike, SqlStorageLike, SqlValue } from './env';
 import { LIBRARY, searchText, type LibraryGame, type ListQuery, type PublishPack } from './library';
+import { readCover, type CoverSpec } from '../../src/lib/coverShape';
+import { sketchOf } from '../../src/lib/packSketch';
 import { toBase64url } from './crypto';
 import { pruneWindows, takeWindow, untilTomorrow, utcDay } from './limits';
 
@@ -34,9 +36,12 @@ export interface PackSummary {
   starred?: boolean;
   /** Only for packs shared with one. */
   username?: string;
+  /** Only for packs shared with one. */
+  cover?: CoverSpec;
 }
 
-export type CatalogPack = Pick<PackSummary, 'id' | 'game' | 'name' | 'blurb' | 'stars' | 'count'>;
+/** A pack in the catalog: with its `sketch` (src/lib/packSketch.ts), so a phone can tell near-copies without the items. */
+export type CatalogPack = PackSummary & { sketch?: string };
 
 export interface FullPack extends PackSummary {
   items: unknown[];
@@ -58,7 +63,7 @@ export const EXPORT_PAGE = 16;
 export type LibraryReply =
   | { ok: true; id: string; created: boolean }
   | { ok: true; packs: PackSummary[]; more: boolean }
-  | { ok: true; packs: CatalogPack[] }
+  | { ok: true; packs: CatalogPack[]; more: boolean }
   | { ok: true; pack: FullPack }
   | { ok: true; stars: number; starred: boolean }
   | { ok: true; game: LibraryGame }
@@ -102,16 +107,17 @@ const SCHEMA = [
 
 /**
  * Columns added to `packs` after it was first deployed, each added once when missing. NULL in
- * packs from before (an old app's packs too): those have no username.
+ * packs from before (an old app's packs too): those have no username or cover. A sketch is worked
+ * out for them once, as the column is added (`addSketches`).
  */
-const ADDED_COLUMNS = [{ name: 'username', type: 'TEXT' }];
+const ADDED_COLUMNS = [{ name: 'username', type: 'TEXT' }, { name: 'cover', type: 'TEXT' }, { name: 'sketch', type: 'TEXT' }];
 
 /** True when `packs` has the column (`PRAGMA table_info`, which Durable Object SQLite allows). */
 function hasColumn(sql: SqlStorageLike, name: string): boolean {
   return sql.exec('PRAGMA table_info(packs)').toArray().some((c) => c.name === name);
 }
 
-const SUMMARY = 'id, game, name, blurb, count, stars, created, updated, username';
+const SUMMARY = 'id, game, name, blurb, count, stars, created, updated, username, cover';
 
 /** The fixed queries, exported so tests can check their plans use an index and never a temporary sort. */
 export const SQL = {
@@ -123,8 +129,8 @@ export const SQL = {
   dumpPacksAfter: 'SELECT * FROM packs WHERE (created, id) > (?, ?) ORDER BY created, id LIMIT ?',
   dumpStarsFirst: 'SELECT * FROM stars ORDER BY pack_id, who LIMIT ?',
   dumpStarsAfter: 'SELECT * FROM stars WHERE (pack_id, who) > (?, ?) ORDER BY pack_id, who LIMIT ?',
-  /** `?` is the game. */
-  catalog: 'SELECT id, game, name, blurb, stars, count FROM packs WHERE game = ? AND hidden = 0 ORDER BY stars DESC, updated DESC, id LIMIT 150',
+  /** `?` is the game; one pack more than the catalog holds, to tell whether there are others. */
+  catalog: `SELECT ${SUMMARY}, sketch FROM packs WHERE game = ? AND hidden = 0 ORDER BY stars DESC, updated DESC, id LIMIT ${LIBRARY.catalogMax + 1}`,
 };
 
 /**
@@ -145,10 +151,22 @@ const MINUTE = 60_000;
 type Row = Record<string, SqlValue>;
 const EVERYONE = '*';
 
+/** A stored cover as listed: `{ cover }`, or nothing. */
+function coverIn(r: Row): { cover?: CoverSpec } {
+  if (typeof r.cover !== 'string') return {};
+  try {
+    const cover = readCover(JSON.parse(r.cover));
+    return cover ? { cover } : {};
+  } catch {
+    return {};
+  }
+}
+
 const summary = (r: Row): PackSummary => ({
   id: String(r.id), game: r.game as LibraryGame, name: String(r.name), blurb: String(r.blurb),
   count: Number(r.count), stars: Number(r.stars), created: Number(r.created), updated: Number(r.updated),
   ...(typeof r.username === 'string' && r.username ? { username: r.username } : {}),
+  ...coverIn(r),
 });
 const full = (r: Row): FullPack => ({ ...summary(r), items: JSON.parse(String(r.items)), extra: JSON.parse(String(r.extra)) });
 
@@ -166,7 +184,24 @@ export class Library {
   constructor(ctx: SqlStateLike) {
     this.sql = ctx.storage.sql;
     for (const s of SCHEMA) this.sql.exec(s);
-    for (const c of ADDED_COLUMNS) if (!hasColumn(this.sql, c.name)) this.sql.exec(`ALTER TABLE packs ADD COLUMN ${c.name} ${c.type}`);
+    for (const c of ADDED_COLUMNS) {
+      if (hasColumn(this.sql, c.name)) continue;
+      this.sql.exec(`ALTER TABLE packs ADD COLUMN ${c.name} ${c.type}`);
+      if (c.name === 'sketch') this.addSketches();
+    }
+  }
+
+  /** Works out the sketch of the packs stored before there were any, one at a time so few items are in memory at once. */
+  private addSketches(): void {
+    const ids = this.rows('SELECT id FROM packs ORDER BY created DESC, id LIMIT ?', LIBRARY.sketchBackfill).map((r) => String(r.id));
+    for (const id of ids) {
+      const r = this.rows('SELECT game, items, extra FROM packs WHERE id = ?', id)[0];
+      try {
+        this.sql.exec('UPDATE packs SET sketch = ? WHERE id = ?', sketchOf(r.game as LibraryGame, JSON.parse(String(r.items)), JSON.parse(String(r.extra))), id);
+      } catch {
+        // A pack that cannot be read is listed without one.
+      }
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -218,11 +253,17 @@ export class Library {
     switch (op.op) {
       case 'publish': return this.publish(op.owner, op.pack, now);
       case 'list': return this.list(op.query, op.viewer, op.from ?? '', now);
-      case 'catalog': return { ok: true, packs: this.sql.exec<CatalogPack>(SQL.catalog, op.game).toArray() };
+      case 'catalog': return this.catalog(op.game);
       case 'get': return this.get(op.id, op.viewer);
       case 'star': return this.star(op.id, op.who, op.on, now);
       case 'hide': return this.hide(op.id, op.hidden);
     }
+  }
+
+  private catalog(game: LibraryGame): LibraryReply {
+    const rows = this.rows(SQL.catalog, game);
+    const packs = rows.slice(0, LIBRARY.catalogMax).map((r) => ({ ...summary(r), ...(r.sketch ? { sketch: String(r.sketch) } : {}) }));
+    return { ok: true, packs, more: rows.length > LIBRARY.catalogMax };
   }
 
   private published(day: string, who: string): number {
@@ -233,7 +274,7 @@ export class Library {
     this.sql.exec('INSERT INTO publishes (day, who, n) VALUES (?, ?, 1) ON CONFLICT (day, who) DO UPDATE SET n = n + 1', day, who);
   }
 
-  /** Same pass and same phone id: that entry is replaced, username included (hidden stays hidden); else a new one. */
+  /** Same pass and same phone id: that entry is replaced, username and cover included (hidden stays hidden); else a new one. */
   private publish(owner: string, p: PublishPack, now: number): LibraryReply {
     const day = utcDay(now);
     if (this.published(day, EVERYONE) >= LIBRARY.publishesPerDay) return refuse('publish', 'everyone', untilTomorrow(now));
@@ -245,15 +286,17 @@ export class Library {
     const items = JSON.stringify(p.items);
     const extra = JSON.stringify(p.extra);
     const username = p.username ?? null;
+    const cover = p.cover ? JSON.stringify(p.cover) : null;
+    const sketch = sketchOf(p.game, p.items, p.extra);
     const had = this.rows('SELECT id FROM packs WHERE owner = ? AND game = ? AND local_id = ?', owner, p.game, p.localId)[0];
     if (had) {
-      this.sql.exec('UPDATE packs SET name = ?, blurb = ?, count = ?, items = ?, extra = ?, search = ?, updated = ?, username = ? WHERE id = ?',
-        p.name, p.blurb, p.count, items, extra, search, now, username, String(had.id));
+      this.sql.exec('UPDATE packs SET name = ?, blurb = ?, count = ?, items = ?, extra = ?, search = ?, updated = ?, username = ?, cover = ?, sketch = ? WHERE id = ?',
+        p.name, p.blurb, p.count, items, extra, search, now, username, cover, sketch, String(had.id));
       return { ok: true, id: String(had.id), created: false };
     }
     const id = toBase64url(crypto.getRandomValues(new Uint8Array(9)));
-    this.sql.exec('INSERT INTO packs (id, game, name, blurb, count, items, extra, search, created, updated, owner, local_id, username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      id, p.game, p.name, p.blurb, p.count, items, extra, search, now, now, owner, p.localId, username);
+    this.sql.exec('INSERT INTO packs (id, game, name, blurb, count, items, extra, search, created, updated, owner, local_id, username, cover, sketch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      id, p.game, p.name, p.blurb, p.count, items, extra, search, now, now, owner, p.localId, username, cover, sketch);
     return { ok: true, id, created: true };
   }
 

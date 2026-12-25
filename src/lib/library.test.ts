@@ -1,12 +1,15 @@
 // The Community library's phone side without a browser: a fake fetch and a fake pass only.
+import { sketchOf } from './packSketch';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settings } from './settings.svelte';
-import { afterRun, canShare, markWizardSave, failureWords, fetchCatalog, getPack, importLibraryPack, listPacks, namesIfImported, onLibraryNote, ownedIds, packPrint, passedSoFar, publishPack, SHARE_FAILED, shareByHand, shareFailure, shareProblem, shareStatus, shareStatusNow, shareWizardPack, starPack, type LibraryFull } from './library';
+import { afterRun, canShare, markWizardSave, failureWords, getCatalog, getPack, importLibraryPack, listPacks, namesIfImported, onLibraryNote, ownedIds, packPrint, passedSoFar, publishPack, SHARE_FAILED, shareByHand, shareFailure, shareProblem, shareStatus, shareStatusNow, shareWizardPack, starPack, type LibraryFull } from './library';
 import { lastShared, noteShared } from './shareLog.svelte';
 import { WIZARD_SERVER } from './wizardServer';
 import { setUsername } from './username';
 import { customDecks, customHand, customQuick, customQuiz, customSnark, customTrivia, quizBoards, type HandPack, type QuickPack, type QuizBoard, type SnarkPack, type SpectrumPack, type WordDeck } from './content';
-import { exportFile, importPacks, ownPack } from './packfile';
+import { exportFile, importPacks, ownPack, packPayload } from './packfile';
+import { fakeIdb } from './fakeIdb.test-helper';
+import { ensureThumbs, setThumb } from './packThumbs.svelte';
 import { addClues } from '../games/quiz/more';
 import { tidyBoard } from '../games/quiz/board';
 import { loadNewBoard, newBoardId, saveNewBoard } from '../games/quiz/store';
@@ -256,12 +259,13 @@ describe('browsing and importing', () => {
   it('reads the catalog, and falls back to the first page, both without the pass', async () => {
     settings.wizardPass = PASS;
     const row = { id: 'AAAAAAAAAAAA', game: 'dial', name: 'Road Trip', blurb: 'Snacks', count: 3, stars: 2, created: 1, updated: 2, username: 'Otter' };
-    let fetch = server(() => Response.json({ packs: [row] }));
-    expect(await fetchCatalog('dial')).toEqual([{ id: 'AAAAAAAAAAAA', game: 'dial', name: 'Road Trip', blurb: 'Snacks', stars: 2, count: 3 }]);
+    const sketch = sketchOf('dial', [{ left: 'Bad snack', right: 'Good snack' }]);
+    let fetch = server(() => Response.json({ packs: [{ ...row, sketch, owner: 'nope' }, { ...row, id: 'BBBBBBBBBBBB', sketch: '<b>' }], more: true }));
+    expect(await getCatalog('dial')).toEqual({ ok: true, packs: [{ ...row, sketch }, { ...row, id: 'BBBBBBBBBBBB' }], more: true });
     expect(fetch.mock.calls[0][0]).toBe(`${WIZARD_SERVER}/library/catalog?game=dial`);
     expect(new Headers(fetch.mock.calls[0][1]?.headers).has('authorization')).toBe(false);
     fetch = server(() => (fetch.mock.calls.length === 1 ? new Response('', { status: 404 }) : Response.json({ packs: [row], more: false })));
-    expect(await fetchCatalog('dial')).toHaveLength(1);
+    expect(await getCatalog('dial')).toEqual({ ok: true, packs: [row], more: false });
     expect(fetch.mock.calls[1][0]).toBe(`${WIZARD_SERVER}/library/packs?game=dial&sort=stars&page=1`);
     expect(new Headers(fetch.mock.calls[1][1]?.headers).has('authorization')).toBe(false);
   });
@@ -490,6 +494,27 @@ describe('sharing a pack by hand', () => {
     expect(shareStatusNow('forehead', 'my-saved-deck')).toBe('current');
     customDecks.put({ ...saved('my-saved-deck')!, words: ['Shrek'] });
     expect(shareStatusNow('forehead', 'my-saved-deck')).toBe('changed');
+  });
+
+  it('sends a designed cover, never a photo, and offers to share again once the cover changes', async () => {
+    settings.wizardPass = PASS;
+    const fetch = server();
+    customDecks.put({ ...own, id: 'my-cover-deck' });
+    const cover = { palette: 'gold' as const, pattern: 'dots' as const, emojis: ['🍕'] };
+    await setThumb('forehead', 'my-cover-deck', cover);
+    expect(packPayload('forehead', saved('my-cover-deck')!)).toBe('2 words, cover');
+    await shareByHand('forehead', 'my-cover-deck', shownFor('forehead', 'my-cover-deck'));
+    expect(sentBody(fetch).cover).toEqual(cover);
+    expect(lastShared('forehead', 'my-cover-deck')?.cover).toBe('gold|dots|🍕');
+    await setThumb('forehead', 'my-cover-deck', 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==');
+    await shareByHand('forehead', 'my-cover-deck', shownFor('forehead', 'my-cover-deck'));
+    expect(sentBody(fetch, 1)).not.toHaveProperty('cover');
+    expect(lastShared('forehead', 'my-cover-deck')).not.toHaveProperty('cover');
+    fakeIdb();
+    await ensureThumbs();
+    expect(shareStatusNow('forehead', 'my-cover-deck')).toBe('current');
+    await setThumb('forehead', 'my-cover-deck', cover);
+    expect(shareStatusNow('forehead', 'my-cover-deck')).toBe('changed');
   });
 
   it('leaves a pack deleted while its share was on its way deleted, and an edit made meanwhile kept', async () => {

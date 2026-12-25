@@ -12,6 +12,8 @@ export interface SharedRecord {
   localId: string;
   /** The entry's Community id, as the library answered (records kept before it was have none). */
   communityId?: string;
+  /** The designed cover it went with (`coverKey`); nothing when it had none. */
+  cover?: string;
 }
 
 const KEY = 'library:sent';

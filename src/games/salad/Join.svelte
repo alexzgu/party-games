@@ -3,6 +3,7 @@
   import { gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
+  import FaceField from '../../components/FaceField.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
   import { back } from '../../lib/router.svelte';
@@ -43,10 +44,12 @@
         maxlength={CODE_LENGTH + 2} placeholder="ABCD" autocomplete="off" autocapitalize="characters"
         spellcheck="false" enterkeyhint="next" />
     </label>
+    <FaceField {name}>
     <label>
       Your name
       <input type="text" bind:value={name} maxlength={NAME_MAX} autocomplete="nickname" autocapitalize="words" enterkeyhint="go" />
     </label>
+    </FaceField>
     {#if reserved}<p role="status">👀 is for spectators. Choose another name to play.</p>{/if}
     <p class="muted">Scanning the host’s QR code fills in the room code.</p>
     <Button type="submit" size="lg" disabled={!ready}>Join</Button>

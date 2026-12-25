@@ -1,9 +1,10 @@
-// Local pack thumbnail pictures stored in IndexedDB (outside localStorage pack JSON and never
-// uploaded to Community). Keyed by `<game>:<packId>`.
+// Pack pictures, stored in IndexedDB (outside localStorage pack JSON) and keyed by `<game>:<packId>`: a
+// photo, which never leaves this device, or a designed cover, which goes with the pack in a pack
+// file or a share (`coverOf`).
 import { databaseOpener, idbTransaction } from './idb';
 import { reportPictureQuota } from './quota';
 import { isThumbDataUrl } from './thumbResize';
-import { readCover, type CoverSpec } from './coverArt';
+import { readCover, type CoverSpec } from './coverShape';
 
 /** Photos and older flattened covers stay intact. New covers keep their original emoji. */
 export type PackThumb = string | CoverSpec;
@@ -39,6 +40,7 @@ export function ensureThumbs(): Promise<void> {
       };
     });
     cache = { ...next, ...cache };
+    loaded = true;
   })().catch(() => { loadPromise = null; });
   return (loadPromise = attempt);
 }
@@ -49,6 +51,16 @@ export function thumbFor(game: string, id: string): PackThumb | undefined {
   void ensureThumbs();
   return cache[thumbKey(game, id)];
 }
+
+/** A pack's designed cover, undefined when its picture is a photo or it has none: the only picture that ever goes with a pack. */
+export function coverOf(game: string, id: string): CoverSpec | undefined {
+  const picture = thumbFor(game, id);
+  return typeof picture === 'object' ? readCover(picture) : undefined;
+}
+
+let loaded = $state(false);
+/** Whether the saved pictures have been read, so a missing one really is missing. */
+export const thumbsRead = (): boolean => loaded;
 
 /** Saves a validated thumbnail for a pack on this device; false on invalid input or storage error. */
 export async function setThumb(game: string, id: string, value: PackThumb, report?: (message: string) => void): Promise<boolean> {

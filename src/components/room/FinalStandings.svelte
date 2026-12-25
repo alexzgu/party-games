@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../Face.svelte';
   import Confetti from './Confetti.svelte';
   import { ordinal } from '../../lib/room/look';
 
@@ -17,7 +18,7 @@
   <p class="muted">{note}</p>
   <ol class="table">
     {#each players as p (p.pid)}
-      <li class:you={p.pid === you}><span>{ordinal(1 + players.filter((x) => x.score > p.score).length)}</span><strong>{p.name}</strong><b>{p.score}</b></li>
+      <li class:you={p.pid === you}><span>{ordinal(1 + players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score}</b></li>
     {/each}
   </ol>
 </div>

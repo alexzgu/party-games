@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import { sfx } from '../../lib/sound';
   import { sides } from './rules';
   import type { Side } from './logic';
@@ -23,7 +24,7 @@
 {#if v.phase === 'vote' && v.prompt}
   <section class="local-vote" aria-label="Your vote">
     <div class="bar">
-      <span class="label">Your vote{#if me} · <b>{me.name}</b>{/if}</span>
+      <span class="label">Your vote{#if me} · <b><Face name={me.name} />{me.name}</b>{/if}</span>
       {#if locked}
         <span class="locked" role="status">✓ Locked in</span>
       {/if}

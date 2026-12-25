@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { untrack } from 'svelte';
   import { gameName } from '../../app.config';
@@ -135,7 +136,7 @@
     <div class="play" inert={v.paused}>
       {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
       <div class="me">
-        <p>{#if me}<b>{me.name}</b>{#if isHost}<span class="host-pill">Host</span>{/if}{' · '}{/if}{v.phase === 'lobby' ? `Room ${fixed ? 'GFSH' : phone.me?.code ?? ''}` : v.phase === 'over' ? 'Game over' : `Pool ${v.pool}`}</p>
+        <p>{#if me}<b><Face name={me.name} />{me.name}</b>{#if isHost}<span class="host-pill">Host</span>{/if}{' · '}{/if}{v.phase === 'lobby' ? `Room ${fixed ? 'GFSH' : phone.me?.code ?? ''}` : v.phase === 'over' ? 'Game over' : `Pool ${v.pool}`}</p>
         <Timer left={remaining} total={v.total} paused={v.paused} size={46} />
       </div>
       {#if isHost && (v.phase === 'turn' || v.phase === 'show')}
@@ -181,7 +182,7 @@
           <div class="targets" role="group" aria-label="Ask a player">
             {#each targets as p (p.pid)}
               <button aria-pressed={mine?.to === p.pid} disabled={!p.cards || asking} onclick={() => choose({ to: p.pid })}>
-                <b>{p.name}</b><span>{p.cards ? `${p.cards} ${p.cards === 1 ? 'card' : 'cards'}` : 'No cards'}</span>
+                <b><Face name={p.name} />{p.name}</b><span>{p.cards ? `${p.cards} ${p.cards === 1 ? 'card' : 'cards'}` : 'No cards'}</span>
               </button>
             {/each}
           </div>

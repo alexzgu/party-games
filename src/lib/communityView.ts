@@ -1,5 +1,5 @@
 // Where the Community packs stand, kept in the address so Back and a reload find them as they
-// were left: the search (`cq`), the order (`csort`; none means most stars), the filters (`cown`,
+// were left: the search (`cq`), the order (`csort`; none means For you), the filters (`cown`,
 // `cskip`; none means all, and not the skipped) and the pack open in the preview (`cpack`, its own
 // history entry). The same names work on the Community page
 // (`#/community/<game>`) and on the overlay over a game's pack list (`?community=1`).
@@ -17,10 +17,10 @@ export type Filters = { own: 'all' | 'owned' | 'unowned'; skip: 'all' | 'skipped
 const PACK_ID = /^[\w-]{1,32}$/;
 
 export function readView(params: URLSearchParams): CommunityView {
-  const pack = params.get('cpack');
+  const pack = params.get('cpack'), sort = params.get('csort');
   return {
     q: (params.get('cq') ?? '').trim().slice(0, 100),
-    sort: params.get('csort') === 'new' ? 'new' : 'stars',
+    sort: sort === 'new' || sort === 'stars' ? sort : 'foryou',
     pack: pack && PACK_ID.test(pack) ? pack : null,
   };
 }
@@ -44,7 +44,7 @@ export function viewUrl(path: string, params: URLSearchParams, patch: Partial<Co
   const next = new URLSearchParams(params);
   const put = (name: string, value: string | null) => (value ? next.set(name, value) : next.delete(name));
   put('cq', v.q.trim());
-  put('csort', v.sort === 'new' ? 'new' : null);
+  put('csort', v.sort === 'foryou' ? null : v.sort);
   put('cown', v.own === 'all' ? null : v.own);
   put('cskip', v.skip === 'unskipped' ? null : v.skip);
   put('cpack', v.pack);

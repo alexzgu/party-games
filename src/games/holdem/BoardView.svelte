@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import PlayingCard from '../../components/cards/PlayingCard.svelte';
   import type { View } from './view';
 
@@ -30,7 +31,7 @@
       {#each v.showdown.rows as row (row.pid)}
         <div class="srow" class:win={row.won > 0}>
           <div class="stxt">
-            <b>{nameOf(row.pid)}</b>
+            <b><Face name={nameOf(row.pid)} />{nameOf(row.pid)}</b>
             <span>{row.label}</span>
           </div>
           {#if row.cards}

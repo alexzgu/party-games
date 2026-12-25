@@ -3,7 +3,11 @@
   import { gameName, type PackGameId } from '../app.config';
   import { hasKey, streamLines } from '../lib/claude';
   import type { HistoryEntry } from '../lib/history';
-  import { failureWords, fetchCatalog, getPack, importLibraryPack, ownedIds, type CatalogPack } from '../lib/library';
+  import { failureWords, getPack, importLibraryPack, ownedIds, type LibraryPack } from '../lib/library';
+  import { cachedListing, keepListing } from '../lib/communityCache';
+  import { forYouKey, loadForYou } from '../lib/communityForYou';
+  import { isSkipped } from '../lib/communityMarks.svelte';
+  import { leaning } from '../lib/communityRank';
   import { ownPack } from '../lib/packfile';
   import type { PackEntry } from '../lib/packList';
   import {
@@ -54,7 +58,7 @@
     return offset ? [...rotate(fresh, step), ...rotate(played, offset)].slice(0, 3) : ranked.slice(0, 3);
   });
   let results = $state<Recommendation[]>([]);
-  let catalog = $state<CatalogPack[]>([]);
+  let catalog = $state<LibraryPack[]>([]);
   let got = $state<Record<string, string>>({});
   let asking = $state(false);
   let getting = $state<string | null>(null);
@@ -74,10 +78,16 @@
     const request = prompt;
     const signal = lifecycle.signal;
     try {
-      const available = await fetchCatalog(game, signal);
-      if (signal.aborted) return;
+      let listing = cachedListing(forYouKey(game));
+      if (!listing) {
+        const r = await loadForYou(game, signal);
+        if (signal.aborted) return;
+        if (r.ok) keepListing(forYouKey(game), (listing = r.listing));
+      }
       const owned = ownedIds(game);
-      catalog = available.filter((p) => !owned.has(p.id)).slice(0, COMMUNITY_LIMIT);
+      // Only packs new to this phone: none it has, skips or mostly has, and one of several near-copies.
+      const fresh = (listing?.packs ?? []).filter((p) => !owned.has(p.id) && !isSkipped(game, p.id) && !listing?.why?.[p.id]);
+      catalog = leaning(fresh, request).slice(0, COMMUNITY_LIMIT);
       // Give Fizzwick the strongest offline candidates first when the local list exceeds its budget.
       const local = localRecommendations(game, entries, past, request, LOCAL_LIMIT)
         .map(({ id }) => byId.get(id)!);

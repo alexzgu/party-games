@@ -12,7 +12,10 @@ import { Assembler, toWire } from './parts';
 import { ASK_HOST, Desk, REMOVED, SeatBook, ends, type Hello, type Recovery, type Seat } from './seats';
 import { own, release } from './owner';
 import { deviceKind, isDeviceKind, type DeviceKind } from '../device';
+import { isSpectatorJoin } from './roles';
 import { showDevices } from './devices.svelte';
+import { isFace } from '../faces';
+import { ownFace, showRoomFaces, type RoomFaces } from '../faces.svelte';
 
 export type HostStatus = 'connecting' | 'open' | 'trouble';
 
@@ -74,6 +77,10 @@ export class HostLink {
   private parts = new Map<DataConnection, Assembler>();
   /** What each connection's hello said it is; an older page says nothing. */
   private kinds = new Map<DataConnection, DeviceKind>();
+  /** The emoji each player picked, by player id, with the name they joined under; kept while they are away. */
+  private faces = new Map<string, RoomFaces[number]>();
+  /** The name and emoji in each connection's hello, until it is seated. */
+  private asked = new Map<DataConnection, RoomFaces[number]>();
   private locals = new Map<string, LocalSeat>();
   private pinger: ReturnType<typeof setInterval> | null = null;
   /** When the last ping tick ran, to notice a screen that slept between ticks. */
@@ -121,6 +128,8 @@ export class HostLink {
    */
   open(code: string, saved: string): void {
     this.code = code;
+    this.faces.clear();
+    showRoomFaces([]);
     this.book.open(saved, this.sure);
     this.connect();
     if (!this.pinger) {
@@ -151,6 +160,7 @@ export class HostLink {
     if (res.pid !== pid) return { error: BOT_SEAT };
     this.locals.set(res.pid, seat);
     this.refresh();
+    this.face(res.pid, name, pid.startsWith(BOT_PID) ? '' : ownFace());
     this.deliver(res.pid, { t: 'welcome', pid: res.pid });
     res.then();
     return { pid: res.pid };
@@ -190,6 +200,7 @@ export class HostLink {
       return;
     }
     this.book.kick(pid);
+    this.face(pid, '', '');
     this.desk.kick(pid);
     const conn = this.links.get(pid);
     if (conn) this.refuse(conn, why);
@@ -206,6 +217,8 @@ export class HostLink {
     for (const conn of this.links.values()) this.write(conn, { t: 'ended' });
     for (const pid of this.locals.keys()) this.deliver(pid, { t: 'ended' });
     this.locals.clear();
+    this.faces.clear();
+    showRoomFaces(null);
     const peer = this.peer;
     this.peer = null;
     setTimeout(() => peer?.destroy(), 600);
@@ -233,6 +246,7 @@ export class HostLink {
     this.heard.clear();
     this.parts.clear();
     this.kinds.clear();
+    this.asked.clear();
     this.desk.clear();
     this.refresh();
   }
@@ -245,6 +259,18 @@ export class HostLink {
     for (const pid of this.locals.keys()) if (!pid.startsWith(BOT_PID)) on.set(pid, deviceKind);
     showDevices(on);
   }
+
+  /** Notes the emoji a player picked ('': none, or gone) and, when that changes anything, tells the room. */
+  private face(pid: string, name: string, face: string): void {
+    const was = this.faces.get(pid);
+    if (face ? was?.[0] === name && was[1] === face : !was) return;
+    if (face) this.faces.set(pid, [name, face]);
+    else this.faces.delete(pid);
+    showRoomFaces([...this.faces.values()]);
+    for (const conn of this.links.values()) this.tellFaces(conn);
+  }
+
+  private tellFaces(conn: DataConnection): void { this.write(conn, { t: 'faces', faces: [...this.faces.values()] }); }
 
   /** What a seat run here receives: a copy as it would come off the wire, a moment later. */
   private deliver(pid: string, msg: object): void {
@@ -342,6 +368,7 @@ export class HostLink {
     this.heard.delete(conn);
     this.parts.delete(conn);
     this.kinds.delete(conn);
+    this.asked.delete(conn);
     if (pid && this.links.get(pid) === conn) {
       this.links.delete(pid);
       this.refresh();
@@ -383,7 +410,7 @@ export class HostLink {
   }
 
   private receive(conn: DataConnection, raw: unknown): void {
-    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; pid?: unknown; name?: unknown; keys?: unknown; tickets?: unknown; macs?: unknown; key?: unknown; held?: unknown; device?: unknown } | null | undefined;
+    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; pid?: unknown; name?: unknown; keys?: unknown; tickets?: unknown; macs?: unknown; key?: unknown; held?: unknown; device?: unknown; face?: unknown } | null | undefined;
     if (!msg || typeof msg !== 'object') return;
     this.heard.set(conn, Date.now());
     if (msg.t === 'pong') return;
@@ -395,6 +422,7 @@ export class HostLink {
       // Never a ticket itself: a page that would send one is not sent one (it does not say `tickets`).
       else if (str(msg.pid, 64) && str(msg.name, 200)) {
         if (isDeviceKind(msg.device)) this.kinds.set(conn, msg.device);
+        this.asked.set(conn, [unmarked(msg.name), isFace(msg.face) && !isSpectatorJoin(msg.name) ? msg.face : '']);
         this.hello(conn, msg.pid, msg.name, { keys: msg.keys === 1, tickets: msg.tickets === 1, held: msg.held === 1 });
       }
       return;
@@ -407,7 +435,10 @@ export class HostLink {
       this.cut(conn);
       this.desk.vacate(pid); // a Yes for this seat that a new phone has not used yet ends with it
       this.hooks.left(pid);
-      if (!this.hooks.known(pid)) this.book.bind(pid, undefined); // not known, no key: the record cannot grow without end
+      if (!this.hooks.known(pid)) {
+        this.book.bind(pid, undefined); // not known, no key: the record cannot grow without end
+        this.face(pid, '', '');
+      }
     } else this.hooks.message(pid, msg);
   }
 
@@ -453,6 +484,12 @@ export class HostLink {
     this.pidOf.set(conn, seat.pid);
     this.refresh();
     this.write(conn, { t: 'welcome', pid: seat.pid });
+    const [name, face] = this.asked.get(conn) ?? ['', ''];
+    const had = this.faces.size;
+    const before = this.faces.get(seat.pid);
+    this.face(seat.pid, name, face);
+    // Told with everyone when this phone changed something; else it alone still has to hear.
+    if (had && this.faces.get(seat.pid) === before) this.tellFaces(conn);
     seat.then();
   }
 }

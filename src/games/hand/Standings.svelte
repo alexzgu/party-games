@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import Confetti from '../../components/room/Confetti.svelte';
   import { ordinal } from '../../lib/room/look';
   import { filled } from './cards';
@@ -18,7 +19,7 @@
   <ol class="table">
     {#if v.house !== null}<li class="house"><span>House</span><strong>The house</strong><b>{v.house}</b></li>{/if}
     {#each v.players as p (p.pid)}
-      <li class:you={p.pid === you}><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong>{p.name}</strong><b>{p.score}</b></li>
+      <li class:you={p.pid === you}><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score}</b></li>
     {/each}
   </ol>
   {#if v.results?.length}

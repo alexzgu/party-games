@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import Confetti from '../../components/room/Confetti.svelte';
   import { ordinal } from '../../lib/room/look';
   import Books from './Books.svelte';
@@ -18,7 +19,7 @@
     {#each v.players as p (p.pid)}
       <li class:you={p.pid === you}>
         <span>{ordinal(1 + v.players.filter((x) => x.books.length > p.books.length).length)}</span>
-        <div><strong>{p.name}</strong><Books books={p.books} /></div>
+        <div><strong><Face name={p.name} />{p.name}</strong><Books books={p.books} /></div>
         <b>{p.books.length}</b>
       </li>
     {/each}

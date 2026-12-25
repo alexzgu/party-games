@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PackGameId } from '../app.config';
 import { customDecks, wordDecks, type WordDeck } from './content';
+import { coverOf, setThumb, thumbFor } from './packThumbs.svelte';
 import { exportFile, exportPack, fileName, freshId, freshName, importMessage, importPacks, MAX_FILE_BYTES, readFile, setPackPrivate, type AnyPack } from './packfile';
 
 const SAMPLES: Record<PackGameId, AnyPack> = {
@@ -119,6 +120,30 @@ describe('pack files', () => {
     const [b] = r.packs as { categories: { clues: unknown[] }[] }[];
     expect(b.categories.map((c) => c.clues.length)).toEqual([10, 10]);
     expect(r.skipped).toBe(2);
+  });
+});
+
+describe('a pack\'s picture in a pack file', () => {
+  const cover = { palette: 'ocean' as const, pattern: 'waves' as const, emojis: ['🌊', '🏄'] };
+
+  it('carries a designed cover to the pack it is imported as, and never into the stored pack', async () => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, v), removeItem: (k: string) => mem.delete(k) });
+    await setThumb('quick', 'kitchen', cover);
+    const r = importPacks('quick', exportFile('quick', [SAMPLES.quick]));
+    if ('error' in r) throw new Error(r.error);
+    expect(r.saved[0]).not.toHaveProperty('cover');
+    expect([...mem.values()].join()).not.toContain('ocean');
+    await vi.waitFor(() => expect(coverOf('quick', r.saved[0].id)).toEqual(cover));
+    vi.unstubAllGlobals();
+  });
+
+  it('never carries a photo, and drops a design it does not know', async () => {
+    await setThumb('dial', 'college', 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==');
+    expect(thumbFor('dial', 'college')).toBeTypeOf('string');
+    expect(exportFile('dial', [SAMPLES.dial])).not.toMatch(/cover|base64/);
+    const bad = file('dial', [{ ...SAMPLES.dial, cover: { ...cover, palette: 'url(https://example.com)' } }]);
+    expect(readFile(bad, 'dial')).toEqual({ packs: [SAMPLES.dial], skipped: 0, problems: [] });
   });
 });
 

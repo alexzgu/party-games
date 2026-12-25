@@ -20,10 +20,10 @@
   import { reveal } from '../lib/panel';
   import { sfx } from '../lib/sound';
 
-  // Local thumbnail picture picker for a pack: resizes to a small square in IndexedDB and never
-  // uploads to Community. A picture comes from the device, the clipboard (Paste, or pasting
+  // Thumbnail picture picker for a pack: a photo is resized to a small square in IndexedDB and never
+  // leaves this device; a designed cover goes with the pack in a pack file or a share. A picture comes from the device, the clipboard (Paste, or pasting
   // anywhere in the picker), a best-effort https:// link, or the local Cover art generator; each
-  // stays on this device as a resized photo or an editable design, never a remote address.
+  // is kept as a resized photo or an editable design, never a remote address.
   // When `packId` is empty (brand-new unsaved pack), stores the preview in `pending` via
   // `onpending` until the parent saves and flushes it.
   let {
@@ -244,7 +244,7 @@
     </span>
     <div class="caption">
       <strong>Pack thumbnail</strong>
-      <span class="hint" role="status">{busy ? 'Saving…' : 'Only on this device'}</span>
+      <span class="hint" role="status">{busy ? 'Saving…' : typeof thumb === 'object' ? 'Goes with the pack' : 'Only on this device'}</span>
     </div>
     {#if thumb}
       <Button size="sm" variant="ghost" disabled={busy} onclick={remove} label="Remove thumbnail" tip="Remove this pack’s thumbnail">Remove</Button>

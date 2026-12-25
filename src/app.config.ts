@@ -4,10 +4,10 @@ export const APP = {
   shortName: 'Party Box',
 } as const;
 
-export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2' | 'likely' | 'holdem' | 'spoons' | 'reveal' | 'snake';
+export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2' | 'likely' | 'holdem' | 'spoons' | 'reveal' | 'snake' | 'cross';
 
-/** Games whose packs players can make, import and export on a phone (Odd One Out plays Heads Down.'s; Go Fish, Big 2, Texas Hold'em, Spoons, Picture Reveal and Snake need none). */
-export type PackGameId = Exclude<GameId, 'salad' | 'odd' | 'fish' | 'big2' | 'holdem' | 'spoons' | 'reveal' | 'snake'>;
+/** Games whose packs players can make, import and export on a phone (Odd One Out plays Heads Down.'s; Go Fish, Big 2, Texas Hold'em, Spoons, Picture Reveal, Snake and Jaywalkers need none). */
+export type PackGameId = Exclude<GameId, 'salad' | 'odd' | 'fish' | 'big2' | 'holdem' | 'spoons' | 'reveal' | 'snake' | 'cross'>;
 
 /** The default categories on the Games page, in the order their chips show. */
 export const GAME_TAGS = ['One phone', 'Own phones', 'Teams', 'Words', 'Drawing', 'Trivia', 'Cards', 'Funny', 'Solo'] as const;
@@ -49,6 +49,7 @@ export const GAMES: GameInfo[] = [
   { id: 'likely', description: 'Vote for the friend who fits', name: 'Most Likely To', players: '3–12', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-likely)', emoji: '👉' },
   { id: 'reveal', description: 'Guess the picture as it appears', name: 'Picture Reveal', players: '2–10', tags: ['One phone', 'Own phones', 'Drawing'], accent: 'var(--c-reveal)', emoji: '🖼️' },
   { id: 'snake', description: 'Eat, grow and dodge your tail', name: 'Snake', players: '1', tags: ['One phone', 'Solo'], accent: 'var(--c-snake)', emoji: '🐍' },
+  { id: 'cross', description: 'Hop the road and river, then back', name: 'Jaywalkers', players: '1–2', tags: ['One phone', 'Solo'], accent: 'var(--c-cross)', emoji: '🦆' },
 ];
 
 /** Games taken out of the app, by id: an old pack file of one is turned away by name. */

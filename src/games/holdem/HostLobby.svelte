@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import { gameName } from '../../app.config';
   import Button from '../../components/Button.svelte';
   import Qr from '../../components/room/Qr.svelte';
@@ -43,7 +44,7 @@
     {#if !demo}
     <div class="self">
       {#if localSeat}
-        <span>Playing here as <b>{localSeat.name}</b>{#if v.hostPid === localSeat.pid} (Host){/if}</span>
+        <span>Playing here as <b><Face name={localSeat.name} />{localSeat.name}</b>{#if v.hostPid === localSeat.pid} (Host){/if}</span>
         <Button size="sm" variant="ghost" onclick={() => host.leaveLocal()} tip="Switch this screen to a read-only spectator / TV table view">Display only</Button>
       {:else}
         <span>👀 This screen is spectating</span>

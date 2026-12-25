@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import Confetti from '../../components/room/Confetti.svelte';
   import { ordinal } from '../../lib/room/look';
   import type { View } from './view';
@@ -15,7 +16,7 @@
   <p class="muted">Points for each right answer, more the faster, over {v.count} {v.count === 1 ? 'question' : 'questions'}.</p>
   <ol class="table">
     {#each v.players as p (p.pid)}
-      <li class:you={p.pid === you}><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong>{p.name}</strong><b>{p.score}</b></li>
+      <li class:you={p.pid === you}><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score}</b></li>
     {/each}
   </ol>
 </div>

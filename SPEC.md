@@ -43,14 +43,14 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
   gyroscope + gravity), `tilt` (gesture detector), `calibration` (practice tilts → thresholds),
   `bag` (deal without repeats across rounds and restarts), `content` (built-in + custom packs),
   `claude` (live generation, streamed line by line), `wizard` (effort → model), `wizardAsk` and `packName` (the wizard's request, the name he suggests and its fallback, the description), `wizardChange` and `wizardChanges` (asking for changes on a review), `wizardServer` (the magic words), `invite` and `join` (invite links), `history` (finished rounds and games),
-  `paste` (reading pasted lists), `packfile` (pack files: export, import), `menu` (a menu's keys and which way it opens), `gamePicker` (the drop-down's search, and when it focuses its field), `panel` (whether a pack page's players or teams, a pack editor's details or a Community list's search and filters start shown, each kind with its own remembered choice; which edges of a part scrolling on its own have more behind them; bringing an item into view in its list), `keepScroll` (the scroll of a page's parts scrolling on their own, kept for Back), `library` (the Community library), `communityView` (where the Community packs stand, kept in the address: search, order, filters, the open pack, the page's game; the note after an import), `communityCache` (the Community lists already loaded, kept until Community is opened anew), `communityMarks` (the Community packs this phone skips), `communityPages` (loading pages until enough fit the filters), `shareLog` (what the Community library took of each pack, and which are being sent, with the way to stop each), `shareChoice.svelte` (what a save shares: the description on screen and Private), `username` and `usernameShape` (this phone's username; the rules for one, shared with the wizard server), `packList` (search, picks and counts for the shared pack list), `share` (share sheet or download), `gamesView` (the Games page's rules: default categories, the orders, the categories box's label, own category names, reading the stored choices defensively) and `gamesPage.svelte` (those choices on this phone), `update` (new versions switch in on the main menu or the Games page, held back while the category editor is open), `random`, `ink` (drawings: strokes, limits, inks, painting; Doodle Brawl and Sketchy), `cards/` (a 52-card deck and a hand's layout; see Playing cards).
+  `paste` (reading pasted lists), `packfile` (pack files: export, import), `menu` (a menu's keys and which way it opens), `gamePicker` (the drop-down's search, and when it focuses its field), `panel` (whether a pack page's players or teams, a pack editor's details or a Community list's search and filters start shown, each kind with its own remembered choice; which edges of a part scrolling on its own have more behind them; bringing an item into view in its list), `keepScroll` (the scroll of a page's parts scrolling on their own, kept for Back), `library` (the Community library), `communityView` (where the Community packs stand, kept in the address: search, order, filters, the open pack, the page's game; the note after an import), `communityCache` (the Community lists already loaded, kept until Community is opened anew), `communityMarks` (the Community packs this phone skips), `communityPages` (loading pages until enough fit the filters), `shareLog` (what the Community library took of each pack, and which are being sent, with the way to stop each), `shareChoice.svelte` (what a save shares: the description on screen and Private), `faces` and `faces.svelte` (players' emojis), `username` and `usernameShape` (this phone's username; the rules for one, shared with the wizard server), `packList` (search, picks and counts for the shared pack list), `share` (share sheet or download), `gamesView` (the Games page's rules: default categories, the orders, the categories box's label, own category names, reading the stored choices defensively) and `gamesPage.svelte` (those choices on this phone), `update` (new versions switch in on the main menu or the Games page, held back while the category editor is open), `random`, `ink` (drawings: strokes, limits, inks, painting; Doodle Brawl and Sketchy), `cards/` (a 52-card deck and a hand's layout; see Playing cards).
 - `src/components/` — `Screen` (page frame: back button and title pinned at the top, actions pinned at the bottom), `PinnedPanel` (a page body where one part scrolls: a pinned top that folds away, a pinned row with the fold's button, the scroller with its edge hairlines, an optional pinned foot; used by `PackList`, every pack editor and the Community list), `PackList` (every pack game's pack page: pinned players or teams and packs row, the scrolling packs, the Add pack row), `ScrollWindow` (rows that grow, in a window scrolling on its own with fading edges), `GameCard` (one game's tile: emoji, name and a player-count sticker on the corner), `CategoryEditor` (making or changing one of the Games page's own categories), `Dropdown` (the searchable drop-down box), `GamePicker` (its pick-one face choosing a game: the Community page, History), `CategoryMenu` (its pick-several face for the Games page's categories), `Popup`, `MenuButton` (a button opening a small menu),
   `HowTo` (the "?" header button that opens a game's rules), `RulesCard` (a setup's settings
   behind one row), `Button`,
   `FitText` (text as large as its box allows), `Stepper`, `CapCount` (the wizard's "Up to" cap), `SaveTo` (the makers' searchable "Save to"), `CommunityMake` (the Community list's "+"), `Toggle`, `Triage` (review generated
   items while they stream in), `WizardEffort` (how hard Fizzwick tries, on every make page), `WizardRequest` (the box where the player tells Fizzwick what they want), `PackNameField` (a wizard pack's name on its review screen), `WizardChanges` (asking Fizzwick for changes on a review), `WizardNote` (the line that Fizzwick can be wrong, over his results), `PackFile` (the row under every pack list: ✨ Make, 🌍 Community, and ⋯ Import/Export),
   `ExportPack` (Export), `Community` and `CommunityItems` (browse, preview, import and star
-  Community packs, over a pack list or on the Community page), `ShareNote` (the small note about sharing: a failed Community share, a save that sent nothing, a shared pack's additions waiting for Share changes, where a split put the rest), `ShareLine` (the line above Save on a screen that would publish: username, what goes, description, Private), `UsernameField` (Settings' username box), `draw/Canvas` (the drawing pad: colours, pens, optional eraser, undo, clear) and `draw/InkCard` (a drawing shown), `cards/PlayingCard` and `cards/CardFan` (see Playing cards), `room/StartRoom`, `room/JoinRoom` and `room/LobbySeats` (the card games' first, join and lobby screens).
+  Community packs, over a pack list or on the Community page), `ShareNote` (the small note about sharing: a failed Community share, a save that sent nothing, a shared pack's additions waiting for Share changes, where a split put the rest), `ShareLine` (the line above Save on a screen that would publish: username, what goes, description, Private), `UsernameField` (Settings' username box), `FaceField`, `FacePicker` and `Face` (a player's emoji), `draw/Canvas` (the drawing pad: colours, pens, optional eraser, undo, clear) and `draw/InkCard` (a drawing shown), `cards/PlayingCard` and `cards/CardFan` (see Playing cards), `room/StartRoom`, `room/JoinRoom` and `room/LobbySeats` (the card games' first, join and lobby screens).
 - `src/pages/` — the pages that are not a game: `Home`, `Games`, `Settings`, `History`, `CommunityPage`
   (the Community packs, a game at a time), `Joined` (an invite link) and `Crashed`.
 - `src/styles/tokens.css` — every colour, radius, spacing and duration. Each game sets `--accent`
@@ -674,16 +674,34 @@ sharing with no such record (shared before records were kept) says "This phone h
 first; while any share of the pack is on its way the button reads "Sharing…" and waits. The
 editor's shared mark (`SharedMark`, a small 🌍 at the end of the header, taking no row of its own) says when tapped or held "Shared in the Community library. Edits, Fizzwick's included, go
 out when you tap Share changes."
+**Pack covers** (`src/lib/coverShape.ts`): a cover made with Design (a palette, a pattern, one to three
+emojis) goes with its pack in a share and in a JSON pack file, and is on the pack wherever it is imported;
+a photo, pasted or linked picture never does. The share line says so ("40 cards, cover"), the picture box
+says "Goes with the pack" or "Only on this device". Community rows and previews show it. Phone and server
+check it with the same `readCover` and drop one they do not know, never refusing the pack; an update
+without one takes it off. A cover changed since the last share offers "Share changes" (`SharedRecord.cover`).
 Each share (and each update) carries the phone's username at that moment; the server keeps it only
 when it is a username by the same rules as the phone's (tidied, 1–24 characters) and otherwise
 stores the pack without one. Packs shared before usernames have none.
 Add pack → "🌍 Community" (beside "Import" in that menu) opens the Community packs over the pack list (the
 address gains `?community=1`, so Back closes it; the Community page from the main menu, under Shared
-behaviour, is the same browser with a game picker): a search of pack names and descriptions only
-(not the items, nor usernames), always shown, Most stars (then newest) or Newest, 30 at a time with "Show more"; each row
-shows name, description, item count and ★ stars, and the sharer's username as a small, quiet
+behaviour, is the same browser with a game picker): a search of pack names, descriptions and usernames
+(not the items), always shown, and three orders. **For you** (the default) loads the game's whole
+catalog once (its 400 most starred at most; `src/lib/communityForYou.ts`) and ranks it on the phone
+(`src/lib/communityRank.ts`): packs the phone does not have first, newer higher, each doubling of the
+stars worth a week; under them packs at least 60% made of things in this phone's packs of the game,
+built-in ones too ("Mostly yours"), and near-copies of a better listed pack ("Like “Pokemon”", or "Near-copy" under the same name: the one
+with more stars, then the bigger, then the newer keeps its place); packs it has last. Packs are compared by
+their sketch, 32 numbers standing for their items that the server lists with each pack
+(`src/lib/packSketch.ts`); nothing about the phone's own packs is sent. The order is set when the list loads, so an
+import or a skip never moves the other rows. Most stars (then newest) and Newest come from the server, 30 at a time with "Show more".
+A search, in any order, looks through the same catalog on the phone and forgives slips
+(`src/lib/fuzzy.ts`: "pokmon", "leauge", "sponge bob", "zzz" for Zenless Zone Zero), best finds first
+under For you; only for a game with more packs than the catalog does it also ask the server, whose
+plain finds follow. Each row
+shows its designed cover if it has one, name, description, item count and ★ stars, and the sharer's username as a small, quiet
 chip beside the count (nothing for a pack without one; no "made by" wording), then a small
-"Owned" or "Skipped" chip when it is; the preview shows the
+"Owned" or "Skipped" chip when it is, or in the quiet style of the sharer why For you lists it further down; the preview shows the
 username chip under its count. Tapping a pack shows everything in it (Snark
 Tank: with its stock answers and finals; Bad Hand: prompts, then answers; Sketchy: words, then
 ideas; Brain Freeze, Would You Rather and Most Likely To: each item after a dim "Name 3", "Would you rather" or "Who’s most likely to" (Most Likely To adds its "?"); Smarty Pants: each question after its
@@ -734,7 +752,8 @@ preview, past its list too) and ticks the new pack, as before.
 - **Home** (`#/`): the pinned header (🎲 Party Box, plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), **Card Games** ("Everyone plays on their own device") and **Solo Games** (the games for one player). Each game is a tile (`GameCard`) with its emoji, its name and how many can play as a sticker on the corner ("3–8", "2+", "1": `players` in `src/app.config.ts`), nothing else: what it is shows as one line at the top of its first screen (`Screen`'s `about`, `gameAbout`; left out of a pack page under 600 px tall) and in the mouse tip. Install help stays at the foot.
   Above the cards, Join room lists the games that support rooms by name. Pick the game to enter its code, or use the phone camera to scan the host’s QR code. Recent lists opened games when available, newest first, regardless of category filters. All games opens `#/games`. Under them, the categories box of the Games page narrows the tiles to one list of the games in every category picked (its picks are its own, kept until the app closes), and 🎲 opens a random game from the ones shown, never the one opened last while there is another.
 - **Packs on the first screen**: a room game with packs has a Packs button by Host and Join that opens its room settings, where packs are picked, made and imported; Back returns to the first screen. While this device has a room open the button is gone, since the lobby's Settings does it for that room.
-- **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows up to 3 unowned, unskipped popular Community packs for that game with one-tap `+ Get` and `Browse all →`.
+- **Festive main menu** (`src/lib/festive.ts`, `Festive`, `FestiveLights`): by the device's date, Christmas (December 1–26) and New Year (December 27 – January 2) put a string of lights under the main menu's header, slow snow or gold flecks behind the page and 🎄 or 🎆 in place of 🎲. Decoration only: never over text or taps, still under reduced motion, on no other page or game, and off with the switch in Settings → Display.
+- **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows the first 3 packs of For you (unowned, unskipped, no near-copies or packs mostly on the phone) for that game with one-tap `+ Get` and `Browse all →`.
 - **Room roles**: all 13 room games offer “Watch as spectator”. Up to 16 remote watchers see the
   public screen, take no player seats and never count toward pack sizing. The oldest online human
   player gets the phone controls. When that player leaves, the next oldest online human takes over.
@@ -816,18 +835,28 @@ preview, past its list too) and ticks the new pack, as before.
   "Remove wizard" (clears both). No key field and no model list. Descriptions are
   --text-dim, weight 600.
 - **Settings** opens on Play (username, sound, vibration, repeats and learned defaults).
-  Display groups colors, pack lists, text size and spacing. Wizard holds Fizzwick access and
+  Display groups colors, pack lists, text size, spacing and "Festive main menu" (on by default). Wizard holds Fizzwick access and
   provider preferences. Device holds tilt, scoring feedback and app refresh. The selected tab
   survives a reload. Switching tabs adds no Back steps.
 - **Username** (`src/lib/username.ts`): every phone has one. A phone without one is given a
   random friendly name the first time anything asks: an adjective and an animal from the app's
   own word lists ("Sneaky Otter"), at most 14 characters so it fits every room game's name box.
-  Settings shows exactly "Username:" and a text box (`UsernameField`). What is typed is saved as
+  Settings shows the player's emoji, "Username:" and a text box (`UsernameField`). What is typed is saved as
   it is typed, tidied: invisible and control characters dropped, spaces collapsed and trimmed,
   1–24 characters (`src/lib/usernameShape.ts`). A box left empty or holding only spaces gets a
   fresh random username when it loses focus or the page is left. Nobody checks that usernames are
   unique. It is the name the room games' Join screens start with (see the shared room link) and
   goes with every pack the phone shares to the Community library.
+- **Player emoji** (`src/lib/faces.ts`, `faces.svelte.ts`): every player has an emoji beside their
+  name wherever players are listed (lobbies, votes, scores, results): in the coloured ring that was
+  their initial (`Avatar`), or in front of the name in a line of text (`Face`). Nobody has to choose
+  one: it is an emoji already in the name, else the animal the name mentions ("Sneaky Otter" 🦦), else
+  one worked out from its letters, so every screen shows the same. It can be changed with the round
+  button beside the username in Settings and beside the name on every Join screen (`FaceField`), and by
+  tapping a player's emoji in a one-phone game's player list (Odd One Out, Brain Freeze, Inn Co Hear
+  Ant; remembered on that phone by name, 80 names at most). `FacePicker` has a grid of choices, a box
+  for any other single emoji, and Automatic. 🤖 (bots) and 👀 (spectators) are refused. Screen readers
+  skip the emoji: the name is always there.
 - **Save to** (`SaveTo`, `src/lib/saveTo.ts`; the makers that can add to one of the player's own
   packs: Heads Down., Inn Co Hear Ant, Brain Freeze): shown only while the player has an own pack.
   Closed, one box as tall as a plain field under the label "Save to", reading "A new pack" or "Add
@@ -975,7 +1004,7 @@ preview, past its list too) and ticks the new pack, as before.
   expanded groups. In multi-pick lists, “All shown” adds the filtered results and “Only mine”
   selects just Mine among those results. Both preserve picks outside the filter. “Clear” targets
   the whole selection. An empty search offers “Ask Fizzwick” and “Browse Community” where
-  available, carrying the query into Community. The dice button opens Pick what to play next
+  available, carrying the query into Community (Fizzwick is offered the first 40 packs of For you that are new to the phone, those the request names first). The dice button opens Pick what to play next
   with local suggestions and, with wizard access, Community or new-pack suggestions. “Open pack
   maker” opens the usual maker. The menu grows out of "⋯" upward (downward when there is
   more room below), over everything. A tap
@@ -1054,7 +1083,7 @@ shout clues; the holder tilts down for "got it", up for "pass".
   Both). Only the chosen input scores: in a Tilt round the tap zones are gone and the arrow keys
   do nothing; in a Tap round tilting does nothing. A Tilt round on a phone that cannot feel
   motion takes taps instead, so it can always be played (`accepts` in `round.ts`).
-  Next to the pack name, the compact Icon field takes one typed or pasted character. Anything longer is cut to its first character as a person sees it (`oneIcon` in `src/lib/icon.ts`: a flag, a skin-toned or joined emoji like 👩‍🚀, or an accented letter is one), and an empty box means the default 🃏. Pack files and the Community library carry the icon (the library keeps it only when it is exactly one character); older packs keep theirs. A pack may also have a local picture (`PackThumbPicker`, photos resized to ≤384 px square or an editable cover in IndexedDB via `src/lib/packThumbs.svelte.ts`, never uploaded to Community).
+  Next to the pack name, the compact Icon field takes one typed or pasted character. Anything longer is cut to its first character as a person sees it (`oneIcon` in `src/lib/icon.ts`: a flag, a skin-toned or joined emoji like 👩‍🚀, or an accented letter is one), and an empty box means the default 🃏. Pack files and the Community library carry the icon (the library keeps it only when it is exactly one character); older packs keep theirs. A pack may also have a local picture (`PackThumbPicker`, photos resized to ≤384 px square or an editable cover in IndexedDB via `src/lib/packThumbs.svelte.ts`; a photo never leaves this device, a designed cover goes with the pack, see Pack covers).
   For new wizard packs Fizzwick suggests a category emoji in the same reply as the words, even
   if the player named the pack. A missing or invalid suggestion falls back to a local theme.
   The icon is editable on review and adding words preserves an existing icon. In the editor,
@@ -1608,6 +1637,10 @@ about the game, replaces nobody and changes nothing.
   `src/lib/device.ts`, a best guess from the browser). The host screen shows it as a small icon after
   the player's name while they are connected (`DeviceIcon`, `lib/room/devices.svelte.ts`). It goes to
   the host only, changes nothing about the game, and a page that says nothing shows no icon.
+- A `hello` also carries the emoji its player picked (`face`; nothing while it is automatic). The host
+  sends everyone `{t: 'faces', faces: [[name, emoji], …]}` when a pick arrives, changes or goes, and to
+  a phone that joins later; the picks stay while a player is away and go when they are removed or leave
+  a lobby. Both ends take only a single emoji (`isFace`); a page that knows neither message still plays.
 - A page from before keys (its `hello` has no `keys`) is refused with "This page is out of date.
   Refresh the page, then join again." whenever it asks for a seat, new or not, before the game's
   join rules are asked (so also when the room is full or its name is in use), which it shows as it
@@ -2712,3 +2745,23 @@ Single-player arcade Snake (`#/snake`, `Solo` + `One phone`, no packs).
   on-screen D-pad (`>= 44 px` targets firing on `pointerdown`), and desktop Arrow / WASD + Space / P
   controls. Zero `<input>` elements so iOS Shake-to-Undo never triggers; auto-pauses on
   `window.blur` and hidden tab; board + HUD + D-pad fit a 360×640 screen without scrolling.
+
+## Game 22 — Jaywalkers (`cross`)
+
+Arcade road-crossing for one or two players on one phone (`#/cross`, `One phone` + `Solo`, no packs), the trial for more arcade games.
+
+- **Board & rules** (`src/games/cross/{state,logic,render}.ts`): 9 columns by 10 rows on a `<canvas>`: a bank,
+  three river lanes, a middle strip, four road lanes, a bank. Lanes come from a seed, neighbours run opposite ways;
+  a test finds a way across for 40 seeds at the slowest and fastest traffic. Ducks hop a cell at a time (one more hop
+  can wait while one is in the air); a car, the water or drifting off the side on a log knocks a duck down. Reaching the
+  bank ahead is a crossing, then the duck heads back. Traffic runs 5% faster per crossing (Versus: 10% per crossing of the leader),
+  at most 1.7 times. Rules run at a fixed 60 steps a second, whatever the screen.
+- **Modes**, chosen on the board before a game and remembered (`cross:mode`): **Solo**, 3 hearts, back to the bank it left after 0.9
+  seconds; **Together**, a duck that goes down waits on the middle strip ("Help!") until its friend is in or beside its cell,
+  and both down ends the run; **Versus**, first to 5 crossings, where hopping into the other duck shoves it one
+  cell on (never off the board, never just after it came back). Solo and Together keep a best (`cross:best`); every
+  finished game with a crossing goes to History.
+- **Controls** (`Game.svelte`, `Pad.svelte`): four arrows per duck, side by side under the board (44 px or wider, on `pointerdown`,
+  both players at once), yellow left and blue right; Solo also takes a tap on the board (hop ahead) and
+  swipes; keys are WASD for yellow and the arrow keys for blue (either, in Solo), Space pauses. It pauses by itself when the
+  page is hidden or loses focus or the rules open, keeps the screen awake while playing, and fits a 360×640 phone.

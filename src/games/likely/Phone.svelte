@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import JoinRoom from '../../components/room/JoinRoom.svelte';
   import LobbySeats from '../../components/room/LobbySeats.svelte';
@@ -99,7 +100,7 @@
       {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
       {#if v.spectator}<p>👀 Spectating</p>{/if}
       <div class="me">
-        <p>{#if me}<b>{me.name}</b> · {v.score ?? 0} {v.score === 1 ? 'point' : 'points'}{' · '}{/if}{v.n ? `Prompt ${v.n} of ${v.count}` : `Room ${fixed ? 'MLTZ' : phone.me?.code ?? ''}`}</p>
+        <p>{#if me}<b><Face name={me.name} />{me.name}</b> · {v.score ?? 0} {v.score === 1 ? 'point' : 'points'}{' · '}{/if}{v.n ? `Prompt ${v.n} of ${v.count}` : `Room ${fixed ? 'MLTZ' : phone.me?.code ?? ''}`}</p>
         <Timer left={remaining} total={v.total} paused={v.paused} size={40} />
       </div>
       {#if v.phase === 'lobby'}

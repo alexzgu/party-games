@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import Confetti from '../../components/room/Confetti.svelte';
   import { ordinal } from '../../lib/room/look';
   import type { View } from './view';
@@ -17,7 +18,7 @@
     {#each v.players as p (p.pid)}
       <li class:you={p.pid === you}>
         <span>{ordinal(1 + v.players.filter((x) => x.points < p.points).length)}</span>
-        <strong>{p.name}</strong>
+        <strong><Face name={p.name} />{p.name}</strong>
         <b>{p.points} {p.points === 1 ? 'point' : 'points'}</b>
       </li>
     {/each}

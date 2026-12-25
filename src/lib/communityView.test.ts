@@ -9,14 +9,16 @@ const pack = (id: string, stars = 0): LibraryPack => ({ id, game: 'dial', name: 
 
 describe('the Community view in the address', () => {
   it('reads the search, order and open pack, with safe defaults', () => {
-    expect(readView(params(''))).toEqual({ q: '', sort: 'stars', pack: null });
+    expect(readView(params(''))).toEqual({ q: '', sort: 'foryou', pack: null });
+    expect(readView(params('csort=stars')).sort).toBe('stars');
     expect(readView(params('cq=%20cats%20&csort=new&cpack=AbC-12_x'))).toEqual({ q: 'cats', sort: 'new', pack: 'AbC-12_x' });
-    expect(readView(params('csort=weird&cpack=../x'))).toEqual({ q: '', sort: 'stars', pack: null });
+    expect(readView(params('csort=weird&cpack=../x'))).toEqual({ q: '', sort: 'foryou', pack: null });
   });
   it('changes only its own parts and keeps the page’s', () => {
     expect(viewUrl('/dial', params('community=1&id=7'), { q: 'fun', sort: 'new' })).toBe('/dial?community=1&id=7&cq=fun&csort=new');
     expect(viewUrl('/community/dial', params('cq=fun&csort=new'), { pack: 'p1' })).toBe('/community/dial?cq=fun&csort=new&cpack=p1');
-    expect(viewUrl('/community/dial', params('cq=fun&cpack=p1'), { pack: null, sort: 'stars' })).toBe('/community/dial?cq=fun');
+    expect(viewUrl('/community/dial', params('cq=fun&cpack=p1'), { pack: null, sort: 'foryou' })).toBe('/community/dial?cq=fun');
+    expect(viewUrl('/community/dial', params('cq=fun'), { sort: 'stars' })).toBe('/community/dial?cq=fun&csort=stars');
     expect(viewUrl('/community', params('cq=x'), { q: '  ' })).toBe('/community');
   });
   it('closes the overlay back to the page under it', () => {

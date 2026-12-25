@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
   import BoardView from './BoardView.svelte';
@@ -25,7 +26,7 @@
       <h2>Final stacks</h2>
       <ol>
         {#each v.players as p, i (p.pid)}
-          <li><span>{i + 1}. {p.name}</span><b>{p.chips}</b></li>
+          <li><span>{i + 1}. <Face name={p.name} />{p.name}</span><b>{p.chips}</b></li>
         {/each}
       </ol>
       {#if isController && onagain}
@@ -40,7 +41,7 @@
     <ul class="seats">
       {#each v.players as p (p.pid)}
         <li class:acting={v.turn === p.pid} class:folded={p.folded || p.out}>
-          <span class="name">{#if p.dealer}<em class="d">D</em>{/if}{p.name}</span>
+          <span class="name">{#if p.dealer}<em class="d">D</em>{/if}<Face name={p.name} />{p.name}</span>
           <span class="chips">{p.chips} chips{#if p.bet} · bet {p.bet}{/if}{#if p.allin} · ALL-IN{:else if p.folded} · Folded{/if}</span>
         </li>
       {/each}

@@ -1,6 +1,7 @@
 // The community library's rules as pure functions: what a published pack may hold, and what a
 // list request asks for. The Durable Object in libraryObject.ts stores what passes them.
 import { cleanPublish, itemCount, SHAPE } from '../../src/lib/libraryShape';
+import { readCover, type CoverSpec } from '../../src/lib/coverShape';
 import { cleanUsername } from '../../src/lib/usernameShape';
 import type { Checked } from './validate';
 
@@ -20,6 +21,10 @@ export const LIBRARY = {
   publishesPerSessionPerDay: 40,
   publishesPerDay: 600,
   pageSize: 30,
+  /** Packs of one game in the catalog, at most. */
+  catalogMax: 400,
+  /** Packs given a sketch at most when the column is added (the rest get theirs when shared again). */
+  sketchBackfill: 1000,
   queryMax: 100,
   /** Pages past this are not served (30 × 100 packs). */
   pageMax: 100,
@@ -54,6 +59,8 @@ export interface PublishPack {
    * when it sent a good one; an app from before usernames sends none, and a bad one is dropped.
    */
   username?: string;
+  /** The pack's designed cover (src/lib/coverShape.ts), only when it sent a good one; a bad one is dropped. */
+  cover?: CoverSpec;
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -61,7 +68,7 @@ const str = (max: number) => (x: unknown): boolean => typeof x === 'string' && x
 
 const bytes = (x: unknown) => new TextEncoder().encode(JSON.stringify(x)).length;
 
-/** `{game, name, blurb, localId, items, extra?, username?}` checked: the pack to store, or why not. Other fields are ignored. */
+/** `{game, name, blurb, localId, items, extra?, username?, cover?}` checked: the pack to store, or why not. Other fields are ignored. */
 export function checkPublish(raw: string): Checked<PublishPack> {
   let b: unknown;
   try {
@@ -85,7 +92,8 @@ export function checkPublish(raw: string): Checked<PublishPack> {
   const count = itemCount(game, items, extra);
   // Never a reason to refuse the pack: a username that is not one is left out.
   const username = cleanUsername(b.username);
-  return { ok: true, value: { game, name, blurb, localId: (b.localId as string).trim(), items, extra, count, ...(username ? { username } : {}) } };
+  const cover = readCover(b.cover);
+  return { ok: true, value: { game, name, blurb, localId: (b.localId as string).trim(), items, extra, count, ...(username ? { username } : {}), ...(cover ? { cover } : {}) } };
 }
 
 export interface ListQuery {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import type { Tally } from './logic';
   import { voteCount } from './labels';
 
@@ -11,7 +12,7 @@
 <ol class="bars {size}" class:two={tally.counts.length > 6}>
   {#each tally.counts as c (c.pid)}
     <li class:top={tally.top.includes(c.pid)}>
-      <span class="who">{name(c.pid)}{#if c.pid === mine}<em> · your pick</em>{/if}</span>
+      <span class="who"><Face name={name(c.pid)} />{name(c.pid)}{#if c.pid === mine}<em> · your pick</em>{/if}</span>
       <span class="track"><span class="fill" style:width="{(100 * c.votes) / most}%"></span></span>
       <b aria-label={voteCount(c.votes)}>{c.votes}</b>
     </li>

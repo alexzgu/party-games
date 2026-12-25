@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import Button from '../../components/Button.svelte';
   import Avatar from '../../components/room/Avatar.svelte';
   import Timer from '../../components/room/Timer.svelte';
@@ -92,7 +93,7 @@
           {#if v.solvedPids.length}
             <div class="solved-pills">
               {#each v.solvedPids as pid (pid)}
-                <span class="solved-pill">✓ {nameOf(pid)}</span>
+                <span class="solved-pill">✓ <Face name={nameOf(pid)} />{nameOf(pid)}</span>
               {/each}
             </div>
           {:else}
@@ -106,7 +107,7 @@
             <ul class="feed">
               {#each [...v.feed].reverse() as entry, idx (`${entry.pid}-${entry.at}-${idx}`)}
                 <li class:close={entry.close}>
-                  <b>{nameOf(entry.pid)}</b>
+                  <b><Face name={nameOf(entry.pid)} />{nameOf(entry.pid)}</b>
                   <span>{entry.text}</span>
                 </li>
               {/each}
@@ -142,7 +143,7 @@
           {#each v.standings as p (p.pid)}
             {@const roundSolve = v.solved[p.pid]}
             <li class:got={!!roundSolve}>
-              <strong>{p.name}</strong>
+              <strong><Face name={p.name} />{p.name}</strong>
               {#if roundSolve}<span class="pts">+{roundSolve.points}</span>{/if}
               <b>{p.score}</b>
             </li>

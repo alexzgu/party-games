@@ -1,6 +1,7 @@
 // Pack shapes and helpers shared without loading the built-in packs.
 import { gameName } from '../app.config';
 import type { GameId, PackGameId } from '../app.config';
+import type { CoverSpec } from './coverShape';
 import type { Secret } from '../games/salad/words';
 
 export type PackTransferGameId = PackGameId | 'salad';
@@ -26,6 +27,11 @@ export interface PackMeta {
    * (`putAll`).
    */
   about?: string;
+  /**
+   * A designed cover on its way in with a pack read from a file or Community: saving the pack
+   * (packfile.ts) moves it to the pictures (packThumbs.svelte.ts); it is never stored here.
+   */
+  cover?: CoverSpec;
 }
 
 /** The description a pack has until the player writes one: the game's name only ("A Heads Down. pack"). */

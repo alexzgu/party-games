@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import type { Feed } from './core';
   import { afterChange, atEnd } from './follow';
   // The turn's guesses, newest at the bottom: "Jo: lamp", or "Jo got it!" for a right one. It
@@ -34,7 +35,7 @@
 
 <ol bind:this={list} aria-label="Guesses" aria-live="polite" onscroll={scrolled}>
   {#each feed as f, i (i)}
-    <li class:got={f.got} class:mine={f.pid === me}>{#if f.got}<b>{f.name}</b> got it! ✓{:else}<b>{f.name}:</b> {f.text}{/if}</li>
+    <li class:got={f.got} class:mine={f.pid === me}>{#if f.got}<b><Face name={f.name} />{f.name}</b> got it! ✓{:else}<b><Face name={f.name} />{f.name}:</b> {f.text}{/if}</li>
   {:else}
     <li class="none">No guesses yet</li>
   {/each}

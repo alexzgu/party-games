@@ -4,16 +4,17 @@
   import Button from './Button.svelte';
   import CommunityPreviewModal from './CommunityPreviewModal.svelte';
   import { communityGames } from '../lib/communityView';
-  import { cachedListing, keepListing, listingKey, withPage } from '../lib/communityCache';
+  import { cachedListing, keepListing, type Listing } from '../lib/communityCache';
+  import { forYouKey, loadForYou } from '../lib/communityForYou';
   import { isSkipped } from '../lib/communityMarks.svelte';
-  import { getPack, importLibraryPack, listPacks, ownedIds, type LibraryPack } from '../lib/library';
+  import { getPack, importLibraryPack, ownedIds, type LibraryPack } from '../lib/library';
   import { unitOf } from '../lib/packfile';
   import { go } from '../lib/router.svelte';
   import { sfx } from '../lib/sound';
   import { haptic } from '../lib/haptics';
 
   // Inline Community pack previews inside a game's pack picker: shows up to 3 unowned, unskipped
-  // popular packs from the Community library with a one-tap "+ Get" button and a link to browse all.
+  // packs from the top of the Community library's "For you" list with a one-tap "+ Get" button and a link to browse all.
   // Fails silently when offline or when Community is not configured.
   let { game, onimported, onbrowse, ownedKey = '' }: {
     game: PackGameId;
@@ -27,7 +28,7 @@
 
   const MAX_SHOWN = 3;
   const enabled = $derived(communityGames().includes(game));
-  let packs = $state.raw<LibraryPack[]>([]);
+  let listing = $state.raw<Listing | null>(null);
   let busyId = $state<string | null>(null);
   let error = $state('');
   let ownedBump = $state(0);
@@ -36,30 +37,25 @@
 
   const owned = $derived.by(() => { void ownedBump; void ownedKey; return ownedIds(game); });
   const visible = $derived(
-    packs.filter((p) => !owned.has(p.id) && !isSkipped(game, p.id)).slice(0, MAX_SHOWN),
+    // Near-copies and packs mostly on this phone already stay out of so short a list.
+    (listing?.packs ?? []).filter((p) => !owned.has(p.id) && !isSkipped(game, p.id) && !listing?.why?.[p.id]).slice(0, MAX_SHOWN),
   );
 
   $effect(() => {
     const g = game;
     previewing = null;
-    if (!communityGames().includes(g)) { packs = []; return; }
-    // The strip shows no star marks, so it asks without the pass: the server then answers from its
-    // shared edge cache. Community's own (personalized) list is reused when already loaded, but the
-    // strip keeps its unpersonalized list under a key of its own so it never replaces that one.
-    const publicKey = JSON.stringify([g, '', 'stars', 'public']);
-    const cached = cachedListing(listingKey(g, '', 'stars')) ?? cachedListing(publicKey);
-    if (cached) {
-      packs = cached.packs;
-      return;
-    }
+    if (!communityGames().includes(g)) { listing = null; return; }
+    // The same list as Community's own "For you" (it carries no star marks), kept for both.
+    const key = forYouKey(g);
+    listing = cachedListing(key) ?? null;
+    if (listing) return;
     ctrl?.abort();
     const ac = new AbortController();
     ctrl = ac;
-    void listPacks(g, { sort: 'stars', signal: ac.signal, pass: false }).then((res) => {
-      if (ac.signal.aborted || !res.ok) return;
-      const next = withPage(null, res);
-      keepListing(publicKey, next);
-      packs = next.packs;
+    void loadForYou(g, ac.signal).then((r) => {
+      if (ac.signal.aborted || !r.ok) return;
+      keepListing(key, r.listing);
+      listing = r.listing;
     });
     return () => ac.abort();
   });

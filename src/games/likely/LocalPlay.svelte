@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import { sfx } from '../../lib/sound';
   import { shortNames } from './labels';
   import type { View } from './view';
@@ -21,7 +22,7 @@
 {#if v.phase === 'vote' && v.prompt}
   <section class="local-vote" aria-label="Your vote">
     <div class="bar">
-      <span class="label">Your vote{#if me} · <b>{me.name}</b>{/if}</span>
+      <span class="label">Your vote{#if me} · <b><Face name={me.name} />{me.name}</b>{/if}</span>
       {#if locked}
         <span class="locked" role="status">✓ Locked in</span>
       {/if}
@@ -31,7 +32,7 @@
         {#each v.players as p (p.pid)}
           <button class="pick" disabled={v.paused} aria-label="{p.name}{p.pid === pid ? ' (you)' : ''}"
             onclick={() => pick(p.pid)}>
-            <span>{names.get(p.pid)}</span>{#if p.pid === pid}<span class="you">you</span>{/if}
+            <span><Face name={p.name} />{names.get(p.pid)}</span>{#if p.pid === pid}<span class="you">you</span>{/if}
           </button>
         {/each}
       </div>

@@ -43,7 +43,7 @@
   <div class="card pop-in" class:wide role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={card}>
     <header>
       <h2>{title}</h2>
-      <button class="x" aria-label="Close" onclick={onclose}>✕</button>
+      <button type="button" class="x" aria-label="Close" onclick={onclose}>✕</button>
     </header>
     <div class="body">{@render children()}</div>
     {#if footer}<footer>{@render footer()}</footer>{/if}

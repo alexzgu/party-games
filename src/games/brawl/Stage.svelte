@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import InkCard from '../../components/draw/InkCard.svelte';
   import Button from '../../components/Button.svelte';
   import Avatar from '../../components/room/Avatar.svelte';
@@ -85,7 +86,7 @@
   {/if}
   <ol class="players scores">
     {#each v.players as p (p.pid)}
-      <li><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong>{p.name}</strong><b>{p.score.toLocaleString()}</b></li>
+      <li><span>{ordinal(1 + v.players.filter((x) => x.score > p.score).length)}</span><strong><Face name={p.name} />{p.name}</strong><b>{p.score.toLocaleString()}</b></li>
     {/each}
   </ol>
   {#if v.results?.some((r) => r.winner !== null)}

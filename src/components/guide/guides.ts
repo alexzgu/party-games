@@ -25,6 +25,7 @@ export const GUIDE_LOADERS: Record<GameId, GuideLoader> = {
   spoons: () => import('./spoons.svelte'),
   reveal: () => import('./reveal.svelte'),
   snake: () => import('./snake.svelte'),
+  cross: () => import('./cross.svelte'),
   likely: () => import('./likely.svelte'),
 };
 

@@ -2,6 +2,7 @@
   import { gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
+  import FaceField from '../../components/FaceField.svelte';
   import HowTo from '../../components/HowTo.svelte';
   import Rules from './Rules.svelte';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
@@ -44,11 +45,13 @@
       <input class="code" type="text" value={code} oninput={(e) => (code = cleanCode(e.currentTarget.value))} maxlength={CODE_LENGTH + 2}
         placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" enterkeyhint="next" aria-label="Room code" />
     </label>
+    <FaceField {name}>
     <label class="field">
       <span>Your name</span>
       <input bind:this={nameInput} type="text" bind:value={name} maxlength={NAME_MAX} placeholder="Name on the big screen"
         autocomplete="nickname" autocapitalize="words" enterkeyhint="go" aria-label="Your name" />
     </label>
+    </FaceField>
     {#if reserved}<p role="status">👀 is for spectators. Choose another name to play.</p>{/if}
     <p class="faint hint">The code is on the host screen. Scanning its QR code fills it in.</p>
   </form>

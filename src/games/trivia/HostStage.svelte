@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import type { Snippet } from 'svelte';
   import Button from '../../components/Button.svelte';
   import TapToFinish from '../../components/room/TapToFinish.svelte';
@@ -54,7 +55,7 @@
         </section>
         <section aria-label="Top five">
           <h3>Top 5</h3>
-          <ol class="top">{#each top as p (p.pid)}<li><span class="place">{placeOf(p.score)}</span><span class="who">{p.name}</span><b>{p.score}</b></li>{/each}</ol>
+          <ol class="top">{#each top as p (p.pid)}<li><span class="place">{placeOf(p.score)}</span><span class="who"><Face name={p.name} />{p.name}</span><b>{p.score}</b></li>{/each}</ol>
         </section>
       </div>
       {#if onnext}<div class="next step"><Button size="lg" onclick={onnext}>{v.last ? 'Results' : 'Next'}</Button></div>{/if}

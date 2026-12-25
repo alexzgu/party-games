@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import { untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
@@ -69,7 +70,7 @@
 <main class="play" inert={v.paused}>
   <div class="me">
     <p>
-      {#if me}<b>{me.name}</b>{#if v.hostPid === pid}<span class="badge">Host</span>{/if}{' · '}{/if}
+      {#if me}<b><Face name={me.name} />{me.name}</b>{#if v.hostPid === pid}<span class="badge">Host</span>{/if}{' · '}{/if}
       {v.phase === 'over' ? 'Game over' : `Pool ${v.pool}`}
     </p>
     <Timer left={remaining} total={v.total} paused={v.paused} size={46} />
@@ -106,7 +107,7 @@
       <div class="targets" role="group" aria-label="Ask a player">
         {#each targets as p (p.pid)}
           <button aria-pressed={mine?.to === p.pid} disabled={!p.cards || asking} onclick={() => choose({ to: p.pid })}>
-            <b>{p.name}</b><span>{p.cards ? `${p.cards} ${p.cards === 1 ? 'card' : 'cards'}` : 'No cards'}</span>
+            <b><Face name={p.name} />{p.name}</b><span>{p.cards ? `${p.cards} ${p.cards === 1 ? 'card' : 'cards'}` : 'No cards'}</span>
           </button>
         {/each}
       </div>

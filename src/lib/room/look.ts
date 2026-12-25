@@ -4,8 +4,6 @@ const PALETTE = ['var(--c-snark)', 'var(--c-forehead)', 'var(--c-gibberish)', 'v
 /** A player's colour by seat. Names are always shown too, so colour is never the only cue. */
 export const playerColor = (i: number) => PALETTE[i % PALETTE.length];
 
-export const initial = (name: string) => [...name.trim()][0]?.toUpperCase() ?? '?';
-
 /** 1st, 2nd, 3rd, 4th … */
 export function ordinal(n: number): string {
   const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';

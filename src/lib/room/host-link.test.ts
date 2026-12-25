@@ -3,6 +3,8 @@ import { HostLink, SLEEP_GAP, type HostHooks } from './host-link.svelte';
 import { LINK_TIMEOUT, PING_MS } from './net';
 import { newKey } from './seats';
 import { deviceFor } from './devices.svelte';
+import { autoFace } from '../faces';
+import { faceOf } from '../faces.svelte';
 
 type Handlers = Record<string, (x?: unknown) => void>;
 vi.mock('./net', async (original) => ({
@@ -151,6 +153,34 @@ describe('HostLink knows what each player joined on', () => {
     expect(deviceFor('p3')).toBe('computer');
     link.close();
     expect(deviceFor('p3')).toBeUndefined();
+  });
+});
+
+describe('HostLink passes on the emoji each player picked', () => {
+  it('tells every phone, a late one too, keeps it while its player is away and ignores anything else', async () => {
+    const link = makeLink();
+    const heard: Record<string, unknown[]> = {};
+    const join = (pid: string, name: string, says: object = {}) => {
+      const p = connectPhone(link, pid, name, says);
+      const old = p.conn.on_.data;
+      p.conn.on('data', (raw) => { const m = raw as { t: string; faces?: unknown }; if (m.t === 'faces') (heard[pid] ??= []).push(m.faces); old?.(raw); });
+      return p;
+    };
+    join('p0', 'Ann');
+    const bob = join('p1', 'Bob', { face: '👻' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heard.p0).toEqual([[['Bob', '👻']]]);
+    expect(bob.got.filter((t) => t === 'faces')).toHaveLength(1);
+    expect(faceOf('bob')).toBe('👻');
+    bob.conn.close();
+    const cy = join('p2', 'Cy', { face: '<img>' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cy.got.filter((t) => t === 'faces')).toHaveLength(1);
+    expect(heard.p0).toHaveLength(1); // nothing new to hear
+    expect(faceOf('Cy')).toBe(autoFace('Cy'));
+    link.remove('p1', 'Removed');
+    expect(heard.p0.at(-1)).toEqual([]);
+    link.close();
   });
 });
 

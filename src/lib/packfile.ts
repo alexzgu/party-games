@@ -33,6 +33,8 @@ import { newPid as randomId } from './room/code';
 import { SHAPE } from './libraryShape';
 import { sanitizeSaladSecrets } from '../games/salad/packRules';
 import { unitOf } from './packUnits';
+import { readCover, type CoverSpec } from './coverShape';
+import { coverOf, setThumb } from './packThumbs.svelte';
 
 export { freshId, freshName };
 import { BRAWL_LISTS } from '../games/brawl/rules';
@@ -110,11 +112,12 @@ const counted = (n: number, many: string): string => `${n} ${n !== 1 ? many : ma
  * counted from what is sent (`packParts`): "60 words"; Bad Hand's and Sketchy's two lists ("30
  * prompts, 120 answers"); Snark Tank's stock answers and finals beside its prompts ("80 prompts,
  * 80 stock answers, 16 finals"); a Big Board's "5 categories, 25 clues" (`boardSize`). A list
- * beside the main one is named only when it has something. `brief`, for a phone's width: Snark
+ * beside the main one is named only when it has something. A designed cover adds ", cover". `brief`, for a phone's width: Snark
  * Tank's "answers", a Big Board's clues only.
  */
 export function packPayload(game: PackGameId, pack: AnyPack, brief = false): string {
-  if (game === 'quiz') return boardSize(pack as QuizBoard, brief);
+  const cover = pack.id && coverOf(game, pack.id) ? ', cover' : '';
+  if (game === 'quiz') return boardSize(pack as QuizBoard, brief) + cover;
   const { items, extra } = packParts(game, pack);
   const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
   const [main, ...rest] = LISTS[game];
@@ -123,7 +126,7 @@ export function packPayload(game: PackGameId, pack: AnyPack, brief = false): str
     const safety = extra.safety && typeof extra.safety === 'object' ? Object.keys(extra.safety) : [];
     lists.push([safety, brief ? 'answers' : 'stock answers'], [list(extra.finals), 'finals']);
   }
-  return lists.filter(([l], i) => i === 0 || l.length > 0).map(([l, many]) => counted(l.length, many)).join(', ');
+  return lists.filter(([l], i) => i === 0 || l.length > 0).map(([l, many]) => counted(l.length, many)).join(', ') + cover;
 }
 
 /** A pack of `game` holding only `items`, as its main list: what a review's kept items save as when nothing else goes with them. */
@@ -131,7 +134,8 @@ export const listedPack = (game: PackGameId, items: readonly unknown[]): AnyPack
   ({ id: '', name: '', blurb: '', [FIELD(game)]: [...items] }) as unknown as AnyPack;
 
 export function snapshotTransferPack(game: PackTransferGameId, pack: TransferPack): Record<string, unknown> {
-  return { ...plain(game, pack), ...(pack.private === true ? { private: true } : {}) };
+  const cover = coverOf(game, pack.id);
+  return { ...plain(game, pack), ...(cover ? { cover } : {}), ...(pack.private === true ? { private: true } : {}) };
 }
 
 export function exportFile(game: PackGameId, packs: readonly AnyPack[]): string {
@@ -276,7 +280,8 @@ function items(game: PackGameId, raw: unknown[], field: Field): Kept<unknown> & 
 type ReadPack = { pack: AnyPack; skipped: number } | { problem: string; skipped?: number };
 
 function packBase(raw: Record<string, unknown>, name: string) {
-  return { id: slugify(text(raw.id) || name), name, blurb: text(raw.blurb).slice(0, 80), ...(raw.private === true ? { private: true } : {}) };
+  const cover = readCover(raw.cover);
+  return { id: slugify(text(raw.id) || name), name, blurb: text(raw.blurb).slice(0, 80), ...(raw.private === true ? { private: true } : {}), ...(cover ? { cover } : {}) };
 }
 
 function readPack(game: PackGameId, raw: unknown): ReadPack {
@@ -514,13 +519,30 @@ function asSaved(game: PackGameId, packs: readonly AnyPack[]): AnyPack[] {
 /** The names `savePacks` would save the packs under now. */
 export const savedNames = (game: PackGameId, packs: readonly AnyPack[]): string[] => asSaved(game, packs).map((p) => p.name);
 
+/** The packs without the covers they came in with, and those covers by the packs' ids. */
+function coversOff<P extends TransferPack>(packs: readonly P[]): { out: P[]; covers: Map<string, CoverSpec> } {
+  const covers = new Map<string, CoverSpec>();
+  const out = packs.map((p) => {
+    const { cover, ...rest } = p;
+    if (cover) covers.set(p.id, cover);
+    return rest as P;
+  });
+  return { out, covers };
+}
+/** A cover that finds no room is left out: the pack is saved all the same. */
+function putCovers(game: PackTransferGameId, covers: ReadonlyMap<string, CoverSpec>): void {
+  for (const [id, cover] of covers) void setThumb(game, id, cover, () => {});
+}
+
 /**
  * Saves the packs as the player's own (`asSaved`): all of them, or none (an empty list) when there
  * is no room. A pack read private from a file (`readPack`) is saved private; none is marked shared.
  */
 export function savePacks(game: PackGameId, packs: readonly AnyPack[]): AnyPack[] {
-  const out = asSaved(game, packs);
-  return STORES[game].putAll(out, (p) => (p.private === true ? { private: true } : {})) ? out : [];
+  const { out, covers } = coversOff(asSaved(game, packs));
+  const saved = STORES[game].putAll(out, (p) => (p.private === true ? { private: true } : {}));
+  if (saved) putCovers(game, covers);
+  return saved ? out : [];
 }
 
 export function savedTransferPacks(game: PackTransferGameId): TransferPack[] {
@@ -537,8 +559,9 @@ export function commitTransferPacks(game: PackTransferGameId, packs: readonly Tr
   let saved: TransferPack[];
   if (game === 'salad') {
     const fresh = namer(game);
-    const batch = (packs as readonly SaladPack[]).map((p) => ({ ...p, ...fresh(p) }));
+    const { out: batch, covers } = coversOff((packs as readonly SaladPack[]).map((p) => ({ ...p, ...fresh(p) })));
     if (!STORES.salad.putAll(batch, (p) => p.private === true ? { private: true } : {})) return { ok: false, error: NO_ROOM };
+    putCovers('salad', covers);
     saved = batch;
   } else {
     saved = savePacks(game, packs as readonly AnyPack[]);

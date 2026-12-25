@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import { untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
@@ -83,7 +84,7 @@
 <main class="play" inert={v.paused}>
   <div class="me">
     <p>
-      {#if me}<b>{me.name}</b>{#if v.hostPid === pid}<span class="badge">Host</span>{/if}<span>&nbsp;·&nbsp;</span>{/if}
+      {#if me}<b><Face name={me.name} />{me.name}</b>{#if v.hostPid === pid}<span class="badge">Host</span>{/if}<span>&nbsp;·&nbsp;</span>{/if}
       <span>{v.phase === 'over' ? 'Game over' : `Deal ${v.deal} of ${v.deals}${me ? ` · ${me.points} ${me.points === 1 ? 'pt' : 'pts'}` : ''}`}</span>
     </p>
     <Timer left={remaining} total={v.total} paused={v.paused} size={40} />

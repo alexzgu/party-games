@@ -8,6 +8,7 @@
   import CommunityItems from './CommunityItems.svelte';
   import CommunityRow from './CommunityRow.svelte';
   import CommunityMake from './CommunityMake.svelte';
+  import PackPicture from './PackPicture.svelte';
   import PinnedPanel from './PinnedPanel.svelte';
   import type { PackGameId } from '../app.config';
   import { hasKey } from '../lib/wizardRoute';
@@ -15,14 +16,16 @@
   import { cachedListing, keepListing, listingKey, starInListings, type Listing } from '../lib/communityCache';
   import { isSkipped, rereadMarks, setSkipped } from '../lib/communityMarks.svelte';
   import { rereadShared } from '../lib/shareLog.svelte';
+  import { forYouKey, loadForYou } from '../lib/communityForYou';
+  import { searchPacks } from '../lib/communityRank';
   import { ENOUGH, fits, hasMore, loadPages } from '../lib/communityPages';
   import { addedNote, readFilters, readView, viewUrl, type CommunityView, type Filters } from '../lib/communityView';
   import { NO_ROOM, unitOf, type ImportResult } from '../lib/packfile';
   import { back, go, route, swap } from '../lib/router.svelte';
   import { sfx } from '../lib/sound';
 
-  // The Community library for one game: packs Fizzwick made on friends' phones. Search names and
-  // descriptions, most stars or newest first, filter by what this phone has or skips, tap one to
+  // The Community library for one game: packs Fizzwick made on friends' phones. Search names,
+  // descriptions and sharers, best for this phone, most stars or newest first, filter by what this phone has or skips, tap one to
   // see everything in it, then import it (saved like a pack file), skip it or star it (with the
   // magic words). Opened over a game's pack list and as the Community page
   // (pages/CommunityPage.svelte). The search, order, filters and open pack live in the address
@@ -42,10 +45,17 @@
     onmake?: () => void;
   } = $props();
 
-  const SORTS = [{ value: 'stars' as Sort, label: 'Most stars' }, { value: 'new' as Sort, label: 'Newest' }];
+  const SORTS = [{ value: 'foryou' as Sort, label: 'For you', tip: 'New packs you don’t have first; near-copies further down' }, { value: 'stars' as Sort, label: 'Most stars' }, { value: 'new' as Sort, label: 'Newest' }];
   const view = $derived(readView(route.params));
   const filters = $derived(readFilters(route.params));
-  const setView = (patch: Partial<CommunityView & Filters>) => swap(viewUrl(route.path, route.params, patch));
+  function setView(patch: Partial<CommunityView & Filters>) {
+    // Another search or order is another list: from its top, the last import's note gone.
+    if (patch.q !== undefined || patch.sort) {
+      note = '';
+      wrap?.querySelector('[data-keep-scroll="community-list"]')?.scrollTo(0, 0);
+    }
+    swap(viewUrl(route.path, route.params, patch));
+  }
   /** A filter other than the default shortens the list: said while the filters are folded away (the search never folds). */
   const narrowed = $derived(filters.own !== 'all' || filters.skip !== 'unskipped');
 
@@ -71,7 +81,9 @@
     return () => clearTimeout(t);
   });
 
-  const key = $derived(listingKey(game, view.q, view.sort));
+  /** "For you", and any search, looks through the game's whole catalog on this phone (communityForYou.ts); the other orders come from the server a page at a time. */
+  const whole = $derived(view.sort === 'foryou' || !!view.q);
+  const key = $derived(whole ? forYouKey(game) : listingKey(game, view.q, view.sort));
   // Raw state: lists are replaced whole, never deep-proxied or deep-copied. A list kept from
   // before shows at once, so the router can put its scroll back.
   // svelte-ignore state_referenced_locally
@@ -97,21 +109,59 @@
   const mine = $derived.by(() => { void packsSeen; return ownedIds(game); });
   const owned = (p: LibraryPack): boolean => mine.has(p.id);
   const fitting = (packs: readonly LibraryPack[]) => packs.filter((p) => fits(filters, { owned: owned(p), skipped: isSkipped(game, p.id) }));
-  const shown = $derived(fitting(listing?.packs ?? []));
+  /** What the server found besides, in a library bigger than its catalog; `key` is the search it answers. */
+  let beyond = $state.raw<{ key: string; packs: LibraryPack[] } | null>(null);
+  const searchKey = $derived(view.q && listing?.more ? listingKey(game, view.q, view.sort) : '');
+  /** The list before the filters: a search's finds, in the chosen order. */
+  const found = $derived.by(() => {
+    const packs = listing?.packs ?? [];
+    if (!view.q) return packs;
+    const hits = searchPacks(packs, view.q);
+    if (searchKey && beyond?.key === searchKey) {
+      const seen = new Set(hits.map((p) => p.id));
+      hits.push(...beyond.packs.filter((p) => !seen.has(p.id)));
+    }
+    if (view.sort === 'stars') hits.sort((a, b) => b.stars - a.stars || b.updated - a.updated);
+    if (view.sort === 'new') hits.sort((a, b) => b.updated - a.updated);
+    return hits;
+  });
+  const shown = $derived(fitting(found));
+  const pagesLeft = $derived(!whole && !!listing && hasMore(listing));
+  const searching = $derived(!!searchKey && beyond?.key !== searchKey);
+
+  $effect(() => {
+    const k = searchKey;
+    if (!k) return;
+    const { q, sort } = untrack(() => view);
+    const c = new AbortController();
+    void listPacks(untrack(() => game), { q, sort: sort === 'new' ? 'new' : 'stars', signal: c.signal, pass: false }).then((r) => {
+      if (c.signal.aborted) return;
+      beyond = { key: k, packs: r.ok ? r.packs : [] };
+      moreFailure = r.ok ? null : r.message ?? failureWords(r.reason);
+    });
+    return () => c.abort();
+  });
 
   /** Loads the first page, or the pages after the list's, until `want` packs fit the filters. */
   async function load(first: boolean, want = ENOUGH) {
     ctrl?.abort();
     const c = (ctrl = new AbortController());
     const k = key;
+    const g = game;
     const { q, sort } = view;
     const base = first ? null : listing;
     if (first) listing = null;
     failure = moreFailure = null;
     loadingMore = true;
     let message: string | undefined;
-    const reason = await loadPages(base, async (page) => {
-      const result = await listPacks(game, { q, sort, page, signal: c.signal });
+    let reason: Failure | null;
+    if (whole || sort === 'foryou') {
+      const r = await loadForYou(g, c.signal);
+      if (c.signal.aborted) return;
+      if (r.ok) { listing = r.listing; keepListing(k, r.listing); } else message = r.message;
+      reason = r.ok ? null : r.reason;
+    } else reason = await loadPages(base, async (page) => {
+      const result = await listPacks(g, { q, sort, page, signal: c.signal });
       if (!result.ok) message = result.message;
       return result;
     },
@@ -144,7 +194,7 @@
 
   /** A press that left too few packs on screen loads further pages. */
   function fillUp() {
-    if (listing && !loadingMore && hasMore(listing) && shown.length < ENOUGH) void load(false);
+    if (pagesLeft && !loadingMore && shown.length < ENOUGH) void load(false);
   }
 
   function filter(f: Partial<Filters>) {
@@ -274,6 +324,7 @@
   <Screen embedded={!stay} title={names[0] ?? open?.name ?? 'Community pack'} onback={closePreview} backLabel="Back to the Community packs">
     {#if open}
       <div class="about">
+        {#if open.cover}<span class="cover"><PackPicture picture={open.cover} /></span>{/if}
         {#if open.blurb}<p class="blurb">{open.blurb}</p>{/if}
         <p class="faint">{count(open.count)} · ★ {open.stars}</p>
         {#if namesNote(open.name, names)}<p class="small saves">{namesNote(open.name, names)}</p>{/if}
@@ -337,21 +388,22 @@
         <p>{failure}</p>
         <Button variant="secondary" size="sm" onclick={() => load(true)}>Try again</Button>
       </div>
-    {:else if !listing || (loadingMore && !shown.length)}
+    {:else if !listing || ((loadingMore || searching) && !shown.length)}
       <p class="faint state" role="status">Looking through the library…</p>
-    {:else if !listing.packs.length}
+    {:else if !found.length}
       <p class="faint state">{view.q ? `No packs match “${view.q}”.` : 'No packs here yet. Packs Fizzwick makes show up here.'}</p>
     {:else}
-      {#if !shown.length}<p class="faint state">{hasMore(listing) ? 'None of the packs loaded so far fit these filters.' : 'No packs fit these filters.'}</p>{/if}
+      {#if !shown.length}<p class="faint state">{pagesLeft ? 'None of the packs loaded so far fit these filters.' : 'No packs fit these filters.'}</p>{/if}
       <ul class="list">
         {#each shown as p (p.id)}
           <li>
-            <CommunityRow pack={p} owned={owned(p)} skipped={isSkipped(game, p.id)} onopen={() => preview(p.id)} />
+            <CommunityRow pack={p} owned={owned(p)} skipped={isSkipped(game, p.id)} why={whole ? listing?.why?.[p.id] : undefined} onopen={() => preview(p.id)} />
           </li>
         {/each}
       </ul>
       {#if moreFailure}<p class="bad small" role="status">{moreFailure}</p>{/if}
-      {#if hasMore(listing)}
+      {#if whole && listing.more && !view.q}<p class="faint small">There are more packs than fit here. Search to find the rest.</p>{/if}
+      {#if pagesLeft}
         <Button variant="secondary" onclick={() => load(false, shown.length + ENOUGH)} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Show more'}</Button>
       {/if}
     {/if}
@@ -376,9 +428,10 @@
   }
   .about { display: flex; flex-direction: column; gap: 2px; }
   .about p { margin: 0; }
+  .cover { width: 96px; height: 96px; margin-bottom: var(--s-2); overflow: hidden; border-radius: var(--r-md); }
   .about .blurb { color: var(--text-dim); font-size: 0.9rem; line-height: 1.25; overflow-wrap: anywhere; }
   .star { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3); }
-  .small { font-size: 0.9rem; }
+  .small { margin: 0; font-size: 0.9rem; }
   .saves { color: var(--text-dim); font-weight: 600; }
   .hint {
     min-height: 44px; padding: 0 var(--s-3); border: 1.5px dashed var(--line-strong); border-radius: var(--r-pill);

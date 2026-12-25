@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import { untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
@@ -70,7 +71,7 @@
 <main class="play" inert={v.paused}>
   <div class="me">
     <p>
-      {#if me}<b>{me.name}</b>{#if v.hostPid === pid}<span class="badge">Host</span>{/if}<span>·</span><span>{me.chips} chips</span>{/if}
+      {#if me}<b><Face name={me.name} />{me.name}</b>{#if v.hostPid === pid}<span class="badge">Host</span>{/if}<span>·</span><span>{me.chips} chips</span>{/if}
     </p>
     <Timer left={remaining} total={v.total} paused={v.paused} size={42} />
   </div>
@@ -81,7 +82,7 @@
       <ol>
         {#each v.players as p, i (p.pid)}
           <li class:you={p.pid === pid}>
-            <span>{i + 1}. {p.name}</span>
+            <span>{i + 1}. <Face name={p.name} />{p.name}</span>
             <b>{p.chips}</b>
           </li>
         {/each}
@@ -99,7 +100,7 @@
     <ul class="seats" aria-label="Players">
       {#each v.players as p (p.pid)}
         <li class:acting={v.turn === p.pid} class:folded={p.folded || p.out} class:you={p.pid === pid}>
-          <span class="sn">{#if p.dealer}<em class="d">D</em>{/if}{p.name}</span>
+          <span class="sn">{#if p.dealer}<em class="d">D</em>{/if}<Face name={p.name} />{p.name}</span>
           <span class="sc">{p.chips}{#if p.bet} · bet {p.bet}{/if}{#if p.allin} · ALL-IN{:else if p.folded} · Folded{/if}</span>
         </li>
       {/each}

@@ -2,18 +2,22 @@
   import type { Snippet } from 'svelte';
   import { nextPlayerName } from '../lib/players';
   import { sfx } from '../lib/sound';
+  import FacePicker from './FacePicker.svelte';
+  import { autoFace } from '../lib/faces';
+  import { faceOf, pickedFace, setFace } from '../lib/faces.svelte';
   import ScrollWindow from './ScrollWindow.svelte';
 
   // The player list on a game's setup screen (Big Board: its teams, `noun` "team"). Add makes a
   // tile named "Player N" (or `newName`'s pick);
   // tapping a tile's name (the pencil) renames it in place: Enter or leaving the box keeps it, Escape cancels.
+  // With `faces`, tapping a player's emoji picks another, remembered on this phone by their name.
   // `seats`, when bound, follows each tile's first place in the list (-1 for a tile added here),
   // so a saved game can tell a renamed player from a new one. The tiles show in a window about three
   // rows tall that scrolls on its own (a new player scrolls it to the end); Add player stays under it.
   type Check = (raw: string, existing: string[]) => { name: string; error: string };
   let {
     names = $bindable(), seats = $bindable([]), min, max, check, avatar,
-    noun = 'player', nouns = 'players', newName = nextPlayerName, tally = String, keep = 0, full, note,
+    noun = 'player', nouns = 'players', newName = nextPlayerName, tally = String, keep = 0, full, note, faces = false,
   }: {
     names: string[]; seats?: number[]; min: number; max: number; check: Check; avatar: Snippet<[string, number]>;
     /** What a tile is, one and many: "Add team", "10 teams is the most", the heading "Teams". */
@@ -26,6 +30,8 @@
     keep?: number;
     /** The Add button's words at `max`, when not "N players is the most". */
     full?: string;
+    /** The avatar is the player's emoji: tapping it changes it. */
+    faces?: boolean;
     /** Shown under the head. */
     note?: Snippet;
   } = $props();
@@ -34,6 +40,8 @@
   let editing = $state(-1);
   let draft = $state('');
   let error = $state('');
+  /** Whose emoji is being picked. */
+  let facing = $state('');
 
   function add() {
     editing = -1;
@@ -65,6 +73,9 @@
       error = why;
       if (stayOnError) return;
     } else if (name && name !== names[i]) {
+      // The emoji picked for a player goes with them to a corrected name.
+      const picked = faces ? pickedFace(names[i]) : '';
+      if (picked && !pickedFace(name)) setFace(name, picked);
       names = names.map((n, k) => (k === i ? name : n));
     }
     editing = -1;
@@ -92,7 +103,9 @@
     <ul class="list">
       {#each names as name, i (name)}
         <li class="pop-in" class:fixed={names.length <= keep}>
-          {@render avatar(name, i)}
+          {#if faces}
+            <button class="pick" onclick={() => (facing = name)} aria-label="Change {name}'s emoji" data-tip="Change {name}'s emoji">{@render avatar(name, i)}</button>
+          {:else}{@render avatar(name, i)}{/if}
           {#if editing === i}
             <input
               {@attach focusAll}
@@ -125,6 +138,9 @@
   </button>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
+{#if facing}
+  <FacePicker name={facing} face={faceOf(facing)} auto={autoFace(facing)} onpick={(f) => setFace(facing, f)} onclose={() => (facing = '')} />
+{/if}
 
 <style>
   .players { display: flex; flex-direction: column; gap: var(--s-2); }
@@ -134,6 +150,8 @@
   .list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
   li { display: flex; align-items: center; gap: var(--s-1); padding: 4px 0 4px 8px; border-radius: var(--r-md); background: var(--surface); min-height: var(--tap-md); }
   li.fixed { padding-right: 8px; }
+  /* The whole height of the tile is the target; the emoji keeps its size. */
+  .pick { flex: none; display: grid; place-items: center; width: 44px; min-height: 44px; margin-inline: -6px; padding: 0; border: 0; background: transparent; }
   .name { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: var(--s-1); padding: 0 0 0 var(--s-1);
     border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: left; }
   /* Up to two lines, so "Player 12" keeps its number in a half-width tile. */

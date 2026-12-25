@@ -213,6 +213,11 @@
       />
       <p class="faint">Host screens and words held to your forehead keep their usual text size.</p>
     </section>
+
+    <section class="stack">
+      <h3>Holidays</h3>
+      <Toggle label="Festive main menu" bind:checked={settings.festive} onchange={saveSettings} hint="Lights and snow for Christmas and New Year." />
+    </section>
   </div>
 
   <div role="tabpanel" id="panel-wizard" aria-labelledby="tab-wizard" hidden={current !== 'wizard'}>

@@ -1,5 +1,6 @@
 // The community library through the worker's fetch handler: fake env, the Library object on an
 // in-memory SQLite database, passes from the fake magic words. No network, no real secret.
+import { sketchOf } from '../../src/lib/packSketch';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from './index';
 import { LIBRARY } from './library';
@@ -220,6 +221,19 @@ describe('library', () => {
     expect((await body<{ pack: Row }>(call(env, `/library/packs/${id}`))).pack.username).toBe('Jolly Moose');
   });
 
+  it('stores a designed cover, lists it, drops a bad one and forgets one taken off', async () => {
+    const env = fakeEnv();
+    const pass = await passFor(env);
+    const cover = { palette: 'ocean', pattern: 'waves', emojis: ['🌊'] };
+    const { id } = await body<{ id: string }>(publish(env, pass, { cover: { ...cover, title: 'x', url: 'https://example.com' } }));
+    await publish(env, pass, { localId: 'bad', name: 'Bad Cover', cover: { ...cover, emojis: ['<img>'] } });
+    const listed = async () => Object.fromEntries((await body<{ packs: { name: string; cover?: unknown }[] }>(call(env, '/library/packs?sort=new'))).packs.map((p) => [p.name, p.cover]));
+    expect(await listed()).toEqual({ 'Bad Cover': undefined, 'Road Trip': cover });
+    expect((await body<{ pack: { cover?: unknown } }>(call(env, `/library/packs/${id}`))).pack.cover).toEqual(cover);
+    await publish(env, pass, {});
+    expect(await listed()).toEqual({ 'Bad Cover': undefined, 'Road Trip': undefined });
+  });
+
   it('adds the username column to a library stored before usernames, keeping its packs', async () => {
     const sql = fakeSql();
     sql.exec(`CREATE TABLE packs (
@@ -328,7 +342,7 @@ describe('admin library dump', () => {
 });
 
 describe('public library snapshots', () => {
-  it('returns only the top 150 visible compact summaries for the requested game', async () => {
+  it('returns only the top 400 visible summaries, with their sketches, for the requested game', async () => {
     const sql = fakeSql();
     const env = fakeEnv({ LIBRARY: fakeLibrary(sql), ANTHROPIC_API_KEY: undefined, SESSION_SECRET: 'fake-session' });
     const pass = await passFor(env);
@@ -337,17 +351,22 @@ describe('public library snapshots', () => {
     await publish(env, pass, { localId: 'quick', game: 'quick', items: ['things in a car'] });
     expect((await call(env, `/library/packs/${featured.id}/star`, { method: 'POST', pass })).status).toBe(200);
     sql.exec('UPDATE packs SET hidden = 1, stars = 99 WHERE id = ?', hidden.id);
-    for (let i = 0; i < 151; i++) {
+    for (let i = 0; i < 401; i++) {
       sql.exec(`INSERT INTO packs (id, game, name, blurb, count, items, search, created, updated, owner, local_id)
         VALUES (?, 'dial', 'Pack', '', 1, '[]', '', 0, 0, 'fake-owner', ?)`, `test-${i}`, `test-${i}`);
     }
     const res = await call(env, '/library/catalog?game=dial');
     expect(res.headers.get('cache-control')).toBe('public, max-age=60, s-maxage=300');
-    const { packs } = await body<Listed>(res);
-    expect(packs).toHaveLength(150);
-    expect(packs[0]).toEqual({ id: featured.id, game: 'dial', name: PACK.name, blurb: PACK.blurb, count: 1, stars: 1 });
+    const { packs, more } = await body<Listed>(res);
+    expect(packs).toHaveLength(400);
+    expect(more).toBe(true);
+    expect(packs[0]).toEqual({
+      id: featured.id, game: 'dial', name: PACK.name, blurb: PACK.blurb, count: 1, stars: 1, username: 'Tester',
+      created: expect.any(Number), updated: expect.any(Number), sketch: sketchOf('dial', PACK.items),
+    });
     expect(packs.some((p) => p.id === hidden.id)).toBe(false);
-    expect((await body<Listed>(call(env, '/library/catalog?game=quick'))).packs).toHaveLength(1);
+    const quick = await body<Listed>(call(env, '/library/catalog?game=quick'));
+    expect([quick.packs.length, quick.more]).toEqual([1, false]);
     expect((await call(env, '/library/catalog')).status).toBe(400);
     expect((await call(env, '/library/catalog?game=unknown')).status).toBe(400);
   });

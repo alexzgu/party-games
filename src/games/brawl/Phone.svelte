@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { gameName } from '../../app.config';
   import { untrack } from "svelte";
@@ -89,7 +90,7 @@
       {#if v.spectator}
         <p class="me"><b>Spectator</b> · Room {roomCode}</p>
       {:else if me && !v.draw}
-        <p class="me"><b>{me.name}</b> · {me.score.toLocaleString()} pts · Room {roomCode}</p>
+        <p class="me"><b><Face name={me.name} />{me.name}</b> · {me.score.toLocaleString()} pts · Room {roomCode}</p>
       {/if}
       {#if v.phase === 'lobby' && !v.spectator}
         <p class="big">You’re in!</p>

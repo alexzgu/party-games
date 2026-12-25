@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import InkCard from '../../components/draw/InkCard.svelte';
   import type { Drawing } from '../../lib/ink';
   import WordShape from './WordShape.svelte';
@@ -14,7 +15,7 @@
   <div class="pic">{#if v.ink}<InkCard drawing={art[v.ink] ?? []} label="The drawing" />{/if}</div>
   <ul>
     {#each rows as p (p.pid)}
-      <li><strong>{p.name}{p.pid === v.drawer ? ' (drew)' : ''}</strong><b class:none={!earned(p.pid)}>+{earned(p.pid)}</b></li>
+      <li><strong><Face name={p.name} />{p.name}{p.pid === v.drawer ? ' (drew)' : ''}</strong><b class:none={!earned(p.pid)}>+{earned(p.pid)}</b></li>
     {/each}
   </ul>
 </div>

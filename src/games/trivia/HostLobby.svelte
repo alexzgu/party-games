@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import { gameName } from '../../app.config';
   import Button from '../../components/Button.svelte';
   import Qr from '../../components/room/Qr.svelte';
@@ -45,7 +46,7 @@
     {#if !demo}
       <div class="self">
         {#if localSeat}
-          <span>Playing here as <b>{localSeat.name}</b></span>
+          <span>Playing here as <b><Face name={localSeat.name} />{localSeat.name}</b></span>
           <Button size="sm" variant="ghost" onclick={() => { joinErr = ''; host.leaveLocal(); }} tip="Leave your seat and just host on this screen">Display only</Button>
         {:else}
           <span>This screen is for display only.</span>

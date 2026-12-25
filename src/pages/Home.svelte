@@ -13,10 +13,15 @@
   import { categories, randomGame, shownGames, sortGames, togglePick, type Category } from '../lib/gamesView';
   import { freshOrder, gamesPage, homePicks } from '../lib/gamesPage.svelte';
   import { homeGroups } from '../lib/homeGroups';
+  import { seasonOf, SEASON_LOGO } from '../lib/festive';
+  import { settings } from '../lib/settings.svelte';
+  import Festive from '../components/Festive.svelte';
+  import FestiveLights from '../components/FestiveLights.svelte';
 
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   let showInstall = $state(false);
+  const season = settings.festive ? seasonOf(new Date()) : null;
 
   // The categories picked here narrow the page to one list; none picked shows the groups.
   const cats = $derived(categories(gamesPage.own));
@@ -63,10 +68,11 @@
   }
 </script>
 
+{#if season}<Festive {season} />{/if}
 <div class="home">
-  <header class="top pinned-bg pinned-lift">
+  <header class="top pinned-bg pinned-lift" class:lit={season}>
     <div class="brand">
-      <span class="logo" aria-hidden="true">🎲</span>
+      <span class="logo" aria-hidden="true">{season ? SEASON_LOGO[season] : '🎲'}</span>
       <h1>{APP.name}</h1>
     </div>
     <div class="tools">
@@ -82,6 +88,7 @@
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 0)"/></svg>
       </button>
     </div>
+    {#if season}<FestiveLights />{/if}
   </header>
 
   <div class="shortcuts">
@@ -161,6 +168,7 @@
 
 <style>
   .home {
+    position: relative; z-index: 1; /* over the festive snow */
     --gutter-l: calc(var(--safe-left) + var(--s-4));
     --gutter-r: calc(var(--safe-right) + var(--s-4));
     max-width: 640px; margin: 0 auto;
@@ -173,6 +181,8 @@
     margin: 0 calc(-1 * var(--gutter-r)) calc(-1 * var(--s-2)) calc(-1 * var(--gutter-l));
     padding: calc(var(--safe-top) + var(--s-4)) var(--gutter-r) var(--s-2) var(--gutter-l);
   }
+  /* Room for the string of lights (FestiveLights) above the buttons. */
+  .top.lit { padding-bottom: calc(var(--s-2) + 14px); }
   .tools { display: flex; gap: 6px; flex: none; }
   .brand { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
   .brand h1 { font-size: clamp(1.35rem, 5.5vw, 1.9rem); white-space: nowrap; }

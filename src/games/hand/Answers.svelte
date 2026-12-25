@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Face from '../../components/Face.svelte';
   import Filled from './Filled.svelte';
   import type { Answer } from './view';
 
@@ -17,7 +18,7 @@
       {#if a.by || mine === i || votes}
         <p class="by">
           {#if winner === i}<b>Winner ·</b>{/if}
-          {#if a.by}{name(a.by)}{:else if mine === i}Yours{/if}
+          {#if a.by}<Face name={name(a.by)} />{name(a.by)}{:else if mine === i}Yours{/if}
           {#if votes}· {votes[i]} {votes[i] === 1 ? 'vote' : 'votes'}{/if}
         </p>
       {/if}

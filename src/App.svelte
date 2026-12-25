@@ -38,6 +38,7 @@
     spoons: () => import('./games/spoons/Game.svelte'),
     reveal: () => import('./games/reveal/Game.svelte'),
     snake: () => import('./games/snake/Game.svelte'),
+    cross: () => import('./games/cross/Game.svelte'),
   };
 
   const segment = $derived(route.path.split('/').filter(Boolean)[0] ?? '');
