@@ -1,15 +1,15 @@
 // The cards a Bad Hand room deals from, worked out once for the settings page, the lobby, the
 // question before Start and Start itself: the picked packs' cards (Classic's when none of the
 // picks exists). When the picks alone would stall the game (no prompt to read, or too few answers
-// for every hand of ten), other packs would lend the kind that is short, a whole pack at a time
+// for every hand), other packs would lend the kind that is short, a whole pack at a time
 // (src/lib/lend.ts), but only once the host says yes.
 import type { HandPack } from '../../lib/packTypes';
 import { ask, count, lenders, pickedOr, type Ask } from '../../lib/lend';
 import { DEFAULT_SETTINGS, HAND, MAX_PLAYERS } from './state';
 import type { Content } from './round';
 
-/** Answer cards a room of `players` needs: a hand of ten each, two seats spare for late joiners, and a refill. */
-export const answersNeeded = (players: number): number => (Math.min(players, MAX_PLAYERS - 2) + 2) * HAND + 2 * HAND;
+/** Answer cards a room of `players` needs: a hand each, two seats spare for late joiners, and a refill. */
+export const answersNeeded = (players: number, hand: number = HAND): number => (Math.min(players, MAX_PLAYERS - 2) + 4) * hand;
 
 export interface RoomCards {
   /** The packs picked (Classic when none of the picks exists). */
@@ -28,9 +28,9 @@ const prompts = (ps: readonly HandPack[]) => ps.reduce((n, p) => n + p.prompts.l
 const answers = (ps: readonly HandPack[]) => ps.reduce((n, p) => n + p.answers.length, 0);
 
 /** The room's cards for `players` players from `all` packs and the picked `ids`. */
-export function roomCards(all: readonly HandPack[], ids: readonly string[], players: number): RoomCards {
+export function roomCards(all: readonly HandPack[], ids: readonly string[], players: number, hand?: number): RoomCards {
   const packs = pickedOr(all, ids, DEFAULT_SETTINGS.packs);
-  const need = answersNeeded(players);
+  const need = answersNeeded(players, hand);
   const noPrompts = !prompts(packs);
   const short = (lent: readonly HandPack[]) => (noPrompts && !prompts(lent)) || answers([...packs, ...lent]) < need;
   const helps = (p: HandPack, lent: readonly HandPack[]) =>

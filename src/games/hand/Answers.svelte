@@ -5,21 +5,21 @@
 
   // The played answers as filled-in prompts, read-only: the host screen and the phones of
   // everyone not choosing. At the reveal each shows who played it (and the votes, after a vote).
-  let { prompt, answers, spotlight = null, winner = null, votes, mine, name, size = 'md' }: {
-    prompt: string; answers: Answer[]; spotlight?: number | null; winner?: number | null;
-    votes?: number[]; mine?: number; name: (pid: string) => string; size?: 'md' | 'lg';
+  let { prompt, answers, spotlight = null, winners, votes, noun = 'vote', mine, name, size = 'md' }: {
+    prompt: string; answers: Answer[]; spotlight?: number | null; /** The scoring answers, at the reveal. */ winners?: number[];
+    votes?: number[]; /** What `votes` counts: "vote" or "pick". */ noun?: string; mine?: number[]; name: (pid: string) => string; size?: 'md' | 'lg';
   } = $props();
 </script>
 
-<ol class="answers {size}" class:dimmed={spotlight !== null && winner === null}>
+<ol class="answers {size}" class:dimmed={spotlight !== null && !winners}>
   {#each answers as a, i (i)}
-    <li class:on={spotlight === i} class:won={winner === i}>
+    <li class:on={spotlight === i} class:won={winners?.includes(i)}>
       <Filled {prompt} answers={a.texts} />
-      {#if a.by || mine === i || votes}
+      {#if a.by || mine?.includes(i) || votes}
         <p class="by">
-          {#if winner === i}<b>Winner ·</b>{/if}
-          {#if a.by}<Face name={name(a.by)} />{name(a.by)}{:else if mine === i}Yours{/if}
-          {#if votes}· {votes[i]} {votes[i] === 1 ? 'vote' : 'votes'}{/if}
+          {#if winners?.includes(i)}<b>Winner ·</b>{/if}
+          {#if a.by}<Face name={name(a.by)} />{name(a.by)}{:else if mine?.includes(i)}Yours{/if}
+          {#if votes}· {votes[i]} {votes[i] === 1 ? noun : `${noun}s`}{/if}
         </p>
       {/if}
     </li>

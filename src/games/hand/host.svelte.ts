@@ -16,7 +16,7 @@ import * as store from './store';
 import { deal, roomCards, type RoomCards } from './pack';
 
 /** The room's cards for `players` players: the picks', and the packs that would lend when they would stall (pack.ts). */
-export const content = (ids: string[], players: number): RoomCards => roomCards(handPacks(), ids, players);
+export const content = (ids: string[], players: number, hand?: number): RoomCards => roomCards(handPacks(), ids, players, hand);
 
 const MAX_SPECTATORS = 16;
 
@@ -130,11 +130,12 @@ class Session {
   private apply(g: L.Game, pid: string, m: Exclude<ToHost, { t: 'host' }>): L.Game {
     const now = Date.now();
     switch (m.t) {
-      case 'play': return L.play(g, pid, m.at, m.cards, m.texts);
+      case 'play': return L.play(g, pid, m.at, m.cards, m.texts, m.n);
+      case 'done': return L.finish(g, pid, m.at);
       case 'spot': return L.spot(g, pid, m.at, m.i);
       case 'pick': return L.pick(g, pid, m.at, m.i, now);
       case 'vote': return L.vote(g, pid, m.at, m.i);
-      case 'trade': return L.trade(g, pid, m.n, m.cards, Math.random);
+      case 'trade': return L.trade(g, pid, m.n, m.cards, Math.random, m.free);
     }
   }
 
@@ -179,7 +180,7 @@ class Session {
     const finished = next.phase === 'over' && this.game?.phase !== 'over';
     if (next.players !== this.game?.players || next.settings !== this.game?.settings) this.asked = '';
     this.game = next;
-    this.asked = stillAsked(this.asked, next.phase === 'lobby' ? content(next.settings.packs, L.active(next).length).ask : null);
+    this.asked = stillAsked(this.asked, next.phase === 'lobby' ? content(next.settings.packs, L.active(next).length, next.settings.hand).ask : null);
     store.saveGame(next, this.link.room);
     if (finished) this.history(next, true);
     this.broadcast();
@@ -197,7 +198,7 @@ class Session {
    */
   start(yes = '') {
     const g = this.game;
-    const c = g && content(g.settings.packs, L.active(g).length);
+    const c = g && content(g.settings.packs, L.active(g).length, g.settings.hand);
     if (!g || !c || !L.canStart(g) || c.problem) return;
     if (yes && yes !== this.asked) return;
     const agreed = consent(c.ask, this.agreed, yes);

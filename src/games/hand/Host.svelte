@@ -23,7 +23,7 @@
   const game = $derived(host.game);
   const v = $derived(fixed ? demo(fixed, false) : game ? view(game, host.now) : null);
   const code = $derived(fixed ? 'HNDZ' : game?.code ?? '');
-  const skipLabel = $derived(({ answer: 'End answering', judge: 'Switch to room vote', vote: 'End voting', reveal: 'Next' } as Record<string, string>)[v?.phase ?? ''] ?? '');
+  const skipLabel = $derived(({ answer: 'End answering', judge: v?.progress?.length ? 'End judging' : 'Switch to room vote', vote: 'End voting', reveal: 'Next' } as Record<string, string>)[v?.phase ?? ''] ?? '');
   const playing = $derived(!!v && v.phase !== 'lobby' && v.phase !== 'over');
   let confirm = $state(false);
   let connection = $state(false);
@@ -69,7 +69,7 @@
     <div class="controls">
       {#if playing}
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v?.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v?.paused ? 'Resume' : 'Pause'}</Button>
-        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v?.phase === 'answer' ? 'Stops waiting; missing answers sit this round out' : v?.phase === 'judge' ? 'Everyone who played votes instead of the judge' : v?.phase === 'vote' ? 'Counts the votes so far now' : 'Moves on without waiting for the timer'}>{skipLabel}</Button>
+        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v?.phase === 'answer' ? 'Stops waiting; missing answers sit this round out' : v?.phase === 'judge' ? (v.progress?.length ? 'Counts the picks made so far' : 'Everyone who played votes instead of the judge') : v?.phase === 'vote' ? 'Counts the votes so far now' : 'Moves on without waiting for the timer'}>{skipLabel}</Button>
         <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
       {/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}

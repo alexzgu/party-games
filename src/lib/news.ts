@@ -18,6 +18,25 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-25-2',
+    title: 'Up, up and splat',
+    lines: [
+      ['🦆', `${g('cross')} never ends now. Climb till you get squished.`],
+      ['📱', `${g('cross')} and ${g('snake')} for 2, each on your own phone.`],
+      ['💀', 'Playing together? One of you dies, the other keeps going.'],
+      ['🃏', `${g('hand')}: bigger hands, more judges, or no judge at all.`],
+    ],
+    play: ['cross', 'snake', 'hand'],
+    nerdy: [
+      `${g('cross')}: every row is a point, the screen climbs behind you, and cars, logs and trains speed up the higher you get.`,
+      'Together adds both climbs. In Versus the higher duck wins, so the last one standing still has to climb past the other.',
+      'For a phone each, tap "A phone each" and let your friend scan the code. Sharing one phone still works.',
+      `In ${g('cross')} each phone runs its own duck, so your hops never wait for the connection.`,
+      `${g('hand')} settings: 7 to 15 cards in hand, up to 3 answers per prompt, one to three judges or everyone votes.`,
+      `Also in ${g('hand')}: swap a few cards for free each round, and let the winner judge next.`,
+    ],
+  },
+  {
     id: '2026-12-25',
     title: 'The Christmas drop',
     lines: [

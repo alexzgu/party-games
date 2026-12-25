@@ -1,5 +1,6 @@
-// Snake for two on one phone. Together: one score, and the first crash ends it. Versus: a crash
-// gives the other snake the round, first to WIN_ROUNDS. Pure like logic.ts, whose turns, steps and
+// Snake for two, on one phone or a phone each. Together: one score; a snake that crashes is gone and
+// the other plays on, until it crashes too. Versus: a crash gives the other snake the round, first
+// to WIN_ROUNDS. Pure like logic.ts, whose turns, steps and
 // random numbers it uses.
 import { emptyCells, nextRand } from './logic';
 import { COLS, DELTA, FOOD_POINTS, MAX_QUEUE, MIN_STEP_MS, OPPOSITE, ROWS, START_LENGTH, STEP_DROP_MS, STEP_MS, samePoint, type Dir, type Point, type Settings } from './state';
@@ -10,7 +11,7 @@ export const WIN_ROUNDS = 3;
 export const APPLES = 2;
 
 export interface Body {
-  /** snake[0] is the head. */
+  /** snake[0] is the head. Empty: it crashed in Together and is off the board. */
   snake: Point[];
   dir: Dir;
   queue: Dir[];
@@ -71,16 +72,18 @@ export const duoStepMs = (g: Duo): number => Math.max(MIN_STEP_MS[g.settings.spe
 export function duoTurn(g: Duo, i: number, next: Dir): Duo {
   if (g.phase !== 'playing' && g.phase !== 'ready') return g;
   const me = g.snakes[i];
+  if (me.crashed) return g;
   const last = me.queue.at(-1) ?? me.dir;
   if (next === OPPOSITE[last]) return g;
   const queue = next === last || me.queue.length >= MAX_QUEUE ? me.queue : [...me.queue, next];
   return { ...g, phase: 'playing', snakes: g.snakes.map((s, j) => (j === i ? { ...s, queue } : s)) as [Body, Body] };
 }
 
-/** Both snakes move one cell at the same moment. */
+/** Every snake still on the board moves one cell at the same moment. */
 export function duoTick(g: Duo): Duo {
   if (g.phase !== 'playing') return g;
   const plans = g.snakes.map((s) => {
+    if (!s.snake.length) return null;
     const [queued, ...queue] = s.queue;
     const dir = queued ?? s.dir;
     let x = s.snake[0].x + DELTA[dir].x, y = s.snake[0].y + DELTA[dir].y;
@@ -90,18 +93,24 @@ export function duoTick(g: Duo): Duo {
     // A tail tip moves out of its cell in the same moment, unless its snake grows.
     return { dir, queue, head, eats, out: x < 0 || y < 0 || x >= COLS || y >= ROWS, rest: eats ? s.snake : s.snake.slice(0, -1) };
   });
-  const crash = plans.map((p, i) => p.out || samePoint(p.head, plans[1 - i].head) || plans.some((q) => q.rest.some((c) => samePoint(c, p.head))));
-  if (crash[0] || crash[1]) {
+  const crash = plans.map((p, i) => {
+    const other = plans[1 - i];
+    return !!p && (p.out || (!!other && samePoint(p.head, other.head)) || plans.some((q) => q?.rest.some((c) => samePoint(c, p.head))));
+  });
+  const over = g.mode === 'together' && plans.every((p, i) => !p || crash[i]);
+  if (over || (g.mode === 'versus' && (crash[0] || crash[1]))) {
     // The crash is shown where they were: neither moves.
-    const snakes = g.snakes.map((s, i) => ({ ...s, dir: plans[i].dir, queue: [] as Dir[], crashed: crash[i] })) as [Body, Body];
+    const snakes = g.snakes.map((s, i) => ({ ...s, dir: plans[i]?.dir ?? s.dir, queue: [] as Dir[], crashed: s.crashed || crash[i] })) as [Body, Body];
+    if (over) return { ...g, snakes, phase: 'over', took: null };
     const took = crash[0] && crash[1] ? null : crash[0] ? 1 : 0;
-    if (g.mode === 'together') return { ...g, snakes, phase: 'over', took: null };
     const wins = g.wins.map((n, i) => n + (took === i ? 1 : 0)) as [number, number];
     return { ...g, snakes, took, wins, phase: Math.max(...wins) >= WIN_ROUNDS ? 'over' : 'round' };
   }
   const snakes = g.snakes.map((s, i) => {
     const p = plans[i];
+    if (!p) return s;
+    if (crash[i]) return { ...s, snake: [], queue: [], crashed: true };
     return { ...s, snake: [p.head, ...p.rest], dir: p.dir, queue: p.queue, eaten: s.eaten + (p.eats ? 1 : 0) };
   }) as [Body, Body];
-  return { ...g, snakes, ...serve(snakes, g.apples.filter((a) => !plans.some((p) => samePoint(p.head, a))), g.seed) };
+  return { ...g, snakes, ...serve(snakes, g.apples.filter((a) => !plans.some((p, i) => p && !crash[i] && samePoint(p.head, a))), g.seed) };
 }

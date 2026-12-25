@@ -13,6 +13,7 @@
   import StartButton from '../../components/room/StartButton.svelte';
   import LendAsk from '../../components/room/LendAsk.svelte';
   import { nameList, onScreen, type Ask } from '../../lib/lend';
+  import { ruleNames } from './labels';
   import type { View } from './view';
 
   let { v, code, demo, brokerChanged, online, onkick, onrebroker, demoAsk }: {
@@ -24,10 +25,10 @@
   const link = $derived.by(() => { void brokerChanged; return joinLink('hand', code, brokerSetting()); });
   const s = $derived(host.game?.settings ?? DEFAULT_SETTINGS);
   // The same cards Start deals from, so Start is off exactly when it would do nothing.
-  const cards = $derived(content(s.packs, v.players.length));
+  const cards = $derived(content(s.packs, v.players.length, s.hand));
   const rules = $derived([
     `First to ${s.target}`, s.seconds ? `${s.seconds} s to answer` : 'No time limit',
-    ...(s.trade ? ['Trade point'] : []), ...(s.house ? ['House player'] : []), ...(s.blanks ? ['Blank cards'] : []),
+    ...ruleNames(s),
   ].join(' · '));
   const need = $derived(Math.max(0, MIN_PLAYERS - v.players.length));
   const noCards = $derived(!!cards.problem);
@@ -55,7 +56,7 @@
     {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} />{/if}
     <div class="summary">
       <span>{packLine} · {rules}</span>
-      <Button size="sm" variant="secondary" onclick={() => go('/hand/settings')} tip="Pick packs, time to answer, points to win and house rules">Settings</Button>
+      <Button size="sm" variant="secondary" onclick={() => go('/hand/settings')} tip="Pick packs, time to answer, judges, hand size and house rules">Settings</Button>
     </div>
     <StartButton gate={host.startGate} size="lg" players={v.players} {online} disabled={need > 0 || noCards} onstart={() => { if (!demo) host.start(); }}>
       {need ? `Need ${need} more ${need === 1 ? 'player' : 'players'}` : noCards ? `${cards.problem}: pick packs in Settings` : `Start with ${v.players.length} players`}

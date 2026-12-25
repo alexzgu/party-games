@@ -14,28 +14,38 @@ export type View = {
   round: number; target: number; players: L.Player[];
   /** The house's points, when the house plays. */
   house: number | null;
-  judge?: string; prompt?: string; picks?: number;
-  /** Who answers this prompt (answering), and who has played or voted. */
+  /** Who judges this round; empty when the whole room votes by choice. */
+  judges?: string[]; prompt?: string; picks?: number;
+  /** Answers each player may play to a prompt. */
+  each?: number;
+  /** Who answers this prompt (answering), and who has finished answering, picked (judging) or voted. */
   answering?: string[]; progress?: string[];
-  answers?: Answer[]; spotlight?: number | null; winner?: number | null;
-  /** The room voted because the judge was missing; at the reveal, each answer's votes. */
+  answers?: Answer[]; spotlight?: number | null; winners?: number[];
+  /** The room voted; at the reveal, each answer's votes, or with several judges their picks. */
   voted?: boolean; votes?: number[];
-  /** Judging, the judge's phone gone: ms until the room votes instead. */
+  /** Judging, every judge still choosing gone: ms until the room votes instead. */
   away?: number | null;
   results?: { prompt: string; texts: string[]; by?: string }[];
   // This phone only:
-  hand?: Card[]; played?: string[]; mine?: number; canVote?: boolean; hasVoted?: boolean;
+  hand?: Card[];
+  /** This player's answers so far, and whether they may play another. */
+  played?: string[][]; more?: boolean;
+  /** Which answers are theirs. */
+  mine?: number[]; canVote?: boolean; hasVoted?: boolean;
+  /** The round's free swap is still theirs to use. */
+  swap?: boolean;
   /** Trade a point is on and allowed now. */
   trade?: boolean; traded?: number;
 };
 
 const totals: Partial<Record<L.Phase, number>> = { vote: L.VOTE_MS, reveal: L.REVEAL_MS };
 
-function shown(g: L.Game, r: L.Round): Pick<View, 'answers' | 'spotlight' | 'winner' | 'voted' | 'votes'> {
+function shown(g: L.Game, r: L.Round): Pick<View, 'answers' | 'spotlight' | 'winners' | 'voted' | 'votes'> {
   const reveal = g.phase === 'reveal' || g.phase === 'over';
-  const answers = r.order.map((pid) => ({ texts: r.plays[pid]?.texts ?? [], ...(reveal ? { by: pid } : {}) }));
-  const votes = reveal && r.voted ? r.order.map((_, i) => Object.values(r.votes).filter((v) => v === i).length) : undefined;
-  return { answers, spotlight: r.spotlight, winner: r.winner, voted: r.voted, ...(votes ? { votes } : {}) };
+  const answers = r.order.map((pid) => ({ texts: r.plays[pid]?.texts ?? [], ...(reveal ? { by: L.author(pid) } : {}) }));
+  const ballots = Object.values(r.voted ? r.votes : r.picked);
+  const votes = reveal && (r.voted || r.judges.length > 1) ? r.order.map((_, i) => ballots.filter((v) => v === i).length) : undefined;
+  return { answers, spotlight: r.spotlight, winners: r.winners, voted: r.voted, ...(votes ? { votes } : {}) };
 }
 
 function own(g: L.Game, r: L.Round | null, pid: string): Partial<View> {
@@ -43,8 +53,12 @@ function own(g: L.Game, r: L.Round | null, pid: string): Partial<View> {
   const v: Partial<View> = { hand: (g.hands[pid] ?? []).map((id) => ({ id, text: g.cards[id] })), traded: g.traded[pid] ?? 0 };
   if (L.canTrade(g, pid)) v.trade = true;
   if (!r) return v;
-  if (r.plays[pid]) v.played = r.plays[pid].texts;
-  if (r.order.includes(pid)) v.mine = r.order.indexOf(pid);
+  if (L.canSwap(g, pid)) v.swap = true;
+  const played = Object.keys(r.plays).filter((k) => L.author(k) === pid);
+  if (played.length) v.played = played.map((k) => r.plays[k].texts);
+  if (L.mayPlay(g, pid)) v.more = true;
+  const mine = r.order.flatMap((k, i) => (L.author(k) === pid ? [i] : []));
+  if (mine.length) v.mine = mine;
   if (g.phase === 'vote') {
     v.canVote = L.voters(g).includes(pid);
     v.hasVoted = Object.hasOwn(r.votes, pid);
@@ -62,10 +76,11 @@ export function view(g: L.Game, now: number, pid?: string): View {
     house: g.settings.house ? g.house : null,
   };
   if (r && playing) {
-    Object.assign(v, { judge: r.judge, prompt: r.prompt, picks: picks(r.prompt) });
-    if (g.phase === 'answer') Object.assign(v, { answering: r.players, progress: Object.keys(r.plays) });
+    Object.assign(v, { judges: r.judges, prompt: r.prompt, picks: picks(r.prompt), each: g.settings.each });
+    if (g.phase === 'answer') Object.assign(v, { answering: r.players, progress: r.players.filter((p) => L.playCount(r, p) > 0 && !L.mayPlay(g, p)) });
     else Object.assign(v, shown(g, r));
     if (g.phase === 'vote') v.progress = Object.keys(r.votes);
+    if (g.phase === 'judge') v.progress = Object.keys(r.picked);
     if (g.phase === 'judge') v.away = r.away === null ? null : Math.max(0, L.JUDGE_AWAY_MS - (now - r.away));
   }
   if (g.phase === 'over') v.results = g.results;

@@ -3,22 +3,26 @@
   import Button from '../../components/Button.svelte';
   import { sfx } from '../../lib/sound';
   import { BLANK_MAX } from './cards';
+  import { SWAP_MAX } from './state';
   import PromptCard from './PromptCard.svelte';
   import type { Card } from './view';
 
   // A hand of answer cards. Answering: tap to select (numbered 1, 2 on a two-card prompt), the
   // prompt above reads filled in, Play sends it. A blank card asks for its text. Trading (house
-  // rule): tap the cards to swap, then confirm for a point. `prompt` absent: the hand only shows.
-  let { hand, prompt, picks = 1, canTrade = false, disabled = false, start = [], startTyped = '', startTrading = false, onplay, ontrade }: {
-    hand: Card[]; prompt?: string; picks?: number; canTrade?: boolean; disabled?: boolean;
+  // rule): tap the cards to swap, then confirm, for a point or with the round's free swap. `prompt` absent: the hand only shows.
+  let { hand, prompt, picks = 1, canTrade = false, canSwap = false, onstop, disabled = false, start = [], startTyped = '', startTrading = false, onplay, ontrade }: {
+    hand: Card[]; prompt?: string; picks?: number; canTrade?: boolean; /** The round's free swap is still there to use. */ canSwap?: boolean;
+    /** Shows "That's all": this player has played and may stop here. */ onstop?: () => void; disabled?: boolean;
     /** Demo screens only: a selection, typed text or trade already under way. */
     start?: number[]; startTyped?: string; startTrading?: boolean;
-    onplay: (cards: number[], texts: string[]) => void; ontrade: (cards: number[]) => void;
+    onplay: (cards: number[], texts: string[]) => void; ontrade: (cards: number[], free: boolean) => void;
   } = $props();
 
   let chosen = $state<number[]>(untrack(() => start));
   let typed = $state<Record<number, string>>(untrack(() => Object.fromEntries(start.map((id) => [id, startTyped]))));
   let trading = $state(untrack(() => startTrading));
+  /** The swap under way costs nothing (Free swap), so it is a few cards at most. */
+  let free = $state(false);
   let swap = $state<number[]>([]);
   /** A trade is on its way: the old cards wait for the new ones (the parent remounts this on the answer). */
   let swapping = $state(false);
@@ -40,9 +44,15 @@
 
   function tap(id: number) {
     sfx.tap();
-    if (trading) swap = swap.includes(id) ? swap.filter((x) => x !== id) : [...swap, id];
+    if (trading) swap = swap.includes(id) ? swap.filter((x) => x !== id) : free && swap.length >= SWAP_MAX ? swap : [...swap, id];
     else if (chosen.includes(id)) chosen = chosen.filter((x) => x !== id);
     else chosen = chosen.length < picks ? [...chosen, id] : [...chosen.slice(0, picks - 1), id];
+  }
+
+  function swapFor(nothing: boolean) {
+    free = nothing;
+    trading = true;
+    chosen = [];
   }
 
   function play() {
@@ -53,7 +63,7 @@
   function trade() {
     if (!swap.length || locked) return;
     swapping = true;
-    ontrade([...swap]);
+    ontrade([...swap], free);
     trading = false;
     swap = [];
   }
@@ -67,7 +77,7 @@
     </label>
   {/each}
 {/if}
-{#if trading}<p class="hint" role="status">Tap the cards to swap for new ones. It costs 1 point.</p>
+{#if trading}<p class="hint" role="status">{free ? `Tap up to ${SWAP_MAX} cards to swap for new ones. It's free, once a round.` : 'Tap the cards to swap for new ones. It costs 1 point.'}</p>
 {:else if !prompt}<h3>Your hand</h3>{/if}
 <ul class="hand" aria-label="Your hand">
   {#each hand as c (c.id)}
@@ -83,9 +93,9 @@
     </li>
   {/each}
 </ul>
-{#if prompt || canTrade || trading}<div class="bar">
+{#if prompt || canTrade || canSwap || trading}<div class="bar">
   {#if trading}
-    <Button disabled={!swap.length || locked} onclick={trade} tip={swap.length ? 'Gives up a point and deals you new cards' : undefined}>{swap.length ? `Swap ${swap.length}` : 'Pick cards'}</Button>
+    <Button disabled={!swap.length || locked} onclick={trade} tip={!swap.length ? undefined : free ? 'Deals you new cards for these' : 'Gives up a point and deals you new cards'}>{swap.length ? `Swap ${swap.length}` : 'Pick cards'}</Button>
     <Button variant="secondary" onclick={() => { trading = false; swap = []; }}>Cancel</Button>
   {:else}
     {#if prompt}
@@ -93,7 +103,11 @@
         {ready ? (picks === 2 ? 'Play both' : 'Play') : chosen.length < picks ? (picks === 2 ? `${picks - chosen.length} more` : 'Pick card') : 'Write answer'}
       </Button>
     {/if}
-    {#if canTrade}<Button variant="secondary" disabled={locked} onclick={() => { trading = true; chosen = []; }} tip="Give up a point to swap cards for new ones">{swapping ? 'Swapping…' : 'Trade point'}</Button>{/if}
+    {#if onstop || canSwap || canTrade}<div class="more">
+    {#if onstop}<Button variant="secondary" disabled={locked} onclick={onstop} tip="No more answers from you this round">That's all</Button>{/if}
+    {#if canSwap}<Button variant="secondary" disabled={locked} onclick={() => swapFor(true)} tip="Swap up to {SWAP_MAX} cards for new ones, free, once a round">{swapping ? 'Swapping…' : 'Free swap'}</Button>
+    {:else if canTrade}<Button variant="secondary" disabled={locked} onclick={() => swapFor(false)} tip="Give up a point to swap cards for new ones">{swapping ? 'Swapping…' : 'Trade point'}</Button>{/if}
+    </div>{/if}
   {/if}
 </div>{/if}
 
@@ -122,6 +136,7 @@
     position: sticky; bottom: 0; z-index: 2; display: grid; gap: var(--s-2); padding: var(--s-2) 0 calc(var(--safe-bottom) + var(--s-2));
     background: var(--bg); box-shadow: 0 -10px 12px -4px var(--bg);
   }
+  .more { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-2); }
   /* Keep the blank-card field clear while the keyboard takes space. */
   .top:has(~ .write input:focus), .write:focus-within ~ .bar { position: static; }
   @media (prefers-reduced-motion: reduce) { .card.on { transform: none; } }

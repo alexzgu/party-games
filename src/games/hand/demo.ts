@@ -19,7 +19,7 @@ const results: Win[] = [
 ];
 const phases: Phase[] = ['lobby', 'answer', 'judge', 'vote', 'reveal', 'over'];
 const aliases: Record<string, Phase> = {
-  topup: 'lobby', play: 'answer', spotlight: 'judge', paused: 'answer', wait: 'answer', played: 'answer', judging: 'judge', trade: 'answer', blank: 'answer',
+  topup: 'lobby', play: 'answer', spotlight: 'judge', paused: 'answer', wait: 'answer', played: 'answer', judging: 'judge', trade: 'answer', blank: 'answer', another: 'answer', judges: 'reveal', everyone: 'vote',
 };
 
 export function demo(key: string, phone: boolean): View {
@@ -36,21 +36,25 @@ export function demo(key: string, phone: boolean): View {
   };
   if (phase === 'over') return { ...v, results };
   if (phase === 'lobby') return v;
-  Object.assign(v, { judge, prompt, picks: 1 });
+  Object.assign(v, { judges: key === 'judges' ? [judge, 'd'] : [judge], prompt, picks: 1, each: key === 'another' ? 2 : 1 });
   const others = v.players.map((p) => p.pid).filter((p) => p !== judge);
   if (phase === 'answer') Object.assign(v, { answering: others.filter((p) => p !== 'e' || key !== 'play'), progress: key === 'played' ? ['a', 'c'] : ['c', 'd'] });
   else {
     const reveal = phase === 'reveal';
     Object.assign(v, { answers: answers.map((a) => reveal ? a : { texts: a.texts }), spotlight: key === 'spotlight' || key === 'judging' ? 1 : reveal ? 1 : null });
-    if (reveal) v.winner = 1;
+    if (reveal) v.winners = key === 'judges' ? [1, 3] : [1];
+    if (key === 'judges') v.votes = [0, 1, 0, 1];
+    if (key === 'everyone') v.judges = [];
     if (phase === 'vote') Object.assign(v, { voted: true, progress: ['c'] });
   }
   if (!phone) return v;
   v.hand = key === 'blank' ? [{ id: 99, text: '' }, ...hand.slice(1)] : hand;
   v.traded = 0;
-  if (key === 'played') v.played = ['Unearned confidence'];
+  if (phase === 'answer' && judge !== 'a' && key !== 'played') v.more = true;
+  if (key === 'played') v.played = [['Unearned confidence']];
+  if (key === 'another') Object.assign(v, { played: [['Unearned confidence']], swap: true });
   if (key === 'trade') v.trade = true;
-  if (phase !== 'answer' && judge !== 'a') v.mine = 1;
+  if (phase !== 'answer' && judge !== 'a') v.mine = [1];
   if (phase === 'vote') Object.assign(v, { canVote: true, hasVoted: false });
   return v;
 }

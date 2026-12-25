@@ -22,7 +22,7 @@ describe('Bad Hand views', () => {
     for (const id of g.hands[b]) expect(text).not.toContain(`"${g.cards[id]}"`);
     expect(view(g, 1).hand).toBeUndefined();
     expect(mine.answers?.every((x) => x.by === undefined)).toBe(true);
-    expect(mine.mine).toBe(g.round!.order.indexOf(a));
+    expect(mine.mine).toEqual([g.round!.order.indexOf(a)]);
     const shown = L.pick(g, g.round!.judge, g.at, 0, 2);
     expect(view(shown, 2).answers?.map((x) => x.by)).toEqual(g.round!.order);
   });

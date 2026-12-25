@@ -754,12 +754,12 @@ preview, past its list too) and ticks the new pack, as before.
 - **What's new** (`#/new`, `src/pages/News.svelte`, text in `src/lib/news.ts`, loaded with the page): every update,
   newest first: its day, a title, up to six short plain lines with an emoji, buttons to play the new games, and
   the finer points under a closed "Nerdy details". It is opened from the foot of Home, or from the strip under Home's
-  header ("New: Jaywalkers + 2-player Snake", `src/lib/newsLatest.ts`), which shows for someone who has opened a game
+  header ("New: Jaywalkers: how high can you go?", `src/lib/newsLatest.ts`), which shows for someone who has opened a game
   before until they open the page or tap its ✕ (`news:seen`). A first visit counts the newest update as seen.
 - **Packs on the first screen**: a room game with packs has a Packs button by Host and Join that opens its room settings, where packs are picked, made and imported; Back returns to the first screen. While this device has a room open the button is gone, since the lobby's Settings does it for that room.
 - **Festive main menu** (`src/lib/festive.ts`, `Festive`, `FestiveLights`): by the device's date, Christmas (December 1–26) and New Year (December 27 – January 2) put a string of lights under the main menu's header, slow snow or gold flecks behind the page and 🎄 or 🎆 in place of 🎲. Decoration only: never over text or taps, still under reduced motion, on no other page or game, and off with the switch in Settings → Display.
 - **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows the first 3 packs of For you (unowned, unskipped, no near-copies or packs mostly on the phone) for that game with one-tap `+ Get` and `Browse all →`.
-- **Room roles**: all 13 room games offer “Watch as spectator”. Up to 16 remote watchers see the
+- **Room roles**: all 13 room games (not Snake or Jaywalkers, whose rooms are just for two) offer “Watch as spectator”. Up to 16 remote watchers see the
   public screen, take no player seats and never count toward pack sizing. The oldest online human
   player gets the phone controls. When that player leaves, the next oldest online human takes over.
   The original host device runs the room and must stay open. Big 2, Go Fish, Texas Hold'em, Spoons,
@@ -2128,7 +2128,18 @@ prompt and the answers. Amounts marked *house* are ours.
   meanwhile still gets its 12 s). No answers from players: the prompt is set aside at
   once (no reveal) and the next player judges. One answer (the house's counted): it wins without
   judging. The host can also skip judging to the vote ("Let the room vote").
-- **Winning**: first to the target (5/7/10 points, default 7, *house*: the original plays until
+- **More ways to play** (Settings, *house*; the defaults play as above; the settings row and the lobby name what differs):
+  - *Cards in hand*: 7, 10, 12 or 15.
+  - *Answers each*: up to 1, 2 or 3 per prompt, one after another; "That's all" stops early. Plays are kept by
+    `playKey` (a player's id, then "id/2"), and each message says which answer it is, so a re-sent one counts once.
+    When only one player answered, one of their answers wins at once.
+  - *Judges*: 1, 2, 3 or "All vote". Judges are taken in seat order from the first, always leaving two players to
+    answer. Each picks one answer, for a point each (two picks on one answer: two points); the reveal shows every winner and
+    how many picks each answer got. Once the last judge still choosing is gone for 20 s, or the host taps End judging, the
+    picks made count; with none made the room votes. "All vote": nobody judges, everyone plays, then everyone votes.
+  - *Free swap*: once a round, while answering, swap up to three cards for new ones.
+  - *Winner judges next*: the round's winner (the one with most picks) is the next first judge.
+- **Winning**: first to the target (3/5/7/10/15 points, default 7, *house*: the original plays until
   the room stops) wins, decided when the point is scored; only players still in the game count (a
   player who left reaches the target by rejoining and scoring). Standings with confetti, the winning answer of every round, Lobby
   or Close. History gets one entry on the host.
@@ -2161,8 +2172,8 @@ prompt and the answers. Amounts marked *house* are ours.
   has any, and a note says when the picks are too small for the lobby's players (at least three)
   and that the game will ask before adding cards from the packs it names.
 - **Too few cards** (*house*, `src/games/hand/pack.ts`; the shared rule is under "A game plays
-  only the packs the player ticked"): a room of N players needs (min(N, 8) + 2) × 10 + 20 answer
-  cards (a hand of ten each, two seats spare for late joiners, and a refill: 70 for three, 100 for
+  only the packs the player ticked"): a room of N players needs (min(N, 8) + 4) hands of answer
+  cards (a hand each, two seats spare for late joiners, and a refill: with ten in hand 70 for three, 100 for
   six, 120 for eight or more) and at least one prompt. The popup says "Your packs have 40 answer
   cards. 6 players need 100." (or "no prompt cards") and "Add cards from Classic for this game?";
   packs lend only the kind that is short (answers, prompts or both). Late joiners and refills
@@ -2184,8 +2195,8 @@ prompt and the answers. Amounts marked *house* are ours.
 - Demos at `#/hand/host?demo=` and `#/hand/join?demo=` with
   `lobby|topup|play|judge|spotlight|reveal|vote|over|paused` (`topup`: the question before
   Start); phone demos also have
-  `join|wait|played|judging|trade|blank` (`wait` is the judge's phone while others answer).
-- **Bots** (see Shared room link): play random cards (a short stock line on a blank card); as
+  `join|wait|played|judging|trade|blank|another|judges|everyone` (`wait` is the judge's phone while others answer).
+- **Bots** (see Shared room link): play random cards (a short stock line on a blank card), sometimes a further one when allowed; as the only
   judge show each answer large for about 3 s, then pick one at random; vote at random, never for
   their own answer; never trade.
 
@@ -2731,7 +2742,7 @@ Progressive 5-stage visual guessing game played either on **One phone** (shout m
 
 ## Game 21 — Snake (`snake`)
 
-Arcade Snake for one, or two on one phone (`#/snake`, `Solo` + `One phone`, no packs). `Game.svelte` shows
+Arcade Snake for one, or two on one phone or a phone each (`#/snake`, `Solo` + `One phone` + `Own phones`, no packs). `Game.svelte` shows
 `Solo.svelte` or `Duo.svelte` by the mode picked on the ready board (Solo, Together, Versus; `snake:mode`).
 
 - **Board & rules** (`src/games/snake/{state,logic,render}.ts`): 16×16 grid drawn on a responsive
@@ -2744,9 +2755,12 @@ Arcade Snake for one, or two on one phone (`#/snake`, `Solo` + `One phone`, no p
   cells drawn once per size and palette. A pause keeps the place within the step.
 - **For two** (`duo.ts`, `Duo.svelte`): green starts low on the left, blue high on the right, both moving at the same moment, two
   red apples out at once (no golden ones), four arrows each (`ArcadePad`, shared with Jaywalkers) or WASD and the arrow
-  keys, and 0.7 seconds after Play before they move. Hitting an edge (Walls), itself or the other is a crash. **Together** counts all apples and ends
-  at the first crash, with its own best per speed and edges. **Versus** gives the round to the snake still going (nobody when
+  keys, and 0.7 seconds after Play before they move. Hitting an edge (Walls), itself or the other is a crash. **Together** counts all apples; a snake that crashes
+  leaves the board and the other plays on until it crashes too, with its own best per speed and edges. **Versus** gives the round to the snake still going (nobody when
   both crash at once); first to 3 rounds.
+- **A phone each** (`Two.svelte`, `words.ts`; the room under Game 22): the phone that opened the room is green, plays the
+  game for both and sends the whole board whenever it changes; the other sends its turns and draws the moves in between.
+  Only the host picks the mode, speed and edges. A swipe on the board steers too.
 - **Modes & bests** (`src/games/snake/store.ts`): Speed (`Chill` / `Classic` / `Turbo`) and Edges
   (`Walls` / `Wrap`) save under `snake:settings`; changing either starts a fresh ready board. Best
   scores save per speed + edge combination under `snake:best`; finished runs with score > 0 log to
@@ -2759,20 +2773,25 @@ Arcade Snake for one, or two on one phone (`#/snake`, `Solo` + `One phone`, no p
 
 ## Game 22 — Jaywalkers (`cross`)
 
-Arcade road-crossing for one or two players on one phone (`#/cross`, `One phone` + `Solo`, no packs), the trial for more arcade games.
+An endless climb for one or two ducks (`#/cross`, `One phone` + `Own phones` + `Solo`, no packs). `Game.svelte` shows the
+board (`Play.svelte`) or, for `#/cross/open` and `#/cross/join`, the same board in a room for two (`Two.svelte`).
 
-- **Board & rules** (`src/games/cross/{state,logic,render}.ts`): 9 columns by 10 rows on a `<canvas>`: a bank,
-  three river lanes, a middle strip, four road lanes, a bank. Lanes come from a seed, neighbours run opposite ways;
-  a test finds a way across for 40 seeds at the slowest and fastest traffic. Ducks hop a cell at a time (one more hop
-  can wait while one is in the air); a car, the water or drifting off the side on a log knocks a duck down. Reaching the
-  bank ahead is a crossing, then the duck heads back. Traffic runs 5% faster per crossing (Versus: 10% per crossing of the leader),
-  at most 1.7 times. Rules run at a fixed 60 steps a second, whatever the screen.
-- **Modes**, chosen on the board before a game and remembered (`cross:mode`): **Solo**, 3 hearts, back to the bank it left after 0.9
-  seconds; **Together**, a duck that goes down waits on the middle strip ("Help!") until its friend is in or beside its cell,
-  and both down ends the run; **Versus**, first to 5 crossings, where hopping into the other duck shoves it one
-  cell on (never off the board, never just after it came back). Solo and Together keep a best (`cross:best`); every
-  finished game with a crossing goes to History.
-- **Controls** (`Game.svelte`, `ArcadePad`): four arrows per duck, side by side under the board (44 px or wider, on `pointerdown`,
-  both players at once), yellow left and blue right; Solo also takes a tap on the board (hop ahead) and
-  swipes; keys are WASD for yellow and the arrow keys for blue (either, in Solo), Space pauses. It pauses by itself when the
+- **Board & rules** (`src/games/cross/{state,logic,render}.ts`): 9 columns, 10 rows in view, on a `<canvas>`. Grass (with
+  bushes in the way), roads, rivers and railways are made from a seed as the ducks climb. Ducks hop a cell at a time (one
+  more hop can wait while one is in the air); a car, a train, the water or drifting off the side on a log puts a duck out.
+  Lamps go red 1.3 seconds before a train. The screen follows the higher duck and also creeps up by itself; falling off the bottom is out
+  too. Everything runs 0.8% faster per row, at most 2.4 times. A row's score is the highest row reached; every 25 rows
+  chime. Rules run at a fixed 60 steps a second, whatever the screen.
+- **Modes**, chosen on the board before a game and remembered (`cross:mode`): **Solo**, one life; **Together**, both climbs
+  added up, and when one duck is out the other plays on alone; **Versus**, the higher climb wins: when one is out the other
+  has to climb past it, and equal climbs are a draw. Hopping into the other duck shoves it one cell on, in Versus only. Solo
+  and Together keep a best (`cross:rows`); every finished game with a row goes to History.
+- **Controls** (`Play.svelte`, `ArcadePad`): four arrows per duck, side by side under the board (44 px or wider, on `pointerdown`,
+  both players at once), yellow left and blue right; with one duck to a phone a tap on the board hops ahead and swipes
+  turn; keys are WASD for yellow and the arrow keys for blue (either, with one duck), Space pauses. It pauses by itself when the
   page is hidden or loses focus or the rules open, keeps the screen awake while playing, and fits a 360×640 phone.
+- **A phone each** (`src/lib/room/duet.svelte.ts`, `components/room/DuetRoom.svelte`, shared with Snake): "A phone each" opens a
+  room and shows its QR code and room code; the friend scans it, or taps Join. It uses the own-phones games' link, takes two
+  players and nobody else, no spectators, and closes when the host leaves. The host picks the mode and starts; either can pause or ask for
+  another run. Both phones make the same rows from one seed and each runs its own duck, telling the other where it is
+  (`words.ts`), so hops never wait for the connection; the guest's clock drifts gently onto the host's, so traffic matches. A lost connection pauses both.

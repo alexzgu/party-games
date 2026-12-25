@@ -12,7 +12,7 @@
   import { holdAwake } from '../../lib/wakelock';
   import { demo, demoStart } from './demo';
   import { command, phone, refusals, type Played } from './player.svelte';
-  import { nameIn } from './labels';
+  import { listed, nameIn } from './labels';
   import type { ToHost } from './protocol';
   import Answers from './Answers.svelte';
   import HostStage from './HostStage.svelte';
@@ -40,10 +40,16 @@
   const pid = $derived(fixed ? 'a' : phone.me?.pid ?? '');
   const me = $derived(v?.players.find((p) => p.pid === pid));
   const name = $derived(v ? nameIn(v) : () => '');
-  const done = $derived(!!v && sent?.at === v.at);
-  const played = $derived(v?.played ?? (done ? sent?.texts : undefined));
+  /** This phone's last tap still stands: for a played answer, until the host's view has it (then another may follow). */
+  const done = $derived(!!v && sent?.at === v.at && !(v.phase === 'answer' && sent.n !== undefined && sent.n < (v.played?.length ?? 0)));
+  /** This player's answers so far, one just sent included. */
+  const played = $derived([...(v?.played ?? []), ...(done && sent?.texts ? [sent.texts] : [])]);
+  /** The hand is open for an answer. */
+  const answering = $derived(!!v?.more && !done);
   const isHost = $derived(!fixed && phone.link === 'live' && !v?.spectator && pid === v?.hostPid);
-  const judging = $derived(!!v && v.judge === pid);
+  const judging = $derived(!!v?.judges?.includes(pid));
+  const judges = $derived((v?.judges ?? []).filter((p) => v?.phase !== 'judge' || !v.progress?.includes(p)).map(name));
+  const picking = $derived(judging && !done && !v?.progress?.includes(pid));
 
   $effect(() => {
     if (fixed) return;
@@ -69,23 +75,24 @@
 
   function send(m: ToHost, texts?: string[]) {
     if (!v || v.paused) return;
-    if (m.t === 'play' || m.t === 'pick' || m.t === 'vote') {
+    if (m.t === 'play' || m.t === 'done' || m.t === 'pick' || m.t === 'vote') {
       if (done) return;
-      mark({ at: m.at, texts });
+      mark({ at: m.at, texts, ...(m.t === 'play' ? { n: m.n } : {}) });
     }
     if (!fixed) phone.send(m);
   }
-  const trade = (cards: number[]) => send({ t: 'trade', n: v?.traded ?? 0, cards });
+  const trade = (cards: number[], free: boolean) => send({ t: 'trade', n: v?.traded ?? 0, cards, free });
 </script>
 
 {#snippet hand(withPrompt: boolean)}
   {#if v?.hand?.length}
     {@const at = v.at}
-    {#key `${at}:${v.traded}:${refusals.count}`}
-      <PhoneHand hand={v.hand} prompt={withPrompt ? v.prompt : undefined} picks={v.picks} canTrade={!!v.trade} disabled={v.paused}
+    {@const n = v.played?.length ?? 0}
+    {#key `${at}:${v.traded}:${n}:${refusals.count}`}
+      <PhoneHand hand={v.hand} prompt={withPrompt ? v.prompt : undefined} picks={v.picks} canTrade={!!v.trade} canSwap={!!v.swap} disabled={v.paused}
         start={start.cards} startTyped={start.typed} startTrading={start.trading}
-        onplay={(cards, texts) => send({ t: 'play', at, cards, texts }, cards.map((c, i) => texts[i] || v.hand?.find((x) => x.id === c)?.text || ''))}
-        ontrade={trade} />
+        onplay={(cards, texts) => send({ t: 'play', at, n, cards, texts }, cards.map((c, i) => texts[i] || v.hand?.find((x) => x.id === c)?.text || ''))}
+        ontrade={trade} onstop={withPrompt && n ? () => send({ t: 'done', at }) : undefined} />
     {/key}
   {/if}
 {/snippet}
@@ -107,7 +114,7 @@
           <Button onclick={() => command('rematch', at)}>Rematch</Button>
 
         {:else}
-          <Button onclick={() => command('next', at)}>{v.phase === 'judge' ? 'Switch to room vote' : 'Next'}</Button>
+          <Button onclick={() => command('next', at)}>{v.phase !== 'judge' ? 'Next' : v.progress?.length ? 'End judging' : 'Switch to room vote'}</Button>
           <Button variant="secondary" onclick={() => command('pause', at)}>Pause</Button>
         {/if}
       </div>
@@ -130,16 +137,22 @@
           <Seats {v} />
         {:else if v.phase === 'answer' && v.prompt}
           {#if judging}
-            <h2>You’re the judge</h2>
-            <p class="muted">Everyone else is playing a card. You’ll pick the funniest.</p>
+            <h2>{judges.length > 1 ? 'You’re a judge' : 'You’re the judge'}</h2>
+            <p class="muted">{judges.length > 1 ? `${listed(judges)} judge this one. Each of you picks a favorite.` : 'Everyone else is playing a card. You’ll pick the funniest.'}</p>
             <PromptCard prompt={v.prompt} />
             <Seats {v} />
             {@render hand(false)}
-          {:else if played}
+          {:else if answering && !played.length}
+            {@render hand(true)}
+          {:else if answering}
+            <h2>Play another?</h2>
+            <p class="muted">{played.length} of {v.each} played. Same prompt, one more shot at it.</p>
+            {@render hand(true)}
+          {:else if played.length}
             <h2>Played</h2>
-            <PromptCard prompt={v.prompt} answers={played} label="Your answer" />
+            {#each played as texts, i (i)}<PromptCard prompt={v.prompt} answers={texts} label={played.length > 1 ? `Answer ${i + 1}` : 'Your answer'} size={played.length > 1 ? 'sm' : 'md'} />{/each}
             <Seats {v} />
-            {#if v.trade}{@render hand(false)}{/if}
+            {#if v.trade || v.swap}{@render hand(false)}{/if}
           {:else if !v.answering?.includes(pid)}
             <h2>You’re in from the next prompt</h2>
             <p class="muted">You joined after this prompt was dealt.</p>
@@ -147,29 +160,32 @@
             <Seats {v} />
             {@render hand(false)}
           {:else}
-            {@render hand(true)}
+            <h2>Sitting this one out</h2>
+            <PromptCard prompt={v.prompt} />
+            <Seats {v} />
           {/if}
         {:else if (v.phase === 'judge' || v.phase === 'vote') && v.prompt && v.answers}
           {@const at = v.at}
-          {#if v.phase === 'judge' && judging && !done}
+          {#if v.phase === 'judge' && picking}
             <h2>Pick the funniest</h2>
             <p class="muted">Tap one to show it big on the host screen and read it out. Then pick.</p>
             <PhonePick prompt={v.prompt} answers={v.answers} selected={v.spotlight} confirm="Pick" disabled={v.paused}
               onselect={(i) => send({ t: 'spot', at, i })} onconfirm={(i) => send({ t: 'pick', at, i })} />
           {:else if v.phase === 'vote' && v.canVote && !v.hasVoted && !done}
             <h2>Vote for the funniest</h2>
-            <p class="muted">The judge isn’t here, so everyone who played votes. Not for your own.</p>
+            <p class="muted">{v.judges?.length ? 'The judge isn’t here, so everyone who played votes.' : 'No judge: the whole room votes.'} Not for your own.</p>
             <PhonePick prompt={v.prompt} answers={v.answers} mine={v.mine} confirm="Vote" disabled={v.paused}
               onconfirm={(i) => send({ t: 'vote', at, i })} />
           {:else}
-            <h2>{v.phase === 'vote' ? `Voting · ${v.progress?.length ?? 0} voted` : done ? 'Picked' : `${name(v.judge ?? '')} is judging`}</h2>
+            <h2>{v.phase === 'vote' ? `Voting · ${v.progress?.length ?? 0} voted` : judging ? 'Picked' : `${listed(judges)} ${judges.length === 1 ? 'is' : 'are'} judging`}</h2>
             <Answers prompt={v.prompt} answers={v.answers} spotlight={v.spotlight} mine={v.mine} {name} />
           {/if}
-        {:else if v.phase === 'reveal' && v.prompt && v.answers && v.winner !== null && v.winner !== undefined}
-          {@const won = v.answers[v.winner]}
-          <h2 class="win">{won.by === pid ? 'You win the point!' : `${name(won.by ?? '')} ${won.by === 'house' ? 'wins' : 'wins the point'}`}</h2>
-          <PromptCard prompt={v.prompt} answers={won.texts} />
-          {#if v.answers.length > 1}<Answers prompt={v.prompt} answers={v.answers} winner={v.winner} votes={v.votes} {name} />{/if}
+        {:else if v.phase === 'reveal' && v.prompt && v.answers && v.winners?.length}
+          {@const wins = v.winners.map((i) => v.answers![i])}
+          {@const by = [...new Set(wins.map((w) => w.by ?? ''))]}
+          <h2 class="win">{by.length > 1 ? `${listed(by.map((p) => p === pid ? 'You' : name(p)))} score` : by[0] === pid ? 'You win the point!' : `${name(by[0])} ${by[0] === 'house' ? 'wins' : 'wins the point'}`}</h2>
+          {#each wins as won, i (i)}<PromptCard prompt={v.prompt} answers={won.texts} />{/each}
+          {#if v.answers.length > 1}<Answers prompt={v.prompt} answers={v.answers} winners={v.winners} votes={v.votes} noun={v.voted ? 'vote' : 'pick'} {name} />{/if}
           {#if v.trade}{@render hand(false)}{/if}
         {:else if v.phase === 'over'}
           <Standings {v} {name} you={pid} />

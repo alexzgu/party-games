@@ -38,7 +38,7 @@ export function homeGroups(games: readonly GameInfo[]): HomeGroup[] {
     { id: 'one-phone', title: 'More One-Phone Games', note: 'Pass one phone around the room', games: onePhone },
     { id: 'group', title: 'Group Games', note: 'Everyone plays on their own device', games: group },
     { id: 'cards', title: 'Card Games', note: 'Everyone plays on their own device', games: cards },
-    { id: 'arcade', title: 'Arcade Games', note: 'Alone, or two on one phone', games: arcade },
+    { id: 'arcade', title: 'Arcade Games', note: 'Alone, or two of you', games: arcade },
   ];
   return groups.filter((sec) => sec.games.length > 0);
 }

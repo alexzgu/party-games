@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { APPLES, duoScore, duoStepMs, duoTick, duoTurn, newDuo, nextRound, WIN_ROUNDS, type Body, type Duo, type DuoMode } from './duo';
+import { read } from './words';
 import { COLS, DEFAULT_SETTINGS, ROWS, samePoint, type Dir, type Point } from './state';
 
 const P = (x: number, y: number): Point => ({ x, y });
@@ -57,11 +58,31 @@ describe('Snake for two', () => {
     expect(duoTick(duo(lost, FAR, { wins: [2, WIN_ROUNDS - 1] }))).toMatchObject({ phase: 'over', wins: [2, WIN_ROUNDS], took: 1 });
   });
 
-  it('Together: one score, over at the first crash; Wrap goes through the edges', () => {
+  it('Together: one score, and when one crashes the other plays on until it crashes too', () => {
     const mode: DuoMode = 'together';
-    const g = duoTick(duo({ ...body('left', P(0, 5), P(1, 5), P(2, 5)), eaten: 4 }, { ...FAR, eaten: 3 }, { mode }));
-    expect([g.phase, duoScore(g), g.wins]).toEqual(['over', 7, [0, 0]]);
+    const lost = { ...body('left', P(0, 5), P(1, 5), P(2, 5)), eaten: 4 };
+    let g = duoTick(duo(lost, { ...FAR, eaten: 3 }, { mode }));
+    expect(g).toMatchObject({ phase: 'playing', snakes: [{ crashed: true, snake: [], eaten: 4 }, { crashed: false, snake: [P(14, 9), P(14, 10), P(14, 11)] }] });
+    expect(duoTurn(g, 0, 'up')).toBe(g);
+    // Where the lost one was is free again.
+    expect(duoTick({ ...g, snakes: [g.snakes[0], body('down', P(1, 4), P(1, 3), P(1, 2))] }).phase).toBe('playing');
+    while (g.phase === 'playing') g = duoTick(g);
+    expect(g.snakes[1]).toMatchObject({ crashed: true });
+    expect(g.snakes[1].snake[0].y).toBe(0);
+    expect([g.phase, duoScore(g), g.wins]).toEqual(['over', 7 + g.snakes[1].eaten - 3, [0, 0]]);
+    // Both at once ends it at once.
+    expect(duoTick(duo(lost, body('right', P(COLS - 1, 9), P(COLS - 2, 9)), { mode })).phase).toBe('over');
+  });
+
+  it('Wrap goes through the edges', () => {
     const wrapped = duoTick(duo(body('left', P(0, 5), P(1, 5), P(2, 5)), FAR, { settings: { speed: 'classic', wrap: true } }));
     expect(wrapped.snakes[0].snake[0]).toEqual(P(COLS - 1, 5));
+  });
+
+  it('reads the board from the other phone, and nothing else', () => {
+    const g = duoTick(duo(body('right', P(4, 4), P(3, 4)), FAR));
+    expect(read(JSON.parse(JSON.stringify({ t: 'duo', game: g })))).toEqual({ t: 'duo', game: g });
+    expect(read({ t: 'turn', dir: 'up' })).toEqual({ t: 'turn', dir: 'up' });
+    for (const bad of [{ t: 'turn', dir: 'sideways' }, { t: 'duo', game: null }, { t: 'duo', game: { ...g, snakes: [g.snakes[0]] } }, { t: 'duo', game: { ...g, apples: [{ x: 99, y: 0 }] } }, { t: 'x' }]) expect(read(bad)).toBeNull();
   });
 });

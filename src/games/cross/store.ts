@@ -3,7 +3,8 @@ import { load, save } from '../../lib/storage';
 import { MODES, type Mode } from './state';
 
 const MODE_KEY = 'cross:mode';
-const BEST_KEY = 'cross:best';
+/** Rows; `cross:best` held crossings, from when the game went back and forth. */
+const BEST_KEY = 'cross:rows';
 
 export function loadMode(): Mode {
   const m = load<unknown>(MODE_KEY, null);
@@ -16,7 +17,7 @@ const bests = (): Record<string, number> => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   return Object.fromEntries(Object.entries(raw).filter((e): e is [string, number] => Number.isInteger(e[1]) && (e[1] as number) >= 0));
 };
-/** Most crossings in one run; Versus has none. */
+/** Most rows in one run; Versus has none. */
 export const loadBest = (m: Mode): number => bests()[m] ?? 0;
 
 /** Keeps `score` if it beats the mode's best; says whether it did. */

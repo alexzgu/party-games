@@ -2,14 +2,14 @@
 // one who leaves or is removed gives their hand back to the deck.
 import type { Rand } from './deck';
 import { sameName } from '../../lib/room/names';
-import { MAX_PLAYERS, NAME_MAX, active, deal, isActive, type Game } from './state';
+import { MAX_PLAYERS, NAME_MAX, active, author, deal, isActive, type Game } from './state';
 
 type Joined = { error: string } | { error?: undefined; pid: string; game: Game };
 
 /** Players who may still play: present, or gone and free to come back; no two hold names that look the same. */
 const inRoom = (g: Game) => g.players.filter((p) => !g.kicked.includes(p.pid) || g.left.includes(p.pid));
 
-/** Late joiners and returning leavers are dealt ten at once and play from the next prompt. */
+/** Late joiners and returning leavers are dealt a hand at once and play from the next prompt. */
 const seat = (g: Game, pid: string, rand: Rand) => g.phase === 'lobby' || g.phase === 'over' ? g : deal(g, pid, rand);
 
 export function join(g: Game, pid: string, name: string, online: ReadonlySet<string>, rand: Rand = Math.random): Joined {
@@ -32,17 +32,17 @@ export function join(g: Game, pid: string, name: string, online: ReadonlySet<str
 function depart(g: Game, pid: string): Game {
   const r = g.round;
   const shown = g.phase !== 'answer';
-  const play = r && !shown ? r.plays[pid] : undefined;
+  const own = r && !shown ? Object.keys(r.plays).filter((k) => author(k) === pid) : [];
   const { [pid]: hand = [], ...hands } = g.hands;
-  const back = [...hand, ...play?.cards ?? []];
-  const round = r && !shown ? { ...r, players: r.players.filter((x) => x !== pid), plays: omit(r.plays, pid) } : r;
+  const back = [...hand, ...own.flatMap((k) => r!.plays[k].cards)];
+  const round = r && !shown ? { ...r, players: r.players.filter((x) => x !== pid), plays: own.reduce((rest, k) => omit(rest, k), r.plays) } : r;
   return { ...g, hands, deck: [...g.deck, ...back], round };
 }
 
-const omit = <T>(rec: Record<string, T>, key: string) => {
+function omit<T>(rec: Record<string, T>, key: string): Record<string, T> {
   const { [key]: _, ...rest } = rec;
   return rest;
-};
+}
 
 export function kick(g: Game, pid: string): Game {
   if (g.phase === 'lobby') return { ...g, players: g.players.filter((p) => p.pid !== pid), kicked: [...g.kicked, pid] };

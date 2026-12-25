@@ -152,7 +152,7 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await button('Join room').click();
   const join = page.getByRole('dialog', { name: 'Join a room' });
-  assert.equal(await join.locator('.choices button').count(), 13);
+  assert.equal(await join.locator('.choices button').count(), 15);
   await join.getByRole('button', { name: 'Bad Hand' }).click();
   await page.getByLabel('Room code', { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => location.hash), '#/hand/join');

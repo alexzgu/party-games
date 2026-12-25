@@ -333,6 +333,6 @@ export function drawDuo(ctx: CanvasRenderingContext2D, g: Duo, size: number, col
   drawCells(ctx, size, colors);
   const cell = Math.min(size / COLS, size / ROWS);
   for (const a of g.apples) drawApple(ctx, (a.x + 0.5) * cell, (a.y + 0.5) * cell, cell * 0.34, colors.apple, colors.leaf, 0.9);
-  g.snakes.forEach((s, i) => drawSnake(ctx, { snake: s.snake, dead: s.crashed, facing: s.queue[0] ?? s.dir }, size,
+  g.snakes.forEach((s, i) => s.snake.length && drawSnake(ctx, { snake: s.snake, dead: s.crashed, facing: s.queue[0] ?? s.dir }, size,
     i ? { ...colors, snake: colors.snake2, head: colors.head2 } : colors, progress, left[i] ?? null));
 }

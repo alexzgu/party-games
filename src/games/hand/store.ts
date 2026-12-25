@@ -1,7 +1,7 @@
 import { load, save } from '../../lib/storage';
 import { keepGame, loadSaved } from '../../lib/room/saved';
 import { isCode } from '../../lib/room/code';
-import { ANSWER_TIMES, DEFAULT_SETTINGS, TARGETS, type Game, type Settings } from './logic';
+import { ANSWER_TIMES, DEFAULT_SETTINGS, EACH, HANDS, JUDGES, TARGETS, type Game, type Settings } from './logic';
 
 const GAME = 'hand:host';
 const SETTINGS = 'hand:settings';
@@ -23,6 +23,8 @@ export function loadSettings(): Settings {
     seconds: oneOf(ANSWER_TIMES, s.seconds, d.seconds), target: oneOf(TARGETS, s.target, d.target),
     packs: Array.isArray(s.packs) && s.packs.length ? s.packs.filter((p) => typeof p === 'string') : d.packs,
     trade: s.trade === true, house: s.house === true, blanks: s.blanks === true,
+    hand: oneOf<number>(HANDS, s.hand, d.hand), each: oneOf<number>(EACH, s.each, d.each), judges: oneOf<number>(JUDGES, s.judges, d.judges),
+    swap: s.swap === true, crown: s.crown === true,
   };
 }
 export const saveSettings = (s: Settings) => save(SETTINGS, s);

@@ -6,15 +6,15 @@
 
   // Choosing an answer takes two taps, as Word Salad's pick: the first selects it (raised, the
   // others dimmed; the judge's selection also shows it large on the host) and grows a confirm
-  // bar on it; the bar sends the choice. `mine`: this player's own answer, never choosable.
+  // bar on it; the bar sends the choice. `mine`: this player's own answers, never choosable.
   let { prompt, answers, selected = null, mine, confirm, onselect, onconfirm, disabled = false }: {
-    prompt: string; answers: Answer[]; selected?: number | null; mine?: number; confirm: string;
+    prompt: string; answers: Answer[]; selected?: number | null; mine?: number[]; confirm: string;
     onselect?: (i: number) => void; onconfirm: (i: number) => void; disabled?: boolean;
   } = $props();
   let chosen = $state(untrack(() => selected));
 
   function choose(i: number) {
-    if (i === chosen || i === mine) return;
+    if (i === chosen || mine?.includes(i)) return;
     chosen = i;
     sfx.tap();
     onselect?.(i);
@@ -24,10 +24,10 @@
 <div class="offers" class:choosing={chosen !== null}>
   {#each answers as a, i (i)}
     {@const on = i === chosen}
-    <div class="tile" class:on class:own={i === mine}>
-      <button class="face" aria-pressed={on} disabled={disabled || i === mine} onclick={() => choose(i)}>
+    <div class="tile" class:on class:own={mine?.includes(i)}>
+      <button class="face" aria-pressed={on} disabled={disabled || mine?.includes(i)} onclick={() => choose(i)}>
         <Filled {prompt} answers={a.texts} />
-        {#if i === mine}<span class="tag">Yours</span>{/if}
+        {#if mine?.includes(i)}<span class="tag">Yours</span>{/if}
       </button>
       {#if on}
         <button class="confirm" {disabled} onclick={() => onconfirm(i)}>{confirm}</button>

@@ -116,7 +116,7 @@ describe('Bad Hand round', () => {
     expect(L.counted(r(g), () => 0.99)).toBe(1);
     g = L.tick(L.vote(g, c, g.at, 1), 2, new Set(others));
     expect(g.phase).toBe('reveal');
-    expect(r(g).winner).toBe(1);
+    expect(r(g).winners).toEqual([1]);
     // Online at the start of judging, then gone for 20 s.
     let h = playAll(room(4));
     h = L.tick(h, 1, all(h));
@@ -226,5 +226,108 @@ describe('Bad Hand after a host reload, pauses and the target', () => {
     expect(L.trade(g, 'p0', 0, [g.hands.p0[0]], rand)).toBe(g);
     expect(L.step(g, 2, all(g)).phase).toBe('over');
     expect(L.step(L.leave(g, 'p0'), 2, all(g)).phase).toBe('answer');
+  });
+});
+
+describe('Bad Hand options', () => {
+  const score = (g: L.Game, pid: string) => g.players.find((p) => p.pid === pid)!.score;
+
+  it('deals the hand size the room picked, and tops back up to it', () => {
+    let g = room(3, { hand: 15 });
+    expect(Object.values(g.hands).map((h) => h.length)).toEqual([15, 15, 15]);
+    g = L.tick(playAll(g), 1, all(g));
+    g = L.step(L.pick(g, r(g).judge, g.at, 0, 2), 3, all(g));
+    expect(Object.values(g.hands).every((h) => h.length === 15)).toBe(true);
+  });
+
+  it('takes up to three answers each, waits for players still choosing, and counts a re-sent one once', () => {
+    let g = room(3, { each: 3 });
+    const [a, b] = answerers(g);
+    const add = (h: L.Game, pid: string, n: number) => L.play(h, pid, h.at, [h.hands[pid][0]], [''], n);
+    g = add(g, a, 0);
+    expect(add(g, a, 0)).toBe(g);
+    expect(L.finish(g, b, g.at)).toBe(g); // nothing played yet
+    g = add(add(g, a, 1), a, 2);
+    expect([L.playCount(r(g), a), L.mayPlay(g, a)]).toEqual([3, false]);
+    g = L.tick(add(g, b, 0), 1, all(g));
+    expect(g.phase).toBe('answer');
+    g = L.tick(L.finish(g, b, g.at), 1, all(g));
+    expect([g.phase, r(g).order.length, g.hands[a].length]).toEqual(['judge', 4, 7]);
+    const second = r(g).order.findIndex((k) => k === L.playKey(a, 1));
+    g = L.pick(g, r(g).judge, g.at, second, 2);
+    expect(score(g, a)).toBe(1);
+    g = L.step(g, 3, all(g));
+    expect(new Set([...held(g), ...g.deck, ...g.discard]).size).toBe(60); // every card back in play once
+  });
+
+  it('gives all of a leaving player\'s answers back to the deck, and settles when only one player answered', () => {
+    let g = room(4, { each: 2 });
+    const [a, b] = answerers(g);
+    for (const n of [0, 1]) for (const pid of [a, b]) g = L.play(g, pid, g.at, [g.hands[pid][0]], [''], n);
+    g = L.leave(g, b);
+    expect(Object.keys(r(g).plays)).toEqual([L.playKey(a, 0), L.playKey(a, 1)]);
+    expect(new Set([...held(g), ...g.deck, ...Object.values(r(g).plays).flatMap((p) => p.cards)]).size).toBe(60);
+    g = L.step(g, 1, all(g));
+    expect([g.phase, score(g, a)]).toEqual(['reveal', 1]);
+  });
+
+  it('several judges each give a point; two on one answer make it two', () => {
+    let g = room(5, { judges: 3 });
+    expect([r(g).judges.length, answerers(g).length]).toEqual([3, 2]);
+    expect(r(room(3, { judges: 3 })).judges).toHaveLength(1); // two always answer
+    const [j1, j2, j3] = r(g).judges;
+    g = L.tick(playAll(g), 1, all(g));
+    g = L.pick(g, j1, g.at, 1, 2);
+    expect([g.phase, L.pick(g, j1, g.at, 0, 2)]).toEqual(['judge', g]);
+    g = L.pick(L.pick(g, j2, g.at, 0, 2), j3, g.at, 1, 2);
+    expect([g.phase, r(g).winners, g.results.length]).toEqual(['reveal', [1, 0], 2]);
+    expect([score(g, r(g).order[1]), score(g, r(g).order[0])]).toEqual([2, 1]);
+  });
+
+  it('goes by the picks made when the other judges are gone, and by a vote when there are none', () => {
+    let g = room(5, { judges: 2 });
+    const [j1, j2] = r(g).judges;
+    g = L.tick(playAll(g), 1, all(g));
+    const picked = L.pick(g, j1, g.at, 1, 2);
+    const without = new Set([...all(g)].filter((p) => p !== j2));
+    const waiting = L.tick(picked, 10, without);
+    expect(L.tick(waiting, 9 + L.JUDGE_AWAY_MS, without).phase).toBe('judge');
+    expect(r(L.tick(waiting, 10 + L.JUDGE_AWAY_MS, without)).winners).toEqual([1]);
+    expect(L.step(picked, 3, all(g)).phase).toBe('reveal');
+    expect(L.step(g, 3, all(g)).phase).toBe('vote');
+  });
+
+  it('with no judge everyone plays, then votes, never for their own', () => {
+    let g = room(3, { judges: 0, each: 2 });
+    expect([r(g).judges, answerers(g).length]).toEqual([[], 3]);
+    for (const n of [0, 1]) for (const pid of answerers(g)) g = L.play(g, pid, g.at, [g.hands[pid][0]], [''], n);
+    g = L.tick(g, 1, all(g));
+    expect(g.phase).toBe('vote');
+    const own = r(g).order.indexOf(L.playKey('p0', 1)), other = r(g).order.indexOf('p1');
+    expect(L.vote(g, 'p0', g.at, own)).toBe(g);
+    g = L.vote(L.vote(g, 'p0', g.at, other), 'p2', g.at, other);
+    g = L.tick(L.vote(g, 'p1', g.at, r(g).order.indexOf('p0')), 2, all(g));
+    expect([g.phase, score(g, 'p1')]).toEqual(['reveal', 1]);
+  });
+
+  it('swaps up to three cards free once a round, and lets the winner judge next', () => {
+    let g = room(4, { swap: true, crown: true });
+    const pid = answerers(g)[1], old = g.hands[pid].slice(0, 3);
+    expect(L.trade(g, pid, 0, g.hands[pid].slice(0, 4), rand, true)).toBe(g);
+    g = L.trade(g, pid, 0, old, rand, true);
+    expect([g.hands[pid].length, g.hands[pid].some((c) => old.includes(c)), score(g, pid)]).toEqual([10, false, 0]);
+    expect(L.trade(g, pid, 1, [g.hands[pid][0]], rand, true)).toBe(g);
+    g = L.tick(playAll(g), 1, all(g));
+    g = L.step(L.pick(g, r(g).judge, g.at, r(g).order.indexOf(pid), 2), 3, all(g));
+    expect([r(g).judge, L.canSwap(g, pid)]).toEqual([pid, true]);
+  });
+
+  it('carries on a game saved before these options', () => {
+    const now = playAll(room(4));
+    const { hand: _h, each: _e, judges: _j, swap: _s, crown: _c, ...settings } = now.settings;
+    const { judges: _js, picked: _p, done: _d, swapped: _sw, winners: _w, ...round } = r(now);
+    const old = { ...now, settings, round: { ...round, winner: null } } as unknown as L.Game;
+    const g = L.step(L.afterReload(old, 5), 6, all(now));
+    expect(L.pick(g, r(g).judge, g.at, 0, 7).phase).toBe('reveal');
   });
 });
