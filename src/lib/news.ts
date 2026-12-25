@@ -1,0 +1,212 @@
+// What's new (#/new), newest first. For players: a few short, plain lines each, then the finer
+// points under "Nerdy details". Everything here is public: no addresses, no keys or how to get
+// one, no limits worth testing, no names of people, nothing about a weakness.
+// A new entry also needs NEWS in newsLatest.ts; AGENTS.md says how to write one.
+import { APP, gameName as g, type GameId } from '../app.config';
+
+export interface NewsEntry {
+  /** The day it went live, "2026-12-25"; a second one that day ends in "-2". */
+  id: string;
+  title: string;
+  /** Emoji and one short line. */
+  lines: [emoji: string, text: string][];
+  /** Games with a button to try them. */
+  play?: GameId[];
+  /** The closed part, for the curious. */
+  nerdy: string[];
+}
+
+export const NEWS_LIST: NewsEntry[] = [
+  {
+    id: '2026-12-25',
+    title: 'The Christmas drop',
+    lines: [
+      ['🦆', `New game: ${g('cross')}. Cross the road. Don't get squished.`],
+      ['🐍', `${g('snake')} for 2 players. Team up or fight.`],
+      ['🎲', `Tap the picture next to "${APP.name}" for a random game.`],
+      ['😎', 'Everyone gets an emoji. Change yours in Settings.'],
+      ['🤖', 'The card bots got good. Sorry.'],
+      ['🎄', 'The main menu is dressed up for the holidays.'],
+    ],
+    play: ['cross', 'snake'],
+    nerdy: [
+      `${g('cross')} has Solo, Together (rescue your friend) and Versus (first to 5 crossings). Traffic speeds up as you go.`,
+      `The bots in ${g('holdem')} and ${g('big2')} play to win now.`,
+      `${g('snake')} now glides between squares instead of jumping, and two-player games run on one phone with separate arrows.`,
+      'Community packs open on "For you": packs you do not have come first and near-copies go lower. The sorting happens on your phone, and nothing about your own packs is sent.',
+      'Search in Community forgives typos.',
+      'Pack covers you design now travel with the pack when you share or export it. Photos never do.',
+      'You can add pictures to many cards at once by pasting links.',
+      'Rooms show what each player joined on: phone, tablet, computer or TV.',
+      'Hold a button to see what it does. Deleting a pack now takes a long press.',
+      'Fixed: a phone that switched rooms could get stuck as if it had already played.',
+      'Not feeling festive? Settings, Display, "Festive main menu".',
+    ],
+  },
+  {
+    id: '2026-12-23',
+    title: 'Less hunting around',
+    lines: [
+      ['🚪', 'Join room is right on the main menu.'],
+      ['🕹️', 'Recent brings back the games you just played.'],
+      ['📜', 'Open a game straight from History.'],
+      ['🎨', 'Fizzwick picks emoji that fit your pack.'],
+    ],
+    nerdy: [
+      'Settings is split into tabs: Play, Display, Wizard and Device.',
+      'Pack covers show their colors properly again.',
+      'Fixes for private packs, room controls and updating while offline.',
+    ],
+  },
+  {
+    id: '2026-12-11',
+    title: 'Just watching',
+    lines: [
+      ['👀', 'Watch any room game without playing.'],
+      ['📱', 'Run the game from a phone, not just the big screen.'],
+      ['📦', 'Move packs in and out as files or plain text.'],
+    ],
+    nerdy: [
+      'All 13 room games take spectators. They see the public screen and never a hand.',
+      'The player who has been in the room longest gets the controls, and they pass on when that player leaves.',
+      'Export as JSON, CSV or Markdown. Import also reads tables and simple lists.',
+      'The app starts with less to download: each game loads its own packs when you open it.',
+    ],
+  },
+  {
+    id: '2026-12-09',
+    title: 'Three new games',
+    lines: [
+      ['🥄', `${g('spoons')}: get four of a kind, grab a spoon.`],
+      ['🖼️', `${g('reveal')}: guess it before it's clear.`],
+      ['🐍', `${g('snake')}: you know this one.`],
+      ['👆', 'Every game has a Quick look: 3 steps and you get it.'],
+    ],
+    play: ['spoons', 'reveal'],
+    nerdy: [
+      `${g('spoons')} is for 3 to 8 phones. Everyone passes a card at the same moment.`,
+      `${g('reveal')} can use your own photo albums. They stay on your device.`,
+      `${g('forehead')} cards can have pictures, also kept on your device.`,
+      `Fact-check in the ${g('trivia')} and ${g('quiz')} editors points out answers worth a second look.`,
+    ],
+  },
+  {
+    id: '2026-12-05',
+    title: 'Poker night',
+    lines: [
+      ['♦️', `New game: ${g('holdem')}. Bet, bluff, cry.`],
+      ['🙋', 'In card games, the host can play too.'],
+      ['🗂️', 'The main menu sorts games into groups.'],
+    ],
+    play: ['holdem'],
+    nerdy: [
+      `Hosts can take a seat in ${g('holdem')}, ${g('big2')} and ${g('fish')}. If the host player leaves, someone else gets the controls.`,
+      'Packs can have cover pictures.',
+      'New games start with the timers and options you usually pick. You can turn that off in Settings.',
+      `${g('forehead')} turns the right way on folding phones.`,
+    ],
+  },
+  {
+    id: '2026-11-28',
+    title: 'Point at your friends',
+    lines: [
+      ['👉', `New game: ${g('likely')}. Expose each other.`],
+      ['♠️', `New game: ${g('big2')}. Dump your cards first.`],
+      ['🔁', "Remake turns one game's pack into another's."],
+      ['🔒', 'Flip on Private to keep a pack out of Community.'],
+    ],
+    play: ['likely', 'big2'],
+    nerdy: [
+      `${g('likely')} shows how many votes each player got, never who voted for whom.`,
+      'Before a pack is shared you see exactly what goes: the username, the description and how many cards.',
+      'Ask Fizzwick to fix just the cards you mark, then compare old and new.',
+      'Small text and Compact spacing became the default look. Both can be changed in Settings.',
+      'Lost connection or switched phones? You can get your seat back.',
+    ],
+  },
+  {
+    id: '2026-11-25',
+    title: `We are ${APP.name} now`,
+    lines: [
+      ['🎲', 'New name. We used to be Jerk Box.'],
+      ['🔎', 'Text too big or too small? Fix it in Settings.'],
+      ['🧙', 'Tell Fizzwick what to change and he redoes the pack.'],
+      ['✅', 'Games only use the packs you ticked.'],
+    ],
+    nerdy: [
+      'If your packs are too small for the room, the game asks before borrowing cards from another pack.',
+      'Screens the whole room reads keep their big text, whatever size your phone uses.',
+      `${g('rather')} plays on one phone with a show of hands, or on everyone's own.`,
+      'Pack files saved under the old name still open.',
+    ],
+  },
+  {
+    id: '2026-11-24',
+    title: 'Four new games',
+    lines: [
+      ['🤔', `${g('rather')}: pick a side, defend it.`],
+      ['🎣', `${g('fish')}: got any sevens?`],
+      ['🤓', `${g('trivia')}: fastest right answer wins.`],
+      ['🕵️', `${g('odd')}: one of you is faking it.`],
+    ],
+    play: ['rather', 'fish', 'trivia', 'odd'],
+    nerdy: [
+      `${g('trivia')}: a right answer is worth 500 points, plus up to 500 for speed.`,
+      `${g('odd')} plays your ${g('forehead')} packs.`,
+      'Sort the full game list and make your own categories.',
+    ],
+  },
+  {
+    id: '2026-11-22',
+    title: 'Draw badly, win anyway',
+    lines: [
+      ['✏️', `New game: ${g('sketch')}. Draw it, guess it, ruin it.`],
+      ['🃏', `New game: ${g('hand')}. Funniest card wins.`],
+      ['🌍', 'Community: grab packs other people made.'],
+      ['🤖', 'Not enough people? Add bots.'],
+    ],
+    play: ['sketch', 'hand'],
+    nerdy: [
+      `${g('sketch')} has two ways to play: Draw & guess, and Telephone.`,
+      'Star the Community packs you like and hide the ones you have or skipped.',
+      'More games fit a phone turned on its side.',
+    ],
+  },
+  {
+    id: '2026-11-20',
+    title: 'Everyone on their phone',
+    lines: [
+      ['🥊', `New game: ${g('brawl')}. Your drawings fight.`],
+      ['🥗', `New game: ${g('salad')}. Clues, but the words are terrible.`],
+      ['🧙', 'Meet Fizzwick, the wizard who writes packs for you.'],
+      ['🤯', `Tilting in ${g('forehead')} works way better.`],
+    ],
+    play: ['brawl', 'salad'],
+    nerdy: [
+      "Scan the host's QR code to join a room. No accounts, nothing to install.",
+      `${g('forehead')} reads the phone's motion sensors to tell a real tilt from a wobble. Calibrate tilt in Settings tunes it to you.`,
+      'Packs can be saved to a file and opened on another phone.',
+    ],
+  },
+  {
+    id: '2026-11-19',
+    title: 'Four more games',
+    lines: [
+      ['🧠', `${g('quiz')}: a quiz board for teams.`],
+      ['🤐', `${g('taboo')}: describe it without THOSE words.`],
+      ['🥶', `${g('quick')}: name 3. Hurry.`],
+      ['🦈', `${g('snark')}: funniest answer wins.`],
+    ],
+    play: ['quiz', 'taboo', 'quick', 'snark'],
+    nerdy: ['Added light mode, History, and search on every pack list.', 'Paste a list of words to make your own pack.'],
+  },
+  {
+    id: '2026-11-18',
+    title: 'Day one',
+    lines: [
+      ['🎉', `It starts: ${g('forehead')}, ${g('dial')} and ${g('gibberish')}.`],
+      ['📴', 'Works with no internet once it has loaded.'],
+    ],
+    nerdy: ['It is a website you can add to your home screen like an app. No app store needed.'],
+  },
+];

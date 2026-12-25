@@ -4,7 +4,7 @@ Party games web app (Svelte 5 + TypeScript + Vite PWA), published to
 https://alexzgu.github.io/party-games/ by `.github/workflows/deploy.yml` on every push to `main`.
 How the games work: `SPEC.md`. Names shown to players: `src/app.config.ts` only.
 
-Checks: `npm run check`, `npm run worker:check`, `npm test`, `npm run build`, then `npm run check:entry` and `npm run check:chunks`.
+Checks: `npm run check`, `npm run worker:check`, `npm test`, `npm run build`, then `npm run check:entry`, `npm run check:chunks` and `npm run check:browser` (the deploy runs it too).
 Content only: `npm run test:content`; list a game's existing items: `npm run list -- <folder>`.
 
 Built-in content is split by game in `src/lib/packs/<game>.ts`. Use `virtual:builtin-index`
@@ -274,6 +274,13 @@ and cheeky for adults, never explicit, no slurs and no punching down at groups. 
 `npm run test:content`.
 
 ## Other changes
+
+**What's new**: every update players can notice gets an entry at the top of `src/lib/news.ts`, and its id and
+a few-word teaser in `src/lib/newsLatest.ts` (the main menu's "New" strip). The id is the day it goes live; a second
+update that day ends in `-2`. A pack or a small fix alone needs none. `lines`: 1–4 (6 at most) short, plain, funny
+lines a distracted person gets at a glance: what they can do now, no jargon, 70 characters at most. `nerdy`: the finer
+points, still in everyday words. All of it is public: never server addresses, keys or how to get
+access, limits, security weaknesses, people's names or feedback, or the tools used to build the app.
 
 The owner deploys the wizard Worker. Keep provider keys and phrases in Cloudflare and use fakes
 in tests. Share model defaults through `src/lib/wizard.ts`. Pass clients use `/v1/generate`

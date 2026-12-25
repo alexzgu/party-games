@@ -15,6 +15,7 @@
   import { homeGroups } from '../lib/homeGroups';
   import { seasonOf, SEASON_LOGO } from '../lib/festive';
   import { settings } from '../lib/settings.svelte';
+  import { markNewsSeen, NEWS, newsWaiting } from '../lib/newsLatest';
   import Festive from '../components/Festive.svelte';
   import FestiveLights from '../components/FestiveLights.svelte';
 
@@ -22,6 +23,13 @@
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   let showInstall = $state(false);
   const season = settings.festive ? seasonOf(new Date()) : null;
+
+  // The newest update, until it is opened or closed (What's new, at the foot of the page, always stays).
+  let news = $state(newsWaiting(Object.keys(gamesPage.opened).length > 0));
+  function closeNews() {
+    markNewsSeen();
+    news = false;
+  }
 
   // The categories picked here narrow the page to one list; none picked shows the groups.
   const cats = $derived(categories(gamesPage.own));
@@ -98,6 +106,13 @@
     {#if season}<FestiveLights />{/if}
   </header>
 
+  {#if news}
+    <div class="news">
+      <button class="news-open" onclick={() => open('new')}><span aria-hidden="true">✨</span><span class="news-text"><b>New:</b> {NEWS.teaser}</span></button>
+      <button class="news-x" aria-label="Hide this update" onclick={closeNews}>✕</button>
+    </div>
+  {/if}
+
   <div class="shortcuts">
     <button class="join" aria-haspopup="dialog" onclick={() => picker = 'join'}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5"/></svg>
@@ -133,9 +148,11 @@
     {#if !fit.length}<p class="note">No games fit. Clear a category to see more.</p>{/if}
   </div>
 
+  <button class="foot-btn" onclick={() => open('new')} data-tip="What changed in each update">✨ What's new</button>
+
   {#if !standalone}
     <div class="install">
-      <button class="install-btn" onclick={() => (showInstall = !showInstall)} aria-expanded={showInstall} data-tip="Shows how to install the app on this device">
+      <button class="foot-btn" onclick={() => (showInstall = !showInstall)} aria-expanded={showInstall} data-tip="Shows how to install the app on this device">
         📲 Install help
       </button>
       {#if showInstall}
@@ -208,6 +225,11 @@
   }
   .note { margin: 0; font-size: 0.88rem; color: var(--text-faint); font-weight: 500; }
   .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.25rem), 1fr)); gap: var(--s-4) var(--s-3); padding-top: var(--s-1); }
+  .news { display: flex; align-items: stretch; border-radius: var(--r-md); border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--bg-raised); }
+  .news button { border: 0; background: transparent; min-height: var(--tap-min); }
+  .news-open { flex: 1; color: var(--text); min-width: 0; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) 0 var(--s-2) var(--s-3); text-align: left; font-size: .95rem; }
+  .news-text { min-width: 0; overflow-wrap: anywhere; }
+  .news-x { flex: none; width: var(--tap-min); padding: 0; color: var(--text-dim); }
   .shortcuts { display: flex; gap: var(--s-2); }
   .find { margin-top: calc(-1 * var(--s-2)); }
   .shortcuts button, .choices button {
@@ -229,6 +251,6 @@
     .brand h1 { font-size: 1.2rem; }
     .tools { gap: 2px; }
   }
-  .install-btn { width: 100%; min-height: var(--tap); border-radius: var(--r-md); border: 1.5px dashed var(--line-strong); background: transparent; color: var(--text-dim); font-weight: 600; }
+  .foot-btn { width: 100%; min-height: var(--tap); border-radius: var(--r-md); border: 1.5px dashed var(--line-strong); background: transparent; color: var(--text-dim); font-weight: 600; }
   .how { color: var(--text-dim); padding: var(--s-3) var(--s-2); font-size: 0.95rem; }
 </style>

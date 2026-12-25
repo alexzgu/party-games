@@ -75,6 +75,9 @@
   const community = communityGames();
   const communityPage = () => import('./pages/CommunityPage.svelte');
 
+  // What's new: its text loads only when it is opened.
+  const newsPage = () => import('./pages/News.svelte');
+
   // Text size and spacing follow the settings at once, and the text is Normal on a screen the
   // room reads from across it (lib/farRead.ts), back to the setting when it is left.
   $effect(() => applyDisplay(route.path));
@@ -100,6 +103,15 @@
   <Settings />
 {:else if segment === 'history'}
   <History />
+{:else if segment === 'new'}
+  <svelte:boundary>
+    {#await newsPage() then mod}
+      <mod.default />
+    {/await}
+    {#snippet failed(error, reset)}
+      <Crashed game={segment} {error} {reset} />
+    {/snippet}
+  </svelte:boundary>
 {:else if segment === 'community' && community.length}
   <svelte:boundary>
     {#await communityPage() then mod}
