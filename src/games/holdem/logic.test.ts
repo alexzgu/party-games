@@ -164,3 +164,12 @@ describe('Texas Holdem logic', () => {
     expect('game' in rejoined && rejoined.game.players.map((p) => p.pid)).toEqual(['p0', 'p1', 'p2']);
   });
 });
+
+it('doubles the blinds every few hands, unless they are set to stay', () => {
+  const s = { ...L.DEFAULT_SETTINGS, blind: 10, rise: 5 };
+  expect([1, 5, 6, 10, 11, 21].map((h) => L.blindAt(s, h))).toEqual([10, 10, 20, 20, 40, 160]);
+  expect(L.blindAt({ ...s, rise: 0 }, 50)).toBe(10);
+  const g = L.newGame('g', 'HOLD', s);
+  expect(L.blindAt({ chips: 1000, blind: 25, seconds: 30 }, 30)).toBe(25); // a game saved before blinds rose
+  expect(g.minRaise).toBe(20);
+});

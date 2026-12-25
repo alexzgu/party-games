@@ -1,0 +1,37 @@
+{"id": "back-to-school", "name": "Back to School", "blurb": "Everything you swore you would never need again", "added": "2026-12-25T18:26", "categories": [
+{"name": "Math Class", "clues": [
+  {"clue": "It starts 3.14, never ends, and is the key to every circle.", "answer": "Pi"},
+  {"clue": "Each cell in a honeycomb is this six-sided shape.", "answer": "Hexagon"},
+  {"clue": "This is the only even prime number.", "answer": "2"},
+  {"clue": "This ancient Greek gets the credit for a² + b² = c².", "answer": "Pythagoras"},
+  {"clue": "This is the name for the longest side of a right triangle.", "answer": "Hypotenuse"}
+]},
+{"name": "History Class", "clues": [
+  {"clue": "This very tall president gave the Gettysburg Address.", "answer": "Abraham Lincoln"},
+  {"clue": "He made a midnight ride in 1775 to warn that British troops were coming.", "answer": "Paul Revere"},
+  {"clue": "The last queen of ancient Egypt, she had romances with both Julius Caesar and Mark Antony.", "answer": "Cleopatra"},
+  {"clue": "This is the name for the decades-long standoff between the United States and the Soviet Union.", "answer": "The Cold War"},
+  {"clue": "One slab with the same message in three scripts, this finally let scholars read Egyptian hieroglyphs.", "answer": "The Rosetta Stone"}
+]},
+{"name": "Map Skills", "clues": [
+  {"clue": "This is the biggest US state by a long way.", "answer": "Alaska"},
+  {"clue": "Mostly covered in ice, this is the largest island in the world.", "answer": "Greenland"},
+  {"clue": "Ships take this shortcut between the Atlantic and the Pacific to avoid going around South America.", "answer": "The Panama Canal"},
+  {"clue": "This Turkish city sits on two continents at once.", "answer": "Istanbul"},
+  {"clue": "This small country is completely surrounded by South Africa.", "answer": "Lesotho"}
+]},
+{"name": "English Class", "clues": [
+  {"clue": "Two teenagers from feuding families fall in love in this Shakespeare play, and it goes badly.", "answer": "Romeo and Juliet"},
+  {"clue": "This short Japanese poem is usually taught as five, seven and five syllables.", "answer": "Haiku"},
+  {"clue": "“Brave as a lion” is one of these, a comparison that uses “like” or “as.”", "answer": "A simile"},
+  {"clue": "Mary Shelley was still a teenager when she began this novel about a scientist and his creature.", "answer": "Frankenstein"},
+  {"clue": "Buzz, sizzle and boom are examples of this, a word that sounds like what it means.", "answer": "Onomatopoeia"}
+]},
+{"name": "Science Lab", "clues": [
+  {"clue": "Two parts hydrogen and one part oxygen make this.", "answer": "Water"},
+  {"clue": "The story goes that a falling apple got him thinking about gravity.", "answer": "Isaac Newton"},
+  {"clue": "Shaped like a twisted ladder, this carries your genes.", "answer": "DNA"},
+  {"clue": "Plants use this process to turn sunlight into food.", "answer": "Photosynthesis"},
+  {"clue": "In 1996 this sheep became the first mammal cloned from an adult cell.", "answer": "Dolly"}
+]}
+]}

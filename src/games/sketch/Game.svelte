@@ -46,7 +46,7 @@
         <Button size="lg" onclick={() => go('/sketch/host')} label={openRoom ? `Return to room ${openRoom.code}` : undefined} tip={openRoom ? 'Goes back to the room open on this screen' : 'Opens a room here and shows its code for phones to join'}>{openRoom ? 'Return' : 'Host'}</Button>
         <Button size="lg" variant="secondary" onclick={() => go('/sketch/join')} tip="Type in a room code to play on this device">Join</Button>
         {#if !openRoom}<Button size="lg" variant="secondary" onclick={() => go('/sketch/settings')} tip="Pick, make or import word packs, and set the room's rules">Packs</Button>{/if}
-        <p class="muted">3–10 players. Use one phone per player plus a shared screen to host. Two modes: Telephone and Draw & guess.</p>
+        <p class="muted">3–10 players. Everyone plays on their own phone. Two modes: Telephone and Draw & guess.</p>
         <ConnectionLink />
       </div>
     </Screen>

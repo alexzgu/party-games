@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Moments from '../../components/room/Moments.svelte';
   import { untrack } from 'svelte';
   import { gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
@@ -55,6 +56,7 @@
   const skipLabel = $derived(v?.phase === 'passing' ? 'Force pass' : v?.phase === 'grab' ? 'End grab' : 'Next round');
 </script>
 
+{#if !fixed}<Moments mine={v && pid && !v.spectator ? { seat: `${phone.me?.code}/${pid}`, step: v.round, score: v.players.find((p) => p.pid === pid)?.score } : null} />{/if}
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}

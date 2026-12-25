@@ -8,18 +8,13 @@ import { readToHost } from './protocol';
 import { phoneView } from './view';
 
 const scenarios = (['builtin', 'draw'] as const).flatMap((mode) =>
-  [undefined, 'a'].flatMap((localPid) =>
-    Array.from({ length: localPid ? 12 : 36 }, (_, i) => ({ mode, seed: i + 1, localPid }))));
+  Array.from({ length: 48 }, (_, i) => ({ mode, seed: i + 1 })));
 
-it.each(scenarios)('finishes $mode seed $seed (TV seat: $localPid) without leaks or score regressions', ({ mode, seed, localPid }) => {
+it.each(scenarios)('finishes $mode seed $seed without leaks or score regressions', ({ mode, seed }) => {
   const rand = seeded(seed);
   let now = 0;
   let game = L.start(room(mode, 2 + Math.floor(rand() * 9), `sim-${seed}`),
-    mode === 'builtin' ? builtinItems(['landmarks', 'nature']) : seed % 2 ? [] : Array.from({ length: 10 }, (_, i) => photo(i)), now, localPid);
-  if (localPid) {
-    expect(game.roster).toContain(localPid);
-    expect(game.drawPrompts).not.toHaveProperty(localPid);
-  }
+    mode === 'builtin' ? builtinItems(['landmarks', 'nature']) : seed % 2 ? [] : Array.from({ length: 10 }, (_, i) => photo(i)), now);
   const online = new Set(game.roster);
   const memory = Object.fromEntries(game.roster.map((pid) => [pid, {}]));
   let scores = new Map<string, number>();
@@ -75,10 +70,10 @@ it.each(scenarios)('finishes $mode seed $seed (TV seat: $localPid) without leaks
         expect(action).not.toBeNull();
         now += plan.wait;
         if (action?.t === 'draw') game = L.submitDraw(game, pid, action.drawing, now);
-        if (action?.t === 'guess') game = L.guess(game, pid, action.text, now, online, action.round, pid === localPid).game;
+        if (action?.t === 'guess') game = L.guess(game, pid, action.text, now, online, action.round).game;
       } else if (view.phase === 'reveal' && item && rand() < 0.16) {
         // Model a human who recognized the picture, independent of the phone-only bot.
-        game = L.guess(game, pid, item.also?.[0] ?? item.answer, now, online, game.round, pid === localPid).game;
+        game = L.guess(game, pid, item.also?.[0] ?? item.answer, now, online, game.round).game;
       }
     }
   }

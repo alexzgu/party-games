@@ -9,10 +9,11 @@ import { BROKER_TROUBLE, LINK_TIMEOUT, PING_MS, backoff, classify, makePeer } fr
 import { currentBroker } from './broker';
 import { hostPeerId, newCode, newPid } from './code';
 import { Assembler, toWire } from './parts';
-import { ASK_HOST, Desk, REMOVED, SeatBook, ends, type Hello, type Recovery, type Seat } from './seats';
+import { inLine, savedRoom, settled } from './handover';
+import { ASK_HOST, Desk, KeyRing, REMOVED, SeatBook, ends, type Hello, type Recovery, type Seat } from './seats';
 import { own, release } from './owner';
 import { deviceKind, isDeviceKind, type DeviceKind } from '../device';
-import { isSpectatorJoin } from './roles';
+import { isSpectatorJoin, running } from './roles';
 import { showDevices } from './devices.svelte';
 import { isFace } from '../faces';
 import { ownFace, showRoomFaces, type RoomFaces } from '../faces.svelte';
@@ -20,6 +21,10 @@ import { ownFace, showRoomFaces, type RoomFaces } from '../faces.svelte';
 export type HostStatus = 'connecting' | 'open' | 'trouble';
 
 const HELLO_TIMEOUT = 10000;
+/** How often the next in line gets the room as it is now. */
+const SPARE_MS = 1000;
+/** How long whoever holds this room's code gets to say which room it runs. */
+const WHO_MS = 6000;
 /** A gap between ping ticks longer than this means the host screen slept (timers were frozen). */
 export const SLEEP_GAP = PING_MS * 2.5;
 
@@ -58,6 +63,8 @@ export interface HostHooks {
   vacant(): boolean;
   /** The room has a new code (and is a new room: `room` has changed). */
   move(code: string): void;
+  /** The drawings a new host would need, by id (a drawing game). */
+  art?(): Readonly<Record<string, unknown>>;
 }
 
 export class HostLink {
@@ -68,6 +75,22 @@ export class HostLink {
   recovery = $state.raw<Recovery | null>(null);
   /** Another tab on this device has this game's room: this one hosts nothing. */
   elsewhere = $state(false);
+  /** Who the room goes to if this device leaves it, '' for nobody. */
+  heir = $state('');
+  /** The room is on another device now (passed on, or taken over while this one was away). */
+  passed = $state(false);
+
+  private sparer: ReturnType<typeof setInterval> | null = null;
+  /** What each phone in line already has of the room. */
+  private spared = new WeakMap<DataConnection, { was: string; art: Map<string, unknown> }>();
+  private ring: KeyRing;
+  /** The player on this device, if any. */
+  private self: { pid: string; name: string } | null = null;
+  private asking = false;
+  /** The room is being passed on: this device no longer speaks for it. */
+  private leaving = false;
+  /** Sent with each welcome in a room this device took over, else ''. */
+  private by = '';
 
   private code = '';
   private peer: Peer | null = null;
@@ -97,8 +120,9 @@ export class HostLink {
   private book: SeatBook;
   private desk: Desk<DataConnection>;
 
-  constructor(private game: string, private hooks: HostHooks) {
+  constructor(readonly game: string, private hooks: HostHooks) {
     this.book = new SeatBook(game);
+    this.ring = new KeyRing(game);
     this.desk = new Desk(this.book, {
       resolve: (pid, name) => this.resolve(pid, name),
       known: (pid) => this.hooks.known(pid),
@@ -112,6 +136,9 @@ export class HostLink {
 
   /** The room's id, saved with its game. */
   get room(): string { return this.book.room; }
+  /** The room's code, and the player this device seats. */
+  get at(): string { return this.code; }
+  get mine(): { pid: string; name: string } | null { return this.self; }
 
   /** Whether this tab may open the game's saved room (owner.ts); asked before `open`. */
   async own(): Promise<boolean> {
@@ -128,6 +155,10 @@ export class HostLink {
    */
   open(code: string, saved: string): void {
     this.code = code;
+    this.passed = false;
+    this.leaving = false;
+    this.by = saved && settled.room === saved ? settled.by : '';
+    this.sparer ??= setInterval(() => this.spare(), SPARE_MS);
     this.faces.clear();
     showRoomFaces([]);
     this.book.open(saved, this.sure);
@@ -159,6 +190,7 @@ export class HostLink {
     // A seat run here only ever takes its own id, never someone else's (an offline player's by name).
     if (res.pid !== pid) return { error: BOT_SEAT };
     this.locals.set(res.pid, seat);
+    if (!pid.startsWith(BOT_PID)) { this.self = { pid, name }; running.add(pid); }
     this.refresh();
     this.face(res.pid, name, pid.startsWith(BOT_PID) ? '' : ownFace());
     this.deliver(res.pid, { t: 'welcome', pid: res.pid });
@@ -172,8 +204,7 @@ export class HostLink {
     const m = wire(msg) as { t?: unknown } | null;
     if (!m || typeof m !== 'object' || m.t === 'hello' || m.t === 'pong') return;
     if (m.t !== 'leave') return this.hooks.message(pid, m);
-    this.locals.delete(pid);
-    this.refresh();
+    this.unseat(pid);
     this.hooks.left(pid);
   }
 
@@ -195,8 +226,7 @@ export class HostLink {
   remove(pid: string, why: string): void {
     if (this.locals.has(pid)) {
       this.deliver(pid, { t: 'reject', why });
-      this.locals.delete(pid);
-      this.refresh();
+      this.unseat(pid);
       return;
     }
     this.book.kick(pid);
@@ -214,9 +244,16 @@ export class HostLink {
 
   /** Tells every phone the game ended and closes the room. */
   close(): void {
-    for (const conn of this.links.values()) this.write(conn, { t: 'ended' });
+    // Passed on, the game goes on elsewhere: phones that still hold on to this one let go and find it.
+    for (const conn of this.links.values()) if (this.passed) conn.close(); else this.write(conn, { t: 'ended' });
     for (const pid of this.locals.keys()) this.deliver(pid, { t: 'ended' });
     this.locals.clear();
+    if (this.self) running.delete(this.self.pid);
+    this.self = null;
+    this.heir = '';
+    this.leaving = false;
+    if (this.sparer) clearInterval(this.sparer);
+    this.sparer = null;
     this.faces.clear();
     showRoomFaces(null);
     const peer = this.peer;
@@ -232,6 +269,73 @@ export class HostLink {
     this.wakeGraceUntil = 0;
     this.status = 'connecting';
     this.trouble = '';
+  }
+
+  /** Passes the room on now to whoever is next in line; this device then joins it as a player. */
+  passOn(): void {
+    const conn = this.links.get(this.heir);
+    if (!conn || this.leaving) return;
+    this.spare();
+    this.leaving = true;
+    this.write(conn, { t: 'yours' });
+    // Once the word is out, the code is let go for the new host to take.
+    setTimeout(() => { if (!this.leaving) return; this.stopPeer(); this.passed = true; }, 700);
+  }
+
+  /** Keeps the next in line stocked with the room as it is now (handover.ts); each gets only what changed. */
+  private spare(): void {
+    if (this.passed || this.moving) return;
+    let now = savedRoom(this.game);
+    const line = now && now.game.room === this.room ? inLine(now.game, (pid) => this.links.has(pid) && !this.removed(pid)) : [];
+    if (this.heir !== (line[0] ?? '')) this.heir = line[0] ?? '';
+    if (!line.length) return;
+    // The player on this device gets a key too, to prove its seat with to whoever runs the room later.
+    if (this.self && !this.book.key(this.self.pid)) {
+      this.book.bind(this.self.pid, this.ring.make(this.room));
+      now = savedRoom(this.game);
+    }
+    const was = JSON.stringify(now);
+    line.forEach((pid, rank) => {
+      const conn = this.links.get(pid)!;
+      const had = this.spared.get(conn) ?? { was: '', art: new Map<string, unknown>() };
+      this.spared.set(conn, had);
+      for (const [id, d] of Object.entries(this.hooks.art?.() ?? {})) {
+        if (had.art.get(id) === d) continue;
+        had.art.set(id, d);
+        this.write(conn, { t: 'spareArt', id, d });
+      }
+      if (had.was === rank + was) return;
+      had.was = rank + was;
+      this.write(conn, { t: 'spare', rank, ...now });
+    });
+  }
+
+  private unseat(pid: string): void {
+    this.locals.delete(pid);
+    running.delete(pid);
+    if (this.self?.pid === pid) this.self = null;
+    this.refresh();
+  }
+
+  /** The code is taken: by this same room on another device (then this one is no longer its host), or by a leftover that will go. */
+  private contest(): void {
+    if (this.asking) return;
+    this.asking = true;
+    const peer = makePeer(null, currentBroker());
+    const done = (here: boolean) => {
+      if (!this.asking) return;
+      this.asking = false;
+      clearTimeout(timer);
+      setTimeout(() => peer.destroy(), 0);
+      if (here && this.peer) { this.stopPeer(); this.passed = true; }
+    };
+    const timer = setTimeout(() => done(false), WHO_MS);
+    peer.on('error', () => done(false));
+    peer.on('open', () => {
+      const conn = peer.connect(hostPeerId(this.game, this.code), { reliable: true, serialization: 'json' });
+      conn.on('open', () => { void conn.send({ t: 'who' }); });
+      conn.on('data', (m) => { if ((m as { t?: unknown }).t === 'room') done((m as { room?: unknown }).room === this.room); });
+    });
   }
 
   private stopPeer(): void {
@@ -311,7 +415,7 @@ export class HostLink {
             if (!peer.destroyed) peer.destroy();
             this.recover(peer);
           }, 0);
-        }
+        } else this.contest();
       }
       this.recover(peer);
     });
@@ -414,6 +518,7 @@ export class HostLink {
     if (!msg || typeof msg !== 'object') return;
     this.heard.set(conn, Date.now());
     if (msg.t === 'pong') return;
+    if (msg.t === 'who') return void (this.leaving || this.write(conn, { t: 'room', room: this.room }));
     const pid = this.pidOf.get(conn);
     if (msg.t === 'hello' || msg.t === 'proof' || msg.t === 'key') {
       if (pid || this.moving) return; // seated already; or moving to a new code, where the phone asks again
@@ -483,7 +588,7 @@ export class HostLink {
     this.links.set(seat.pid, conn);
     this.pidOf.set(conn, seat.pid);
     this.refresh();
-    this.write(conn, { t: 'welcome', pid: seat.pid });
+    this.write(conn, { t: 'welcome', pid: seat.pid, ...(this.by ? { by: this.by } : {}) });
     const [name, face] = this.asked.get(conn) ?? ['', ''];
     const had = this.faces.size;
     const before = this.faces.get(seat.pid);

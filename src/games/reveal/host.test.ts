@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostLink } from '../../lib/room/host-link.svelte';
 import { newKey, proofOf } from '../../lib/room/seats';
 import { save } from '../../lib/storage';
-import { ink, room } from './fixtures.test-helper';
+import { ink, photo, room } from './fixtures.test-helper';
 import * as L from './logic';
 import type { PhoneView } from './view';
 import { loadRoom } from './store';
@@ -112,134 +112,143 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('Picture Reveal host local seat', () => {
-  it('defaults to TV-only, opts in through a real seat, and cannot take a phone name', async () => {
+describe('whoever opens a Picture Reveal room', () => {
+  const seated = async () => {
     const host = await freshHost();
     await host.open();
-    expect(host.localPid).toBeNull();
-    expect(host.game!.players).toEqual([]);
-    const phone = connectPhone(host.link, 'remote', 'Sam');
-    expect(host.joinLocal(' SAM ')).toBeTruthy();
-    phone.conn.close();
-    expect(host.joinLocal('Sam')).toBeTruthy();
-    expect(host.localPid).toBeNull();
-    expect(host.joinLocal('TV Player')).toBeNull();
-    const pid = host.localPid!;
-    expect(host.online.has(pid)).toBe(true);
     await flushMicrotasks();
-    expect(host.localView?.phase).toBe('lobby');
-    expect(loadRoom().localPid).toBe(pid);
-    expect(host.link.pids()).toContain(pid);
-    host.leaveLocal();
-    expect(loadRoom().localPid).toBeNull();
-    expect(host.game!.players.map((p) => p.pid)).toEqual(['remote']);
-    host.close();
+    const { phone: mine, picture } = await import('./player.svelte');
+    return { host, mine, picture };
+  };
+
+  it('plays in it, comes back to the same seat after a reload, and may watch instead', async () => {
+    const { host, mine } = await seated();
+    const pid = host.seat.pid;
+    expect(host.game!.players.map((p) => p.pid)).toEqual([pid]);
+    expect(host.online.has(pid)).toBe(true);
+    expect(mine.view).toMatchObject({ phase: 'lobby', hostPid: pid });
+    const again = await seated();
+    expect(again.host.seat.pid).toBe(pid);
+    again.host.seat.leave();
+    expect(again.host.game!.players).toEqual([]);
+    expect((await seated()).host.seat.pid).toBe('');
   });
 
-  it('counts the local seat toward capacity and refuses opt-in in a full room', async () => {
-    const host = await freshHost();
+  it('is refused a seat in a full room, and takes one as soon as there is room', async () => {
     save('reveal:host', { ...room('draw', L.MAX_PLAYERS - 1), code: 'BRTS' });
-    await host.open();
-    expect(host.joinLocal('TV Player')).toBeNull();
+    const { host } = await seated();
+    expect(host.seat.join('Ann')).toBeNull();
     expect(host.game!.players).toHaveLength(L.MAX_PLAYERS);
     expect(connectPhone(host.link, 'extra', 'Extra').got).toEqual(expect.arrayContaining([
       expect.objectContaining({ t: 'reject', why: 'This room is full.' }),
     ]));
-    host.leaveLocal();
+    host.seat.leave();
     connectPhone(host.link, 'extra', 'Extra');
-    expect(host.joinLocal('TV Player')).toBe('This room is full.');
+    expect(host.seat.join('Ann')).toBe('This room is full.');
     host.close();
   });
 
-  it('restores only active saved seats, after ownership and before ticking', async () => {
-    const g = L.start(room('draw', 2), [], Date.now(), 'a');
-    save('reveal:host', { ...g, code: 'BRTS', localPid: 'a' });
-    const host = await freshHost();
-    await host.open();
-    await flushMicrotasks();
-    expect(host.localView).toMatchObject({ phase: 'draw' });
-    expect(host.localView).not.toHaveProperty('drawPrompt');
-    expect(host.online.has('a')).toBe(true);
-    vi.resetModules();
-    const denied = (await import('./host.svelte')).host;
-    await denied.open();
-    expect(denied.game).toBeNull();
-    expect(denied.localPid).toBeNull();
-    host.close();
-    for (const saved of [g, { ...L.leave(g, 'a', Date.now()), localPid: 'a' },
-      { ...L.kick(g, 'a', Date.now()), localPid: 'a' }]) {
-      save('reveal:host', { ...saved, code: 'BRTS' });
-      const next = await freshHost();
-      await next.open();
-      expect(next.localPid).toBeNull();
-      expect(loadRoom().localPid).toBeNull();
-      next.close();
-    }
-  });
-
-  it('keeps a creator-only lobby vacant, then clears local state on kick or close', async () => {
-    const host = await freshHost();
-    await host.open();
-    host.joinLocal('TV Player');
-    const pid = host.localPid!;
+  it('keeps a lobby of its own vacant, so a taken code moves it, and is out when removed or closed', async () => {
+    const { host, mine } = await seated();
     const oldCode = host.game!.code;
     (host.link as unknown as { peer: { on_: Handlers } }).peer.on_.error({ type: 'unavailable-id' });
     expect(host.game!.code).not.toBe(oldCode);
-    host.kick(pid);
-    expect(host.localPid).toBeNull();
-    expect(host.localView).toBeNull();
-    expect(loadRoom().localPid).toBeNull();
-    expect(host.link.pids()).not.toContain(pid);
-    host.joinLocal('TV Player');
+    expect(mine.me?.code).toBe(host.game!.code);
+    host.kick(host.seat.pid);
+    await flushMicrotasks();
+    expect(host.seat.pid).toBe('');
+    host.seat.join('Bea');
     host.close();
-    expect(host.localPid).toBeNull();
-    expect(host.localView).toBeNull();
+    await flushMicrotasks();
+    expect(mine.view).toBeNull();
     expect(loadRoom().game).toBeNull();
   });
 
-  it('handles local guesses, remote leader controls, an active rematch, and stepping out mid-game', async () => {
-    const host = await freshHost();
-    await host.open();
+  it('draws, guesses and scores like everyone else, and the lead passes on when they stop playing', async () => {
+    const { host, mine } = await seated();
     host.settings(L.defaultSettings('draw'));
-    host.joinLocal('TV Player');
-    const pid = host.localPid!;
+    const pid = host.seat.pid;
     const phone = connectPhone(host.link, 'drawer', 'Drawer');
-    expect(phone.view()?.hostPid).toBe('drawer');
+    expect(phone.view()?.hostPid).toBe(pid);
     phone.say({ t: 'host', cmd: 'start' });
-    expect(host.game!.drawPrompts).not.toHaveProperty(pid);
-    host.link.act(pid, { t: 'draw', drawing: ink });
-    expect(host.game!.drawings).toEqual({});
-    const prompt = host.game!.drawPrompts.drawer;
-    phone.say({ t: 'draw', drawing: ink });
-    expect(host.game!.phase).toBe('reveal');
-    phone.say({ t: 'host', cmd: 'pause' });
-    await flushMicrotasks();
-    expect(host.localView?.paused).toBe(true);
-    host.guessLocal(prompt, 1);
-    expect(host.game!.solved).toEqual({});
-    phone.say({ t: 'host', cmd: 'pause' });
-    phone.say({ t: 'host', cmd: 'skip' });
-    expect(host.game!.stage).toBe(1);
-    host.guessLocal('MaskedWrongGuessCanary', 1);
-    await flushMicrotasks();
-    expect(host.localView).toMatchObject({ you: { lastNote: 'miss' }, feed: [] });
-    expect(JSON.stringify(phone.view())).not.toContain('MaskedWrongGuessCanary');
-    host.guessLocal(prompt, 1);
-    expect(host.game!.solved[pid].points).toBe(450);
-    vi.advanceTimersByTime(L.ROUND_END_MS);
-    expect(host.game!.phase).toBe('over');
-    phone.say({ t: 'host', cmd: 'rematch' });
-    expect(host.game!.phase).toBe('lobby');
-    expect(host.localPid).toBe(pid);
-    expect(loadRoom().localPid).toBe(pid);
+    expect(host.game!.phase).toBe('lobby'); // only whoever leads the room starts it
     await host.start();
-    host.leaveLocal();
-    expect(host.game!.phase).toBe('draw');
-    expect(host.game!.left).toContain(pid);
-    expect(host.localView).toBeNull();
-    expect(loadRoom().localPid).toBeNull();
+    await flushMicrotasks();
+    expect(mine.view).toMatchObject({ phase: 'draw', drawPrompt: host.game!.drawPrompts[pid] });
+    mine.send({ t: 'draw', drawing: ink });
     phone.say({ t: 'draw', drawing: ink });
     expect(host.game!.phase).toBe('reveal');
+    while (L.pictureAt(host.game!)!.authorPid === pid) host.skip(), vi.advanceTimersByTime(1000);
+    mine.send({ t: 'guess', text: 'Some wrong thing' });
+    await flushMicrotasks();
+    expect(mine.view).toMatchObject({ you: { lastNote: 'miss' } });
+    expect(phone.view()).toMatchObject({ feed: [{ pid, text: 'Some wrong thing' }] });
+    mine.send({ t: 'guess', text: L.pictureAt(host.game!)!.answer });
+    expect(host.game!.solved[pid].points).toBeGreaterThan(0);
+    host.seat.leave();
+    expect(host.game!.left).toContain(pid);
+    expect(phone.view()?.hostPid).toBe('drawer');
     host.close();
   });
+});
+
+describe('the picture on every phone', () => {
+  const pics = (p: ReturnType<typeof connectPhone>) => p.got.filter((m) => m.t === 'pic');
+  async function playing(share?: true) {
+    const { host } = await (async () => { const h = await freshHost(); await h.open(); return { host: h }; })();
+    const { Painter } = await import('./picture');
+    vi.spyOn(Painter.prototype, 'paint').mockImplementation(async (g) => ({ round: g.round, stage: g.phase === 'reveal' ? g.stage : 4, src: 'data:image/jpeg;base64,AAAA' }));
+    const { picture } = await import('./player.svelte');
+    const phone = connectPhone(host.link, 'p1', 'Sam');
+    const watcher = connectPhone(host.link, 'w1', '\u{1F440}');
+    if (share !== undefined || photosOnly) {
+      const { albums } = await import('../../lib/pictures/albums.svelte');
+      vi.spyOn(albums, 'load').mockResolvedValue([]);
+      Object.defineProperty(albums, 'loaded', { value: true, configurable: true });
+      vi.spyOn(albums, 'toItems').mockReturnValue([photo(0), photo(1), photo(2), photo(3)]);
+      host.settings({ ...L.defaultSettings('photos'), albumId: 'x', rounds: 4, ...(share ? { share } : {}) });
+    }
+    await host.start();
+    await flushMicrotasks();
+    return { host, phone, watcher, picture };
+  }
+  let photosOnly = false;
+  beforeEach(() => { photosOnly = false; });
+
+  it('goes out at each stage, to players, watchers and whoever joins late', async () => {
+    const { host, phone, watcher, picture } = await playing();
+    expect(pics(phone)).toEqual([{ t: 'pic', round: 1, stage: 0, src: 'data:image/jpeg;base64,AAAA' }]);
+    expect(pics(watcher)).toHaveLength(1);
+    expect(picture.now).toMatchObject({ round: 1, stage: 0 });
+    host.skip();
+    await flushMicrotasks();
+    expect(pics(phone).at(-1)).toMatchObject({ stage: 1 });
+    const late = connectPhone(host.link, 'w2', '\u{1F440}');
+    expect(pics(late)).toMatchObject([{ round: 1, stage: 1 }]);
+    host.close();
+  });
+
+  it('keeps the host’s own photos on this device unless they are shared', async () => {
+    photosOnly = true;
+    const kept = await playing();
+    expect(kept.host.game!.phase).toBe('reveal');
+    expect(pics(kept.phone)).toEqual([]);
+    expect(pics(kept.watcher)).toEqual([]);
+    expect(kept.phone.view()).toMatchObject({ onHost: true });
+    expect(kept.picture.now).toMatchObject({ round: 1 }); // the host's own player screen
+    kept.host.close();
+    const shared = await playing(true);
+    expect(pics(shared.phone)).toHaveLength(1);
+    expect(shared.phone.view()).not.toHaveProperty('onHost');
+    shared.host.close();
+  });
+});
+
+it('a phone reads only a real picture off the link', async () => {
+  const { readShown } = await import('./picture');
+  const good = { t: 'pic', round: 1, stage: 0, src: 'data:image/jpeg;base64,AAAA' };
+  expect(readShown(good)).toEqual({ round: 1, stage: 0, src: good.src });
+  for (const bad of [{ ...good, src: 'https://example.com/x.jpg' }, { ...good, src: 'data:image/svg+xml;base64,AAAA' }, { ...good, round: '1' }, { ...good, t: 'view' }, { ...good, src: good.src + 'A'.repeat(400_000) }]) {
+    expect(readShown(bad)).toBeNull();
+  }
 });

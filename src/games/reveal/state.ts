@@ -21,6 +21,8 @@ export interface Settings {
   source: 'builtin' | 'draw' | 'photos';
   decks: string[];
   albumId?: string;
+  /** The host's own photos may go to the phones in the room; without it they show on this device alone. */
+  share?: true;
 }
 
 export function defaultSettings(source: Settings['source'] = 'builtin'): Settings {

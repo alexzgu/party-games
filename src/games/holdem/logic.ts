@@ -4,7 +4,7 @@ import { shuffledDeck, type Card } from '../../lib/cards/deck';
 import * as S from '../../lib/room/seating';
 import { evaluateBest } from './eval';
 import {
-  active, canStart, enter, isActive, LOG_SIZE, MAX_PLAYERS, MIN_PLAYERS, NAME_MAX, newGame, note,
+  active, blindAt, canStart, enter, isActive, LOG_SIZE, MAX_PLAYERS, MIN_PLAYERS, NAME_MAX, newGame, note,
   potTotal, SHOWDOWN_MS, stack, standings,
   type Game, type NewEvent, type Settings, type ShowdownRow, type Street,
 } from './state';
@@ -108,13 +108,13 @@ export function dealHand(g: Game, now: number, rand: () => number = Math.random)
   const bbIdx = (sbIdx + 1) % funded.length;
   const sbPid = funded[sbIdx];
   const bbPid = funded[bbIdx];
-  const sbAmt = g.settings.blind;
-  const bbAmt = g.settings.blind * 2;
+  const handNum = g.handNum + 1;
+  const sbAmt = blindAt(g.settings, handNum);
+  const bbAmt = sbAmt * 2;
   post(sbPid, sbAmt);
   post(bbPid, bbAmt);
 
   const currentBet = Math.max(bets[sbPid] ?? 0, bets[bbPid] ?? 0);
-  const handNum = g.handNum + 1;
   const events: NewEvent[] = [
     { k: 'hand', hand: handNum },
     { k: 'blinds', sb: sbPid, bb: bbPid, amount: bbAmt },
@@ -259,7 +259,7 @@ function advance(g: Game, fromPid: string, now: number): Game {
     bets: {},
     acted: [],
     currentBet: 0,
-    minRaise: g.settings.blind * 2,
+    minRaise: blindAt(g.settings, g.handNum) * 2,
     turn: null,
   };
   next = note(next, [{ k: 'street', street: nextStreet }]);

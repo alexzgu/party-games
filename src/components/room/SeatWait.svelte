@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '../Button.svelte';
+  import { makeWay, openPassed } from '../../lib/room/passing.svelte';
   import type { Sign } from '../../lib/room/seats';
   import { ELSEWHERE } from '../../lib/room/phone-link.svelte';
 
@@ -7,7 +8,11 @@
   // picture the host picked for this request, large, with its word; the host's question shows the
   // same one, so the host can see that the phone in front of them is the one asking. Once another
   // tab has taken this seat, the screen says so, with the way back.
-  let { link }: { link: { sign: Sign | null; elsewhere: boolean; leave(): void; here(): void } } = $props();
+  // And when the host's device is gone and this phone is next in line, the room moves here.
+  let { link }: { link: { game: string; sign: Sign | null; elsewhere: boolean; takeOver: boolean; leave(): void; here(): void; inherit(): Promise<boolean> } } = $props();
+  $effect(() => {
+    if (link.takeOver) void makeWay(link.game).then(() => link.inherit()).then((ok) => { if (ok) openPassed(link.game); });
+  });
 </script>
 
 {#if link.sign}

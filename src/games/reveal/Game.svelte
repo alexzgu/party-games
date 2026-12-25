@@ -69,10 +69,10 @@
           />
         {/if}
 
-        <Button size="lg" onclick={() => { unlockAudio(); go('/reveal/play'); }} tip="Hold up one screen and reveal pictures step by step while everyone shouts guesses">
+        <Button size="lg" onclick={() => { unlockAudio(); go('/reveal/play'); }} tip="Hold up one phone and reveal pictures step by step while everyone shouts guesses">
           One phone
         </Button>
-        <p class="muted">Play right away on one screen — tap Sharpen as the room shouts guesses.</p>
+        <p class="muted">Play right away on one phone — tap Sharpen as the room shouts guesses.</p>
 
         <Button size="lg" variant="secondary" onclick={hostHere} tip={openRoom ? 'Goes back to the room open on this device' : 'Opens a room here and shows its code for phones to join'}>
           {openRoom ? `Room ${openRoom.code}` : 'Host'}
@@ -80,9 +80,9 @@
         <Button size="lg" variant="secondary" onclick={() => go('/reveal/join')} tip="Type in a room code to play on this device">
           Join
         </Button>
-        <p class="muted">Or show the picture on a shared screen. Join by phone or guess on the host screen (2–10 players).</p>
+        <p class="muted">Or everyone sees the picture and guesses on their own phone (2–10 players).</p>
 
-        <Button variant="ghost" onclick={() => go('/reveal/albums')} tip="Add your own photos on this device (never uploaded or sent to other phones)">
+        <Button variant="ghost" onclick={() => go('/reveal/albums')} tip="Add your own photos on this device (never uploaded)">
           🖼️ Photo Albums
         </Button>
 

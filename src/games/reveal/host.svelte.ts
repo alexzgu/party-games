@@ -5,12 +5,15 @@ import { BUILTIN_DECKS, BUILTIN_PICTURES, builtinItems } from '../../lib/picture
 import type { PictureItem } from '../../lib/pictures/types';
 import { Bots, isBot } from '../../lib/room/bots';
 import { newCode, newPid } from '../../lib/room/code';
+import { settled } from '../../lib/room/handover';
 import { HostLink } from '../../lib/room/host-link.svelte';
+import { HostSeat } from '../../lib/room/hostSeat.svelte';
 import { isSpectatorJoin } from '../../lib/room/roles';
 import { seatIn } from '../../lib/room/seats';
-import { joinName } from '../../lib/username';
 import { brain } from './bot';
 import * as L from './logic';
+import { Painter, onlyHere, stageNow, type Shown } from './picture';
+import { phone } from './player.svelte';
 import { readToHost } from './protocol';
 import * as store from './store';
 import { phoneLeader, phoneView, type PhoneView } from './view';
@@ -49,8 +52,6 @@ function sourceLabel(s: L.Settings): string {
 
 class Session {
   game = $state.raw<L.Game | null>(null);
-  localPid = $state<string | null>(null);
-  localView = $state.raw<PhoneView | null>(null);
   now = $state(Date.now());
   spectators = $state.raw<ReadonlySet<string>>(new Set());
   private timer?: ReturnType<typeof setInterval>;
@@ -59,7 +60,12 @@ class Session {
   private openGen = 0;
   private opening = false;
 
-  readonly link = new HostLink('reveal', {
+  private painter = new Painter();
+  /** What the room sees of the picture now, and which one that is or is about to be. */
+  private shown: Shown | null = null;
+  private showing = '';
+
+  readonly link: HostLink = new HostLink('reveal', {
     hello: (pid, name, online) => {
       const g = this.game;
       if (!g) return { error: 'This room is closed.' };
@@ -83,6 +89,7 @@ class Session {
             } else {
               this.send(pid);
             }
+            this.sendPicture(pid);
           },
         };
       }
@@ -99,6 +106,7 @@ class Session {
           }
           if (joined.game === this.game) this.broadcast();
           else this.commit(joined.game);
+          this.sendPicture(joined.pid);
         },
       };
     },
@@ -119,13 +127,15 @@ class Session {
         return;
       }
       if (!this.game) return;
-      this.clearLocal(pid);
       this.commit(L.leave(this.game, pid, Date.now(), this.online));
       this.tick();
     },
-    vacant: () => this.game?.phase === 'lobby' && L.active(this.game).every((p) => isBot(p.pid) || p.pid === this.localPid),
-    move: (code) => this.commit({ ...this.game!, code }),
+    vacant: () => this.game?.phase === 'lobby' && L.active(this.game).every((p) => isBot(p.pid) || p.pid === this.seat.pid),
+    move: (code) => { this.seat.recode(code); this.commit({ ...this.game!, code }); },
   });
+
+  /** Whoever opened the room plays on this device too, or watches. */
+  readonly seat = new HostSeat('reveal', this.link, phone, L.NAME_MAX, () => this.game);
 
   private bots = new Bots<PhoneView>(
     this.link,
@@ -158,55 +168,29 @@ class Session {
       if (!this.opening && !this.game) this.link.close();
       return;
     }
-    void albums.load();
-    const { game: old, room, localPid: savedLocalPid } = store.loadRoom();
+    const { game: old, room } = store.loadRoom();
+    void albums.load().then(() => { if (gen === this.openGen && settled.room === room) this.missingPhotos(); });
     this.now = Date.now();
     this.game = old ? L.afterReload(old, this.now) : L.newGame(newPid(), newCode(), store.loadSettings());
     this.link.open(this.game.code, room);
-    const local = this.game.players.find((p) => p.pid === savedLocalPid && L.isActive(this.game!, p.pid));
-    if (local && !isBot(local.pid)) this.seatLocal(local.pid, local.name);
-    store.saveGame(this.game, this.link.room, this.localPid);
+    store.saveGame(this.game, this.link.room);
+    this.seat.open(!old);
     this.bots.open();
     this.timer = setInterval(() => this.tick(), 250);
+    this.show();
   }
 
-  joinLocal(name = joinName(L.NAME_MAX)): string | null {
-    if (this.game?.phase !== 'lobby') return 'Join from the lobby before the game starts.';
-    if (this.localPid) return null;
-    if (isSpectatorJoin(name)) return 'Choose a player name to join.';
-    return this.seatLocal(newPid(), name);
-  }
-
-  private seatLocal(pid: string, name: string): string | null {
-    const result = this.link.seat(pid, name, {
-      deliver: (m) => {
-        if (this.localPid === pid && m.t === 'view') this.localView = m.v as PhoneView;
-      },
-    });
-    if ('error' in result) return result.error;
-    this.localPid = result.pid;
-    store.saveGame(this.game, this.link.room, this.localPid);
-    this.broadcast();
-    return null;
-  }
-
-  private clearLocal(pid: string | null): void {
-    if (this.localPid !== pid) return;
-    this.localPid = null;
-    this.localView = null;
-  }
-
-  leaveLocal(): void {
-    if (this.localPid) this.link.act(this.localPid, { t: 'leave' });
-  }
-
-  guessLocal(text: string, round: number): void {
-    if (this.localPid) this.link.act(this.localPid, { t: 'guess', text, round });
+  /** A room taken over from another device: that host's own photos stayed there. */
+  private missingPhotos(): void {
+    const g = this.game;
+    if (!g) return;
+    const here = (item: PictureItem) => item.ref.kind !== 'photo' || albums.toItems(item.ref.albumId).some((x) => x.id === item.id);
+    if (!g.items.slice(g.round - 1).every(here)) this.commit(L.cutShort(g, Date.now()));
   }
 
   /**
-   * STRICT PRIVACY GUARANTEE: sends ONLY phoneView(...) over HostLink —
-   * NEVER hostView, NEVER PictureRef, NEVER photo data URLs.
+   * STRICT PRIVACY GUARANTEE: a view is ONLY phoneView(...): NEVER hostView, NEVER PictureRef.
+   * The picture goes on its own (`sendPicture`), as much of it as the room may see.
    */
   private send(pid: string): void {
     if (!this.game) return;
@@ -217,9 +201,31 @@ class Session {
         spectator: isSpec,
         spectators: this.spectatorCount,
         online: this.online,
-        localPid: this.localPid,
+        here: pid === this.seat.pid,
       }),
     });
+  }
+
+  /** Paints the picture whenever the room should see another one, and sends it round. */
+  private show(): void {
+    const g = this.game;
+    const stage = g && stageNow(g);
+    const key = g && stage !== null ? `${g.id}:${g.round}:${stage}` : '';
+    if (key === this.showing) return;
+    this.showing = key;
+    if (!g || !key) { this.shown = null; return; }
+    void this.painter.paint(g).then((shown) => {
+      if (this.showing !== key) return;
+      this.shown = shown;
+      for (const pid of this.link.pids()) this.sendPicture(pid);
+    });
+  }
+
+  /** The host's own photos go to this device's player alone, unless the host shares them. */
+  private sendPicture(pid: string): void {
+    if (!this.game || !this.shown || isBot(pid) || stageNow(this.game) === null) return;
+    if (this.shown.round !== this.game.round || (onlyHere(this.game) && pid !== this.seat.pid)) return;
+    this.link.send(pid, { t: 'pic', ...this.shown });
   }
 
   private broadcast(): void {
@@ -235,7 +241,7 @@ class Session {
     const g = this.game;
     if (!m || !g) return;
     if (m.t === 'host') {
-      if (phoneLeader(g, this.online, this.localPid) !== pid) return;
+      if (phoneLeader(g, this.online) !== pid) return;
       if (m.cmd === 'start') void this.start();
       else if (m.cmd === 'pause') this.pause();
       else if (m.cmd === 'skip') this.skip();
@@ -253,7 +259,7 @@ class Session {
       this.tick();
       return;
     }
-    const res = L.guess(g, pid, m.text, now, this.online, m.round, pid === this.localPid);
+    const res = L.guess(g, pid, m.text, now, this.online, m.round);
     if (res.game !== g) this.commit(res.game);
     if (res.refused) {
       if (res.game === g) this.send(pid);
@@ -281,9 +287,10 @@ class Session {
     if (next === this.game) return;
     const finished = next.phase === 'over' && this.game?.phase !== 'over';
     this.game = next;
-    store.saveGame(next, this.link.room, this.localPid);
+    store.saveGame(next, this.link.room);
     if (finished) this.history(next, true);
     this.broadcast();
+    this.show();
   }
 
   private tick(): void {
@@ -304,7 +311,7 @@ class Session {
     if (!this.startGate.allow(L.scoredPlayers(g), this.online)) return;
     const items = itemsFor(g.settings);
     const next = L.prepareStart(g, items);
-    const started = L.start(next, items, Date.now(), this.localPid);
+    const started = L.start(next, items, Date.now());
     if (started !== next) this.commit(started);
   }
 
@@ -340,7 +347,6 @@ class Session {
 
   kick(pid: string): void {
     if (!this.game) return;
-    this.clearLocal(pid);
     this.link.remove(pid, 'The host removed you from this room.');
     this.commit(L.kick(this.game, pid, Date.now(), this.online));
     this.tick();
@@ -367,7 +373,7 @@ class Session {
     if (this.game && this.game.phase !== 'over' && this.game.phase !== 'lobby') {
       this.history(this.game, false);
     }
-    this.clearLocal(this.localPid);
+    this.seat.forget();
     this.link.close();
     this.bots.close();
     clearInterval(this.timer);
@@ -376,7 +382,8 @@ class Session {
     this.spectators = new Set();
     this.sentOnline = undefined;
     this.lastSkip = -Infinity;
-    if (owned) store.saveGame(null, '', null);
+    this.show();
+    if (owned) store.saveGame(null, '');
   }
 }
 

@@ -161,6 +161,8 @@ try {
   await picker.waitFor();
   assert.ok((await page.getByLabel('Pack icon', { exact: true }).boundingBox()).width < 80);
   await page.waitForTimeout(450);
+  await button('Add thumbnail').click();
+  await page.waitForTimeout(450); // new buttons ignore the tail of a double tap
   await picker.getByRole('button', { name: 'Use image link' }).click();
   await picker.getByLabel('Image link', { exact: true }).waitFor();
   await picker.getByRole('button', { name: 'Design cover' }).click();
@@ -170,6 +172,10 @@ try {
   await button('Use this cover').click();
   await button('Edit cover').waitFor();
   await page.reload();
+  await button('Change thumbnail').waitFor();
+  await page.waitForTimeout(450);
+  await button('Change thumbnail').click();
+  await page.waitForTimeout(450); // new buttons ignore the tail of a double tap
   await button('Edit cover').waitFor();
   await page.waitForTimeout(450);
   await button('Remove thumbnail').click();
@@ -227,13 +233,13 @@ try {
   assert.equal(await page.evaluate(() => location.hash), '#/trivia');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { location.hash = '/trivia/host?peer=127.0.0.1:9127'; });
-  await button('Display only').waitFor();
+  await button('Just watch').waitFor();
   await page.waitForTimeout(450);
-  await button('Display only').click();
-  await button('Play here').waitFor();
+  await button('Just watch').click();
+  await button('Play').waitFor();
   await page.getByText('Players · 0 / 12').waitFor();
   await page.waitForTimeout(450);
-  await button('Play here').click();
+  await button('Play').click();
   await page.getByText('Players · 1 / 12').waitFor();
   console.log('Narrow editor, room picker, Recent, History and host seat changes passed.');
 
@@ -245,14 +251,14 @@ try {
   await page.waitForTimeout(450);
   await bot.click();
   await bot.click();
-  await button('Start with 2 players').waitFor();
+  await button('Start with 3 players').waitFor(); // the host plays too
   await page.evaluate(() => {
     const room = JSON.parse(localStorage.getItem('hr:salad:host'));
-    room.players.push({ pid: 'absent', name: 'Riley', seat: 2, score: 0, roundPoints: 0, kicked: false });
+    room.players.push({ pid: 'absent', name: 'Riley', seat: 3, score: 0, roundPoints: 0, kicked: false });
     localStorage.setItem('hr:salad:host', JSON.stringify(room));
   });
   await page.reload();
-  const start = button('Start with 3 players');
+  const start = button('Start with 4 players');
   await start.waitFor();
   await page.waitForTimeout(450);
   await start.click();

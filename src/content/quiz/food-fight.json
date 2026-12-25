@@ -1,0 +1,37 @@
+{"id": "food-fight", "name": "Food Fight", "blurb": "Breakfast, sandwiches, dessert and drive-throughs", "added": "2026-12-25T18:26", "categories": [
+{"name": "Breakfast", "clues": [
+  {"clue": "A hinged iron gives these their little squares, which are there to hold syrup.", "answer": "Waffles"},
+  {"clue": "Baked oats, nuts and honey make this crunchy topping for yogurt.", "answer": "Granola"},
+  {"clue": "This brunch order is a poached egg and ham on an English muffin, under hollandaise sauce.", "answer": "Eggs Benedict"},
+  {"clue": "Popular in North Africa and the Middle East, this dish poaches eggs right in a pan of spicy tomato sauce.", "answer": "Shakshuka"},
+  {"clue": "Brits love or hate this dark, salty toast spread made from leftover brewer’s yeast.", "answer": "Marmite"}
+]},
+{"name": "Between Bread", "clues": [
+  {"clue": "One spread is nutty and one is fruity in this lunchbox classic.", "answer": "Peanut butter and jelly"},
+  {"clue": "Butter the outside, melt the middle, dunk it in tomato soup.", "answer": "Grilled cheese"},
+  {"clue": "Corned beef, sauerkraut and Swiss on toasted rye make this deli order.", "answer": "Reuben"},
+  {"clue": "This Vietnamese favorite packs pickled carrot, cilantro and often pork into a crisp baguette.", "answer": "Bánh mì"},
+  {"clue": "New Orleans is home to this big round loaf stacked with Italian meats and chopped olives.", "answer": "Muffuletta"}
+]},
+{"name": "Dessert Cart", "clues": [
+  {"clue": "People twist, lick and dunk this black-and-white cookie.", "answer": "Oreo"},
+  {"clue": "You need graham crackers, chocolate, marshmallows and a campfire for these.", "answer": "S’mores"},
+  {"clue": "You crack a sheet of burnt sugar to reach the custard in this French dessert.", "answer": "Crème brûlée"},
+  {"clue": "Thin sheets of filo, chopped nuts and a lot of syrup go into this sticky pastry.", "answer": "Baklava"},
+  {"clue": "Pour a hot shot of espresso over vanilla ice cream and you have this Italian treat.", "answer": "Affogato"}
+]},
+{"name": "Hot Stuff", "clues": [
+  {"clue": "This green paste sits beside your sushi, waiting to clear your sinuses.", "answer": "Wasabi"},
+  {"clue": "The best-known bottle of this chili sauce has a rooster on the front and a green cap.", "answer": "Sriracha"},
+  {"clue": "Smoke and dry this pepper and it becomes a chipotle.", "answer": "Jalapeño"},
+  {"clue": "A pepper’s heat is measured in units named after this pharmacist.", "answer": "Scoville"},
+  {"clue": "This is the chemical in chili peppers that makes your mouth burn.", "answer": "Capsaicin"}
+]},
+{"name": "Drive-Through", "clues": [
+  {"clue": "You can only crave this chain’s chicken sandwich on a Sunday, because it is closed.", "answer": "Chick-fil-A"},
+  {"clue": "This chain gave the world the Crunchwrap Supreme and Baja Blast.", "answer": "Taco Bell"},
+  {"clue": "Square burgers and a dessert called the Frosty come from this chain with a red-haired girl on its sign.", "answer": "Wendy’s"},
+  {"clue": "At this burger chain born in California, fans order their fries Animal Style.", "answer": "In-N-Out"},
+  {"clue": "In Japan, a bucket from this American chain is a Christmas tradition.", "answer": "KFC"}
+]}
+]}

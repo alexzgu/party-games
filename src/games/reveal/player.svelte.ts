@@ -1,6 +1,7 @@
 import type { Drawing } from '../../lib/ink';
 import { LatestMove } from '../../lib/room/latest';
 import { PhoneLink } from '../../lib/room/phone-link.svelte';
+import { readShown, type Shown } from './picture';
 import type { HostCmd, ToHost } from './protocol';
 import type { PhoneView } from './view';
 
@@ -13,6 +14,10 @@ let latest: Tracked | null = null;
 class Refusals { count = $state(0); }
 export const refusals = new Refusals();
 
+/** The picture as the host last sent it: only what the room may see so far. */
+class Picture { now = $state.raw<Shown | null>(null); }
+export const picture = new Picture();
+
 export const phone = new PhoneLink<ToHost, PhoneView>('reveal', {
   keep: (m, v) => {
     if (!latest || m !== latest.msg || !moves.keep(latest, v)) return false;
@@ -21,6 +26,8 @@ export const phone = new PhoneLink<ToHost, PhoneView>('reveal', {
     return true;
   },
   other: (m) => {
+    const shown = readShown(m);
+    if (shown) { picture.now = shown; return; }
     if (m.t !== 'refused') return;
     moves.drop();
     latest = null;

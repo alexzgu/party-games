@@ -5,7 +5,7 @@ import { albumEnd, suggestions, task, inStep, type StepKind } from './telephone'
 import { canGuess, guessers } from './guess';
 import { shape } from './hint';
 
-import { isBot } from '../../lib/room/bots';
+import { leaderHere } from '../../lib/room/roles';
 import { canStart } from './logic';
 
 export type AlbumItem = { kind: 'text'; text: string; by: string; filled?: boolean } | { kind: 'drawing'; id: string | null; by: string };
@@ -104,7 +104,7 @@ export function phoneView(g: Game, now: number, pid: string, online: ReadonlySet
   const v = view(g, now, spectator ? undefined : pid, online);
   // Phones never prefetch the next unrevealed Telephone album drawing before the leader flips to it.
   if (v.album?.next) v.album = { ...v.album, next: undefined };
-  const hostPid = active(g).find((p) => online.has(p.pid) && !isBot(p.pid) && !g.left?.includes(p.pid))?.pid ?? null;
+  const hostPid = leaderHere(active(g).filter((p) => !g.left?.includes(p.pid)), online);
   const leader = !spectator && hostPid === pid;
   const timed = leader && g.deadline !== null;
   return {

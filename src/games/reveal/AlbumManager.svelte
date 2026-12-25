@@ -241,7 +241,7 @@
 <Screen title="Photo Albums" {onback}>
   <div class="wrap">
     <p class="privacy" role="note">
-      🔒 Photos stay on this phone only — never uploaded or sent to other phones
+      🔒 Your photos stay on this device and are never uploaded. In a room, the host can choose to show them on everyone’s phones while you play.
     </p>
 
     <form class="row" onsubmit={createAlbum}>

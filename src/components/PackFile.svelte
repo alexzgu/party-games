@@ -31,7 +31,7 @@
   import { libraryOn } from '../lib/library';
   import { readView, withoutCommunity } from '../lib/communityView';
 
-  let { game, onmake, onimported }: { game: PackGameId; /** ✨ Make; left out when the page makes no packs. */ onmake?: () => void; onimported?: (ids: string[]) => void } = $props();
+  let { game, onmake, makeHint = '', onimported }: { game: PackGameId; /** ✨ Make; left out when the page makes no packs. */ onmake?: () => void; /** The ways to make one there. */ makeHint?: string; onimported?: (ids: string[]) => void } = $props();
 
   // svelte-ignore state_referenced_locally
   let mine = $state(savedPacks(game).length);
@@ -95,7 +95,7 @@
 
 <div class="packfile" class:open={menuOpen}>
   <div class="row">
-    {#if onmake}<Button variant="secondary" size="sm" onclick={onmake} tip="Make a pack yourself or with Fizzwick">✨ Make</Button>{/if}
+    {#if onmake}<Button variant="secondary" size="sm" onclick={onmake} tip={makeHint || 'Make a pack yourself or with Fizzwick'}>✨ Make</Button>{/if}
     {#if community}<Button variant="secondary" size="sm" label="Community packs" onclick={openCommunity} tip="Browse packs other people shared and add them here">🌍 Community</Button>{/if}
     <span class="more"><MenuButton label="More pack actions" items={more} bind:open={menuOpen} tip={mine > 0 ? 'Import a pack file or export your packs' : 'Import a pack file'}>⋯</MenuButton></span>
   </div>

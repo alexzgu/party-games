@@ -10,7 +10,7 @@ function recordHistory(g: L.Game, finished: boolean) {
   if (!g.roster.length) return;
   const scores = L.standings(g).map((p) => ({ name: p.name, score: L.stack(g, p.pid) }));
   const top = scores.filter((s) => s.score === scores[0]?.score).map((s) => s.name);
-  const details = [`${g.handNum} ${g.handNum === 1 ? 'hand' : 'hands'} played; blinds ${g.settings.blind}/${g.settings.blind * 2}.`];
+  const details = [`${g.handNum} ${g.handNum === 1 ? 'hand' : 'hands'} played; blinds ended at ${L.blindAt(g.settings, g.handNum)}/${L.blindAt(g.settings, g.handNum) * 2}.`];
   record({ game: 'holdem', title: top.join(' & ') + (finished ? ' won' : ' led'), finished, scores, packs: [], details });
 }
 

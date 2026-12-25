@@ -108,29 +108,22 @@ it('masks future-round answers in player names during roundEnd and unmasks only 
   expect(finalView.standings[0].name).toBe(futureAnswer);
 });
 
-it('keeps TV drawing progress host-only and masked guesses out of all feeds', () => {
-  let g = L.start(room('draw', 4), photos, 0, 'a');
+it('tells no phone who is still drawing or what, and says when a picture stays on the host’s device', () => {
+  let g = L.start(room('draw', 4), photos, 0);
   g = L.submitDraw(g, 'b', ink, 1);
   g = L.leave(g, 'c', 2);
-  expect(hostView(g, 2)).toMatchObject({ drawerPids: ['b', 'd'], drawnPids: ['b'] });
+  expect(hostView(g, 2)).toMatchObject({ drawerPids: ['a', 'b', 'd'], drawnPids: ['b'] });
   const online = new Set(['a', 'b', 'd']);
   for (const [pid, spectator] of [['a', false], ['b', false], ['d', false], ['d', true]] as const) {
-    const wire = JSON.stringify(phoneView(g, 2, pid, { spectator, online, localPid: 'a' }));
+    const wire = JSON.stringify(phoneView(g, 2, pid, { spectator, online }));
     assertNoFields(wire);
     expect(wire).not.toMatch(/"(drawerPids|drawnPids)":/);
     for (const [owner, prompt] of Object.entries(g.drawPrompts)) {
-      expect(wire.includes(prompt)).toBe(!spectator && pid === 'd' && owner === 'd');
+      expect(wire.includes(prompt)).toBe(!spectator && pid === owner && owner !== 'b');
     }
   }
-  g = L.submitDraw(g, 'd', ink, 3);
-  g = L.guess(g, 'a', 'MaskedInputCanary', 4, online, 1, true).game;
-  expect(phoneView(g, 4, 'a', { online, localPid: 'a' })).toMatchObject({
-    phase: 'reveal', hostPid: 'b', you: { lastNote: 'miss' }, feed: [],
-  });
-  for (const [pid, spectator] of [['a', false], ['d', false], ['d', true]] as const) {
-    const wire = JSON.stringify(phoneView(g, 4, pid, { spectator }));
-    assertNoFields(wire);
-    expect(wire).not.toContain('MaskedInputCanary');
-    for (const item of g.items) expect(wire).not.toContain(item.answer);
-  }
+  const own = L.start(room(), photos, 0); // the host's own photos
+  expect(phoneView(own, 1, 'b')).toMatchObject({ onHost: true });
+  expect(phoneView(own, 1, 'a', { here: true })).not.toHaveProperty('onHost');
+  expect(phoneView({ ...own, settings: { ...own.settings, share: true } }, 1, 'b')).not.toHaveProperty('onHost');
 });

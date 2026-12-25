@@ -7,6 +7,8 @@
   import Qr from '../../components/room/Qr.svelte';
   import Connection from '../../components/room/Connection.svelte';
   import SeatAsk from '../../components/room/SeatAsk.svelte';
+  import Phone from './Phone.svelte';
+  import { phone } from './player.svelte';
   import HostTools from '../../components/room/HostTools.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
@@ -22,6 +24,7 @@
   import { view } from './view';
   import { active, canStart } from './logic';
   import Stage from './Stage.svelte';
+  import SelfSeat from '../../components/room/SelfSeat.svelte';
   import AddBot from '../../components/room/AddBot.svelte';
   import StartButton from '../../components/room/StartButton.svelte';
   import LendAsk from '../../components/room/LendAsk.svelte';
@@ -73,9 +76,33 @@
     e.preventDefault();
     host.pause();
   }
+
+  let leavingSeat = $state(false);
+  /** Whoever opened the room plays: their own player screen, with the host's buttons on it. */
+  const playingHere = $derived(!fixed && !!host.seat.pid && !!phone.view && !!v?.phase && v?.phase !== 'lobby');
 </script>
 
 <svelte:window onkeydown={shortcuts} />
+{#snippet strip()}
+    <HostTools folds onresume={v?.paused ? () => { if (!fixed) host.pause(); } : undefined}>
+      {#if v && v.phase !== 'lobby' && v.phase !== 'over'}
+        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v.paused ? 'Resume' : 'Pause'}</Button>
+        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v.phase === 'draw' || v.phase === 'challenge' ? 'Stops the drawing now; missing fighters stay blank' : v.phase === 'vote' ? 'Counts the votes so far now' : 'Moves on without waiting for the timer'}>{skipLabel}</Button>
+      {/if}
+      {#if host.seat.pid}<Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Stop playing and watch on this device; you can take the seat back in the lobby">Leave seat</Button>{/if}
+      {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
+      {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
+    </HostTools>
+{/snippet}
+{#snippet tools()}
+  <div class="tools">
+    {#if v?.phase === 'over'}<Button size="sm" onclick={() => host.rematch()} tip="Back to the lobby with the same players, scores at zero">Lobby</Button>{/if}
+    {@render strip()}
+  </div>
+  {#if host.trouble}<p class="tools" role="status">{host.trouble} <Button size="sm" variant="secondary" onclick={() => (connection = true)}>Trouble connecting?</Button></p>{/if}
+{/snippet}
+
+{#if playingHere}<Phone hosted={{ tools, back: () => back('/brawl'), resume: () => host.pause() }} />{:else}
 <div class="host">
   <header class="bar">
     <div class="where">
@@ -85,14 +112,7 @@
     </div>
     {#if v?.phase === 'over'}<Button size="sm" onclick={() => { if (!fixed) host.rematch(); }} tip="Back to the lobby with the same players, scores at zero">Lobby</Button>{/if}
     <div class="help"><HowTo><Rules /></HowTo></div>
-    <HostTools onresume={v?.paused ? () => { if (!fixed) host.pause(); } : undefined}>
-      {#if v && v.phase !== 'lobby' && v.phase !== 'over'}
-        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v.paused ? 'Resume' : 'Pause'}</Button>
-        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v.phase === 'draw' || v.phase === 'challenge' ? 'Stops the drawing now; missing fighters stay blank' : v.phase === 'vote' ? 'Counts the votes so far now' : 'Moves on without waiting for the timer'}>{skipLabel}</Button>
-      {/if}
-      {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
-      {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
-    </HostTools>
+    {@render strip()}
   </header>
   {#if v}
     {#if v.phase === 'lobby'}
@@ -105,6 +125,7 @@
         </div>
         <section>
           <h3>Players · {v.players.length} / 8</h3>
+          {#if !fixed}<SelfSeat name={v.players.find((p) => p.pid === host.seat.pid)?.name} full={v.players.length >= 8} onplay={() => host.seat.join()} onwatch={() => host.seat.leave()} />{/if}
           <Stage {v} art={{}} online={fixed ? undefined : host.online} onkick={fixed ? undefined : askKick} />
           {#if !fixed}<AddBot onadd={() => host.addBot()} full={v.players.length >= 8} />{/if}
           {#if host.trouble && !fixed}
@@ -124,7 +145,7 @@
         <div class="heading">
           <div>
             <p>{phaseLabel(v)}</p>
-            {#if v.title}<h3 class="title">{v.title}</h3>{/if}
+            {#if v.title && v.phase !== 'title'}<h3 class="title">{v.title}</h3>{/if}
           </div>
           <Timer left={v.left} total={v.total} paused={v.paused} size={52} />
         </div>
@@ -133,6 +154,7 @@
     {/if}
   {:else}<p>{host.link.elsewhere ? ELSEWHERE : 'Opening room…'}</p>{/if}
 </div>
+{/if}
 
 {#if confirm}
   <Popup title="Close the room?" onclose={() => (confirm = false)}>
@@ -157,9 +179,17 @@
   </Popup>
 {/if}
 
+{#if leavingSeat}
+  <Popup title="Leave your seat?" onclose={() => (leavingSeat = false)}>
+    <p>This device keeps the room open and shows the game. Your points wait for you if you come back.</p>
+    <Button variant="danger" onclick={() => { host.seat.leave(); leavingSeat = false; }}>Leave seat</Button>
+    <Button variant="secondary" onclick={() => (leavingSeat = false)}>Keep playing</Button>
+  </Popup>
+{/if}
 {#if !fixed}<SeatAsk link={host.link} />{/if}
 
 <style>
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   .host {
     width: min(100%, 1440px); height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s-2);
     padding: calc(var(--safe-top) + var(--s-2)) calc(var(--safe-right) + var(--s-4)) calc(var(--safe-bottom) + var(--s-3)) calc(var(--safe-left) + var(--s-4));

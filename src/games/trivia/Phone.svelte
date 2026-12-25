@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Moments from '../../components/room/Moments.svelte';
   import Face from '../../components/Face.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { untrack } from 'svelte';
@@ -89,6 +90,7 @@
   }
 </script>
 
+{#if !fixed}<Moments mine={v && me && !v.spectator ? { seat, step: v.at, need: v.phase === 'answer' && mine === undefined, done: v.phase === 'answer' && mine !== undefined, score: me.score } : null} />{/if}
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}

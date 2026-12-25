@@ -13,6 +13,8 @@
   import Connection from '../../components/room/Connection.svelte';
   import TapToFinish from '../../components/room/TapToFinish.svelte';
   import SeatAsk from '../../components/room/SeatAsk.svelte';
+  import Phone from './Phone.svelte';
+  import { phone } from './player.svelte';
   import HostTools from '../../components/room/HostTools.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
@@ -72,6 +74,10 @@
   const playing = $derived(!!game && game.phase !== 'lobby' && game.phase !== 'over');
   const timed = $derived(!!game && (game.deadline !== null || game.paused !== null));
   const skipLabel = $derived(game?.phase === 'write' ? 'End writing' : game?.phase === 'show' ? 'Start voting' : game?.phase === 'vote' ? 'End voting' : 'Next');
+
+  let leavingSeat = $state(false);
+  /** Whoever opened the room plays: their own player screen, with the host's buttons on it. */
+  const playingHere = $derived(!fixed && !!host.seat.pid && !!phone.view && !!game?.phase && game?.phase !== 'lobby');
 </script>
 
 <svelte:window onkeydown={(e) => {
@@ -79,19 +85,8 @@
   if (e.key === ' ' && timed) { e.preventDefault(); if (game.paused !== null) host.resume(); else host.pause(); }
 }} />
 
-<div class="host">
-  <header class="bar">
-    <button class="icon back" aria-label="Back to Snark Tank (the room stays open)" onclick={() => back('/snark')}>
-      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-    <div class="where">
-      {#if game && game.phase !== 'lobby' && game.phase !== 'over'}
-        <b class="round">{roundName(game.round, game.settings.rounds)}</b>
-        <span class="chip" aria-label="Room code {game.code}"><span class="jl">Join: </span><b>{game.code}</b></span>
-      {/if}
-    </div>
-    <div class="help"><HowTo><Rules /></HowTo></div>
-    <HostTools>
+{#snippet strip()}
+    <HostTools folds>
       {#if game && timed}
         {#if game.paused !== null}
           <button class="tool on" onclick={() => host.resume()} aria-label="Resume" data-tip="Starts the clock again on every phone">
@@ -106,11 +101,35 @@
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 5l9 7-9 7zM16 5h3v14h-3z" fill="currentColor"/></svg><span class="lbl">{skipLabel}</span>
         </button>{/if}
       {/if}
+      {#if host.seat.pid}<Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Stop playing and watch on this device; you can take the seat back in the lobby">Leave seat</Button>{/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
       {#if game}
         <Button size="sm" variant="ghost" onclick={() => (confirmEnd = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>
       {/if}
     </HostTools>
+{/snippet}
+{#snippet tools()}
+  <div class="tools">
+    {#if game?.phase === 'over'}<Button size="sm" onclick={() => host.rematch()} tip="Back to the lobby with the same players, scores at zero">Lobby</Button>{:else if game?.phase === 'scores'}<Button size="sm" onclick={skip}>Next</Button>{/if}
+    {@render strip()}
+  </div>
+  {#if host.trouble}<p class="tools" role="status">{host.trouble} <Button size="sm" variant="secondary" onclick={() => (showConn = true)}>Trouble connecting?</Button></p>{/if}
+{/snippet}
+
+{#if playingHere}<Phone hosted={{ tools, back: () => back('/snark'), resume: () => host.resume() }} />{:else}
+<div class="host">
+  <header class="bar">
+    <button class="icon back" aria-label="Back to Snark Tank (the room stays open)" onclick={() => back('/snark')}>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="where">
+      {#if game && game.phase !== 'lobby' && game.phase !== 'over'}
+        <b class="round">{roundName(game.round, game.settings.rounds)}</b>
+        <span class="chip" aria-label="Room code {game.code}"><span class="jl">Join: </span><b>{game.code}</b></span>
+      {/if}
+    </div>
+    <div class="help"><HowTo><Rules /></HowTo></div>
+    {@render strip()}
   </header>
 
   {#if !fixed && host.status !== 'open'}
@@ -160,6 +179,7 @@
     </div>
   {/if}
 </div>
+{/if}
 
 {#if confirmEnd && game}
   <Popup title="Close the room?" onclose={() => (confirmEnd = false)}>
@@ -173,9 +193,17 @@
 
 {#if showConn}<Connection onclose={() => (showConn = false)} onchange={rebroker} />{/if}
 
+{#if leavingSeat}
+  <Popup title="Leave your seat?" onclose={() => (leavingSeat = false)}>
+    <p>This device keeps the room open and shows the game. Your points wait for you if you come back.</p>
+    <Button variant="danger" onclick={() => { host.seat.leave(); leavingSeat = false; }}>Leave seat</Button>
+    <Button variant="secondary" onclick={() => (leavingSeat = false)}>Keep playing</Button>
+  </Popup>
+{/if}
 {#if !fixed}<SeatAsk link={host.link} />{/if}
 
 <style>
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   .host {
     min-height: 100dvh; display: flex; flex-direction: column;
     padding: calc(var(--safe-top) + var(--s-2)) calc(var(--safe-right) + clamp(12px, 2.5vw, 40px)) calc(var(--safe-bottom) + var(--s-3)) calc(var(--safe-left) + clamp(12px, 2.5vw, 40px));

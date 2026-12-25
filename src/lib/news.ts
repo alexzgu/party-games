@@ -18,6 +18,32 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-25-7',
+    title: 'The show must go on',
+    lines: [
+      ['👑', 'Host has to go? The next player takes over. The game goes on.'],
+      ['🙋', 'The host plays too, on their own phone, in every room game.'],
+      ['🖼️', `${g('reveal')}: the picture is on every phone now.`],
+      ['🥊', `${g('brawl')} fighters charge in. ${g('sketch')} redraws itself.`],
+      ['📳', 'Your phone buzzes when it’s your turn.'],
+      ['🧠', 'Seven new packs. Yes, one is about laundry.'],
+    ],
+    play: ['quiz', 'brawl', 'reveal'],
+    nerdy: [
+      'If the host’s phone dies or closes the game, the next player’s phone picks the room up after about 15 seconds: same code, same scores.',
+      'Leaving early? “Pass host” hands the room over at once. A host who comes back later joins as a player, in their old seat.',
+      `${g('reveal')}: your own photos stay on your phone unless you switch on sharing them with the room.`,
+      `${g('brawl')} votes drop one at a time, with the voters’ names. ${g('sketch')} album pages turn, and each drawing draws itself again.`,
+      'Points you win pop up big on your phone, and a stamp shows when your answer has gone in.',
+      `${g('holdem')}: the blinds now double every 5 hands, so somebody wins before sunrise. Change it or turn it off in Settings.`,
+      `New ${g('quiz')} packs: Food Fight, Movie Night, Back to School and Turn It Up.`,
+      `Also new: Round Two (${g('trivia')}), Adulting (${g('taboo')}) and Group Trip (${g('likely')}).`,
+      'Pack pages are calmer: short lists drop the search and sort buttons, and tiles or list moved into the sort menu.',
+      'Missed an update? The megaphone on the main menu keeps them all.',
+      'Settings: the tilt options are tucked away until you need them.',
+    ],
+  },
+  {
     id: '2026-12-25-6',
     title: 'Less typing, more playing',
     lines: [

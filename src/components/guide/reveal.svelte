@@ -9,7 +9,7 @@
     },
     {
       title: 'Shout or type your guess',
-      note: 'Play on one shared screen or send guesses straight from your phone.',
+      note: 'Shout at one phone, or type on your own.',
       art: guessStep,
     },
     {

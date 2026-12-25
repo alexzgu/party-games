@@ -15,8 +15,14 @@ export const TURN_TIMES = [20, 30, 45, 0] as const;
 export const SHOWDOWN_MS = 10_000;
 export const LOG_SIZE = 8;
 
-export type Settings = { chips: number; blind: number; seconds: number };
-export const DEFAULT_SETTINGS: Settings = { chips: 1000, blind: 10, seconds: 30 };
+/** Hands between one rise of the blinds and the next; 0: they stay as they start. */
+export const RISE_CHOICES = [0, 5, 10] as const;
+/** `rise`: absent (a game saved before it) as 0. */
+export type Settings = { chips: number; blind: number; seconds: number; rise?: number };
+export const DEFAULT_SETTINGS: Settings = { chips: 1000, blind: 10, seconds: 30, rise: 5 };
+/** The small blind in hand `hand` (from 1): it doubles every `rise` hands, so a full table comes to an end. */
+export const blindAt = ({ blind, rise = 0 }: Settings, hand: number): number =>
+  rise > 0 ? blind * 2 ** Math.floor(Math.max(0, hand - 1) / rise) : blind;
 
 export type Phase = 'lobby' | 'bet' | 'showdown' | 'over';
 export type Street = 'preflop' | 'flop' | 'turn' | 'river';

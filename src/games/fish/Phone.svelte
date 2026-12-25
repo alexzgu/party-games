@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Moments from '../../components/room/Moments.svelte';
   import Face from '../../components/Face.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { untrack } from 'svelte';
@@ -118,6 +119,7 @@
   <MoveButton icon="ask" onclick={send} disabled={!mine?.rank || !mine.to || asking || v?.paused}>{askLabel}</MoveButton>
 {/snippet}
 
+{#if !fixed}<Moments mine={v && me ? { seat, step: v.at, need: myTurn, score: me.books.length } : null} />{/if}
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Moments from '../../components/room/Moments.svelte';
   import Face from '../../components/Face.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { untrack } from 'svelte';
@@ -26,6 +27,10 @@
   import Rules from './Rules.svelte';
   import Seats from './Seats.svelte';
   import Standings from './Standings.svelte';
+  import type { Hosted } from '../../lib/room/hosted';
+
+  /** On the device that opened the room: the host's buttons take the place of the phone leader's. */
+  let { hosted }: { hosted?: Hosted } = $props();
 
   const fixed = $derived(route.params.get('demo'));
   const code = $derived(route.params.get('code') ?? '');
@@ -99,19 +104,21 @@
   {/if}
 {/snippet}
 
+{#if !fixed}<Moments mine={v && me && !v.spectator ? { seat: `${phone.me?.code}/${pid}`, step: v.at, need: answering || picking || (!!v.canVote && !v.hasVoted && !done), done, score: me.score } : null} />{/if}
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}
   {#key code}<JoinRoom game="hand" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={!!fixed} allowSpectate />{/key}
 {:else}
-  <Screen title={gameName('hand')} onback={() => fixed ? back('/hand') : (leaving = true)}>
+  <Screen title={gameName('hand')} onback={() => fixed ? back('/hand') : hosted ? hosted.back() : (leaving = true)}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
-    {#if isHost && !v.paused}
+    {#if hosted}{@render hosted.tools()}
+    {:else if isHost && !v.paused}
       {@const at = v.at}
       <div class="controls">
         {#if v.phase === 'lobby'}
           <Button disabled={v.players.length < MIN_PLAYERS} onclick={() => command('start', at)}>Start</Button>
-          {#if v.confirmPacks}<p role="status">Confirm extra packs on the TV</p>{/if}
+          {#if v.confirmPacks}<p role="status">The host is picking the packs…</p>{/if}
         {:else if v.phase === 'over'}
           <Button onclick={() => command('rematch', at)}>Rematch</Button>
 
@@ -170,7 +177,7 @@
           {@const at = v.at}
           {#if v.phase === 'judge' && picking}
             <h2>Pick the funniest</h2>
-            <p class="muted">Tap one to show it big on the host screen and read it out. Then pick.</p>
+            <p class="muted">Tap one to show it to everyone and read it out. Then pick.</p>
             <PhonePick prompt={v.prompt} answers={v.answers} selected={v.spotlight} confirm="Pick" disabled={v.paused}
               onselect={(i) => send({ t: 'spot', at, i })} onconfirm={(i) => send({ t: 'pick', at, i })} />
           {:else if v.phase === 'vote' && v.canVote && !v.hasVoted && !done}
@@ -192,14 +199,15 @@
         {:else if v.phase === 'over'}
           <Standings {v} {name} you={pid} />
         {/if}
-        <Button variant="ghost" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>
+        {#if !hosted}<Button variant="ghost" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>{/if}
       </div>
     {/if}
     {#if v.paused && !v.spectator}
       {@const at = v.at}
       <div class="paused"><div>
         <h2 role="status">Paused</h2>
-        {#if isHost}<Button onclick={() => command('resume', at)}>Resume</Button>
+        {#if hosted}<Button onclick={hosted.resume}>Resume</Button>
+        {:else if isHost}<Button onclick={() => command('resume', at)}>Resume</Button>
         {:else}<p>Waiting for the host to resume.</p>{/if}
       </div></div>
     {/if}

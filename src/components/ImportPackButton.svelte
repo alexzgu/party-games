@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A compact "Import file / text" button for any game's packs. The import sheet (PackImportModal)
+  // A quiet "Import file / text" button for any game's packs. The import sheet (PackImportModal)
   // loads on the first tap, so none of it is fetched until then.
   import Button from './Button.svelte';
   import type { PackTransferGameId } from '../lib/packTypes';
@@ -16,7 +16,7 @@
   }
 </script>
 
-<Button variant="secondary" size="sm" onclick={show} tip="Adds packs from a file, a spreadsheet or pasted text">{label}</Button>
+<Button variant="ghost" size="sm" onclick={show} tip="Adds packs from a file, a spreadsheet or pasted text">{label}</Button>
 {#if failed}<p class="failed" role="status">{failed}</p>{/if}
 {#if open && Modal}<Modal {game} onclose={() => (open = false)} onimported={(ids: string[]) => onimported?.(ids)} />{/if}
 

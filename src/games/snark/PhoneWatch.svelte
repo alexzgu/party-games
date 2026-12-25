@@ -33,7 +33,7 @@
     {#if s.k === 'lobby'}
       <p class="emoji" aria-hidden="true">🦈</p>
       <p class="big">You're in!</p>
-      <p class="muted">{s.players} {s.players === 1 ? 'player' : 'players'} so far. The game starts from the host screen.</p>
+      <p class="muted">{s.players} {s.players === 1 ? 'player' : 'players'} so far. The host starts the game.</p>
       {#if s.who?.length}
         <ul class="who" aria-label="Players">
           {#each s.who as p (p.name)}<li><Avatar name={p.name} color={p.color} size={28} /><span>{p.name}</span></li>{/each}
@@ -50,7 +50,7 @@
       {/if}
     {:else if s.k === 'reveal'}
       <p class="emoji" aria-hidden="true">👀</p>
-      <p class="big">Eyes on the host screen</p>
+      <p class="big">Here come the answers</p>
       {#if s.gain !== null}<p class="gain" class:zero={s.gain === 0}>{s.gain ? `+${pts(s.gain)} for you` : 'No votes for you this time'}</p>{/if}
     {:else if s.k === 'scores'}
       <p class="emoji" aria-hidden="true">📊</p>

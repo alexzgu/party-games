@@ -1,0 +1,37 @@
+{"id": "turn-it-up", "name": "Turn It Up", "blurb": "Bands, one-name stars, dance floors and videos", "added": "2026-12-25T18:26", "categories": [
+{"name": "Bands", "clues": [
+  {"clue": "John, Paul, George and Ringo made up this band.", "answer": "The Beatles"},
+  {"clue": "Freddie Mercury sang “Bohemian Rhapsody” with this band.", "answer": "Queen"},
+  {"clue": "The members of this band were breaking up with each other while they made “Rumours.”", "answer": "Fleetwood Mac"},
+  {"clue": "The four members of this band are cartoon characters, dreamed up by Damon Albarn and Jamie Hewlett.", "answer": "Gorillaz"},
+  {"clue": "David Byrne wore an enormous suit on stage with this band in “Stop Making Sense.”", "answer": "Talking Heads"}
+]},
+{"name": "One Name Only", "clues": [
+  {"clue": "Often called the Queen of Pop, she sang “Like a Virgin” and “Vogue.”", "answer": "Madonna"},
+  {"clue": "This singer with an Oscar asked if you believe in life after love.", "answer": "Cher"},
+  {"clue": "The star of “Purple Rain” once changed his name to a symbol.", "answer": "Prince"},
+  {"clue": "This flute-playing singer had a hit with “Truth Hurts.”", "answer": "Lizzo"},
+  {"clue": "This singer from Iceland wore a swan to the Oscars.", "answer": "Björk"}
+]},
+{"name": "Instruments", "clues": [
+  {"clue": "A standard one of these has 88 keys.", "answer": "Piano"},
+  {"clue": "Scottish players squeeze air out from under one arm to play these.", "answer": "Bagpipes"},
+  {"clue": "This small four-stringed instrument is a sound of Hawaii.", "answer": "Ukulele"},
+  {"clue": "Bob Dylan wore a rack around his neck to play this and his guitar at once.", "answer": "Harmonica"},
+  {"clue": "You play this spooky electronic instrument without touching it at all.", "answer": "Theremin"}
+]},
+{"name": "Dance Floor", "clues": [
+  {"clue": "Everyone spells out this Village People hit with their arms.", "answer": "Y.M.C.A."},
+  {"clue": "Los del Río’s 1990s smash came with hand moves your aunt still knows.", "answer": "Macarena"},
+  {"clue": "DJ Casper’s song tells the whole room when to criss-cross and how low to go.", "answer": "Cha Cha Slide"},
+  {"clue": "Beyoncé and two dancers flip their ring hands in the video for this 2008 hit.", "answer": "Single Ladies"},
+  {"clue": "Chubby Checker had America swiveling its hips to this song in 1960.", "answer": "The Twist"}
+]},
+{"name": "Music Videos", "clues": [
+  {"clue": "Michael Jackson dances with a crowd of zombies in this one.", "answer": "Thriller"},
+  {"clue": "Miley Cyrus swings in on a piece of demolition equipment in this 2013 video.", "answer": "Wrecking Ball"},
+  {"clue": "A-ha’s video pulls a woman out of a café and into a pencil-drawn comic.", "answer": "Take On Me"},
+  {"clue": "In 1981 this Buggles song was the first thing MTV ever played.", "answer": "Video Killed the Radio Star"},
+  {"clue": "OK Go danced on eight treadmills in the video for this song.", "answer": "Here It Goes Again"}
+]}
+]}

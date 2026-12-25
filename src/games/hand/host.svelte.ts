@@ -1,6 +1,8 @@
 import { StartGate } from '../../lib/room/startGate.svelte';
 import { isSpectatorJoin, leaderPid } from '../../lib/room/roles';
 import { HostLink } from '../../lib/room/host-link.svelte';
+import { HostSeat } from '../../lib/room/hostSeat.svelte';
+import { phone } from './player.svelte';
 import { newCode, newPid } from '../../lib/room/code';
 import { seatIn } from '../../lib/room/seats';
 import { handPacks } from '../../lib/packs/hand';
@@ -31,7 +33,7 @@ class Session {
   asked = $state('');
   private timer?: ReturnType<typeof setInterval>;
   private lastSkip = -Infinity;
-  readonly link = new HostLink('hand', {
+  readonly link: HostLink = new HostLink('hand', {
     hello: (pid, name, online) => {
       const g = this.game;
       if (!g) return { error: 'This room is closed.' };
@@ -80,9 +82,12 @@ class Session {
       this.commit(L.leave(this.game, pid));
       this.tick();
     },
-    vacant: () => this.game?.phase === 'lobby' && !this.spectators.size && this.game.players.every((p) => isBot(p.pid)),
-    move: (code) => this.commit({ ...this.game!, code }),
+    vacant: () => this.game?.phase === 'lobby' && !this.spectators.size && this.game.players.every((p) => isBot(p.pid) || p.pid === this.seat.pid),
+    move: (code) => { this.seat.recode(code); this.commit({ ...this.game!, code }); },
   });
+
+  /** Whoever opened the room plays on this device too, or watches. */
+  readonly seat = new HostSeat('hand', this.link, phone, L.NAME_MAX, () => this.game);
 
   /** Bots among the game's players; one that cannot be seated again leaves the game. */
   private bots = new Bots(this.link, handBrain, () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: this.game!.kicked.includes(p.pid) })) ?? [],
@@ -103,6 +108,7 @@ class Session {
     this.game = old ? L.afterReload(old, this.now) : L.newGame(newPid(), newCode(), store.loadSettings());
     this.link.open(this.game.code, room);
     store.saveGame(this.game, this.link.room);
+    this.seat.open(!old);
     this.bots.open();
     this.timer = setInterval(() => this.tick(), 250);
   }
@@ -261,6 +267,7 @@ class Session {
   close() {
     this.startGate.pending = '';
     if (this.game && this.game.phase !== 'over') this.history(this.game, false);
+    this.seat.forget();
     this.link.close();
     this.bots.close();
     clearInterval(this.timer);

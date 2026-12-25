@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
   import Screen from '../../components/Screen.svelte';
+  import Toggle from '../../components/Toggle.svelte';
   import { albums } from '../../lib/pictures/albums.svelte';
   import { BUILTIN_DECKS, builtinDeck } from '../../lib/pictures/builtin';
   import type { RevealStyle } from '../../lib/pictures/types';
@@ -69,7 +70,9 @@
       {:else if s.source === 'draw'}
         <p class="muted">Everyone gets a secret word on their phone and draws it first. Then the room guesses each drawing as it reveals.</p>
       {:else}
-        <p class="privacy">🔒 Photos stay on this phone only — never uploaded or sent to other phones</p>
+        <p class="privacy">🔒 Your photos stay on this device. They’re never uploaded.</p>
+        <Toggle bind:checked={() => !!s.share, (on) => update({ share: on ? true : undefined })} label="Show my photos on everyone’s phones"
+          hint="On: each photo goes straight to the phones in your room while you play, and nowhere else. Off: only this device shows them." />
         {#if albums.list.length}
           <div class="chips">
             {#each albums.list as alb (alb.id)}

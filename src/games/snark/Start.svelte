@@ -33,19 +33,19 @@
 
   <div class="choices">
     <button class="choice" onclick={hostHere}>
-      <span class="emoji" aria-hidden="true">📺</span>
+      <span class="emoji" aria-hidden="true">🏠</span>
       <span class="what">{openRoom ? `Room ${openRoom.code}` : 'Host'}</span>
-      <span class="why">A laptop on the TV, or a phone in the middle of the table. It shows the code, the answers and the scores.</span>
+      <span class="why">Opens a room and shows its code. You play too, and you get the buttons to start, pause and skip.</span>
     </button>
     <button class="choice" onclick={() => go('/snark/join')}>
       <span class="emoji" aria-hidden="true">📱</span>
       <span class="what">Join</span>
-      <span class="why">Answer and vote on your own phone. You need the 4-letter code from the host screen.</span>
+      <span class="why">Answer and vote on your own phone. You need the host’s 4-letter code.</span>
     </button>
   </div>
 
   {#if !openRoom}<Button size="lg" variant="secondary" onclick={() => go('/snark/settings')} tip="Pick, make or import prompt packs, and set the room's rules">Packs</Button>{/if}
-  <p class="faint note">3 to 8 players, each on their own phone. Phones and the host screen need the internet to find each other.</p>
+  <p class="faint note">3 to 8 players, each on their own phone. Everyone needs the internet.</p>
   <ConnectionLink />
 </Screen>
 

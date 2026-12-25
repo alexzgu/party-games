@@ -28,6 +28,7 @@
   {/each}
   <span class="pot-spot" use:spot={'pot'}></span>
   <p class="street">Hand {v.handNum} · {streetLabel}</p>
+  {#if v.handNum}<p class="blinds">Blinds {v.blind}/{v.blind * 2}{#if v.risesIn} · {v.risesIn === 1 ? 'double next hand' : `double in ${v.risesIn} hands`}{/if}</p>{/if}
   <div class="cards" aria-label="Community cards">
     {#each v.board as card, i (card)}
       <!-- The flop turns over one after the other; a later card is alone. -->
@@ -64,6 +65,7 @@
 </section>
 
 <style>
+  .blinds { text-align: center; color: var(--text-dim); font-size: 0.9rem; }
   .chip { display: block; width: 22px; height: 22px; border-radius: 50%; border: 4px dashed var(--card-face); background: var(--card-red); box-shadow: 0 2px 5px rgb(0 0 0 / 0.5); }
   .lg .chip { width: 32px; height: 32px; border-width: 6px; }
   .pot-spot { position: absolute; left: 50%; bottom: 14px; width: 1px; height: 1px; }

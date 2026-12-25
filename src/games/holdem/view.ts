@@ -31,7 +31,9 @@ export type View = {
   pot: number;
   currentBet: number;
   minRaise: number;
+  /** The small blind now, and in how many hands it doubles (absent: it stays). */
   blind: number;
+  risesIn?: number;
   board: Card[];
   players: Seat[];
   turn?: string;
@@ -91,7 +93,8 @@ export function view(g: L.Game, now: number, pid?: string, opts?: { spectator?: 
     pot: L.potTotal(g),
     currentBet: g.currentBet,
     minRaise: g.minRaise,
-    blind: g.settings.blind,
+    blind: L.blindAt(g.settings, g.handNum),
+    ...(g.settings.rise && g.phase !== 'lobby' ? { risesIn: g.settings.rise - ((g.handNum - 1) % g.settings.rise) } : {}),
     board: [...g.board],
     players: table(g).map((p) => seat(g, p)),
     log: g.log,

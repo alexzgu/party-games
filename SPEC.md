@@ -761,22 +761,22 @@ preview, past its list too) and ticks the new pack, as before.
   The random game comes from the tiles shown, never the one opened last while there is another.
 - **What's new** (`#/new`, `src/pages/News.svelte`, text in `src/lib/news.ts`, loaded with the page): every update,
   newest first: its day, a title, up to six short plain lines with an emoji, buttons to play the new games, and
-  the finer points under a closed "Nerdy details". It is opened from the foot of Home, or from the strip under Home's
+  the finer points under a closed "Nerdy details". It is opened from its own button in Home's header (a megaphone, with a dot while the newest update is unread), or from the strip under Home's
   header ("New: Jaywalkers: how high can you go?", `src/lib/newsLatest.ts`), which shows for someone who has opened a game
   before until they open the page or tap its ✕ (`news:seen`). A first visit counts the newest update as seen.
 - **Packs on the first screen**: a room game with packs has a Packs button by Host and Join that opens its room settings, where packs are picked, made and imported; Back returns to the first screen. While this device has a room open the button is gone, since the lobby's Settings does it for that room.
 - **Festive main menu** (`src/lib/festive.ts`, `Festive`, `FestiveLights`): by the device's date, Christmas (December 1–26) and New Year (December 27 – January 2) put a string of lights under the main menu's header, slow snow or gold flecks behind the page and 🎄 or 🎆 in place of 🎲. Decoration only: never over text or taps, still under reduced motion, on no other page or game, and off with the switch in Settings → Display.
 - **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows the first 3 packs of For you (unowned, unskipped, no near-copies or packs mostly on the phone) for that game with one-tap `+ Get` and `Browse all →`.
 - **Room roles**: all 13 room games (not Snake or Jaywalkers, whose rooms are just for two; Copycat, Sweet Tooth and Paddle Battle have none) offer “Watch as spectator”. Up to 16 remote watchers see the
-  public screen, take no player seats and never count toward pack sizing. The oldest online human
-  player gets the phone controls. When that player leaves, the next oldest online human takes over.
-  The original host device runs the room and must stay open. Big 2, Go Fish, Texas Hold'em, Spoons,
-  Would You Rather, Most Likely To and Smarty Pants seat the creator automatically. Picture Reveal
-  lets the creator guess on the TV and the phone leader pause or skip. These eight lobbies use
-  “Display only” to give up a seat and “Play here” to take one. Snark Tank, Word Salad, Doodle
-  Brawl, Sketchy and Bad Hand use a shared host screen in addition to the players’ phones. In Snark Tank, Doodle Brawl
+  public screen, take no player seats and never count toward pack sizing. Everyone in a room is a player or
+  a spectator. The **host** is one of them, with extra buttons: the device that opened the room runs it, and
+  is seated as a player at once ("Leave seat" watches instead, "Play" takes the seat back). `leaderPid`
+  (`lib/room/roles.ts`) names the player with the host's controls: the one on the device that runs the room,
+  or, when that device only watches, the oldest online human. In Snark Tank, Doodle Brawl
   and Sketchy, generation guards reject phone commands from an earlier game state. A phone start
-  that needs pack lending still asks for confirmation on the TV, as in Bad Hand.
+  that needs pack lending still asks for confirmation on the host's device, as in Bad Hand.
+- **The room outlives its host** (`lib/room/handover.ts`, `passing.svelte.ts`): when the host's device goes, the room
+  moves to the next player and goes on. See Shared room link.
 - **How to play**: the ? opens Quick look or Full rules and remembers the chosen tab across games.
   The tablist has one tab stop. Left and Right switch tabs and move focus. Quick look lazy-loads the game's entry in
   `src/components/guide/guides.ts`. `GuideSteps` stacks three numbered pictures with short titles
@@ -835,7 +835,7 @@ preview, past its list too) and ticks the new pack, as before.
   "“<name>” added to your packs in <game>." (plus anything skipped or left out), until the next
   search, order, game or preview, or its ✕. Without a wizard server the address shows Home.
   Any other address, such as one of a game taken out of the app (`#/song`), shows Home.
-- **Settings**: Feel (sound, vibration; switching either on plays a sample chime or buzz), Look (colours; pack lists as Tiles or List, the same choice as the switch on every pack list), Display ("Text size": Small, Normal, Large; "Spacing": Compact, Normal; Small and Compact until the player picks, applied at once, a pick kept on this phone), Heads Down. (scored-word feedback,
+- **Settings**: Feel (sound, vibration; switching either on plays a sample chime or buzz), Look (colours; pack lists as Tiles or List, the same choice as in every pack list's sort menu), Display ("Text size": Small, Normal, Large; "Spacing": Compact, Normal; Small and Compact until the player picks, applied at once, a pick kept on this phone), Heads Down. (scored-word feedback,
   "Calibrate tilt" with the calibration note under it, "Check tilt" with its notes under it),
   The wizard, Smart defaults (`src/lib/prefLearn.ts`: locally learns frequently used timers and options on this device with recency decay, defaults new games/sittings to the usual or closest match, marks suggested options in `Segmented`, and can be toggled or cleared here), Cards (allow repeats), and App (refresh the offline cache and reload).
   The wizard never mentions invite links. Without a key
@@ -907,7 +907,7 @@ preview, past its list too) and ticks the new pack, as before.
   `PackList`): the page fits the screen and only the packs scroll. Above them, pinned under the
   header, stay any notice (a compact "Game in progress" card with the leading scores, Big Board's
   draft warning, the room games' "A game is running", Sketchy's mode), the players or teams, and the packs row
-  (title, counts, search, sort, tiles/list, and the open search bar); under them,
+  (title, counts, search, sort, dice, and the open search bar); under them,
   pinned over the actions, the Add pack row. A hairline (with a soft shade) marks the packs' top
   edge only while some are scrolled away above, and their bottom edge only while more are below,
   rechecked whenever the list scrolls or changes size (a search, the tiles/list switch, an
@@ -925,7 +925,7 @@ preview, past its list too) and ticks the new pack, as before.
     for too few players (Inn Co Hear Ant, Brain Freeze) they show whatever was chosen and the
     button is gone; once enough are added they stay shown for this visit. The choice is read when
     the page opens, so a keyboard shrinking the screen never folds them. The button and the
-    tiles/list switch ignore taps in their first 400 ms (the tail of a double tap on the screen
+    dice ignore taps in their first 400 ms (the tail of a double tap on the screen
     before). Heads Down. and the room games have nothing above their packs row and no button.
   - **Players and teams that grow** (Inn Co Hear Ant and Brain Freeze players, Big Board
     teams; one list, `PlayerList`: two tiles a row, tap a name to rename it in place, ✕ removes,
@@ -998,20 +998,18 @@ preview, past its list too) and ticks the new pack, as before.
   (Snark Tank: "Prompt packs"; Doodle Brawl: "Title packs"; Bad Hand: "Card packs"; Would You Rather
   and Smarty Pants: "Question packs"; Most Likely To: "Prompt packs") with what is
   picked under it ("2 picked · 320 words"; Big Board: "25 clues"; "pick one or more" when none),
-  then search, sort and a tiles/list switch (one choice for every game, kept on the phone; default
-  tiles). Tiles show the name, size, selection mark, an "Edited" tag on a changed built-in, and any warning; the player's own packs carry no tag. A local thumbnail
+  then search, a sort menu (its last choice switches tiles and list: one choice for every game, kept on the phone;
+  default tiles) and the dice. With six packs or fewer (`FEW`) all are in sight, so none of these show, nor the quick picks. Tiles show the name, size, selection mark, an "Edited" tag on a changed built-in, and any warning; the player's own packs carry no tag. A local thumbnail
   fills the tile behind a dark scrim, with the emoji in its own badge. Tiles omit descriptions. A blurb match can appear
   as the search hit. Rows use a leading thumbnail, the emoji beside the name when both exist,
   and any pack details below. New generated covers keep the palette, pattern and up to three
   emoji on the device. The picker, editor, tiles and rows use the same native emoji renderer.
-  The Pack thumbnail preview has one row of one-word buttons: File, Paste (where supported), Design
-  and Link, whose tips and spoken names say the rest. Design reopens a saved design. Older flattened covers stay as pictures.
+  The Pack thumbnail preview has one button, Add (or Change), which opens a row of one-word buttons: File, Paste (where supported), Design,
+  Link and, with a picture set, Remove, whose tips and spoken names say the rest. Design reopens a saved design. Older flattened covers stay as pictures.
   In both views, tapping a pack
   ticks it (several packs; a rounded-square tick) or picks it (Big Board: exactly one, a round
   mark, a radio group), and the pencil (48 px, bottom right of a tile, right end of a row) opens it
-  in that game's editor. The last item (not while searching) is "✨ Make a pack", a dashed tile or
-  row with the game's ways to make one under it ("Paste a list or ask the wizard"), the same as
-  Add pack → New. Under the list, pinned just above the actions (see Pack pages), a row holds
+  in that game's editor. Under the list, pinned just above the actions (see Pack pages), a row holds
   "✨ Make" (when the game makes packs), "🌍 Community" (for games in the Community library), and
   "⋯" (spoken "More pack actions", opening a small menu holding 📂 Import and, when this phone has
   packs of its own, Export my packs), with a line under them saying how an import or export went.
@@ -1031,7 +1029,7 @@ preview, past its list too) and ticks the new pack, as before.
   imported packs on their own (Big Board: picks the first; Snark Tank, Doodle Brawl, Sketchy,
   Bad Hand, Would You Rather, Smarty Pants and Most Likely To: adds them to the picked ones, as a made pack is). Brain Freeze's and Odd One Out's lists ignore taps in their first 400 ms (the tail of a double
   tap on the screen before). Odd One Out's list shows Heads Down.'s packs with its own picks and
-  its own search and sort: no pencil, no "Make a pack" and no New; a line under the packs says
+  its own search and sort: no pencil and no Make; a line under the packs says
   "These are Heads Down. packs. Make and edit them there." Its Community and Import add to Heads
   Down.'s packs and tick them here, never in Heads Down.
 - **A saved game and its setup**: with a game in progress, setup shows that game's players
@@ -1432,8 +1430,8 @@ game’s built-in content is present and that no chunk mixes games’ built-in p
 ## Game 7 — Snark Tank (`snark`)
 
 Write-funny-answers-and-vote genre, the first game where every player uses their own phone. One
-**host screen** (a laptop on the TV, or a phone in the middle of the table) shows the room code,
-prompts, answers and scores; 3–8 players join from their phones at the same site. Remote spectators
+device hosts (any phone or laptop; its owner plays on it too), and 3–8 players join from their phones at the
+same site. Every phone shows the prompts, answers and scores. Remote spectators
 watch without writing or voting. The phone leader can start play and skip an eligible phase.
 
 - **Networking**: no server of ours. Phones and the host talk directly over WebRTC data
@@ -1590,8 +1588,8 @@ On every host screen the button that closes the room says "Close" in every phase
 first ("Close the room?", with "The game ends." while one is being played); after a game "Lobby"
 keeps the room and its players for another. Start asks first while any player's phone is
 disconnected (`StartButton`: "2 phones are disconnected. Start anyway?", naming them), since those
-players are dealt in too. The same check runs for a phone leader's Start. Confirm on the shared
-screen, even when a phone leads. A change to the seats or who is away invalidates the question.
+players are dealt in too. The same check runs for a phone leader's Start. The host's
+device confirms, even when a phone leads. A change to the seats or who is away invalidates the question.
 Each game keeps its lobby minimum. Word Salad requires two connected players.
 In Snark Tank, Doodle Brawl, Sketchy, Word Salad and Bad Hand, Start also asks before other packs lend to picks too small
 for the room (see "A game plays only the packs the player ticked"; each game says what it counts).
@@ -1611,6 +1609,21 @@ changes), else the phone's username, cut to that game's name limit (Snark
 Tank 14, Word Salad 18, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Go Fish, Smarty Pants, Big 2 and Most Likely To 20 characters); after a refused join (a name already taken,
 say) it keeps what was typed, so it can be fixed. A name typed there is kept for
 the next join and never changes the username.
+
+**When the host goes** (`handover.ts`): about once a second, when something changed, the host sends a spare of the
+room (the saved game, its seats' keys, a drawing game's drawings) to the first two online human players in the order
+they joined. Never to bots, spectators or anyone else. A phone holds it in memory only. When its link is lost, the first in line takes the
+room over after 15 s if the online service says nobody runs it, or after 40 s if the host only does not answer; the second waits
+30 s more. A phone that is asleep, or in the middle of its own room of that game, takes nothing. Taking over saves the spare as this
+device's own room, with its player seated, and opens the host's page: same code, same scores, everyone's phone reconnects by
+itself, and "You're the host now" says so. "Pass host" in the host's tools does it at once. An old host that comes
+back finds the code taken, asks who holds it (`{t: 'who'}` → the room's id), and when it is the same room closes its own
+without ending anyone's game and joins as a player: its seat has a key as soon as someone is in line. If two phones take over, the one that
+registers the code second steps down the same way. The host's own photos in Picture Reveal stay on their device, so a game
+that still needs them ends there with the scores as they stand.
+
+**What a phone shows its player** (`lib/room/moments.ts`, `Moments`): a buzz when it is their turn, a stamp ("✓ Locked in",
+"Vote in", "Sent") once what they did has arrived, and a big "+N" when their points go up. In every room game but Big 2, which has its own.
 
 **What the room hears** (`lib/room/hostCues.ts`, all nine room games without a card table): the host screen plays a
 chime when writing or answering starts, a softer one for a vote, a note for each player who is done (each a
@@ -1926,8 +1939,8 @@ new room) and how long a dropped presenter is waited for: 30 s, 1 min (default),
 
 ## Game 9 — Doodle Brawl (`brawl`)
 
-Rules of Champ'd Up, our titles and art. 3–8 players draw on their own phones; a host screen
-stages the bouts. Two rounds. Late players vote. Remote spectators can watch every bout without
+Rules of Champ'd Up, our titles and art. 3–8 players draw on their own phones, the host's
+included. Every phone shows the bouts (`Stage`): the title, the fighters charging in, votes dropping one by one, the winner. Two rounds. Late players vote. Remote spectators can watch every bout without
 casting a vote. The phone leader can start play and pause a timed phase.
 
 - **Round, drawing pass 1** (draw time, default 90 s; 60/90/120/180): each player gets a private
@@ -1998,7 +2011,7 @@ casting a vote. The phone leader can start play and pause a timed phase.
 
 A drawing game in two modes, chosen in Settings: **Telephone** (rules of Gartic Phone's normal
 mode) and **Draw & guess** (rules of skribbl.io). Our words, ideas and look. 3–10 players draw
-on their own phones through the shared room link; a host screen shows the room. Amounts marked
+on their own phones through the shared room link; every phone shows the room. Album pages turn, and each drawing redraws itself. Amounts marked
 *house* are ours (the originals do not publish theirs, or we changed them for a party).
 Remote spectators follow the public screen. In Telephone the phone leader can turn the album
 back or forward for everyone and start a rematch from the final page.
@@ -2160,7 +2173,7 @@ back or forward for everyone and start a rematch from the final page.
 ## Game 11 — Bad Hand (`hand`)
 
 Rules of Cards Against Humanity, our cards and look (never its card text, terms or black-and-white
-card style). 3–10 players hold a hand of answer cards on their own phones; a host screen shows the
+card style). 3–10 players hold a hand of answer cards on their own phones; every phone shows the
 prompt and the answers. Amounts marked *house* are ours.
 
 - **Round**: a judge (seat order, starting with a random seat; the original's "most recently
@@ -2722,7 +2735,8 @@ Amounts marked *house* are ours: the folk game keeps no score.
 
 Two to eight players share a poker table. Each phone shows its player's two private hole cards.
 
-- **Deal**: the dealer button rotates each hand. Small and big blinds post automatically.
+- **Deal**: the dealer button rotates each hand. Small and big blinds post automatically
+  and double every 5 hands (*house*; Settings: every 5, every 10, never), so a full table comes to an end.
   Betting starts before the flop, then the table reveals three cards, the turn and the river.
 - **Betting**: fold, check with nothing to match, call or raise, including all-in.
 - **Showdown**: the last player left wins uncontested. Otherwise the best five cards from the
@@ -2773,7 +2787,7 @@ and Join, with the shared Return / Rejoin banner, host-can-play, and spectators)
 ## Game 20 — Picture Reveal (`reveal`)
 
 Progressive 5-stage visual guessing game played either on **One phone** (shout mode) or on
-**Own phones** (2–10 players with a shared host screen).
+**Own phones** (2–10 players; every phone shows the picture).
 
 - **Shared picture layer** (`src/lib/pictures/`): every picture is referenced via a `PictureRef`
   (`builtin` procedural scenes across Landmarks / Objects / Nature, `ink` player drawings, or
@@ -2784,9 +2798,12 @@ Progressive 5-stage visual guessing game played either on **One phone** (shout m
 - **Local-only photo albums invariant** (`src/lib/pictures/albums.svelte.ts`): host photo albums live
   strictly in local IndexedDB (`partybox-picture-albums`), validated against a strict raster base64
   data-URL pattern (`webp`/`jpeg`/`png`, `<= 220,000` chars) on both write and read. Albums never
-  integrate with Community, pack export/import, or WebRTC. `toItems()` emits only `{ kind: 'photo',
-  albumId, itemId }` refs with zero raw image bytes, and the host sends only `phoneView(...)` over
-  WebRTC — never `HostView`, `PictureRef`, or photo data URLs.
+  integrate with Community or pack export/import. `toItems()` emits only `{ kind: 'photo',
+  albumId, itemId }` refs with zero raw image bytes, and views are only ever `phoneView(...)`, never
+  `HostView` or `PictureRef`.
+- **The picture on every phone** (`picture.ts`, `PhonePicture`): the host paints the picture at its current stage and
+  sends that image (`{t: 'pic'}`, a 512×384 JPEG); what is still hidden is not in it. The host's own photos are
+  shown on the host's device alone unless they switch on "Show my photos on everyone's phones" (off by default).
 - **One phone** (`#/reveal/play`): pick Built-in scenes or a local photo album, Reveal style
   (`Tiles` / `Blur` / `Zoom`), and picture count; tap **Sharpen**, **Show answer**, and **Next
   picture** as the room shouts guesses.

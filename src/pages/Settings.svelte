@@ -156,7 +156,7 @@
 
     <section class="stack">
       <h3>Cards</h3>
-      <p class="muted small">Cards stay out of play until you finish the pack. Allow repeats to bring them back now.</p>
+      <p class="muted small">Used cards sit out until you finish the pack. Want them back now?</p>
       <Button variant="secondary" onclick={clearSeen} tip="Lets cards you have already seen come up again">Allow repeats</Button>
       {#if cleared}<p class="status ok" role="status">Card history cleared. Every card can come up again.</p>{/if}
     </section>
@@ -167,7 +167,7 @@
         label="Learn my usual settings"
         bind:checked={settings.learnPrefs}
         onchange={saveSettings}
-        hint="Use my usual timers and game options on this device."
+        hint="Start each game with the timers and options I usually pick."
       />
       {#if hasLearned}
         <Button variant="secondary" onclick={forgetLearned} tip="Clears locally learned setting habits on this device">Forget learned defaults</Button>
@@ -195,7 +195,7 @@
         bind:value={settings.packView}
         onchange={saveSettings}
       />
-      <p class="faint">Applies to all games. You can also switch views beside the pack search button.</p>
+      <p class="faint">For every game.</p>
     </section>
 
     <section class="stack">
@@ -214,7 +214,7 @@
         bind:value={settings.spacing}
         onchange={() => choose('spacing')}
       />
-      <p class="faint">Host screens and words held to your forehead keep their usual text size.</p>
+      <p class="faint">Words held to your forehead always stay big.</p>
     </section>
 
     <section class="stack">
@@ -276,8 +276,10 @@
   </div>
 
   <div role="tabpanel" id="panel-device" aria-labelledby="tab-device" hidden={current !== 'device'}>
-    <section class="stack">
-      <h3>{gameName('forehead')}</h3>
+    {#snippet tilt()}
+    <details class="own">
+      <summary>{gameName('forehead')} tilting and colors</summary>
+      <div class="stack">
       <span class="lbl" aria-hidden="true">Scoring feedback</span>
       <Segmented
         label="When a word is scored"
@@ -289,7 +291,9 @@
       <Button variant="secondary" onclick={() => go('/forehead/calibrate')} tip="Teaches this phone how you tilt, for reliable scoring">Calibrate tilt</Button>
       <p class="faint">Tilt: {calibration.th ? `calibrated on this phone (got it at ${Math.round(calibration.th.down)}°, pass at ${Math.round(calibration.th.up)}°)` : 'not calibrated yet, standard settings'}. Calibrating takes half a minute and makes tilts count reliably for whoever did it.</p>
       {#if current === 'device'}<TiltCheck />{/if}
-    </section>
+      </div>
+    </details>
+    {/snippet}
 
     {#if canRefreshApp}
       <section class="stack">
@@ -298,14 +302,16 @@
         {#if updates.next}
           <Button onclick={updateNow} tip="Reloads the app into the new version">Update to {versionName(updates.next)}</Button>
         {/if}
-        <Toggle label="Tell me about updates" hint="Off: this version stays until you update here. Rooms work best when everyone has the same version." bind:checked={settings.updatePrompt} onchange={saveSettings} />
+        <Toggle label="Tell me about updates" hint="Off: you update here yourself." bind:checked={settings.updatePrompt} onchange={saveSettings} />
         <Button variant="secondary" onclick={refreshCache} disabled={refreshing} tip="Downloads the newest version and reloads the app">
           {refreshing ? 'Refreshing…' : 'Refresh app'}
         </Button>
-        <p class="faint">Checks for updates, downloads a fresh offline copy and reloads the app.</p>
+        <p class="faint">Something stuck? This fetches a fresh copy of the app. Your packs stay.</p>
         {#if refreshNote}<p class="status" role="status">{refreshNote}</p>{/if}
       </section>
     {/if}
+
+    <section class="stack">{@render tilt()}</section>
   </div>
 </Screen>
 
@@ -330,7 +336,9 @@
   .small { font-size: 0.92rem; }
   .lbl { font-weight: 600; color: var(--text-dim); font-size: 0.92rem; margin-bottom: calc(-1 * var(--s-2)); }
   .remove { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text-dim); font-size: 0.92rem; text-decoration: underline; text-underline-offset: 3px; }
-  .own summary { cursor: pointer; color: var(--text-dim); font-weight: 600; font-size: 0.92rem; min-height: 44px; display: flex; align-items: center; }
+  .own summary { cursor: pointer; color: var(--text-dim); font-weight: 600; font-size: 0.92rem; min-height: 44px; display: flex; align-items: center; gap: var(--s-2); }
+  .own summary::before { content: '▸' / ''; }
+  .own[open] summary::before { content: '▾' / ''; }
   .own[open] summary { margin-bottom: var(--s-2); }
   .keybox { display: flex; gap: var(--s-2); }
   .keybox input { flex: 1; min-width: 0; }

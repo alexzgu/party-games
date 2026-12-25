@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '../Button.svelte';
+  import { crown, stepDown } from '../../lib/room/passing.svelte';
   import type { HostLink } from '../../lib/room/host-link.svelte';
 
   // Host screen: the seat opened with New phone. While it is open, a minute at most; then the one
@@ -8,9 +9,17 @@
   // it closed without anyone getting it, why. The game goes on meanwhile.
   let { link }: { link: HostLink } = $props();
   const r = $derived(link.recovery);
+  // The room went on on another device (this one was away, or passed it on): this one joins it there.
+  $effect(() => { if (link.passed) void stepDown(link); });
 </script>
 
-{#if r}
+{#if crown.on}
+  <div class="ask pop-in" role="status">
+    <p>👑 You’re the host now</p>
+    <p class="small">The room moved here, and everyone comes with it. The host’s buttons are yours: keep this screen open.</p>
+    <div class="answers"><Button size="sm" onclick={() => (crown.on = false)}>Got it</Button></div>
+  </div>
+{:else if r}
   {#key `${r.pid}:${r.sign?.word}:${r.note}:${r.away}`}
     <div class="ask pop-in" role={r.sign && !r.away ? 'alertdialog' : 'status'} aria-label="New phone for {r.name}">
       {#if r.note}

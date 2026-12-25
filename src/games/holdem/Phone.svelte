@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Moments from '../../components/room/Moments.svelte';
   import { untrack } from 'svelte';
   import { gameName } from '../../app.config';
   import Screen from '../../components/Screen.svelte';
@@ -53,6 +54,7 @@
   });
 </script>
 
+{#if !fixed}<Moments mine={v && pid && !v.spectator ? { seat: `${phone.me?.code}/${pid}`, step: v.at, need: v.phase === 'bet' && v.turn === pid } : null} />{/if}
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}

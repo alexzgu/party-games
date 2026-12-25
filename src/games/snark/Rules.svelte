@@ -3,7 +3,7 @@
 </script>
 
 <ol>
-  <li>One device is the <b>host screen</b> (a laptop on the TV, or a spare phone). Everyone joins on their <b>own phone</b> with the room code; your phone shows everything you need.</li>
+  <li>One of you opens a room, and everyone joins it on their <b>own phone</b> with the code. Your phone shows everything you need.</li>
   <li>Each round you get <b>prompts</b>. Type the funniest answer you can, then tap Done. Stuck? <b>Suggest</b> fills one in, at half points.</li>
   <li>Each prompt goes to <b>two players</b>. Everyone else sees both answers, without names, and <b>votes</b>.</li>
   <li>You score your <b>share of the votes</b>, plus a bonus for taking them all. Round 2 counts double.</li>

@@ -4,6 +4,7 @@ import { leaderPid } from '../../lib/room/roles';
 import { left } from '../../lib/room/table';
 import { hintPlaces, shape } from '../sketch/hint';
 import { containsSecret } from './logic';
+import { onlyHere, stageNow } from './picture';
 import {
   DRAW_MS, ROUND_END_MS, assignedDrawers, pictureAt, scoredPlayers,
   type Game, type Note, type PublicGuess, type ScoredPlayer, type Solve,
@@ -23,6 +24,8 @@ type Summary = {
   hostPid?: string;
   spectator?: true;
   spectators?: number;
+  /** The picture shows on the host's device alone (their own photos, not shared). */
+  onHost?: true;
 };
 type You = { solved: boolean; points: number; isAuthor: boolean; lastNote: Note | null };
 
@@ -45,10 +48,10 @@ export type HostView = PhoneView & {
   drawnPids: string[];
 };
 
-export type ViewOpts = { spectator?: boolean; spectators?: number; online?: ReadonlySet<string>; localPid?: string | null };
+export type ViewOpts = { spectator?: boolean; spectators?: number; online?: ReadonlySet<string>; /** This device runs the room, or plays on it. */ here?: boolean };
 
-export const phoneLeader = (g: Game, online?: ReadonlySet<string>, localPid?: string | null) =>
-  leaderPid(g.players.filter((p) => p.pid !== localPid), g.kicked, undefined, online);
+export const phoneLeader = (g: Game, online?: ReadonlySet<string>) =>
+  leaderPid(g.players, g.kicked, undefined, online);
 
 export function phoneView(g: Game, now: number, pid?: string, opts?: ViewOpts): PhoneView {
   const item = pictureAt(g);
@@ -63,7 +66,7 @@ export function phoneView(g: Game, now: number, pid?: string, opts?: ViewOpts): 
   const total = g.phase === 'draw' ? DRAW_MS
     : g.phase === 'reveal' ? g.settings.stepSec * 1000
     : g.phase === 'roundEnd' ? ROUND_END_MS : 0;
-  const hostPid = phoneLeader(g, opts?.online, opts?.localPid);
+  const hostPid = phoneLeader(g, opts?.online);
   const base: Summary = {
     at: g.at,
     left: remaining,
@@ -76,6 +79,7 @@ export function phoneView(g: Game, now: number, pid?: string, opts?: ViewOpts): 
     timeLeft: remaining,
     ...(hostPid ? { hostPid } : {}),
     ...(opts?.spectator ? { spectator: true as const } : {}),
+    ...(stageNow(g) !== null && onlyHere(g) && !opts?.here ? { onHost: true as const } : {}),
     ...(opts?.spectators ? { spectators: opts.spectators } : {}),
   };
   const me = !opts?.spectator && players.some((p) => p.pid === pid) ? pid : undefined;
@@ -106,9 +110,9 @@ export function phoneView(g: Game, now: number, pid?: string, opts?: ViewOpts): 
   }
 }
 
-export function hostView(g: Game, now: number, online?: ReadonlySet<string>, localPid?: string | null): HostView {
+export function hostView(g: Game, now: number, online?: ReadonlySet<string>): HostView {
   const drawerPids = assignedDrawers(g);
-  return { ...phoneView(g, now, undefined, { online, localPid }), picture: pictureAt(g), style: g.settings.style,
+  return { ...phoneView(g, now, undefined, { online, here: true }), picture: pictureAt(g), style: g.settings.style,
     roundSeed: g.roundSeed, paused: g.paused !== null, stageAt: g.stageAt, drawerPids,
     drawnPids: drawerPids.filter((pid) => Object.hasOwn(g.drawings, pid)) };
 }

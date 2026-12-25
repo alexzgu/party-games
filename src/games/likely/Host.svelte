@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Moments from '../../components/room/Moments.svelte';
   import { untrack } from 'svelte';
   import { gameName } from '../../app.config';
   import Button from '../../components/Button.svelte';
@@ -126,6 +127,7 @@
   </Popup>
 {/if}
 
+{#if !fixed}<Moments mine={localV && host.localPid ? { seat: host.localPid, step: localV.at, need: localV.phase === 'vote' && localV.mine === undefined, done: localV.phase === 'vote' && localV.mine !== undefined, score: localV.score } : null} said="Vote in" />{/if}
 {#if !fixed}<SeatAsk link={host.link} />{/if}
 
 <style>

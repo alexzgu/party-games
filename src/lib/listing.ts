@@ -4,6 +4,9 @@ import { load, save } from './storage';
 
 export type SortKey = 'suggested' | 'newest' | 'oldest' | 'az' | 'notPlayed';
 
+/** A list this short is all in sight: it needs no search or sort. */
+export const FEW = 6;
+
 export const SORTS: { value: SortKey; label: string }[] = [
   { value: 'suggested', label: 'Suggested' },
   { value: 'newest', label: 'Newest' },

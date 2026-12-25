@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Moments from '../../components/room/Moments.svelte';
   import { untrack } from 'svelte';
   import { gameName } from '../../app.config';
   import Button from '../../components/Button.svelte';
@@ -137,6 +138,7 @@
   </Popup>
 {/if}
 
+{#if !fixed}<Moments mine={host.localView && host.localPid ? { seat: host.localPid, step: host.localView.at, need: host.localView.phase === 'answer' && host.localView.mine === undefined, done: host.localView.phase === 'answer' && host.localView.mine !== undefined, score: host.localView.players.find((p) => p.pid === host.localPid)?.score } : null} />{/if}
 {#if !fixed}<SeatAsk link={host.link} />{/if}
 
 <style>

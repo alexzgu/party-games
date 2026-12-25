@@ -10,9 +10,17 @@ import { currentBroker } from './broker';
 import { hostPeerId, newPid } from './code';
 import { Assembler, toWire } from './parts';
 import { ASK_HOST, KeyRing, ends, isKey, proofOf, signAt, type Sign } from './seats';
+import { NEXT_MS, QUIET_MS, SILENT_MS, readSpare, settleIn, type Spare } from './handover';
 import { load, remove, save } from '../storage';
 import { deviceKind } from '../device';
 import { ownFace, showRoomFaces } from '../faces.svelte';
+import type { LocalSeat } from './host-link.svelte';
+
+/** A room open on this same device (host-link.svelte.ts), to sit in without the network. */
+export interface RoomHere {
+  seat(pid: string, name: string, seat: LocalSeat): { pid: string } | { error: string };
+  act(pid: string, msg: object): void;
+}
 
 /** idle: not in a room. joining/live/lost: trying, connected, reconnecting. stopped: told to stop (see `stopped`). */
 export type Link = 'idle' | 'joining' | 'live' | 'lost' | 'stopped';
@@ -81,6 +89,21 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
   /** The room the phone is in or last tried; kept after a refusal or the end, so the reason stays with that room's code. */
   room = $state('');
 
+  /** The host is gone and this phone is next: it opens the room itself (SeatWait does). */
+  takeOver = $state(false);
+  /** The room as its host last sent it, in case this phone has to take it over. */
+  private spare: Omit<Spare, 'art'> | null = null;
+  private spareArt: Record<string, unknown> = {};
+  /** When the link was lost (ms), 0 while it is up. */
+  private lostAt = 0;
+  /** The host that took this room over, as it says when it welcomes this phone. */
+  private by = '';
+
+  /** This device's player id in a room it runs itself (`sit`), else ''. */
+  seated = $state('');
+  /** How a message gets to that room. */
+  private local: ((msg: object) => void) | null = null;
+
   private peer: Peer | null = null;
   private conn: DataConnection | null = null;
   private parts = new Assembler();
@@ -106,11 +129,13 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
    */
   private ticket = '';
 
-  constructor(private game: string, private hooks: PhoneHooks<Out, V>) {
+  constructor(readonly game: string, private hooks: PhoneHooks<Out, V>) {
     this.keys = new KeyRing(game);
     this.me = loadMe(game);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
+        // Asleep, this phone heard nothing: what it knows of the host counts from now.
+        if (this.lostAt) { this.lostAt = Date.now(); this.missing = 0; }
         this.check();
         if (document.visibilityState !== 'visible') { this.hiddenAt = Date.now(); return; }
         const slept = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
@@ -121,8 +146,49 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     if (typeof window !== 'undefined') window.addEventListener?.('online', () => this.awake(0));
   }
 
+  /**
+   * Plays in a room this same device runs: everything goes straight to it and back, and nothing is
+   * saved as a room to rejoin (hostSeat.svelte.ts keeps that). Why not, when the room refuses.
+   */
+  sit(room: RoomHere, pid: string, name: string, code: string): string | null {
+    this.stand();
+    const act = (msg: object) => room.act(pid, msg);
+    this.halt('');
+    this.stopped = '';
+    this.outbox = [];
+    this.view = null;
+    this.local = act;
+    this.seated = pid;
+    this.me = { pid, name, code, of: code, joined: true };
+    this.room = code;
+    const res = room.seat(pid, name, { deliver: (msg) => { if (this.local === act) this.receive(msg); } });
+    if (!('error' in res)) return null;
+    this.stand();
+    return res.error;
+  }
+
+  /** The room run here has a new code. */
+  recode(code: string): void {
+    if (!this.local || !this.me) return;
+    this.me = { ...this.me, code, of: code };
+    this.room = code;
+  }
+
+  /** Out of the room run here; back to being a phone that may join another. */
+  private stand(): void {
+    if (!this.local) return;
+    this.halt(''); // while still seated: the room's faces are the room's to clear
+    this.local = null;
+    this.seated = '';
+    this.link = 'idle';
+    this.view = null;
+    this.room = '';
+    this.me = loadMe(this.game);
+  }
+
   /** Joins a room by code and name (a new attempt: an unknown code is reported, not retried). */
   join(code: string, name: string): void {
+    if (this.local) this.leave();
     // An id belongs to one room: nobody who met it in another can sit on it here.
     const pid = this.me && (this.me.code || this.me.of) === code ? this.me.pid : newPid();
     this.halt(''); // a fresh peer, on the broker chosen now
@@ -147,12 +213,39 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
 
   /** Tells the host this player left (so they stop getting turns), stops trying and forgets the room (keeps the id and name for next time). */
   leave(): void {
+    if (this.local) {
+      this.write({ t: 'leave' });
+      return this.stand();
+    }
     if (this.conn?.open) this.write({ t: 'leave' });
     this.halt('', LEAVE_GRACE);
     this.link = 'idle';
     this.view = null;
     this.room = '';
     if (this.me) this.setMe({ ...this.me, of: this.me.code || this.me.of, code: '', joined: false });
+  }
+
+  /** Saves the room this phone was next in line for as its own, and stops being its guest. False: it cannot, and keeps looking for the host. */
+  async inherit(): Promise<boolean> {
+    const { spare, me } = this;
+    this.takeOver = false;
+    if (!spare || !me || this.local || !(await settleIn(this.game, me.pid, { ...spare, art: this.spareArt }))) {
+      this.spare = null; // the next in line gets it
+      return false;
+    }
+    this.halt('');
+    this.link = 'idle';
+    this.view = null;
+    this.room = '';
+    this.setMe({ ...me, of: me.code || me.of, code: '', joined: false });
+    return true;
+  }
+
+  /** Whether the room has been silent long enough for this phone to take it over: only while it is itself online and awake. */
+  private succeed(): void {
+    if (this.link !== 'lost' || !this.lostAt || !this.spare || !this.peer?.open) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (Date.now() - this.lostAt >= (this.missing ? QUIET_MS : SILENT_MS) + this.spare.rank * NEXT_MS) this.takeOver = true;
   }
 
   /** Sends a game message; kept and re-sent after a reconnect until a view shows it arrived. */
@@ -190,7 +283,11 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     this.sign = null;
     this.ticket = '';
     this.sent = null;
-    if (this.link !== 'idle') showRoomFaces(null);
+    this.spare = null;
+    this.spareArt = {};
+    this.lostAt = 0;
+    this.takeOver = false;
+    if (this.link !== 'idle' && !this.seated) showRoomFaces(null);
     this.link = 'stopped';
     if (this.retry) clearTimeout(this.retry);
     if (this.watchdog) clearInterval(this.watchdog);
@@ -218,6 +315,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
   }
 
   private write(msg: object): void {
+    if (this.local) return this.local(msg);
     try {
       if (this.conn?.open) for (const m of toWire(msg, newPid)) void this.conn.send(m);
     } catch { /* the watchdog reconnects */ }
@@ -254,7 +352,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
       if (this.peer !== peer) return;
       const kind = classify(err);
       if (kind === 'no-host' && !this.me?.joined) {
-        this.halt(`No game with code ${this.me?.code}. Check the game name and code on the host screen.`);
+        this.halt(`No game with code ${this.me?.code}. Check the game and the code with the host.`);
         return;
       }
       if (kind === 'broker') this.trouble = BROKER_TROUBLE;
@@ -262,10 +360,10 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
         // The host screen is gone for good (closed while this phone was away): stop, but keep
         // the room so the start screen can still offer to rejoin.
         if (++this.missing >= GIVE_UP_AFTER) {
-          this.halt("Can't find the host screen any more. The game may have ended.");
+          this.halt("Can't find the host any more. The game may have ended.");
           return;
         }
-        this.trouble = 'Waiting for the host screen to come back online…';
+        this.trouble = 'Waiting for the host to come back online…';
       }
       this.later();
     });
@@ -312,7 +410,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
   /** Tries again after a growing pause (1, 2, 4, then every 8 s). */
   private later(): void {
     if (this.link === 'stopped' || this.link === 'idle' || this.retry) return;
-    if (this.link === 'live') this.link = 'lost';
+    if (this.link === 'live') { this.link = 'lost'; this.lostAt = Date.now(); }
     this.retry = setTimeout(() => { this.retry = null; this.connect(); }, backoff(this.attempts++));
   }
 
@@ -350,6 +448,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
    * Before `open` the dial's own DIAL_TIMEOUT watches it.
    */
   private check(): void {
+    this.succeed();
     const conn = this.conn;
     if (!conn) return;
     const handshake = (this.link === 'joining' || this.link === 'lost') && conn.open;
@@ -378,7 +477,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     this.write({ t: 'key', key: this.keys.make(room) });
   }
 
-  private receive(msg: { t: string; pid?: unknown; v?: unknown; why?: unknown; ask?: unknown; room?: unknown; nonce?: unknown; moved?: unknown; faces?: unknown; i?: unknown; ticket?: unknown; held?: unknown }): void {
+  private receive(msg: { t: string; pid?: unknown; v?: unknown; why?: unknown; ask?: unknown; room?: unknown; nonce?: unknown; moved?: unknown; faces?: unknown; i?: unknown; ticket?: unknown; held?: unknown; id?: unknown; d?: unknown; by?: unknown }): void {
     this.heard = Date.now();
     switch (msg.t) {
       case 'ping': this.write({ t: 'pong' }); break;
@@ -390,9 +489,12 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
         this.ticket = isKey(msg.ticket) ? msg.ticket : '';
         break;
       case 'welcome':
-        if (this.me && typeof msg.pid === 'string') this.setMe({ ...this.me, pid: msg.pid, joined: true });
-        if (this.link !== 'lost') showRoomFaces([]); // the host says who picked what right after, if anyone did
+        if (!this.local && this.me && typeof msg.pid === 'string') this.setMe({ ...this.me, pid: msg.pid, joined: true });
+        if (this.link !== 'lost' && !this.local) showRoomFaces([]); // the host says who picked what right after, if anyone did
+        // Another host may have missed the very last thing this phone sent: its view says what counts.
+        if (typeof msg.by === 'string' && msg.by !== this.by) { this.by = msg.by; this.sent = null; }
         this.link = 'live';
+        this.lostAt = 0;
         this.sign = null;
         this.ticket = '';
         this.trouble = '';
@@ -412,6 +514,9 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
         }
         break;
       }
+      case 'spare': if (!this.local) this.spare = readSpare(msg as Record<string, unknown>); break;
+      case 'spareArt': if (!this.local && typeof msg.id === 'string') this.spareArt[msg.id] = msg.d; break;
+      case 'yours': if (this.spare) this.takeOver = true; break;
       case 'faces': showRoomFaces(msg.faces); break;
       case 'replaced': // said on the connection this page uses now; an old one it redialled from is not heard
         // Moved: stops, saving nothing (another tab of this browser may be the new phone, sharing the saved player).
@@ -419,10 +524,12 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
         this.elsewhere = msg.moved !== 1;
         break;
       case 'reject':
+        if (this.local) return this.stand();
         this.halt(msg.ask === 1 ? ASK_HOST : typeof msg.why === 'string' ? msg.why : '');
         this.forget();
         break;
       case 'ended':
+        if (this.local) return this.stand();
         this.halt('The host ended the game. Thanks for playing!');
         this.forget();
         break;

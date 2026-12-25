@@ -1,0 +1,37 @@
+{"id": "movie-night", "name": "Movie Night", "blurb": "Famous lines, villains, pets and soundtracks", "added": "2026-12-25T18:26", "categories": [
+{"name": "Say the Line", "clues": [
+  {"clue": "Jack shouts “I’m the king of the world!” from the front of a ship in this 1997 film.", "answer": "Titanic"},
+  {"clue": "A killer robot tells a police desk sergeant “I’ll be back” in this 1984 film.", "answer": "The Terminator"},
+  {"clue": "Jack Nicholson roars “You can’t handle the truth!” from the witness stand in this courtroom drama.", "answer": "A Few Good Men"},
+  {"clue": "Tom Hanks yells “There’s no crying in baseball!” in this 1992 comedy.", "answer": "A League of Their Own"},
+  {"clue": "Humphrey Bogart says “Here’s looking at you, kid” to Ingrid Bergman in this wartime romance.", "answer": "Casablanca"}
+]},
+{"name": "Bad Guys", "clues": [
+  {"clue": "He is Luke Skywalker’s father, and he picks a terrible moment to say so.", "answer": "Darth Vader"},
+  {"clue": "Wizards are so scared of him that they call him He Who Must Not Be Named.", "answer": "Voldemort"},
+  {"clue": "This fur lover has her eye on a coat made of Dalmatian puppies.", "answer": "Cruella de Vil"},
+  {"clue": "This doctor once had a man’s liver with fava beans and a nice Chianti.", "answer": "Hannibal Lecter"},
+  {"clue": "In “No Country for Old Men,” this killer lets a coin toss decide your fate.", "answer": "Anton Chigurh"}
+]},
+{"name": "Good Pets", "clues": [
+  {"clue": "This little dog gets swept off to Oz along with Dorothy.", "answer": "Toto"},
+  {"clue": "Harry Potter’s mail comes by way of this snowy owl.", "answer": "Hedwig"},
+  {"clue": "In Pixar’s “Up,” this talking dog loses his train of thought at the word “squirrel.”", "answer": "Dug"},
+  {"clue": "This clay dog never says a word but keeps rescuing his cheese-loving owner, Wallace.", "answer": "Gromit"},
+  {"clue": "Tom Hanks plays a tidy detective stuck with this very drooly dog in a 1989 comedy.", "answer": "Hooch"}
+]},
+{"name": "Soundtrack", "clues": [
+  {"clue": "Elsa builds an ice palace while singing this one in “Frozen.”", "answer": "Let It Go"},
+  {"clue": "Lady Gaga and Bradley Cooper sing this duet in “A Star Is Born.”", "answer": "Shallow"},
+  {"clue": "The band Survivor recorded this fired-up song for “Rocky III.”", "answer": "Eye of the Tiger"},
+  {"clue": "John Travolta struts down a Brooklyn street to this Bee Gees song at the start of “Saturday Night Fever.”", "answer": "Stayin’ Alive"},
+  {"clue": "A fist goes up over a football field as this Simple Minds song ends “The Breakfast Club.”", "answer": "Don’t You (Forget About Me)"}
+]},
+{"name": "On Set", "clues": [
+  {"clue": "A director shouts this word to stop the cameras.", "answer": "Cut"},
+  {"clue": "He directed “Jaws,” “E.T.” and “Jurassic Park.”", "answer": "Steven Spielberg"},
+  {"clue": "He wrote and directed “Pulp Fiction” and “Kill Bill.”", "answer": "Quentin Tarantino"},
+  {"clue": "He went from sketch comedy to directing the horror hit “Get Out.”", "answer": "Jordan Peele"},
+  {"clue": "Perfectly centered shots and pastel colors give away this director of “The Grand Budapest Hotel.”", "answer": "Wes Anderson"}
+]}
+]}

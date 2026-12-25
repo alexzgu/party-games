@@ -4,6 +4,8 @@ import { ask, consent, count, lenders, pickedOr, stillAsked } from '../../lib/le
 import type { SaladPack } from '../../lib/packTypes';
 import { record } from '../../lib/history';
 import { HostLink } from '../../lib/room/host-link.svelte';
+import { HostSeat } from '../../lib/room/hostSeat.svelte';
+import { phone } from './player.svelte';
 import { newCode } from '../../lib/room/code';
 import { leaderPid, isSpectatorJoin } from '../../lib/room/roles';
 import { seatIn } from '../../lib/room/seats';
@@ -11,7 +13,7 @@ import { Bots, isBot } from '../../lib/room/bots';
 import { saladBrain } from './bot';
 import * as L from './logic';
 import { normalise } from './match';
-import { readToHost } from './protocol';
+import { NAME_MAX, readToHost } from './protocol';
 import { DEFAULT_PACKS, loadRoom, loadSettings, saveGame, saveSettings, type Settings } from './store';
 import { playerView, spectatorView } from './view';
 import type { Secret } from './words';
@@ -63,7 +65,7 @@ class HostSession {
   private spectators = new Set<string>();
   private sentOnline?: ReadonlySet<string>;
   private ticker: ReturnType<typeof setInterval> | null = null;
-  readonly link = new HostLink('salad', {
+  readonly link: HostLink = new HostLink('salad', {
     hello: (pid, name, online) => {
       if (!this.game) return { error: 'This room is closed.' };
       if (isSpectatorJoin(name)) {
@@ -91,9 +93,12 @@ class HostSession {
       this.commit(L.leave(this.game, pid));
       this.tick();
     },
-    vacant: () => this.game?.phase === 'lobby' && L.present(this.game).every((p) => isBot(p.pid)),
-    move: (code) => this.commit({ ...this.game!, code }),
+    vacant: () => this.game?.phase === 'lobby' && L.present(this.game).every((p) => isBot(p.pid) || p.pid === this.seat.pid),
+    move: (code) => { this.seat.recode(code); this.commit({ ...this.game!, code }); },
   });
+
+  /** Whoever opened the room plays on this device too, or watches. */
+  readonly seat = new HostSeat('salad', this.link, phone, NAME_MAX, () => this.game);
 
   /** Bots among the game's players; one that cannot be seated again leaves the game. */
   private bots = new Bots(this.link, () => saladBrain(() => this.game?.pool ?? []), () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: p.kicked })) ?? [],
@@ -115,6 +120,7 @@ class HostSession {
       : L.newGame(newCode(), content.packs.map((p) => p.id), content.pool, Math.floor(Math.random() * 4294967296), awayMs);
     this.link.open(g.code, room);
     this.commit(g);
+    this.seat.open(!saved);
     this.bots.open();
     this.ticker = setInterval(() => this.tick(), 250);
   }
@@ -243,6 +249,7 @@ class HostSession {
   end(): void {
     this.startGate.pending = '';
     if (this.game && !this.game.recorded && this.game.total) recordGame(this.game, false);
+    this.seat.forget();
     this.link.close();
     this.bots.close();
     if (this.ticker) clearInterval(this.ticker);

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Assembler } from './parts';
 import { ASK_HOST, HOLD_MS, KeyRing, SeatBook, OLD_PAGE, OPEN_MS, SIGNS, drawSign, ends, isKey, newKey, nextStep, proofOf, signAt, type Claim, type Step } from './seats';
 import { LINK_TIMEOUT } from './net';
 import type { HostLink } from './host-link.svelte';
@@ -82,9 +83,12 @@ function phone(link: HostLink, pid: string, name: string, key?: string, modern =
   near.peerConnection = opts.near;
   far.peerConnection = opts.far;
   const p: Phone = { got: [], conn: near, key, say: (m) => near.send(m), types: () => p.got.map((m) => m.t) };
+  const parts = new Assembler();
   near.on('data', (raw) => {
-    const m = raw as Phone['got'][number];
+    const m = parts.take(raw) as Phone['got'][number] | null;
+    if (!m) return;
     if (m.t === 'ping') return near.send({ t: 'pong' });
+    if (m.t === 'spare' || m.t === 'spareArt') return; // the room kept in reserve, about once a second (handover.test.ts)
     if (m.t === opts.cut) return near.close();
     p.got.push(m);
     if (opts.mute) return;
@@ -190,6 +194,9 @@ async function tab(game: keyof typeof GAMES): Promise<Host> {
   vi.resetModules();
   const { host } = await GAMES[game]() as unknown as { host: Host };
   await host.open();
+  // The device that opens a room takes a seat in it; these rooms start empty, so it only watches.
+  const { seat } = host as unknown as { seat?: { pid: string; leave(): void } };
+  if (seat?.pid) seat.leave();
   return host;
 }
 /** The host screen, freshly loaded (again: a reload, with what it saved; the tab before is gone). */
@@ -508,11 +515,13 @@ it('Sketchy: a player who left comes back after Play again only under a name nob
 
 it('turns away ids the games could not keep records by', async () => {
   const host = await load('snark');
+  const players = () => (host.game as unknown as { players: unknown[] }).players;
+  const before = [...players()]; // the row of whoever opened the room, who only watches
   for (const pid of ['', '__proto__', 'constructor', 'toString', 'a b', '~house', 'x'.repeat(65)]) {
     const p = phone(host.link, pid, 'Sam');
     expect(p.types().filter((t) => t !== 'reject'), pid).toEqual([]);
   }
-  expect((host.game as unknown as { players: unknown[] }).players).toEqual([]);
+  expect(players()).toEqual(before);
   close(host);
 });
 

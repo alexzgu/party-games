@@ -19,15 +19,15 @@
 
 <Popup title="Trouble connecting?" {onclose}>
   <div class="conn">
-    <p>Phones find the host screen through a free online service, then talk to it directly. Both need the internet.</p>
+    <p>Phones find the host through a free online service, then talk to it directly. Both need the internet.</p>
     <p>Now using: <b>{backup ? `a backup server at ${brokerLabel()}` : 'the usual free service'}</b>.</p>
     {#if backup}
-      <p class="muted">Scanning the host's QR code sets each phone to whatever the host screen uses.</p>
+      <p class="muted">Scanning the host's QR code sets each phone to whatever the host uses.</p>
       <Button onclick={() => apply('')} tip="Connects through the usual free online service again">Usual service</Button>
     {/if}
     <details open={backup}>
       <summary>Use a backup server</summary>
-      <p class="muted">If the usual service can't be reached, run one on a computer (<code>npx peer --port 9000</code>) and type its address here, on the host screen first. The host's QR code then sends phones to the same place.</p>
+      <p class="muted">If the usual service can't be reached, run one on a computer (<code>npx peer --port 9000</code>) and type its address here, on the host’s device first. The host's QR code then sends phones to the same place.</p>
       <label class="field">
         <span>Backup server (address:port)</span>
         <input type="text" bind:value={text} placeholder="192.168.1.20:9000" autocomplete="off" autocapitalize="off" spellcheck="false" oninput={() => (problem = '')} />

@@ -19,6 +19,9 @@
   const votes = (n: number) => `${n} ${n === 1 ? 'vote' : 'votes'}`;
   /** Not drawing this phase: joined after the round was dealt. */
   const watching = (pid: string) => !!v.artists && !v.artists.includes(pid);
+  /** The bout's votes drop onto the cards one after another, left and right in turn; when one card runs out the other goes on. */
+  const drop = (i: number, n: number) => (v.result ? 2 * Math.min(n, v.result.votes[1 - i]) + Math.max(0, n - v.result.votes[1 - i]) + (n < v.result.votes[1 - i] ? i : 0) : 0);
+  const lands = $derived(v.result ? v.result.votes[0] + v.result.votes[1] : 0);
   const tied = (r: NonNullable<View['result']>) => !!r.fighters[0] && !!r.fighters[1] && r.votes[0] === r.votes[1];
 </script>
 
@@ -43,25 +46,31 @@
       </li>
     {/each}
   </ul>
+{:else if v.phase === 'title'}
+  <div class="bill"><span>{v.rematch ? 'Rematch' : 'Next fight'}</span><b>{v.title}</b><span>Who does it best?</span></div>
 {:else if v.phase === 'vote' || v.phase === 'payout' || v.phase === 'tag'}
-  <div class="faceoff">
+  {#key v.phase === 'vote' ? v.at : 0}
+  <div class="faceoff" class:enters={v.phase === 'vote'} class:counts={!!v.result} style:--lands={lands}>
     {#each v.cards ?? [] as f, i (i)}
-      <div class="side">
+      <div class="side" class:won={v.result?.winner === i} class:lost={v.result && v.result.winner !== null && v.result.winner !== i}>
         {#if v.side === i}<span class="yours">Yours</span>{/if}
         {@render fighter(f)}
         {#if v.vote && onvote}
           <Button disabled={v.paused} onclick={() => onvote?.(i as Side)} label={`Vote for ${f?.name}`}>Vote</Button>
         {:else if v.result}
-          {#if v.result.winner === i}<b class="winner">Winner</b>{/if}
+          <div class="ballots" aria-hidden="true">{#each Array(v.result.votes[i]) as _, n (n)}<i style:--n={drop(i, n)}>✓</i>{/each}</div>
+          {#if v.result.winner === i}<b class="winner stamp">Winner!</b>{/if}
           <p>{name(v.result.artists[i])} · {votes(v.result.votes[i])} · +{v.result.points[i].toLocaleString()} pts</p>
         {:else if v.phase === 'tag' && v.progress?.length}
           <p>{v.picks?.[i] ? (v.picks[i]?.id === f?.id ? 'Keeping ' : 'Tagging in ') + v.picks[i]?.name : 'Choosing a fighter'}</p>
         {/if}
       </div>
     {/each}
+    <b class="vs" aria-hidden="true">VS</b>
   </div>
-  {#if v.phase === 'vote' && (!v.vote || !onvote)}
-    <p>{v.progress?.length ?? 0} voted</p>
+  {/key}
+  {#if v.phase === 'vote'}
+    <p class="voters">{v.progress?.length ?? 0} voted{#each v.progress ?? [] as pid (pid)}<span class="arrives"><Face name={name(pid)} />{name(pid)}</span>{/each}</p>
   {/if}
   {#if v.phase === 'vote'}<p class="note">A tied vote goes to the challenger (right), who earns an extra tenth.</p>{/if}
   {#if v.result && tied(v.result)}<p class="note">Tied vote: the challenger’s extra tenth breaks the tie.</p>{/if}
@@ -102,7 +111,33 @@
 {/if}
 
 <style>
-  .faceoff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); width: min(100%, 880px); margin-inline: auto; }
+  .bill { display: grid; gap: var(--s-2); justify-items: center; text-align: center; padding: 6vh var(--s-3); }
+  .bill b { font: 800 clamp(2rem, calc(9vw * var(--text-scale)), 4.6rem)/1.05 var(--font-display); color: var(--accent); overflow-wrap: anywhere; animation: slam 0.5s var(--ease-spring) both; }
+  .bill span { color: var(--text-dim); font-weight: 700; }
+  .vs { position: absolute; left: 50%; top: min(24vw, 200px); translate: -50% -50%; padding: 4px 10px; rotate: -8deg; border-radius: var(--r-md); background: var(--c-pass); color: var(--card-black); font: 800 clamp(1.1rem, 5vw, 2.2rem)/1 var(--font-display); box-shadow: var(--shadow); }
+  .counts .vs { display: none; }
+  .enters .side:nth-child(1) { animation: from-left 0.55s var(--ease-out) both; }
+  .enters .side:nth-child(2) { animation: from-right 0.55s 0.35s var(--ease-out) both; }
+  .enters .vs { animation: slam 0.45s 0.75s var(--ease-spring) both; }
+  .ballots { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; min-height: 28px; }
+  .ballots i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: var(--c-good); color: var(--card-black); font-style: normal; font-weight: 800; animation: ballot 0.32s calc(0.3s + var(--n) * 0.22s) var(--ease-out) both; }
+  .stamp { justify-self: center; font: 800 1.5rem/1 var(--font-display); }
+  .counts .stamp { animation: slam 0.45s calc(0.4s + var(--lands) * 0.22s) var(--ease-spring) both; }
+  .counts .won .fighter { animation: cheer 0.7s calc(0.5s + var(--lands) * 0.22s) var(--ease-out) both; }
+  .counts .lost .fighter { animation: bow 0.6s calc(0.5s + var(--lands) * 0.22s) var(--ease-out) both; }
+  .voters { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-1) var(--s-2); color: var(--text-dim); }
+  .voters span { padding: 2px 10px; border-radius: var(--r-pill); background: var(--surface); color: var(--text); font-weight: 700; font-size: 0.9rem; }
+  @keyframes slam { 0% { opacity: 0; transform: scale(2.2); } 60% { opacity: 1; } 100% { transform: none; } }
+  @keyframes from-left { from { opacity: 0; transform: translateX(-60vw) rotate(-10deg); } }
+  @keyframes from-right { from { opacity: 0; transform: translateX(60vw) rotate(10deg); } }
+  @keyframes ballot { from { opacity: 0; transform: translateY(-70px) rotate(-30deg); } }
+  @keyframes cheer { 30% { transform: translateY(-14px) rotate(-3deg); } 60% { transform: rotate(3deg); } }
+  @keyframes bow { to { opacity: 0.45; transform: translateY(6px) rotate(4deg) scale(0.92); } }
+  @media (prefers-reduced-motion: reduce) {
+    .bill b, .enters .side, .enters .vs, .ballots i, .counts .stamp, .counts .won .fighter { animation: none; }
+    .counts .lost .fighter { animation: none; opacity: 0.45; }
+  }
+  .faceoff { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); width: min(100%, 880px); margin-inline: auto; }
   .side, .fighter { display: grid; align-content: start; gap: var(--s-2); text-align: center; overflow-wrap: anywhere; }
   .fighter strong { font: 800 clamp(1rem, calc(3vw * var(--text-scale)), 2rem)/1.1 var(--font-display); }
   .blank { display: grid; place-items: center; aspect-ratio: 1; border: 2px dashed var(--line-strong); border-radius: var(--r-md); color: var(--text-dim); }

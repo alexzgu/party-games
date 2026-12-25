@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Face from '../../components/Face.svelte';
   import { gameName } from '../../app.config';
   import Button from '../../components/Button.svelte';
   import Qr from '../../components/room/Qr.svelte';
@@ -11,6 +10,7 @@
   import { DEFAULT_SETTINGS, MAX_PLAYERS, MIN_PLAYERS } from './logic';
   import LobbySeats from '../../components/room/LobbySeats.svelte';
   import { isBot } from '../../lib/room/bots';
+  import SelfSeat from '../../components/room/SelfSeat.svelte';
   import AddBot from '../../components/room/AddBot.svelte';
   import StartButton from '../../components/room/StartButton.svelte';
   import type { View } from './view';
@@ -25,11 +25,6 @@
   const need = $derived(Math.max(0, MIN_PLAYERS - v.players.length));
   const localSeat = $derived(!demo && host.localPid ? v.players.find((p) => p.pid === host.localPid) : null);
   const remoteSpecs = $derived(demo ? 0 : host.spectators.size);
-  let joinErr = $state('');
-
-  function joinHere() {
-    joinErr = host.joinLocal() ?? '';
-  }
 </script>
 
 <main class="lobby">
@@ -42,16 +37,7 @@
   <section class="room">
     <h2>Players · {v.players.length} / {MAX_PLAYERS}{#if remoteSpecs} · 👀 {remoteSpecs}{/if}</h2>
     {#if !demo}
-      <div class="self">
-        {#if localSeat}
-          <span>Playing here as <b><Face name={localSeat.name} />{localSeat.name}</b>{#if v.hostPid === localSeat.pid} (Host){/if}</span>
-          <Button size="sm" variant="ghost" onclick={() => host.leaveLocal()} tip="Switch this screen to a read-only spectator / TV table view">Display only</Button>
-        {:else}
-          <span>👀 This screen is spectating</span>
-          <Button size="sm" variant="secondary" disabled={v.players.length >= MAX_PLAYERS} onclick={joinHere} tip="Take a seat and play right from this device">Play here</Button>
-        {/if}
-      </div>
-      {#if joinErr}<p class="bad" role="alert">{joinErr}</p>{/if}
+      <SelfSeat name={localSeat?.name} full={v.players.length >= MAX_PLAYERS} onplay={() => host.joinLocal()} onwatch={() => host.leaveLocal()} />
     {/if}
     {#if v.players.length}<LobbySeats players={v.players} {online} {onkick} />
     {:else}<p class="empty muted">Waiting for players. Scan the code or type it on the join screen.</p>{/if}
@@ -73,8 +59,6 @@
   .qr { text-align: center; justify-items: center; }
   .code-box { display: grid; place-items: center; max-width: 100%; padding: var(--s-2); border-radius: var(--r-lg); background: white; }
   .qr strong { color: var(--accent); font: 800 clamp(2.6rem, calc(7vw * var(--text-scale)), 5rem)/1 var(--font-display); letter-spacing: 0.14em; }
-  .summary, .empty, .self { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--bg-sunk); color: var(--text-dim); flex-wrap: wrap; }
-  .self b { color: var(--accent); }
-  .bad { margin: 0; color: var(--bad-ink); font-weight: 600; font-size: 0.9rem; }
+  .summary, .empty { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--bg-sunk); color: var(--text-dim); flex-wrap: wrap; }
   @media (max-width: 760px), (max-aspect-ratio: 1/1) { .lobby { grid-template-columns: 1fr; } }
 </style>

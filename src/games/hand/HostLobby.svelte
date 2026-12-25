@@ -9,6 +9,7 @@
   import { host, content } from './host.svelte';
   import { DEFAULT_SETTINGS, MAX_PLAYERS, MIN_PLAYERS } from './logic';
   import Seats from './Seats.svelte';
+  import SelfSeat from '../../components/room/SelfSeat.svelte';
   import AddBot from '../../components/room/AddBot.svelte';
   import StartButton from '../../components/room/StartButton.svelte';
   import LendAsk from '../../components/room/LendAsk.svelte';
@@ -51,6 +52,7 @@
   </section>
   <section class="room">
     <h2>Players · {v.players.length} / {MAX_PLAYERS}</h2>
+    {#if !demo}<SelfSeat name={v.players.find((p) => p.pid === host.seat.pid)?.name} full={v.players.length >= MAX_PLAYERS} onplay={() => host.seat.join()} onwatch={() => host.seat.leave()} />{/if}
     {#if v.players.length}<Seats {v} {online} {onkick} />
     {:else}<p class="empty muted">Waiting for players. Scan the code or type it on the join screen.</p>{/if}
     {#if !demo}<AddBot onadd={() => host.addBot()} full={v.players.length >= MAX_PLAYERS} />{/if}

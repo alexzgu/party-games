@@ -1,7 +1,7 @@
 import { BUILTIN_DECKS } from '../../lib/pictures/builtin';
 import type { RevealStyle } from '../../lib/pictures/types';
 import { isCode } from '../../lib/room/code';
-import { keepGameLocal, loadSavedLocal } from '../../lib/room/saved';
+import { keepGame, loadSaved } from '../../lib/room/saved';
 import { load, save } from '../../lib/storage';
 import { DEFAULT_SETTINGS, ROUND_CHOICES, STEP_CHOICES, type Game, type Settings } from './state';
 
@@ -19,9 +19,9 @@ function validGame(x: unknown): Game | null {
     ? g : null;
 }
 
-export const loadRoom = () => loadSavedLocal(GAME, validGame);
+export const loadRoom = () => loadSaved(GAME, validGame);
 export const loadGame = (): Game | null => loadRoom().game;
-export const saveGame = (g: Game | null, room: string, localPid: string | null) => keepGameLocal(GAME, g, room, localPid);
+export const saveGame = (g: Game | null, room: string) => keepGame(GAME, g, room);
 
 const oneOf = <T>(list: readonly T[], x: unknown, fallback: T): T => list.includes(x as T) ? x as T : fallback;
 
@@ -39,6 +39,7 @@ export function loadSettings(): Settings {
     source: oneOf(SOURCES, s.source, d.source),
     decks: decks.length ? decks : [...d.decks],
     ...(albumId ? { albumId } : {}),
+    ...(s.share === true ? { share: true as const } : {}),
   };
 }
 

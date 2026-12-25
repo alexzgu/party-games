@@ -4,10 +4,12 @@ import { StartGate } from '../../lib/room/startGate.svelte';
 // settings or a pack and come back without dropping anyone; only "End game" closes it. Every
 // change is saved, so a reload reopens the same room and phones reconnect by themselves.
 import { HostLink } from '../../lib/room/host-link.svelte';
+import { HostSeat } from '../../lib/room/hostSeat.svelte';
+import { phone } from './player.svelte';
 import { newCode } from '../../lib/room/code';
 import { seatIn } from '../../lib/room/seats';
 import * as L from './logic';
-import { isSpectatorJoin } from '../../lib/room/roles';
+import { isSpectatorJoin, leaderHere } from '../../lib/room/roles';
 import { controls, playerView, spectatorView } from './view';
 import { readToHost } from './protocol';
 import { loadRoom, loadSettings, saveGame, saveSettings } from './store';
@@ -42,7 +44,7 @@ class HostSession {
   private sentOnline?: ReadonlySet<string>;
   private entered = 0;
 
-  readonly link = new HostLink('snark', {
+  readonly link: HostLink = new HostLink('snark', {
     hello: (pid, name, online) => {
       if (!this.game) return { error: 'This room is closed.' };
       if (isSpectatorJoin(name)) {
@@ -69,9 +71,12 @@ class HostSession {
       this.tick();
     },
     // A brand-new room whose code is taken simply takes another code.
-    vacant: () => this.game?.phase === 'lobby' && L.present(this.game).every((p) => isBot(p.pid)),
-    move: (code) => this.commit({ ...this.game!, code }),
+    vacant: () => this.game?.phase === 'lobby' && L.present(this.game).every((p) => isBot(p.pid) || p.pid === this.seat.pid),
+    move: (code) => { this.seat.recode(code); this.commit({ ...this.game!, code }); },
   });
+  /** Whoever opened the room plays on this device too, or watches. */
+  readonly seat = new HostSeat('snark', this.link, phone, L.NAME_MAX, () => this.game);
+
   /** Bots among the game's players; one that cannot be seated again leaves the game. */
   private bots = new Bots(this.link, snarkBrain, () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: p.kicked })) ?? [],
     (pid) => this.kick(pid));
@@ -94,6 +99,7 @@ class HostSession {
     this.asked = '';
     this.link.open(g.code, room);
     saveGame(g, this.link.room);
+    this.seat.open(!saved);
     this.bots.open();
     this.ticker = setInterval(() => this.tick(), 250);
   }
@@ -123,7 +129,7 @@ class HostSession {
   }
 
   private leader(g: L.Game): string | null {
-    return g.players.find((p) => !p.kicked && !p.left && !isBot(p.pid) && this.online.has(p.pid))?.pid ?? null;
+    return leaderHere(g.players.filter((p) => !p.kicked && !p.left), this.online);
   }
 
   private broadcast(): void {
@@ -238,6 +244,7 @@ class HostSession {
       if (entry) record(entry);
     }
     this.watchers.clear();
+    this.seat.forget();
     this.link.close();
     this.bots.close();
     if (this.ticker) clearInterval(this.ticker);

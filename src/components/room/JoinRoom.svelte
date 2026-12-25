@@ -59,7 +59,7 @@
   {#if joining}
     <div class="wait pop-in" role="status">
       <div class="spinner" aria-hidden="true"></div>
-      <p class="big">Finding the host screen…</p>
+      <p class="big">Finding the room…</p>
       {#if phone.trouble}<p class="muted">{phone.trouble}</p>{/if}
     </div>
   {:else}
@@ -78,7 +78,7 @@
             e.currentTarget.value = code;
           }} placeholder="ABCD" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="next" />
         </label>
-        <p class="faint hint">It’s on the host screen. Scanning the QR code there fills it in.</p>
+        <p class="faint hint">The host has it. Scanning their QR code fills it in.</p>
       {/if}
       <FaceField {name}>
         <label class="field">

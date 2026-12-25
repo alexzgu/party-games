@@ -1,8 +1,10 @@
 import { StartGate } from '../../lib/room/startGate.svelte';
 import { HostLink } from '../../lib/room/host-link.svelte';
+import { HostSeat } from '../../lib/room/hostSeat.svelte';
+import { phone } from './player.svelte';
 import { newCode, newPid } from '../../lib/room/code';
 import { seatIn } from '../../lib/room/seats';
-import { isSpectatorJoin } from '../../lib/room/roles';
+import { isSpectatorJoin, leaderHere } from '../../lib/room/roles';
 import { brawlPacks } from '../../lib/packs/brawl';
 import { record } from '../../lib/history';
 import { consent, stillAsked } from '../../lib/lend';
@@ -47,7 +49,7 @@ class Session {
   private lastSkip = -Infinity;
   private readonly watchers = new Set<string>();
   private sentOnline?: ReadonlySet<string>;
-  readonly link = new HostLink('brawl', {
+  readonly link: HostLink = new HostLink('brawl', {
     hello: (pid, name, online) => {
       const g = this.game;
       if (!g) return { error: 'This room is closed.' };
@@ -79,9 +81,13 @@ class Session {
       this.commit(L.leave(this.game, pid));
       this.tick();
     },
-    vacant: () => this.game?.phase === 'lobby' && this.game.players.every((p) => isBot(p.pid)),
-    move: (code) => this.commit({ ...this.game!, code }),
+    vacant: () => this.game?.phase === 'lobby' && this.game.players.every((p) => isBot(p.pid) || p.pid === this.seat.pid),
+    art: () => this.art,
+    move: (code) => { this.seat.recode(code); this.commit({ ...this.game!, code }); },
   });
+
+  /** Whoever opened the room plays on this device too, or watches. */
+  readonly seat = new HostSeat('brawl', this.link, phone, L.NAME_MAX, () => this.game);
 
   /** Bots among the game's players; one that cannot be seated again leaves the game. */
   private bots = new Bots(this.link, brawlBrain, () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: this.game!.kicked.includes(p.pid) })) ?? [],
@@ -105,13 +111,13 @@ class Session {
     this.game = old ? L.afterReload(old, this.now) : L.newGame(newPid(), newCode(), store.loadSettings());
     this.link.open(this.game.code, room);
     store.saveGame(this.game, this.link.room);
+    this.seat.open(!old);
     this.bots.open();
     this.timer = setInterval(() => this.tick(), 250);
   }
 
   private leader(g: L.Game): string | null {
-    return L.active(g).find(({ pid }) =>
-      this.online.has(pid) && !isBot(pid) && !g.left?.includes(pid))?.pid ?? null;
+    return leaderHere(L.active(g).filter(({ pid }) => !g.left?.includes(pid)), this.online);
   }
 
   private project(g: L.Game, pid: string) {
@@ -269,6 +275,7 @@ class Session {
   close() {
     this.startGate.pending = '';
     if (this.game && this.game.phase !== 'over') this.history(this.game, false);
+    this.seat.forget();
     this.link.close();
     this.bots.close();
     clearInterval(this.timer);

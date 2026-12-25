@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Moments from '../../components/room/Moments.svelte';
   import Face from '../../components/Face.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { gameName } from '../../app.config';
@@ -25,6 +26,10 @@
   import JoinRoom from '../../components/room/JoinRoom.svelte';
   import { NAME_MAX } from './core';
   import Rules from './Rules.svelte';
+  import type { Hosted } from '../../lib/room/hosted';
+
+  /** On the device that opened the room: the host's buttons take the place of the phone leader's. */
+  let { hosted }: { hosted?: Hosted } = $props();
 
   const fixed = $derived(route.params.get('demo'));
   const code = $derived(route.params.get('code') ?? '');
@@ -128,20 +133,22 @@
 </script>
 
 <svelte:window onresize={() => (cramped = false)} />
+{#if !fixed}<Moments mine={v && me && !remote?.spectator ? { seat: `${roomCode}/${me.pid}`, step: `${v.phase}:${v.step ?? v.ink ?? v.at}`, need: (!!v.task && !v.sent && sent?.at !== v.at) || !!v.offer, done: steps && (!!v.sent || sent?.at === v.at), score: me.score } : null} />{/if}
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}
   {#key code}<JoinRoom game="sketch" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={!!fixed} allowSpectate />{/key}
 {:else}
-  <Screen title={gameName('sketch')} fill={fits} onback={() => fixed ? back('/sketch') : (leaving = true)}>
+  <Screen title={gameName('sketch')} fill={fits} onback={() => fixed ? back('/sketch') : hosted ? hosted.back() : (leaving = true)}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
     <div class="play" class:fit={fits} bind:this={play}>
       {#if !fixed && phone.link !== 'live'}<p role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
       {#if remote?.spectator}<p class="me">Spectator · Room {roomCode}</p>{/if}
-      {#if phone.link === 'live' && isLeader && remote}
+      {#if hosted}{@render hosted.tools()}
+      {:else if phone.link === 'live' && isLeader && remote}
         <nav aria-label="Host controls">
           {#if remote.phase === 'lobby'}
-            {#if remote.lendPending}<p role="status">Confirm packs on TV</p>
+            {#if remote.lendPending}<p role="status">The host is picking the packs…</p>
             {:else}<Button disabled={!remote.canStart} onclick={() => sendHost({ cmd: 'start' })}>Start</Button>{/if}
           {/if}
           {#if remote.canNext}<Button onclick={() => sendHost({ cmd: 'next' })}>Next</Button>{/if}
@@ -174,7 +181,7 @@
         <p class="muted" role="status">Joining the room…</p>
       {:else if v.phase === 'lobby'}
         <p class="big">You’re in!</p>
-        <p class="muted">{v.mode === 'telephone' ? 'Telephone' : 'Draw & guess'}. The game starts from the host screen. Keep this screen open.</p>
+        <p class="muted">{v.mode === 'telephone' ? 'Telephone' : 'Draw & guess'}. The host starts the game. Keep this screen open.</p>
       {:else if watching}
         <p class="muted">You joined after the game started. Watch the album at the end; you’ll play the next game.</p>
       {:else if steps && v.task && !v.sent && sent?.at !== v.at}
@@ -188,7 +195,7 @@
         <p class="muted">{v.waiting ? `Waiting for ${v.waiting} more.` : 'Waiting for the step to end.'}</p>
       {:else if v.phase === 'album' && v.album}
         <Album album={v.album} {art} />
-        <p class="muted">The host turns the pages.</p>
+        {#if !hosted && !isLeader}<p class="muted">The host turns the pages.</p>{/if}
       {:else if v.phase === 'pick'}
         {#if drawing && v.offer && sent?.at !== v.at}
           {@const at = v.at}

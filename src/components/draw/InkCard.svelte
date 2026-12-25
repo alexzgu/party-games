@@ -1,10 +1,23 @@
 <script lang="ts">
-  import { paint, type Drawing } from '../../lib/ink';
-  let { drawing, label = 'Fighter drawing', empty = 'Awaiting drawing' }: { drawing?: Drawing; label?: string; empty?: string } = $props();
+  import { paint, upTo, type Drawing } from '../../lib/ink';
+  let { drawing, label = 'Fighter drawing', empty = 'Awaiting drawing', replay = false }: { drawing?: Drawing; label?: string; empty?: string; /** Draws itself, line by line, when it first shows. */ replay?: boolean } = $props();
+  const REPLAY_MS = 1600;
+  let played = false;
   let canvas = $state<HTMLCanvasElement>();
   let width = $state(0);
   $effect(() => {
-    if (canvas && width && drawing) paint(canvas, drawing, Math.round(width * devicePixelRatio));
+    if (!canvas || !width || !drawing) return;
+    const el = canvas, d = drawing, pixels = Math.round(width * devicePixelRatio);
+    if (!replay || played || matchMedia('(prefers-reduced-motion: reduce)').matches) { paint(el, d, pixels); return; }
+    let start = 0;
+    let frame = requestAnimationFrame(function next(t) {
+      start ||= t;
+      const share = Math.min(1, (t - start) / REPLAY_MS);
+      paint(el, share < 1 ? upTo(d, share) : d, pixels);
+      if (share < 1) frame = requestAnimationFrame(next);
+      else played = true;
+    });
+    return () => cancelAnimationFrame(frame);
   });
 </script>
 

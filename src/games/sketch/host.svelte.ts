@@ -1,6 +1,8 @@
 import { StartGate } from '../../lib/room/startGate.svelte';
 // The host screen's session: the room link, the saved game and its drawings, and the clock.
 import { HostLink } from '../../lib/room/host-link.svelte';
+import { HostSeat } from '../../lib/room/hostSeat.svelte';
+import { phone } from './player.svelte';
 import { newCode, newPid } from '../../lib/room/code';
 import { isSpectatorJoin } from '../../lib/room/roles';
 import { seatIn } from '../../lib/room/seats';
@@ -10,7 +12,7 @@ import { Bots, isBot } from '../../lib/room/bots';
 import { sketchBrain } from './bot';
 import { shuffle } from '../../lib/random';
 import type { Drawing } from '../../lib/ink';
-import { active, newGame, standings, type Game, type Settings } from './core';
+import { active, NAME_MAX, newGame, standings, type Game, type Settings } from './core';
 import * as L from './logic';
 import * as T from './telephone';
 import * as G from './guess';
@@ -55,7 +57,7 @@ class Session {
    * drawings are not filed under (an old record, or a full storage, keeps the one before).
    */
   private tag = '';
-  readonly link = new HostLink('sketch', {
+  readonly link: HostLink = new HostLink('sketch', {
     hello: (pid, name, online) => {
       const g = this.game;
       if (!g) return { error: 'Room closed.' };
@@ -84,15 +86,21 @@ class Session {
       this.commit(L.leave(this.game, pid));
       this.tick();
     },
-    vacant: () => this.game?.phase === 'lobby' && this.game.players.every((p) => isBot(p.pid)),
+    vacant: () => this.game?.phase === 'lobby' && this.game.players.every((p) => isBot(p.pid) || p.pid === this.seat.pid),
+    // Not the ink being drawn right now: the drawer's phone sends it whole to a new host.
+    art: () => (this.game?.phase === 'guess' ? {} : this.art),
     // A new room: its own game id too, so its drawings' ids are never another room's.
     move: (code) => {
       // An empty lobby has no drawings to file, and a read for its new room returns {}.
       if (!Object.keys(this.art).length) this.tag = this.link.room;
       void this.saveArt();
+      this.seat.recode(code);
       this.commit({ ...this.game!, code, id: newPid() });
     },
   });
+
+  /** Whoever opened the room plays on this device too, or watches. */
+  readonly seat = new HostSeat('sketch', this.link, phone, NAME_MAX, () => this.game);
 
   /** Bots among the game's players; one that cannot be seated again leaves the game. */
   private bots = new Bots(this.link, sketchBrain, () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: this.game!.kicked.includes(p.pid) })) ?? [],
@@ -121,6 +129,7 @@ class Session {
     if (!this.game || this.generation !== generation) return;
     // A changed tag was already saved by saveArt. Do not retry that game write here.
     if (this.tag === room) store.saveGame(this.game, this.tag);
+    this.seat.open(!old);
     this.bots.open();
     this.timer = setInterval(() => this.tick(), 250);
   }
@@ -338,6 +347,7 @@ class Session {
     this.generation++;
     this.watchers.clear();
     if (this.game && this.game.phase !== 'over' && this.game.phase !== 'album') this.history(this.game, false);
+    this.seat.forget();
     this.link.close();
     this.bots.close();
     clearInterval(this.timer);

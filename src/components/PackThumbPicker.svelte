@@ -51,7 +51,13 @@
   const thumb = $derived(packId ? thumbFor(game, packId) : (pending ?? undefined));
   const canAskWizard = $derived(hasKey());
 
+  /** The ways to set a picture, shown on Add or Change. */
+  let ways = $state(false);
   let linkOpen = $state(false);
+  function toggleWays() {
+    if (ways) { closeCover(); linkOpen = false; error = ''; }
+    ways = !ways;
+  }
   let link = $state('');
   const clipboardReadable = typeof navigator !== 'undefined' && typeof navigator.clipboard?.read === 'function';
 
@@ -246,19 +252,20 @@
       <strong>Pack thumbnail</strong>
       <span class="hint" role="status">{busy ? 'Saving…' : typeof thumb === 'object' ? 'Goes with the pack' : 'Only on this device'}</span>
     </div>
-    {#if thumb}
-      <Button size="sm" variant="ghost" disabled={busy} onclick={remove} label="Remove thumbnail" tip="Remove this pack’s thumbnail">Remove</Button>
-    {/if}
+    <Button size="sm" variant="secondary" onclick={toggleWays} aria-expanded={ways} label="{thumb ? 'Change' : 'Add'} thumbnail" tip="A photo, a link or a cover you design">{ways ? 'Close' : thumb ? 'Change' : 'Add'}</Button>
   </div>
   <input bind:this={input} type="file" accept="image/*" class="hidden" onchange={picked} aria-label="Choose pack picture" />
-  <div class="actions">
+  {#if ways}<div class="actions" use:reveal>
     <Button size="sm" variant="secondary" disabled={busy} onclick={() => input?.click()} label="Choose file" tip="Choose a picture from this device">File</Button>
     {#if clipboardReadable}
       <Button size="sm" variant="secondary" disabled={busy} onclick={pasteButton} label="Paste image" tip="Use the image copied to your clipboard">Paste</Button>
     {/if}
     <Button size="sm" variant="secondary" disabled={busy} onclick={toggleCover} aria-expanded={coverOpen} label={typeof thumb === 'object' ? 'Edit cover' : 'Design cover'} tip="Make a cover from colors, a pattern and up to three emojis">Design</Button>
     <Button size="sm" variant="secondary" disabled={busy} onclick={() => { if (!linkOpen) closeCover(); linkOpen = !linkOpen; error = ''; }} aria-expanded={linkOpen} label="Use image link" tip="Load a picture from an https:// link">Link</Button>
-  </div>
+    {#if thumb}
+      <Button size="sm" variant="ghost" disabled={busy} onclick={remove} label="Remove thumbnail" tip="Remove this pack’s thumbnail">Remove</Button>
+    {/if}
+  </div>{/if}
   {#if linkOpen}
     <form class="link" use:reveal onsubmit={importLink}>
       <input type="url" inputmode="url" placeholder="https://…" bind:value={link} aria-label="Image link" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
@@ -362,7 +369,7 @@
   }
   .fallback { font-size: 1.7rem; line-height: 1; opacity: 0.75; }
   .badge { position: absolute; top: 3px; left: 3px; padding: 1px 4px; line-height: 1.2; border-radius: var(--r-sm); background: rgb(10 8 20 / 0.62); color: #fff; }
-  /* One row of equal buttons, one word each: three where the clipboard cannot be read. */
+  /* One row of equal buttons, one word each. */
   .actions { display: grid; gap: var(--s-2); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .actions :global(button) { padding: var(--s-1); border-radius: var(--r-md); }
   .actions :global(button[aria-expanded=true]) { color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }

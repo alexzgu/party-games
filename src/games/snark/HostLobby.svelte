@@ -6,6 +6,7 @@
   import Qr from '../../components/room/Qr.svelte';
   import { MAX_PLAYERS, MIN_PLAYERS, canStart, present, type Game } from './logic';
   import { host, content } from './host.svelte';
+  import SelfSeat from '../../components/room/SelfSeat.svelte';
   import AddBot from '../../components/room/AddBot.svelte';
   import StartButton from '../../components/room/StartButton.svelte';
   import { route } from '../../lib/router.svelte';
@@ -62,6 +63,7 @@
       <h3 id="who-h">Players</h3>
       <span class="count">{players.length} / {MAX_PLAYERS}</span>
     </div>
+    {#if !route.params.get('demo')}<SelfSeat name={players.find((p) => p.pid === host.seat.pid)?.name} full={players.length >= MAX_PLAYERS} onplay={() => host.seat.join()} onwatch={() => host.seat.leave()} />{/if}
     {#if players.length}
       <ul class="players">
         {#each players as p (p.pid)}

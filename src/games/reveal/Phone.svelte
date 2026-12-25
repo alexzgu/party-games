@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Moments from '../../components/room/Moments.svelte';
   import Face from '../../components/Face.svelte';
   import { untrack } from 'svelte';
   import { gameName } from '../../app.config';
@@ -18,11 +19,16 @@
   import { holdAwake } from '../../lib/wakelock';
   import { demo } from './demo';
   import { phaseLabel, progress } from './labels';
-  import { hostCmd, phone, refusals, sendDraw, sendGuess } from './player.svelte';
+  import { hostCmd, phone, picture, refusals, sendDraw, sendGuess } from './player.svelte';
   import Rules from './Rules.svelte';
   import Standings from './Standings.svelte';
   import { GUESS_MAX, MIN_PLAYERS, NAME_MAX } from './state';
   import type { PhoneView } from './view';
+  import type { Hosted } from '../../lib/room/hosted';
+  import PhonePicture from './PhonePicture.svelte';
+
+  /** On the device that opened the room: the host's buttons take the place of the phone leader's. */
+  let { hosted }: { hosted?: Hosted } = $props();
 
   const fixed = $derived(route.params.get('demo'));
   const code = $derived(route.params.get('code') ?? '');
@@ -65,6 +71,7 @@
       phaseKey = nextKey;
       untrack(() => {
         guessText = '';
+        if (v.phase !== 'reveal' && v.phase !== 'roundEnd') picture.now = null;
         if (v.phase !== 'draw') {
           draft = [];
           drawSubmitted = false;
@@ -101,6 +108,7 @@
   }
 </script>
 
+{#if !fixed}<Moments mine={v && me && !v.spectator ? { seat: `${phone.me?.code}/${pid}`, step: `${v.phase}:${v.round}`, need: (v.phase === 'draw' && !!v.drawPrompt && !drawSubmitted) || (v.phase === 'reveal' && !v.you.solved && !v.you.isAuthor), done: v.phase === 'draw' && drawSubmitted, score: me.score } : null} said="Sent" />{/if}
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}
@@ -116,7 +124,7 @@
     />
   {/key}
 {:else}
-  <Screen title={gameName('reveal')} onback={() => fixed ? back('/reveal') : (leaving = true)}>
+  <Screen title={gameName('reveal')} onback={() => hosted ? hosted.back() : fixed ? back('/reveal') : (leaving = true)}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
 
     <div class="play" inert={v.paused}>
@@ -136,7 +144,8 @@
         <Timer left={remaining} total={v.total} paused={v.paused} size={46} />
       </div>
 
-      {#if !fixed && isLeader && v.phase !== 'lobby' && v.phase !== 'over'}
+      {#if hosted}{@render hosted.tools()}
+      {:else if !fixed && isLeader && v.phase !== 'lobby' && v.phase !== 'over'}
         <div class="leader-controls"><HostTools>
           <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>Pause</Button>
           <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>Skip</Button></HostTools>
@@ -145,7 +154,7 @@
 
       {#if v.phase === 'lobby'}
         <h2>{v.spectator ? 'Watching the room' : 'You’re in!'}</h2>
-        <p class="muted">Watch the shared host screen. The game starts from the host.</p>
+        <p class="muted">The picture shows up right here. The host starts the game.</p>
         <LobbySeats players={v.players} />
         {#if isLeader && v.players.length >= MIN_PLAYERS}
           <Button size="lg" onclick={() => { if (!fixed) hostCmd('start'); }}>Start game</Button>
@@ -168,6 +177,7 @@
         {/if}
 
       {:else if v.phase === 'reveal'}
+        <PhonePicture {v} demo={!!fixed} />
         <div class="stage-bar">
           <span class="pill">Stage {v.stage + 1} / {v.totalStages}</span>
           {#if v.hint}<span class="pill hint">Hint: <strong>{v.hint}</strong></span>{/if}
@@ -196,12 +206,12 @@
             <input
               bind:value={guessText}
               maxlength={GUESS_MAX}
-              placeholder="Look at the big screen and type your guess…"
+              placeholder="What is it?"
               autocomplete="off"
               autocapitalize="off"
               aria-label="Your guess"
             />
-            <Button type="submit" disabled={!guessText.trim() || v.paused}>Guess</Button>
+            <Button size="sm" type="submit" disabled={!guessText.trim() || v.paused}>Guess</Button>
           </form>
           {#if v.you.lastNote === 'close'}
             <p class="note close" role="status">So close! Try tweaking your spelling.</p>
@@ -231,6 +241,7 @@
         </ul>
 
       {:else if v.phase === 'roundEnd'}
+        <PhonePicture {v} demo={!!fixed} />
         <div class="answer-box">
           <span class="muted">The answer was</span>
           <h2>{v.answer}</h2>
@@ -249,20 +260,20 @@
 
       {:else if v.phase === 'over'}
         <Standings players={v.standings} rounds={v.rounds} you={pid} />
-        {#if isLeader}
+        {#if isLeader && !hosted}
           <Button size="lg" onclick={() => { if (!fixed) hostCmd('rematch'); }}>Play again</Button>
         {/if}
       {/if}
 
-      <Button variant="ghost" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>
+      {#if !hosted}<Button variant="ghost" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>{/if}
     </div>
 
     {#if v.paused}
       <div class="paused" role="status">
         <div>
           <h2>Paused</h2>
-          {#if !fixed && isLeader}
-            <Button onclick={() => hostCmd('pause')}>Resume</Button>
+          {#if hosted || (!fixed && isLeader)}
+            <Button onclick={() => (hosted ? hosted.resume() : hostCmd('pause'))}>Resume</Button>
           {:else}
             <p>Waiting for the host to resume.</p>
           {/if}

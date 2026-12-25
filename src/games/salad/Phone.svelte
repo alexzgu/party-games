@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Moments from '../../components/room/Moments.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { onMount } from 'svelte';
   import Avatar from '../../components/room/Avatar.svelte';
@@ -24,6 +25,10 @@
   import Clues from './Clues.svelte';
   import Reveal from './Reveal.svelte';
   import Standings from './Standings.svelte';
+  import type { Hosted } from '../../lib/room/hosted';
+
+  /** On the device that opened the room: the host's buttons take the place of the phone leader's. */
+  let { hosted }: { hosted?: Hosted } = $props();
 
   const demo = route.params.get('demo');
   const fixed = demo !== null ? demoPhone(demo) : null;
@@ -59,6 +64,7 @@
 
 </script>
 
+{#if !fixed}<Moments mine={view && player && !view.spectator ? { seat: `${view.code}/${view.you}`, step: `${view.phase}:${view.serial}`, need: (view.phase === 'pick' && !view.ready && view.offers.length > 0) || (view.phase === 'prepare' && !view.ready) || (view.phase === 'present' && view.presenter === view.you), done: (view.phase === 'pick' || view.phase === 'prepare') && view.ready, score: player.score } : null} />{/if}
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if link === 'idle' || link === 'stopped' || !view}
@@ -68,6 +74,7 @@
 {:else}
   <div class="phone">
     <header class="bar">
+      {#if hosted}<Button size="sm" variant="ghost" label="Back (the room stays open)" onclick={hosted.back}>←</Button>{/if}
       {#if view.spectator}<b>Spectator · Room {view.code}</b>{:else if player}
         <Avatar name={player.name} color={player.seat} />
         <div class="who"><b>{player.name}</b><small>{player.score.toLocaleString()} pts · {view.round ? `Round ${view.round} of 2` : `Room ${view.code}`}</small></div>
@@ -77,7 +84,8 @@
     </header>
     {#if link === 'lost'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
 
-    {#if isHost}
+    {#if hosted}{@render hosted.tools()}
+    {:else if isHost}
       <nav aria-label="Host controls">
         {#if view.phase === 'lobby'}
           <Button disabled={!view.canStart} onclick={() => command('start')}>Start game</Button>
@@ -160,10 +168,10 @@
       {/if}
     </main>
     {#if view.spectators}<small>Spectators watching · {view.spectators}</small>{/if}
-    <Button variant="ghost" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>
+    {#if !hosted}<Button variant="ghost" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>{/if}
     {#if view.held}
       <div class="paused" role="status"><div><h2>Waiting for {presenter?.name ?? 'the presenter'}</h2><p>Their phone dropped. The clock is stopped until they’re back (up to {awayWords(view.awayMs)}).</p></div></div>
-    {:else if view.paused}<div class="paused" role="status"><div><h2>Paused</h2><p>Waiting for the host to resume.</p></div></div>{/if}
+    {:else if view.paused && !hosted}<div class="paused" role="status"><div><h2>Paused</h2><p>Waiting for the host to resume.</p></div></div>{/if}
   </div>
 {/if}
 

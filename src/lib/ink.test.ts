@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Assembler, toWire } from './room/parts';
-import { ERASER, append, point, readDrawing, type Drawing } from './ink';
+import { ERASER, append, point, readDrawing, type Drawing, upTo } from './ink';
 import { readToHost } from '../games/brawl/protocol';
 
 describe('Doodle Brawl ink and wire format', () => {
@@ -46,4 +46,11 @@ describe('Doodle Brawl ink and wire format', () => {
     }
     expect(readToHost(draw)).toEqual(draw);
   });
+});
+
+it('replays a drawing in the order it was drawn, ending with all of it', () => {
+  const d = [{ c: 0, w: 5, p: [0, 0, 5, 5, 5, 5] }, { c: 1, w: 15, p: [9, 9] }];
+  expect(upTo(d, 0)).toEqual([]);
+  expect(upTo(d, 0.5)).toEqual([{ c: 0, w: 5, p: [0, 0, 5, 5] }]);
+  expect(upTo(d, 1)).toEqual(d);
 });

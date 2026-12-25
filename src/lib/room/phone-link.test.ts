@@ -247,7 +247,7 @@ describe('PhoneLink retry messages', () => {
     peer.on_.error({ type: 'peer-unavailable' });
     expect(phone.link).toBe('stopped');
     expect(phone.stopped).toContain('No game with code ABCD');
-    expect(phone.stopped).toContain('game name and code');
+    expect(phone.stopped).toContain('Check the game and the code');
   });
 
   it('stops after 15 missing-host replies, keeping the seat available for a manual rejoin', async () => {
@@ -260,7 +260,7 @@ describe('PhoneLink retry messages', () => {
     for (let i = 1; i <= 14; i++) {
       peer.on_.error({ type: 'peer-unavailable' });
       expect(phone.link).toBe('lost');
-      expect(phone.trouble).toContain('host screen');
+      expect(phone.trouble).toContain('Waiting for the host');
       await vi.advanceTimersByTimeAsync(Math.min(8000, 1000 * 2 ** i));
       expect(peer.dials).toHaveLength(i + 2);
     }

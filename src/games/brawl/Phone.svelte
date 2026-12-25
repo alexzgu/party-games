@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Moments from '../../components/room/Moments.svelte';
   import Face from '../../components/Face.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { gameName } from '../../app.config';
@@ -21,6 +22,10 @@
   import JoinRoom from '../../components/room/JoinRoom.svelte';
   import { NAME_MAX } from './logic';
   import Rules from './Rules.svelte';
+  import type { Hosted } from '../../lib/room/hosted';
+
+  /** On the device that opened the room: the host's buttons take the place of the phone leader's. */
+  let { hosted }: { hosted?: Hosted } = $props();
 
   const fixed = $derived(route.params.get('demo'));
   const code = $derived(route.params.get('code') ?? '');
@@ -79,12 +84,13 @@
   }
 </script>
 
+{#if !fixed}<Moments mine={v && me && !v.spectator ? { seat: `${roomCode}/${me.pid}`, step: v.at, need: sent?.at !== v.at && (!!v.draw || !!v.vote || !!v.options), done: sent?.at === v.at, score: me.score } : null} after={v?.result ? 500 + 220 * (v.result.votes[0] + v.result.votes[1]) : undefined} />{/if}
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if !v || (!fixed && phone.stopped)}
   {#key code}<JoinRoom game="brawl" {phone} nameMax={NAME_MAX} rules={Rules} code={code || phone.me?.code || ''} fixed={!!fixed} allowSpectate />{/key}
 {:else}
-  <Screen title={gameName('brawl')} onback={() => fixed ? back('/brawl') : (leaving = true)}>
+  <Screen title={gameName('brawl')} onback={() => fixed ? back('/brawl') : hosted ? hosted.back() : (leaving = true)}>
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
     <div class="play">
       {#if !fixed && phone.link !== 'live'}<p role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
@@ -102,15 +108,16 @@
       <div class="heading">
         <div>
           <p>{v.round ? `Round ${v.round} · ` : ''}{phaseLabel(v)}</p>
-          {#if v.title}<h3>{v.title}</h3>{/if}
+          {#if v.title && v.phase !== 'title'}<h3>{v.title}</h3>{/if}
         </div>
         <Timer left={remaining} total={v.total} paused={v.paused} size={46} />
       </div>
-      {#if phone.link === 'live' && isLeader}
+      {#if hosted}{@render hosted.tools()}
+      {:else if phone.link === 'live' && isLeader}
         <nav aria-label="Host controls">
           {#if v.phase === 'lobby'}
             {#if v.lendPending}
-              <p role="status">Confirm packs on TV</p>
+              <p role="status">The host is picking the packs…</p>
             {:else}
               <Button disabled={!v.canStart} onclick={() => sendHost('start')}>Start game</Button>
             {/if}

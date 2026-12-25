@@ -36,7 +36,7 @@
   import PinnedPanel from './PinnedPanel.svelte';
   import { afterImport, findEntries, pickedLine, tapped, type PackEntry } from '../lib/packList';
   import { bulkTargets, idsToToggle, showBulkStrip } from '../lib/packListBulk';
-  import { sorted, type SortKey } from '../lib/listing';
+  import { FEW, sorted, type SortKey } from '../lib/listing';
   import { settings, saveSettings } from '../lib/settings.svelte';
   import { sfx } from '../lib/sound';
   import { haptic } from '../lib/haptics';
@@ -46,8 +46,8 @@
   import type { Snippet } from 'svelte';
 
   // Every pack game's pack page body (in a Screen with `fill`). Tapping a pack ticks it (Big Board:
-  // picks it); its pencil opens it to see and edit; "Make a pack" comes last. Tiles or rows, one
-  // choice for every game (Settings has it too). Search and sort only change what is shown: picks
+  // picks it); its pencil opens it to see and edit. Tiles or rows, one
+  // choice for every game (in the sort menu and in Settings). Search and sort only change what is shown: picks
   // on hidden packs stay and still count. Only the packs scroll: above them stay the game's `top`
   // (players or teams), which the packs row can hide, and the packs row; under them the pack
   // actions row (✨ Make, 🌍 Community, ⋯ Import / Export), just over the start bar (the layout:
@@ -85,7 +85,7 @@
     /** What a pack holds, plural ("words"), for the header's total. */
     noun: string;
     placeholder: string;
-    /** Under "Make a pack": the ways there ("Paste a list or ask the wizard"). */
+    /** The ✨ Make button's tip: the ways there ("Paste a list or ask the wizard"). */
     makeHint: string;
     /** Above the packs row, pinned: players or teams. The packs row can hide it (one choice for every game). */
     top?: Snippet;
@@ -101,11 +101,11 @@
     guard?: number;
     /** Where search and sort are remembered: a game playing another game's packs keeps its own. */
     toolsKey?: string;
-    /** Under the packs, in place of "Make a pack" (a game playing another game's packs says where to make them). */
+    /** Under the packs (a game playing another game's packs says where to make them). */
     footNote?: string;
     /** The pencil on each pack; without it packs are only picked here. */
     onedit?: (id: string) => void;
-    /** "Make a pack", ✨ Make and ✨ Ask Fizzwick: the game's way to make a pack; without it none shows. */
+    /** ✨ Make and ✨ Ask Fizzwick: the game's way to make a pack; without it none shows. */
     onmake?: () => void;
     /** After an import: the parent reloads `entries`. */
     onimported: () => void;
@@ -113,9 +113,11 @@
 
   // svelte-ignore state_referenced_locally
   const ready = tapGuard(guard);
-  // The tiles/list switch sits where the last screen's buttons often were: a double tap there is ignored.
+  // The dice sit where the last screen's buttons often were: a double tap there is ignored.
   const settled = tapGuard(TAP_GUARD_MS);
 
+  /** So few packs that all are in sight at once: no search, sort, suggestions or quick picks to look past. */
+  const few = $derived(entries.length <= FEW);
   let query = $state('');
   let sort = $state<SortKey>('suggested');
   const past = history();
@@ -148,7 +150,7 @@
   const pickedIn = (list: typeof shown) => list.filter((h) => selected.includes(h.entry.id)).length;
   const bulk = $derived(bulkTargets(shown.map((h) => ({ id: h.entry.id, custom: h.entry.tag === 'Mine' })), selected));
   const showBulk = $derived(
-    showBulkStrip(entries.length, shown.length, selected.length, single)
+    !few && showBulkStrip(entries.length, shown.length, selected.length, single)
     && (bulk.canSelectAll || bulk.canOnlyMine || bulk.canClear),
   );
 
@@ -202,7 +204,6 @@
   const topId = $derived(`${game}-top`);
 
   function switchView() {
-    if (!settled()) return;
     settings.packView = rows ? 'tiles' : 'rows';
     saveSettings();
   }
@@ -241,20 +242,6 @@
   </li>
 {/snippet}
 
-{#snippet makeItem()}
-  {#if !searching && onmake}
-    <li role={single ? 'presentation' : undefined} class="item">
-      <button class="pack make" onclick={() => ready() && onmake()} data-tip="Make a new pack yourself or with Fizzwick">
-        <span class="mark spark" aria-hidden="true">✨</span>
-        <span class="txt">
-          <span class="name">Make a pack</span>
-          <span class="blurb">{makeHint}</span>
-        </span>
-      </button>
-    </li>
-  {/if}
-{/snippet}
-
 {#snippet choices()}
   {#if grouped}
     {@const minePicked = pickedIn(mineHits)}
@@ -267,7 +254,6 @@
       {#if !collapsed.mine}
         <ul class="items" class:rows role={single ? 'presentation' : 'list'} aria-label={single ? undefined : 'Custom packs'}>
           {#each mineHits as { entry: e, hit } (e.id)}{@render packItem(e, hit)}{/each}
-          {@render makeItem()}
         </ul>
       {/if}
     </div>
@@ -285,14 +271,13 @@
   {:else}
     <ul class="items" class:rows role={single ? 'presentation' : 'list'} aria-labelledby={single ? undefined : headId}>
       {#each shown as { entry: e, hit } (e.id)}{@render packItem(e, hit)}{/each}
-      {@render makeItem()}
     </ul>
   {/if}
 {/snippet}
 
 <PinnedPanel label={headId} foldId={topId} foldName={topName} needed={topNeeded} keep="packs" {notice} {top}>
   {#snippet row(toggle)}
-    <ListTools packHistory key={toolsKey} bind:query bind:sort {placeholder} shown={shown.length} total={entries.length}>
+    <ListTools packHistory view={{ label: rows ? 'Show as tiles' : 'Show as a list', onselect: switchView }} key={toolsKey} bind:query bind:sort {placeholder} shown={shown.length} total={entries.length}>
       {#snippet title()}
         <div class="head">
           <h3 id={headId}>{heading}</h3>
@@ -300,15 +285,8 @@
         </div>
       {/snippet}
       {#snippet extra()}
-        <button class="view" aria-label={rows ? 'Show packs as tiles' : 'Show packs as a list'} onclick={switchView} data-tip={rows ? 'Shows packs as tiles, in every game' : 'Shows packs as a list, in every game'}>
-          {#if rows}
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></g></svg>
-          {:else}
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-          {/if}
-        </button>
-        <button class="view" aria-label="Suggest packs to play" data-tip="Suggest packs based on what you played recently or a vibe"
-          onclick={() => { if (settled()) pickingNext = true; }}>🎲</button>
+        {#if !few}<button class="view" aria-label="Suggest packs to play" data-tip="Suggest packs based on what you played recently or a vibe"
+          onclick={() => { if (settled()) pickingNext = true; }}>🎲</button>{/if}
         {@render toggle()}
       {/snippet}
     </ListTools>
@@ -346,7 +324,7 @@
   {#if !searching}<CommunityPreviewStrip {game} {ownedKey} onimported={fromStrip} onbrowse={() => browse()} />{/if}
   {#if footNote}<p class="note">{footNote}</p>{/if}
 
-  {#snippet foot()}<PackFile {game} {onmake} onimported={imported} />{/snippet}
+  {#snippet foot()}<PackFile {game} {onmake} {makeHint} onimported={imported} />{/snippet}
 </PinnedPanel>
 
 {#if pickingNext}
@@ -391,7 +369,6 @@
   .thumb { width: 44px; height: 44px; border-radius: var(--r-sm); overflow: hidden; flex: none; display: block; background: var(--bg-sunk); }
   .inline-icon { font-size: 1.05em; line-height: 1; }
   .name { font-family: var(--font-display); font-weight: 800; font-size: 1.12rem; line-height: 1.15; letter-spacing: -0.01em; padding-right: 30px; overflow-wrap: anywhere; }
-  .blurb { color: var(--text-dim); font-size: 0.86rem; line-height: 1.28; }
   .hit { color: var(--text-faint); font-size: 0.8rem; font-style: italic; line-height: 1.25; overflow-wrap: anywhere; }
   .meta { margin-top: auto; padding: var(--s-1) 40px 0 0; min-height: 30px; display: flex; align-items: flex-end; flex-wrap: wrap; color: var(--text-faint); font-size: 0.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
   .warn { color: var(--c-pass); white-space: pre; }
@@ -445,7 +422,6 @@
   .photo .edit::before { background: rgb(10 8 20 / 0.65); border-color: rgb(255 255 255 / 0.55); }
 
   /* Tiles: the description ("Make a pack") cut to two lines. */
-  .items:not(.rows) .blurb { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
   /* Rows: the mark on the left, everything said, the pencil on the right. */
   .rows .pack { min-height: var(--tap-xxl); flex-direction: row; align-items: center; gap: var(--s-3); padding: var(--s-3) 60px var(--s-3) var(--s-3); }
@@ -460,11 +436,6 @@
     padding: 1px 7px; border-radius: var(--r-pill); background: var(--overlay-strong); color: var(--text-dim);
   }
 
-  .make { border-style: dashed; border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: transparent; }
-  .make .name { color: var(--accent); padding-right: 0; }
-  .make .spark { position: static; border: 0; color: inherit; font-size: 1.4rem; width: auto; height: auto; margin-bottom: var(--s-1); align-self: flex-start; }
-  .rows .make { padding-right: var(--s-3); }
-  .rows .make .spark { width: 26px; margin: 0; align-self: center; }
 
   /* 48px to tap, drawn as a smaller circle so it reads as part of the pack. */
   .edit {

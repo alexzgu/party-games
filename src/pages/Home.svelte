@@ -25,7 +25,7 @@
   let showInstall = $state(false);
   const season = settings.festive ? seasonOf(new Date()) : null;
 
-  // The newest update, until it is opened or closed (What's new, at the foot of the page, always stays).
+  // The newest update, until it is opened or closed (What's new, in the header, always stays).
   let news = $state(newsWaiting(Object.keys(gamesPage.opened).length > 0));
   function closeNews() {
     markNewsSeen();
@@ -92,6 +92,9 @@
       <h1>{APP.name}</h1>
     </div>
     <div class="tools">
+      <button class="gear" class:unread={news} aria-label={news ? 'What’s new, unread' : 'What’s new'} onclick={() => open('new')} data-tip="What changed in every update">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9.5v5h3l9 4.5V5L7 9.5H4ZM8 14.8l1.2 5.2h2.6l-1-3.8M19.5 9.5a4 4 0 0 1 0 5"/></svg>
+      </button>
       {#if community}
         <button class="gear" aria-label="Community packs" onclick={openCommunity} data-tip="Browse packs friends made">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 0 0 18M12 3a13.5 13.5 0 0 1 0 18"/></svg>
@@ -150,8 +153,6 @@
     {#if !fit.length}<p class="note">No games fit. Clear a category{crowd.n ? ' or how many you are' : ''} to see more.</p>{/if}
   </div>
 
-  <button class="foot-btn" onclick={() => open('new')} data-tip="What changed in each update">✨ What's new</button>
-
   {#if !standalone}
     <div class="install">
       <button class="foot-btn" onclick={() => (showInstall = !showInstall)} aria-expanded={showInstall} data-tip="Shows how to install the app on this device">
@@ -198,7 +199,7 @@
     padding: 0 var(--gutter-r) calc(var(--safe-bottom) + var(--s-6)) var(--gutter-l);
     display: flex; flex-direction: column; gap: var(--s-4); min-height: 100dvh;
   }
-  /* Pinned, edge to edge, in the page's own background: Community, History and Settings are always in reach. */
+  /* Pinned, edge to edge, in the page's own background: What's new, Community, History and Settings are always in reach. */
   .top {
     position: sticky; top: 0; z-index: var(--z-pinned); display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
     margin: 0 calc(-1 * var(--gutter-r)) calc(-1 * var(--s-2)) calc(-1 * var(--gutter-l));
@@ -206,7 +207,11 @@
   }
   /* Room for the string of lights (FestiveLights) above the buttons. */
   .top.lit { padding-bottom: calc(var(--s-2) + 14px); }
-  .tools { display: flex; gap: 6px; flex: none; }
+  .tools { display: flex; gap: clamp(0px, 1.2vw, 6px); flex: none; }
+  .unread { position: relative; }
+  .unread::after { content: ''; position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--c-pass, var(--accent)); border: 2px solid var(--bg); }
+  /* Too narrow for the name beside four buttons: the picture stands for it, and the name is still read out. */
+  @media (max-width: 350px) { .brand h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
   .brand { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
   .brand h1 { font-size: clamp(1.35rem, 5.5vw, 1.9rem); white-space: nowrap; }
   .logo {

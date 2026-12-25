@@ -24,6 +24,18 @@ export function append(p: number[], last: Point, next: Point): boolean {
 
 export const pointCount = (d: Drawing) => d.reduce((n, s) => n + s.p.length / 2, 0);
 
+/** The first `share` (0 to 1) of a drawing, by points in the order they were drawn. */
+export function upTo(d: Drawing, share: number): Drawing {
+  let left = Math.ceil(pointCount(d) * share);
+  const out: Drawing = [];
+  for (const s of d) {
+    if (left <= 0) break;
+    out.push(s.p.length / 2 <= left ? s : { ...s, p: s.p.slice(0, left * 2) });
+    left -= s.p.length / 2;
+  }
+  return out;
+}
+
 /** A drawing as received, or null when it breaks a limit; `inks` is how many inks are allowed (the palette unless the game has an eraser). */
 export function readDrawing(raw: unknown, inks: number = PALETTE.length): Drawing | null {
   if (!Array.isArray(raw) || raw.length > MAX_POINTS) return null;

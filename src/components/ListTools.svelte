@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
-  import { SORTS, loadPrefs, savePrefs, type SortKey } from '../lib/listing';
+  import { FEW, SORTS, loadPrefs, savePrefs, type SortKey } from '../lib/listing';
 
   // A list's header row: a title on the left, a small search toggle and the sort
   // pill on the right. Search opens a slim bar. The pill is a plain drop-down (the phone's own
@@ -15,6 +15,7 @@
     title,
     extra,
     packHistory = false,
+    view,
   }: {
     /** Remembers this list's toggles and order, e.g. 'forehead:decks'. */
     key: string;
@@ -28,6 +29,8 @@
     /** More controls at the end of the row (e.g. an "Edit decks" link). */
     extra?: Snippet;
     packHistory?: boolean;
+    /** The other way to show the list, offered under the orders. */
+    view?: { label: string; onselect: () => void };
   } = $props();
 
   // Read once on mount: a list's key never changes while it is on screen.
@@ -35,6 +38,8 @@
   let searching = $state(prefs.search);
   sort = untrack(() => prefs.sort === 'notPlayed' && !packHistory ? 'suggested' : prefs.sort);
   let input = $state<HTMLInputElement>();
+  /** The whole list is in sight: no search or sort to look past, unless one is in use. */
+  const few = $derived(total !== undefined && total <= FEW);
   const sorts = $derived(SORTS.filter((s) => packHistory || s.value !== 'notPlayed'));
 
   function persist() {
@@ -46,6 +51,11 @@
     else queueMicrotask(() => input?.focus());
     persist();
   }
+  function change(e: Event & { currentTarget: HTMLSelectElement }) {
+    if (e.currentTarget.value !== 'view') return pick(e.currentTarget.value as SortKey);
+    e.currentTarget.value = sort;
+    view?.onselect();
+  }
   function pick(v: SortKey) {
     sort = v;
     persist();
@@ -55,18 +65,23 @@
 <div class="tools">
   <div class="row">
     <div class="title">{@render title?.()}</div>
+    {#if !few || searching}
     <button class="icon" class:on={searching} aria-pressed={searching} aria-label="Search" onclick={toggleSearch} data-tip={searching ? 'Closes the search and shows everything' : 'Search this list'}>
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4" /><path d="M15.5 15.5 20 20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
     </button>
+    {/if}
+    {#if !few || sort !== 'suggested'}
     <!-- The select lies clear over the pill, so the whole pill opens it. -->
     <span class="sort" class:on={sort !== 'suggested'}>
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 4v15M3.5 15.5 7 19l3.5-3.5M17 20V5M13.5 8.5 17 5l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
       <span class="now" aria-hidden="true">{sorts.find((s) => s.value === sort)?.label}</span>
       <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <select aria-label="Sort by" bind:value={() => sort, pick} data-tip="Change the order of this list">
+      <select aria-label="Sort by" value={sort} onchange={change} data-tip={view ? 'Change the order, or how the list looks' : 'Change the order of this list'}>
         {#each sorts as s (s.value)}<option value={s.value}>{s.label}</option>{/each}
+        {#if view}<hr /><option value="view">{view.label}</option>{/if}
       </select>
     </span>
+    {/if}
     {@render extra?.()}
   </div>
 

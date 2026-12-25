@@ -7,6 +7,7 @@
   import Qr from '../../components/room/Qr.svelte';
   import ConnectionLink from '../../components/room/ConnectionLink.svelte';
   import type { PlayerView } from './view';
+  import SelfSeat from '../../components/room/SelfSeat.svelte';
   import AddBot from '../../components/room/AddBot.svelte';
   import LendAsk from '../../components/room/LendAsk.svelte';
   import { nameList, onScreen } from '../../lib/lend';
@@ -40,6 +41,7 @@
 
   <section class="room" aria-label="Players">
     <div class="head"><h2>Players</h2><b>{connected} / 8 connected</b></div>
+    {#if !route.params.has('demo')}<SelfSeat name={seated.find((p) => p.pid === host.seat.pid)?.name} full={seated.length >= MAX_PLAYERS} onplay={() => host.seat.join()} onwatch={() => host.seat.leave()} />{/if}
     {#if seated.length}
       <ul>
         {#each seated as p (p.pid)}

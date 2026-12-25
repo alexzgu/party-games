@@ -2,7 +2,7 @@ import { load, save } from '../../lib/storage';
 import { recordPrefs, resolvePref } from '../../lib/prefLearn';
 import { keepGameLocal, loadSavedLocal } from '../../lib/room/saved';
 import { isCode } from '../../lib/room/code';
-import { BLIND_CHOICES, DEFAULT_SETTINGS, STACK_CHOICES, TURN_TIMES, type Game, type Settings } from './logic';
+import { BLIND_CHOICES, DEFAULT_SETTINGS, RISE_CHOICES, STACK_CHOICES, TURN_TIMES, type Game, type Settings } from './logic';
 
 const GAME = 'holdem:host';
 const SETTINGS = 'holdem:settings';
@@ -23,6 +23,7 @@ export function loadSettings(): Settings {
   return {
     chips: resolvePref('holdem', 'chips', STACK_CHOICES as readonly number[], s.chips, DEFAULT_SETTINGS.chips),
     blind: resolvePref('holdem', 'blind', BLIND_CHOICES as readonly number[], s.blind, DEFAULT_SETTINGS.blind),
+    rise: (RISE_CHOICES as readonly number[]).includes(s.rise!) ? s.rise : DEFAULT_SETTINGS.rise,
     seconds: resolvePref('holdem', 'seconds', TURN_TIMES as readonly number[], s.seconds, DEFAULT_SETTINGS.seconds, { trait: 'turnSecs' }),
   };
 }

@@ -2,6 +2,7 @@
   // A player's phone: the join form, then whatever the host screen says this player needs now
   // (answer, vote), and in between what the host screen shows, so nobody needs to see it.
   // The link reconnects by itself; a banner says when it is doing so.
+  import Moments from '../../components/room/Moments.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
   import { onMount } from 'svelte';
   import { route, back } from '../../lib/router.svelte';
@@ -27,6 +28,10 @@
   import { pts } from './record';
   import { demoPhone } from './demo';
   import type { ToHost } from './protocol';
+  import type { Hosted } from '../../lib/room/hosted';
+
+  /** On the device that opened the room: the host's buttons take the place of the phone leader's. */
+  let { hosted }: { hosted?: Hosted } = $props();
 
   const commands = ['start', 'next', 'skip', 'pause', 'rematch'] as const;
   const demo = route.params.get('demo') ?? '';
@@ -64,9 +69,18 @@
     if (!fixed && view && (view.screen.k === 'write' || view.screen.k === 'vote' || view.screen.k === 'vote3')) haptic.light();
   });
 
+  /** What waits for this player and what is in, for the phone's own cues (Moments). */
+  const mine = $derived.by(() => {
+    if (!view || view.spectator || fixed) return null;
+    const s = view.screen;
+    const need = s.k === 'write' ? s.tasks.length > 0 : s.k === 'vote' ? !s.own && !s.voted : s.k === 'vote3' ? !s.own && !s.sent : false;
+    const done = s.k === 'write' ? !s.tasks.length : s.k === 'vote' ? !!s.voted : s.k === 'vote3' ? s.sent : false;
+    return { seat: `${view.code}/${phone.me?.pid}`, step: `${view.round}:${s.k}:${'at' in s ? s.at : ''}`, need, done, score: view.me.score };
+  });
   const send = (m: ToHost) => { if (!fixed) phone.send({ ...m, match: view?.match } as ToHost); };
 </script>
 
+{#if !fixed}<Moments mine={mine} />{/if}
 {#if !fixed}<SeatWait link={phone} />{/if}
 
 {#if link === 'idle' || link === 'stopped' || !view}
@@ -75,6 +89,7 @@
   {@const s = view.screen}
   <div class="phone" style:--me={playerColor(view.me.color)}>
     <header class="bar">
+      {#if hosted}<Button size="sm" variant="ghost" label="Back (the room stays open)" onclick={hosted.back}>←</Button>{/if}
       <Avatar name={view.me.name} color={view.me.color} size={40} />
       <span class="who"><b>{view.me.name}</b><small>{view.spectator ? "" : `${pts(view.me.score)} pts · `} {view.round ? roundName(view.round, view.rounds) : `Room ${view.code}`}</small></span>
       {#if s.k === 'write' || s.k === 'late' || s.k === 'vote' || s.k === 'vote3' || s.k === 'watchVote'}<Timer {left} total={view.span} paused={view.paused} size={52} />{/if}
@@ -82,10 +97,11 @@
     </header>
     {#if link === 'lost'}<p class="lost" role="status">{trouble || 'Reconnecting… stay on this screen'}</p>{/if}
 
+    {#if hosted}{@render hosted.tools()}{/if}
     <main class="body" inert={view.paused}>
-      {#if phone.link === 'live' && isLeader && view.controls}
+      {#if !hosted && phone.link === 'live' && isLeader && view.controls}
         <nav aria-label="Host controls">
-          {#if view.lendPending}<p role="status">Confirm packs on TV</p>{/if}
+          {#if view.lendPending}<p role="status">The host is picking the packs…</p>{/if}
           {#each commands as cmd}
             {#if view.controls[cmd]}<Button onclick={() => phone.sendHost(cmd)}>{cmd[0].toUpperCase() + cmd.slice(1)}</Button>{/if}
           {/each}
@@ -119,13 +135,14 @@
         {#key `${view.match}:${view.round}:${s.at}`}<PhoneVote3 screen={s} onsend={(v) => send({ t: 'votes', r: view.round, at: s.at, v })} />{/key}
       {:else}
         <PhoneWatch {view} {left} />
-        <button class="leave" onclick={() => (leaving = true)} data-tip="Leaves after asking; the same code lets you back in">Leave room</button>
+        {#if !hosted}<button class="leave" onclick={() => (leaving = true)} data-tip="Leaves after asking; the same code lets you back in">Leave room</button>{/if}
       {/if}
     </main>
 
     {#if view.paused}
       <div class="paused fade-in" role="status"><p class="big">Paused</p><p class="muted">The host paused the game.</p>
-        {#if phone.link === 'live' && isLeader && view.controls?.resume}<Button onclick={() => phone.sendHost('resume')}>Resume</Button>{/if}
+        {#if hosted}<Button onclick={hosted.resume}>Resume</Button>
+        {:else if phone.link === 'live' && isLeader && view.controls?.resume}<Button onclick={() => phone.sendHost('resume')}>Resume</Button>{/if}
       </div>
     {/if}
   </div>

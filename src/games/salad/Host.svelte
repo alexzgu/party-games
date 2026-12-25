@@ -9,6 +9,8 @@
   import Confetti from '../../components/room/Confetti.svelte';
   import TapToFinish from '../../components/room/TapToFinish.svelte';
   import SeatAsk from '../../components/room/SeatAsk.svelte';
+  import Phone from './Phone.svelte';
+  import { phone } from './player.svelte';
   import HostTools from '../../components/room/HostTools.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
@@ -101,10 +103,35 @@
     brokerChanged++;
     if (!fixed) host.rebroker();
   }
+
+  let leavingSeat = $state(false);
+  /** Whoever opened the room plays: their own player screen, with the host's buttons on it. */
+  const playingHere = $derived(!fixed && !!host.seat.pid && !!phone.view && !!view?.phase && view?.phase !== 'lobby');
 </script>
 
 <svelte:window onkeydown={keyboard} />
 
+{#snippet strip()}
+    <HostTools folds>
+      {#if timed}<Button size="sm" variant="secondary" onclick={togglePause} tip={hostPaused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{hostPaused ? 'Resume' : 'Pause'}</Button>{/if}
+      {#if view && view.phase !== 'lobby' && view.phase !== 'over'}
+        {#if skipLabel}<Button size="sm" variant="secondary" onclick={skip} tip={view?.phase === 'pick' ? 'Stops waiting; undecided players get one of their secrets' : view?.phase === 'prepare' ? 'Stops waiting; unfinished opening clues are filled in' : 'Ends this turn now and shows the secret'}>{skipLabel}</Button>{/if}
+        <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
+      {/if}
+      {#if host.seat.pid}<Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Stop playing and watch on this device; you can take the seat back in the lobby">Leave seat</Button>{/if}
+      {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
+      {#if game}<Button size="sm" variant="ghost" onclick={() => (ending = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
+    </HostTools>
+{/snippet}
+{#snippet tools()}
+  <div class="tools">
+    {#if view?.phase === 'over'}<Button size="sm" onclick={() => host.rematch()} tip="Back to the lobby with the same players, scores at zero">Lobby</Button>{:else if view?.phase === 'reveal' || view?.phase === 'scores'}<Button size="sm" onclick={skip}>Next</Button>{/if}
+    {@render strip()}
+  </div>
+  {#if host.trouble}<p class="tools" role="status">{host.trouble} <Button size="sm" variant="secondary" onclick={() => (connection = true)}>Trouble connecting?</Button></p>{/if}
+{/snippet}
+
+{#if playingHere}<Phone hosted={{ tools, back: () => back('/salad'), resume: () => host.resume() }} />{:else}
 <div class="host" inert={hostPaused}>
   <header class="bar">
     <div class="where">
@@ -113,15 +140,7 @@
       {#if view && view.phase !== 'lobby'}<span>Room {view.code} · Round {view.round} of 2</span>{/if}
     </div>
     <div class="help"><HowTo><Rules /></HowTo></div>
-    <HostTools>
-      {#if timed}<Button size="sm" variant="secondary" onclick={togglePause} tip={hostPaused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{hostPaused ? 'Resume' : 'Pause'}</Button>{/if}
-      {#if view && view.phase !== 'lobby' && view.phase !== 'over'}
-        {#if skipLabel}<Button size="sm" variant="secondary" onclick={skip} tip={view?.phase === 'pick' ? 'Stops waiting; undecided players get one of their secrets' : view?.phase === 'prepare' ? 'Stops waiting; unfinished opening clues are filled in' : 'Ends this turn now and shows the secret'}>{skipLabel}</Button>{/if}
-        <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
-      {/if}
-      {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
-      {#if game}<Button size="sm" variant="ghost" onclick={() => (ending = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
-    </HostTools>
+    {@render strip()}
   </header>
 
   {#if !fixed && host.status !== 'open'}
@@ -200,6 +219,7 @@
     </TapToFinish>
   </main>
 </div>
+{/if}
 
 {#if hostPaused}
   <div class="paused" role="status">
@@ -238,9 +258,17 @@
   </Popup>
 {/if}
 
+{#if leavingSeat}
+  <Popup title="Leave your seat?" onclose={() => (leavingSeat = false)}>
+    <p>This device keeps the room open and shows the game. Your points wait for you if you come back.</p>
+    <Button variant="danger" onclick={() => { host.seat.leave(); leavingSeat = false; }}>Leave seat</Button>
+    <Button variant="secondary" onclick={() => (leavingSeat = false)}>Keep playing</Button>
+  </Popup>
+{/if}
 {#if !fixed}<SeatAsk link={host.link} />{/if}
 
 <style>
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   .host {
     width: min(100%, 1440px); min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column;
     padding: calc(var(--safe-top) + var(--s-2)) calc(var(--safe-right) + var(--s-4))
