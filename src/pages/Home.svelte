@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { APP, GAMES } from '../app.config';
   import { go } from '../lib/router.svelte';
   import { unlockAudio, sfx } from '../lib/sound';
@@ -47,11 +47,18 @@
     go('/' + path);
   }
 
+  // The picture beside the app's name is the button: it tumbles, then opens a random game.
+  let rolling = $state(false);
+  let roll: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(roll));
   function openRandom() {
     const game = randomGame(fit, gamesPage.opened);
-    if (!game) return;
+    if (!game || rolling) return;
     unlockAudio();
-    open(game.id);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { open(game.id); return; }
+    rolling = true;
+    sfx.tick();
+    roll = setTimeout(() => open(game.id), 420);
   }
 
   // The Games page opened anew: its Recent order takes in the games opened since.
@@ -72,7 +79,7 @@
 <div class="home">
   <header class="top pinned-bg pinned-lift" class:lit={season}>
     <div class="brand">
-      <span class="logo" aria-hidden="true">{season ? SEASON_LOGO[season] : '🎲'}</span>
+      <button class="logo" class:rolling disabled={!fit.length} onclick={openRandom} aria-label="Random game" data-tip="Opens a random game from the ones shown">{season ? SEASON_LOGO[season] : '🎲'}</button>
       <h1>{APP.name}</h1>
     </div>
     <div class="tools">
@@ -103,11 +110,8 @@
   </div>
 
   <div class="find">
-    <div class="cats">
-      <CategoryMenu bind:this={menu} categories={cats} {picked} onedit={(c) => (editing = c)}
-        ontoggle={(id) => (homePicks.ids = togglePick({ ...gamesPage, picked }, id).picked)} onclear={() => (homePicks.ids = [])} />
-    </div>
-    <button class="random" disabled={!fit.length} onclick={openRandom} aria-label="Random game" data-tip="Opens a random game from the ones shown">🎲</button>
+    <CategoryMenu bind:this={menu} categories={cats} {picked} onedit={(c) => (editing = c)}
+      ontoggle={(id) => (homePicks.ids = togglePick({ ...gamesPage, picked }, id).picked)} onclear={() => (homePicks.ids = [])} />
   </div>
 
   <div class="sections">
@@ -186,7 +190,14 @@
   .tools { display: flex; gap: 6px; flex: none; }
   .brand { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
   .brand h1 { font-size: clamp(1.35rem, 5.5vw, 1.9rem); white-space: nowrap; }
-  .logo { font-size: 2rem; flex: none; }
+  .logo {
+    flex: none; width: var(--tap-min); height: var(--tap-min); margin-left: -6px; padding: 0; display: grid; place-items: center;
+    border-radius: var(--r-pill); background: transparent; font-size: 2rem; line-height: 1; transition: transform var(--dur) var(--ease-spring);
+  }
+  .logo:active { transform: scale(0.88) rotate(-14deg); }
+  @media (hover: hover) { .logo:hover:not(:disabled) { transform: rotate(-12deg) scale(1.08); } }
+  .logo.rolling { animation: tumble 420ms var(--ease-out); }
+  @keyframes tumble { 40% { transform: translateY(-9px) rotate(200deg) scale(1.15); } to { transform: rotate(360deg); } }
   .gear { width: 44px; height: 44px; border-radius: var(--r-pill); border: 0; background: var(--surface); display: grid; place-items: center; color: var(--text-dim); flex: none; }
   .sections { margin-top: var(--s-2); display: flex; flex-direction: column; gap: var(--s-5); }
   .group { display: flex; flex-direction: column; gap: var(--s-2); }
@@ -198,11 +209,7 @@
   .note { margin: 0; font-size: 0.88rem; color: var(--text-faint); font-weight: 500; }
   .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.25rem), 1fr)); gap: var(--s-4) var(--s-3); padding-top: var(--s-1); }
   .shortcuts { display: flex; gap: var(--s-2); }
-  .find { display: flex; gap: var(--s-2); margin-top: calc(-1 * var(--s-2)); }
-  .cats { flex: 1; min-width: 0; }
-  .random { flex: none; width: var(--tap-md); min-height: var(--tap-md); border: 0; border-radius: var(--r-md); background: var(--surface); font-size: 1.5rem; }
-  .random:active { transform: scale(.94); }
-  .random:disabled { opacity: .5; }
+  .find { margin-top: calc(-1 * var(--s-2)); }
   .shortcuts button, .choices button {
     display: flex; align-items: center; gap: var(--s-2); min-height: var(--tap-min); padding: var(--s-2);
     background: var(--surface); color: var(--text); border-radius: var(--r-md); border: 0;
@@ -218,7 +225,9 @@
   .choices span { font-size: 1.2rem; }
   @media (max-width: 359.98px) {
     .shortcuts svg { display: none; }
-    .logo { display: none; }
+    .brand { gap: 2px; }
+    .brand h1 { font-size: 1.2rem; }
+    .tools { gap: 2px; }
   }
   .install-btn { width: 100%; min-height: var(--tap); border-radius: var(--r-md); border: 1.5px dashed var(--line-strong); background: transparent; color: var(--text-dim); font-weight: 600; }
   .how { color: var(--text-dim); padding: var(--s-3) var(--s-2); font-size: 0.95rem; }

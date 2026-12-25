@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { Dir } from './state';
+  import type { Dir } from '../games/snake/state';
 
-  // One player's four arrows. Pointer events per button, so two players can press at the same time.
+  // One player's four arrows in an arcade game (Jaywalkers, Snake for two). Pointer events per button, so two players can press at the same time.
   let { label, color, onpress }: { label: string; color: string; onpress: (dir: Dir) => void } = $props();
   const KEYS: { dir: Dir; sign: string; name: string }[] = [
     { dir: 'up', sign: '▲', name: 'Up' }, { dir: 'left', sign: '◄', name: 'Left' }, { dir: 'down', sign: '▼', name: 'Down' }, { dir: 'right', sign: '►', name: 'Right' },

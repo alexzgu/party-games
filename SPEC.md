@@ -749,8 +749,8 @@ preview, past its list too) and ticks the new pack, as before.
 
 ## Shared behaviour
 
-- **Home** (`#/`): the pinned header (🎲 Party Box, plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), **Card Games** ("Everyone plays on their own device") and **Solo Games** (the games for one player). Each game is a tile (`GameCard`) with its emoji, its name and how many can play as a sticker on the corner ("3–8", "2+", "1": `players` in `src/app.config.ts`), nothing else: what it is shows as one line at the top of its first screen (`Screen`'s `about`, `gameAbout`; left out of a pack page under 600 px tall) and in the mouse tip. Install help stays at the foot.
-  Above the cards, Join room lists the games that support rooms by name. Pick the game to enter its code, or use the phone camera to scan the host’s QR code. Recent lists opened games when available, newest first, regardless of category filters. All games opens `#/games`. Under them, the categories box of the Games page narrows the tiles to one list of the games in every category picked (its picks are its own, kept until the app closes), and 🎲 opens a random game from the ones shown, never the one opened last while there is another.
+- **Home** (`#/`): the pinned header (🎲 Party Box, where the 🎲 itself, or the festive 🎄 or 🎆, is the "Random game" button: it tumbles, then opens a game from the ones shown; plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), **Card Games** ("Everyone plays on their own device") and **Arcade Games** (Snake and Jaywalkers: alone, or two on one phone). Each game is a tile (`GameCard`) with its emoji, its name and how many can play as a sticker on the corner ("3–8", "2+", "1": `players` in `src/app.config.ts`), nothing else: what it is shows as one line at the top of its first screen (`Screen`'s `about`, `gameAbout`; left out of a pack page under 600 px tall) and in the mouse tip. Install help stays at the foot.
+  Above the cards, Join room lists the games that support rooms by name. Pick the game to enter its code, or use the phone camera to scan the host’s QR code. Recent lists opened games when available, newest first, regardless of category filters. All games opens `#/games`. Under them, the categories box of the Games page narrows the tiles to one list of the games in every category picked (its picks are its own, kept until the app closes). The random game comes from the tiles shown, never the one opened last while there is another.
 - **Packs on the first screen**: a room game with packs has a Packs button by Host and Join that opens its room settings, where packs are picked, made and imported; Back returns to the first screen. While this device has a room open the button is gone, since the lobby's Settings does it for that room.
 - **Festive main menu** (`src/lib/festive.ts`, `Festive`, `FestiveLights`): by the device's date, Christmas (December 1–26) and New Year (December 27 – January 2) put a string of lights under the main menu's header, slow snow or gold flecks behind the page and 🎄 or 🎆 in place of 🎲. Decoration only: never over text or taps, still under reduced motion, on no other page or game, and off with the switch in Settings → Display.
 - **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows the first 3 packs of For you (unowned, unskipped, no near-copies or packs mostly on the phone) for that game with one-tap `+ Get` and `Browse all →`.
@@ -2726,7 +2726,8 @@ Progressive 5-stage visual guessing game played either on **One phone** (shout m
 
 ## Game 21 — Snake (`snake`)
 
-Single-player arcade Snake (`#/snake`, `Solo` + `One phone`, no packs).
+Arcade Snake for one, or two on one phone (`#/snake`, `Solo` + `One phone`, no packs). `Game.svelte` shows
+`Solo.svelte` or `Duo.svelte` by the mode picked on the ready board (Solo, Together, Versus; `snake:mode`).
 
 - **Board & rules** (`src/games/snake/{state,logic,render}.ts`): 16×16 grid drawn on a responsive
   high-DPR square `<canvas>` whose palette follows Dark and Light themes (`--c-snake`,
@@ -2736,11 +2737,16 @@ Single-player arcade Snake (`#/snake`, `Solo` + `One phone`, no packs).
   ring and shimmer. The game moves a cell at a time, the drawing does not: on every screen refresh
   the head slides in from the cell behind it and the tail out of the one it left (`snakePath`), over
   cells drawn once per size and palette. A pause keeps the place within the step.
+- **For two** (`duo.ts`, `Duo.svelte`): green starts low on the left, blue high on the right, both moving at the same moment, two
+  red apples out at once (no golden ones), four arrows each (`ArcadePad`, shared with Jaywalkers) or WASD and the arrow
+  keys, and 0.7 seconds after Play before they move. Hitting an edge (Walls), itself or the other is a crash. **Together** counts all apples and ends
+  at the first crash, with its own best per speed and edges. **Versus** gives the round to the snake still going (nobody when
+  both crash at once); first to 3 rounds.
 - **Modes & bests** (`src/games/snake/store.ts`): Speed (`Chill` / `Classic` / `Turbo`) and Edges
   (`Walls` / `Wrap`) save under `snake:settings`; changing either starts a fresh ready board. Best
   scores save per speed + edge combination under `snake:best`; finished runs with score > 0 log to
   History (`src/lib/history.ts`).
-- **Controls & mobile fit** (`src/games/snake/{Game,Rules}.svelte`): touch swipe directly on the
+- **Controls & mobile fit** (`src/games/snake/{Solo,Rules}.svelte`): touch swipe directly on the
   board (instant trigger via `swipeDir`, chained swipes without lifting), a tactile inverted-T
   on-screen D-pad (`>= 44 px` targets firing on `pointerdown`), and desktop Arrow / WASD + Space / P
   controls. Zero `<input>` elements so iOS Shake-to-Undo never triggers; auto-pauses on
@@ -2761,7 +2767,7 @@ Arcade road-crossing for one or two players on one phone (`#/cross`, `One phone`
   and both down ends the run; **Versus**, first to 5 crossings, where hopping into the other duck shoves it one
   cell on (never off the board, never just after it came back). Solo and Together keep a best (`cross:best`); every
   finished game with a crossing goes to History.
-- **Controls** (`Game.svelte`, `Pad.svelte`): four arrows per duck, side by side under the board (44 px or wider, on `pointerdown`,
+- **Controls** (`Game.svelte`, `ArcadePad`): four arrows per duck, side by side under the board (44 px or wider, on `pointerdown`,
   both players at once), yellow left and blue right; Solo also takes a tap on the board (hop ahead) and
   swipes; keys are WASD for yellow and the arrow keys for blue (either, in Solo), Space pauses. It pauses by itself when the
   page is hidden or loses focus or the rules open, keeps the screen awake while playing, and fits a 360×640 phone.

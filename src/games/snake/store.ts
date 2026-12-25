@@ -1,9 +1,23 @@
 // Where Solo Snake keeps its settings and best scores (localStorage via lib/storage).
 import { load, save } from '../../lib/storage';
+import type { DuoMode } from './duo';
 import { DEFAULT_SETTINGS, SPEEDS, bestKey, type Settings, type Speed } from './state';
 
+const MODE_KEY = 'snake:mode';
 const SETTINGS_KEY = 'snake:settings';
 const BEST_KEY = 'snake:best';
+
+export type Mode = 'solo' | DuoMode;
+export const SPEED_LABEL: Record<Speed, string> = { chill: 'Chill', classic: 'Classic', turbo: 'Turbo' };
+
+export function loadMode(): Mode {
+  const m = load<unknown>(MODE_KEY, null);
+  return m === 'together' || m === 'versus' ? m : 'solo';
+}
+export const saveMode = (m: Mode): void => save(MODE_KEY, m);
+
+/** Solo's bests keep the keys they always had; Together's stand beside them. */
+const keyFor = (s: Settings, mode: Mode): string => (mode === 'solo' ? bestKey(s) : `${mode}:${bestKey(s)}`);
 
 export type Bests = Record<string, number>;
 
@@ -32,13 +46,13 @@ export function loadBests(): Bests {
   return out;
 }
 
-export const loadBest = (s: Settings): number => loadBests()[bestKey(s)] ?? 0;
+export const loadBest = (s: Settings, mode: Mode = 'solo'): number => loadBests()[keyFor(s, mode)] ?? 0;
 
 /** Records `score` if it beats the best for these settings; says whether it did. */
-export function recordBest(s: Settings, score: number): boolean {
+export function recordBest(s: Settings, score: number, mode: Mode = 'solo'): boolean {
   if (!Number.isInteger(score) || score <= 0) return false;
   const bests = loadBests();
-  const key = bestKey(s);
+  const key = keyFor(s, mode);
   if (score <= (bests[key] ?? 0)) return false;
   save(BEST_KEY, { ...bests, [key]: score });
   return true;

@@ -48,7 +48,7 @@ export const GAMES: GameInfo[] = [
   { id: 'spoons', description: 'Match four, then grab a spoon', name: 'Spoons', players: '3–8', tags: ['Own phones', 'Cards'], accent: 'var(--c-spoons)', emoji: '🥄' },
   { id: 'likely', description: 'Vote for the friend who fits', name: 'Most Likely To', players: '3–12', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-likely)', emoji: '👉' },
   { id: 'reveal', description: 'Guess the picture as it appears', name: 'Picture Reveal', players: '2–10', tags: ['One phone', 'Own phones', 'Drawing'], accent: 'var(--c-reveal)', emoji: '🖼️' },
-  { id: 'snake', description: 'Eat, grow and dodge your tail', name: 'Snake', players: '1', tags: ['One phone', 'Solo'], accent: 'var(--c-snake)', emoji: '🐍' },
+  { id: 'snake', description: 'Eat, grow and dodge your tail', name: 'Snake', players: '1–2', tags: ['One phone', 'Solo'], accent: 'var(--c-snake)', emoji: '🐍' },
   { id: 'cross', description: 'Hop the road and river, then back', name: 'Jaywalkers', players: '1–2', tags: ['One phone', 'Solo'], accent: 'var(--c-cross)', emoji: '🦆' },
 ];
 

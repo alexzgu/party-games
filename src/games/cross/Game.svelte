@@ -9,10 +9,10 @@
   import { haptic } from '../../lib/haptics';
   import { record } from '../../lib/history';
   import { holdAwake } from '../../lib/wakelock';
+  import ArcadePad from '../../components/ArcadePad.svelte';
   import Button from '../../components/Button.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import { swipeDir } from '../snake/logic';
-  import Pad from './Pad.svelte';
   import Rules from './Rules.svelte';
   import { draw, fit, readColors, type Colors } from './render';
   import { hop, newGame, pause, resume, start, step } from './logic';
@@ -263,7 +263,7 @@
 
   <div class="pads">
     {#each game.ducks as _, i (i)}
-      <Pad label={mode === 'solo' ? 'Hop' : NAMES[i]} color={COLOR[i]} onpress={(dir) => press(i, dir)} />
+      <ArcadePad label={mode === 'solo' ? 'Hop' : NAMES[i]} color={COLOR[i]} onpress={(dir) => press(i, dir)} />
     {/each}
   </div>
 </div>

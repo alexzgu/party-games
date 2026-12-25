@@ -14,7 +14,7 @@
     },
     {
       title: 'Avoid your tail (and walls!)',
-      note: 'Running into yourself ends the run — choose Walls or Wrap before you play.',
+      note: 'A crash ends the run. For two: share the apples, or make the other crash first.',
       art: edgeStep,
     },
   ];

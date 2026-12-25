@@ -26,10 +26,10 @@ describe('homeGroups', () => {
     expect(cards?.games.map((g) => g.id)).toEqual(['fish', 'big2', 'holdem', 'spoons']);
   });
 
-  it('keeps games for one player out of the ones passed around the room', () => {
+  it('keeps the arcade games out of the ones passed around the room', () => {
     const groups = homeGroups(GAMES);
     expect(groups.find((s) => s.id === 'one-phone')?.games.map((g) => g.id)).not.toContain('snake');
-    expect(groups.find((s) => s.id === 'solo')?.games.map((g) => g.id)).toEqual(['snake']);
+    expect(groups.find((s) => s.id === 'arcade')?.games.map((g) => g.id)).toEqual(['snake', 'cross']);
   });
 
   it('gives every game a player count short enough for the corner sticker', () => {

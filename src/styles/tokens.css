@@ -36,6 +36,8 @@
   --c-reveal: #22d3ee;
   --c-snake: #2ee58d;
   --c-snake-head: #92f8c2;
+  --c-snake-2: #5aa9ff;
+  --c-snake-2-head: #b8daff;
   --c-cross: #f9c74f;
   /* Jaywalkers' board: the same scene in both schemes. */
   --cross-grass: #3f8f4f; --cross-grass-2: #58aa66; --cross-road: #3a3d4d; --cross-road-2: #8c90a3; --cross-water: #2673b8; --cross-water-2: #4c97d6;
@@ -194,6 +196,8 @@
   --c-reveal: #0e7490;
   --c-snake: #0a7b4f;
   --c-snake-head: #2eb87d;
+  --c-snake-2: #1d5fd0;
+  --c-snake-2-head: #6ba3f5;
   --c-cross: #8a5a00;
   --c-good: #15803d;
   --c-pass: #a85207;

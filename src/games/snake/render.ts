@@ -1,6 +1,7 @@
 // Draws a Solo Snake board on a 2D canvas. No state of its own: the same game, size, colours,
 // time and place within the step always draw the same picture. Colours come in resolved (see readColors) so the board
 // follows the Dark and Light themes.
+import type { Duo } from './duo';
 import { BONUS_TICKS, COLS, ROWS, type Dir, type Game, type Point } from './state';
 
 export interface BoardColors {
@@ -19,6 +20,9 @@ export interface BoardColors {
   bonus: string;
   /** The golden apple's countdown ring. */
   ring: string;
+  /** The second snake (duo.ts), and the bright side of its head. */
+  snake2: string;
+  head2: string;
   /** The snake after a crash. */
   dead: string;
 }
@@ -35,6 +39,8 @@ export const FALLBACK_COLORS: BoardColors = {
   leaf: '#3ddc84',
   bonus: '#ffd166',
   ring: '#ffd166',
+  snake2: '#5aa9ff',
+  head2: '#b8daff',
   dead: '#8a80ad',
 };
 
@@ -55,6 +61,8 @@ export function readColors(el: Element): BoardColors {
     leaf: v('--c-good', f.leaf),
     bonus: v('--c-gold', f.bonus),
     ring: v('--c-gold', f.ring),
+    snake2: v('--c-snake-2', f.snake2),
+    head2: v('--c-snake-2-head', f.head2),
     dead: v('--text-faint', f.dead),
   };
 }
@@ -121,7 +129,7 @@ function stepTo(a: Point, b: Point): Point {
  * next), head first, each link from the cell behind towards the head: the head slides in from the
  * cell behind it and the tail out of `left`, the cell it gave up on the last tick (null when it grew).
  */
-export function snakePath(g: Game, progress: number, left: Point | null): Link[] {
+export function snakePath(g: Pick<Game, 'snake'>, progress: number, left: Point | null): Link[] {
   const links: Link[] = [];
   for (let i = 1; i < g.snake.length; i++) {
     const from = g.snake[i];
@@ -236,12 +244,23 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, size: number, 
     ctx.restore();
   }
 
+  drawSnake(ctx, { ...g, dead: g.phase === 'over' && !g.won, facing: g.phase === 'playing' && g.queue.length ? g.queue[0] : g.dir }, size, colors, progress, left);
+}
+
+/** One snake as drawn. */
+interface Look { snake: readonly Point[]; dead: boolean; facing: Dir }
+
+function drawSnake(ctx: CanvasRenderingContext2D, g: Look, size: number, colors: BoardColors, progress: number, left: Point | null): void {
+  const cw = size / COLS;
+  const ch = size / ROWS;
+  const cell = Math.min(cw, ch);
+  const center = (p: Point): [number, number] => [(p.x + 0.5) * cw, (p.y + 0.5) * ch];
+  const { dead, facing } = g;
   // Snake: round-capped links between neighbouring segments, so the body reads as one pill. What
   // runs past an edge of the board comes in at the other.
-  const dead = g.phase === 'over' && !g.won;
   const body = dead ? colors.dead : colors.snake;
   const n = g.snake.length;
-  const path = snakePath(g, progress, left);
+  const path = snakePath({ snake: [...g.snake] }, progress, left);
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -263,7 +282,6 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, size: number, 
   const head = path[0]?.to ?? g.snake[0];
   for (const [ox, oy] of head ? copies(head, head) : []) {
     const [hx, hy] = center({ x: head.x + ox, y: head.y + oy });
-    const facing = g.phase === 'playing' && g.queue.length ? g.queue[0] : g.dir;
     const d = EYE_DIR[facing];
     const r = cell * 0.44;
     const grad = ctx.createRadialGradient(hx + d.x * r * 0.4, hy + d.y * r * 0.4, r * 0.1, hx, hy, r);
@@ -310,3 +328,11 @@ export function drawBoard(ctx: CanvasRenderingContext2D, g: Game, size: number, 
   }
 }
 
+/** The board for two: both snakes and their apples, a step part-way done (`left`: the cell each tail gave up). */
+export function drawDuo(ctx: CanvasRenderingContext2D, g: Duo, size: number, colors: BoardColors, progress = 1, left: readonly (Point | null)[] = []): void {
+  drawCells(ctx, size, colors);
+  const cell = Math.min(size / COLS, size / ROWS);
+  for (const a of g.apples) drawApple(ctx, (a.x + 0.5) * cell, (a.y + 0.5) * cell, cell * 0.34, colors.apple, colors.leaf, 0.9);
+  g.snakes.forEach((s, i) => drawSnake(ctx, { snake: s.snake, dead: s.crashed, facing: s.queue[0] ?? s.dir }, size,
+    i ? { ...colors, snake: colors.snake2, head: colors.head2 } : colors, progress, left[i] ?? null));
+}
