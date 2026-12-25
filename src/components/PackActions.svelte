@@ -4,9 +4,10 @@
   import type { ShareWait } from '../lib/shareWait';
   import ExportPack from './ExportPack.svelte';
   import SharePack from './SharePack.svelte';
+  import Button from './Button.svelte';
   import RemakeButton from './RemakeButton.svelte';
 
-  let { game, pack, waiting = '', onmarks, onreload }: {
+  let { game, pack, waiting = '', onmarks, onreload, ondelete }: {
     game: PackGameId;
     /** The pack as the editor shows it (Share goes only when it is the pack as saved). */
     pack: AnyPack;
@@ -16,6 +17,8 @@
     onmarks?: (saved: AnyPack) => void;
     /** The saved pack changed somewhere else (another tab): show it as saved now, whole. */
     onreload?: (saved: AnyPack) => void;
+    /** Asks to delete the pack; without it the editor has its own place for that. */
+    ondelete?: () => void;
   } = $props();
 </script>
 
@@ -23,6 +26,7 @@
   <ExportPack {game} {pack} />
   <SharePack {game} {pack} {waiting} {onmarks} {onreload} />
   <RemakeButton {game} id={pack.id} name={pack.name} />
+  {#if ondelete}<Button variant="ghost" size="sm" onclick={ondelete}>Delete</Button>{/if}
 </div>
 
 <style>

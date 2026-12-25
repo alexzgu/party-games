@@ -231,13 +231,13 @@
       {#if rows && thumb}<span class="thumb"><PackPicture picture={thumb} /></span>{/if}
       {#if e.icon && !(rows && thumb)}<span class="icon" class:badge={photo} aria-hidden="true">{e.icon}</span>{/if}
       <span class="txt">
-        <span class="name">{#if rows && thumb && e.icon}<span class="inline-icon" aria-hidden="true">{e.icon}</span>{/if}{e.name}{#if rows && e.tag}<span class="tag">{e.tag}</span>{/if}</span>
+        <span class="name">{#if rows && thumb && e.icon}<span class="inline-icon" aria-hidden="true">{e.icon}</span>{/if}{e.name}{#if rows && e.tag === 'Edited'}<span class="tag">{e.tag}</span>{/if}</span>
         {#if rows && e.details}<span class="details">{e.details}</span>{/if}
         {#if hit}<span class="hit">{hit}</span>{/if}
-        <span class="meta">{e.sizeLabel}{#if !rows && e.tag}{` · ${e.tag}`}{/if}{#if e.warn}<span class="warn">{` · ${e.warn}`}</span>{/if}</span>
+        <span class="meta">{e.sizeLabel}{#if !rows && e.tag === 'Edited'}{` · ${e.tag}`}{/if}{#if e.warn}<span class="warn">{` · ${e.warn}`}</span>{/if}</span>
       </span>
     </button>
-    {#if onedit}<button class="edit" onclick={() => ready() && onedit(e.id)} aria-label="See and edit {e.name}">{@render pencil()}</button>{/if}
+    {#if onedit}<button class="edit" onclick={() => ready() && onedit(e.id)} aria-label="See and edit {e.name}" data-tip="See and edit this pack">{@render pencil()}</button>{/if}
   </li>
 {/snippet}
 

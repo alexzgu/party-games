@@ -7,7 +7,9 @@
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import ImportPackButton from '../../components/ImportPackButton.svelte';
-  import SharedPill from '../../components/SharedPill.svelte';
+  import SharedMark from '../../components/SharedMark.svelte';
+  import DeletePack from '../../components/DeletePack.svelte';
+  import ToolPill from '../../components/ToolPill.svelte';
   import PackActions from '../../components/PackActions.svelte';
   import Popup from '../../components/Popup.svelte';
   import ListTools from '../../components/ListTools.svelte';
@@ -16,7 +18,6 @@
   import Wizard from './Wizard.svelte';
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
-  import LinkButton from '../../components/LinkButton.svelte';
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
   import { type PackThumb, clearThumb, setThumb } from '../../lib/packThumbs.svelte';
   import Segmented from '../../components/Segmented.svelte';
@@ -293,7 +294,6 @@
       {/snippet}
       {#snippet top()}
         {#if pack}
-          {#if pack.shared}<SharedPill />{/if}
           <label class="field">
             <span class="faint">Pack name</span>
             <input type="text" maxlength="40" autocomplete="off" bind:value={name} onchange={rename} />
@@ -306,7 +306,7 @@
           <p class="status">
             <span>{pack.cards.length} {pack.cards.length === 1 ? 'card' : 'cards'}</span>
             {#if !builtin}<span class="tag">{pack.id ? 'yours' : 'new'}</span>{:else if edited}<span class="tag hot">edited</span>{:else}<span class="tag">built-in</span>{/if}
-            {#if pack.id && !builtin && pack.cards.length}<LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}
+            {#if pack.id && !builtin && pack.cards.length}<ToolPill onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</ToolPill>{/if}
           </p>
           {#if pack.id}<PackActions game="taboo" {pack} {waiting} onmarks={(s) => (pack = pack && withMarksOf(pack, s))} onreload={(s) => { pack = s as TabooPack; name = s.name; unsaved = false; }} />{/if}
 
@@ -363,10 +363,11 @@
       {#if builtin && edited}
         <div class="end"><Button variant="secondary" onclick={() => (confirm = 'restore')} tip="Undoes your changes and brings back the original pack">↺ Restore</Button></div>
       {:else if pack.id && !builtin}
-        <div class="end"><Button variant="danger" onclick={() => (confirm = 'delete')}>Delete pack</Button></div>
+        <div class="end"><Button variant="danger" onclick={() => (confirm = 'delete')}>Delete</Button></div>
       {/if}
     </PinnedPanel>
   {/if}
+  {#snippet trailing()}{#if pack?.shared}<SharedMark />{/if}{/snippet}
 </Screen>
 {/if}
 
@@ -379,13 +380,7 @@
     </div>
   </Popup>
 {:else if confirm === 'delete'}
-  <Popup title="Delete this pack?" onclose={() => (confirm = null)}>
-    <p class="muted">“{pack?.name}” and its {pack?.cards.length} cards will be gone from this phone.</p>
-    <div class="confirm">
-      <Button variant="danger" onclick={deletePack}>Delete pack</Button>
-      <Button variant="ghost" onclick={() => (confirm = null)}>Keep it</Button>
-    </div>
-  </Popup>
+  <DeletePack name={pack?.name ?? ''} what={`${pack?.cards.length ?? 0} ${pack?.cards.length === 1 ? 'card' : 'cards'}`} shared={!!pack?.shared} ondelete={deletePack} onclose={() => (confirm = null)} />
 {/if}
 
 <style>

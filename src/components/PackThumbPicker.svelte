@@ -252,14 +252,12 @@
   </div>
   <input bind:this={input} type="file" accept="image/*" class="hidden" onchange={picked} aria-label="Choose pack picture" />
   <div class="actions">
-    <Button size="sm" variant="secondary" disabled={busy} onclick={() => input?.click()} tip="Choose a picture from this device">Choose file</Button>
+    <Button size="sm" variant="secondary" disabled={busy} onclick={() => input?.click()} label="Choose file" tip="Choose a picture from this device">File</Button>
     {#if clipboardReadable}
-      <Button size="sm" variant="secondary" disabled={busy} onclick={pasteButton} tip="Use the image copied to your clipboard">Paste image</Button>
+      <Button size="sm" variant="secondary" disabled={busy} onclick={pasteButton} label="Paste image" tip="Use the image copied to your clipboard">Paste</Button>
     {/if}
-    <Button size="sm" variant="secondary" disabled={busy} onclick={toggleCover} aria-expanded={coverOpen} tip="Choose colors, a pattern and up to three emojis">
-      {typeof thumb === 'object' ? 'Edit cover' : 'Design cover'}
-    </Button>
-    <Button size="sm" variant="secondary" disabled={busy} onclick={() => { if (!linkOpen) closeCover(); linkOpen = !linkOpen; error = ''; }} aria-expanded={linkOpen} tip="Load a picture from an https:// link">Use image link</Button>
+    <Button size="sm" variant="secondary" disabled={busy} onclick={toggleCover} aria-expanded={coverOpen} label={typeof thumb === 'object' ? 'Edit cover' : 'Design cover'} tip="Make a cover from colors, a pattern and up to three emojis">Design</Button>
+    <Button size="sm" variant="secondary" disabled={busy} onclick={() => { if (!linkOpen) closeCover(); linkOpen = !linkOpen; error = ''; }} aria-expanded={linkOpen} label="Use image link" tip="Load a picture from an https:// link">Link</Button>
   </div>
   {#if linkOpen}
     <form class="link" use:reveal onsubmit={importLink}>
@@ -353,7 +351,7 @@
 </div>
 
 <style>
-  .picker { display: flex; flex-direction: column; gap: var(--s-2); container-type: inline-size; }
+  .picker { display: flex; flex-direction: column; gap: var(--s-2); }
   .row { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
   .caption { flex: 1 1 8rem; display: grid; gap: 2px; }
   .caption .hint { color: var(--text-dim); }
@@ -364,14 +362,10 @@
   }
   .fallback { font-size: 1.7rem; line-height: 1; opacity: 0.75; }
   .badge { position: absolute; top: 3px; left: 3px; padding: 1px 4px; line-height: 1.2; border-radius: var(--r-sm); background: rgb(10 8 20 / 0.62); color: #fff; }
-  .actions { display: grid; gap: var(--s-2); grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .actions :global(button) { padding: var(--s-1) var(--s-2); border-radius: var(--r-md); }
+  /* One row of equal buttons, one word each: three where the clipboard cannot be read. */
+  .actions { display: grid; gap: var(--s-2); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .actions :global(button) { padding: var(--s-1); border-radius: var(--r-md); }
   .actions :global(button[aria-expanded=true]) { color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
-  .actions :global(button:last-child:nth-child(odd)) { grid-column: 1 / -1; }
-  @container (min-width: 34rem) {
-    .actions { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
-    .actions :global(button:last-child:nth-child(odd)) { grid-column: auto; }
-  }
   .hidden { display: none; }
   .link { display: flex; gap: var(--s-2); align-items: center; }
   .link input { flex: 1; min-width: 0; min-height: var(--tap-min); border: 1.5px solid var(--line-strong);

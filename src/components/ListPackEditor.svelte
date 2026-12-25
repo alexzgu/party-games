@@ -2,7 +2,9 @@
   import type { PackGameId } from '../app.config';
   import Screen from './Screen.svelte';
   import Button from './Button.svelte';
-  import SharedPill from './SharedPill.svelte';
+  import SharedMark from './SharedMark.svelte';
+  import DeletePack from './DeletePack.svelte';
+  import ToolPill from './ToolPill.svelte';
   import PackActions from './PackActions.svelte';
   import Popup from './Popup.svelte';
   import ListTools from './ListTools.svelte';
@@ -11,7 +13,6 @@
   import AddMore from './AddMore.svelte';
   import FixCards from './FixCards.svelte';
   import FactCheck from './FactCheck.svelte';
-  import LinkButton from './LinkButton.svelte';
   import PackThumbPicker from './PackThumbPicker.svelte';
   import { clearThumb } from '../lib/packThumbs.svelte';
   import { fixMax, type FixGame } from '../lib/fixCards';
@@ -275,12 +276,12 @@
       {#snippet top()}
         {#if pack}
           <div class="about">
-            <p class="muted">{#if builtin}Comes with the app{edited ? ' · edited on this device' : ''}{:else if pack?.shared}<SharedPill />{:else}Your pack, on this device only{/if}</p>
+            <p class="muted">{#if builtin}Comes with the app{edited ? ' · edited on this device' : ''}{:else if pack?.shared}Your pack{:else}Your pack, on this device only{/if}</p>
             {#if builtin && edited}
               <span class="act"><Button variant="secondary" size="sm" onclick={() => (confirm = 'restore')} tip="Undoes your changes and brings back the original pack">Restore original</Button></span>
             {:else if !builtin}
               {#if tooLong(game, pack)}<span class="act"><Button variant="secondary" size="sm" onclick={split} tip="Turns this pack into smaller packs that can each be shared. Nothing is lost.">Split</Button></span>{/if}
-              <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
+              <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete</Button></span>
             {/if}
           </div>
           <PackActions {game} pack={pack as unknown as AnyPack} {waiting} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as unknown as Pack; name = pack.name; unsaved = false; notice = ''; }} />
@@ -295,7 +296,7 @@
         <ListTools key="{game}:items" bind:query bind:sort placeholder="Search {specs.map((s) => s.many).join(' and ')}" shown={found} {total}>
           {#snippet title()}
             <h3 class="count" id="{prefix}-h">{total} {specs.length > 1 ? totalNoun : total === 1 ? specs[0].one : specs[0].many}</h3>
-            <p class="tip">Tap one to change it{#if !builtin && total} · <LinkButton onclick={() => openFix()} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{#if game === 'trivia'} · <LinkButton onclick={() => (checking = true)} tip="Have Fizzwick check questions for mistakes or outdated claims">🔍 Fact-check</LinkButton>{/if}{/if}</p>
+            <p class="tip">Tap one to change it{#if !builtin && total} <ToolPill onclick={() => openFix()} tip="Mark some for Fizzwick to rewrite">🧙 Fix</ToolPill>{#if game === 'trivia'} <ToolPill onclick={() => (checking = true)} tip="Have Fizzwick check questions for mistakes or outdated claims">🔍 Fact-check</ToolPill>{/if}{/if}</p>
           {/snippet}
           {#snippet extra()}{@render toggle()}{/snippet}
         </ListTools>
@@ -315,6 +316,7 @@
       {/each}
     </PinnedPanel>
   {/if}
+  {#snippet trailing()}{#if pack?.shared}<SharedMark />{/if}{/snippet}
   {#snippet actions()}
     {#if pack && !builtin}<Button size="lg" variant="secondary" onclick={() => (adding = true)} tip="Fizzwick writes more; you choose which to add">🧙 Add more</Button>{/if}
     {#if pack}<Button size="lg" onclick={() => edit(specs[0].field, 'new')} tip="Type in a new one yourself">{addLabel}</Button>{/if}
@@ -354,13 +356,7 @@
     </div>
   </Popup>
 {:else if pack && confirm === 'delete'}
-  <Popup title="Delete this pack?" onclose={() => (confirm = '')}>
-    <div class="form">
-      <p>“{pack.name}” and everything in it are deleted from this device.</p>
-      <Button variant="danger" onclick={deletePack}>Delete pack</Button>
-      <Button variant="secondary" onclick={() => (confirm = '')}>Keep it</Button>
-    </div>
-  </Popup>
+  <DeletePack name={pack?.name ?? ''} what={`${total} ${total === 1 ? 'item' : 'items'}`} shared={!!pack?.shared} ondelete={deletePack} onclose={() => (confirm = '')} />
 {/if}
 
 <style>
@@ -370,7 +366,7 @@
   .count { color: var(--text-dim); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; font-family: var(--font-body); font-weight: 700; }
   .list { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-5); }
   .list.first { margin-top: 0; }
-  .tip { margin: 0; color: var(--text-faint); font-size: 0.8rem; }
+  .tip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; color: var(--text-faint); font-size: 0.8rem; }
   .none { margin: 0 0 var(--s-3); color: var(--text-dim); }
   .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
   .item { width: 100%; min-height: var(--tap); text-align: left; padding: var(--s-2) var(--s-4); border-radius: var(--r-md); border: 1.5px solid var(--line); background: var(--surface); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }

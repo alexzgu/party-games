@@ -101,7 +101,8 @@
   <Button variant="secondary" size="sm" id={buttonId} {label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
     onclick={() => (open ? hide() : show(0))} onkeydown={fromButton} tip={open ? undefined : tip}>{@render children()}</Button>
   {#if open}
-    <div class="outside" role="presentation" onclick={hide}></div>
+    <!-- `scrim`: a pinned bar holding the menu rises over the page's other bars meanwhile. -->
+    <div class="outside scrim" role="presentation" onclick={hide}></div>
     <div class="menu" class:up class:down={!up} id={menuId} role="menu" tabindex="-1" aria-labelledby={buttonId} bind:this={menu} onkeydown={inMenu}>
       {#each items as item (item.label)}
         <button class="item" role="menuitem" tabindex="-1" aria-label={item.name} onclick={() => choose(item)} data-tip={item.tip}>

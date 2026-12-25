@@ -65,7 +65,7 @@ Svelte 5 (runes) + TypeScript + Vite, `vite-plugin-pwa` precaches everything. Ha
   `rem` (the root is `--text-root`); a size that grows with the screen multiplies its screen term by
   `--text-scale`. Compact lowers the spacing steps (`--s-1`…`--s-7`), `--leading` and the row heights
   (`--tap`, `--tap-sm`…`--tap-xxl`), never under 44 px (`--tap-min`); a control drawn under 44 px
-  tall (a sort chip, the search's clear button, the wizard note's "Got it") is tapped through a clear
+  tall (the sort pill, the search's clear button, the wizard note's "Got it") is tapped through a clear
   area at least 44 px tall and wide around it that never reaches another control (it may lie over
   plain text next to it), so smaller text and Compact may draw it smaller but never make it harder
   to tap; its focus ring and tip stay on what is drawn.
@@ -257,8 +257,8 @@ Three routes, in the order the owner chose to rely on them:
    cards and Fizzwick rewrites just those, in one request, without redoing the pack. Where: the
    review of every wizard maker (only with a key or pass and only on Fizzwick's items), as "Fix" at
    the end of the review's count line; and in a saved pack's editor (the player's own packs, never a
-   built-in; Big Board: the board he just wrote and the player's own boards), as "🧙 Fix" in the
-   line of text by the card list, opening a screen in place of the editor as Add more does. In Fix
+   built-in; Big Board: the board he just wrote and the player's own boards), as a "🧙 Fix" pill (`ToolPill`)
+   beside the card list's title or its line of text, opening a screen in place of the editor as Add more does. In Fix
    mode a tap marks a card (accent outline) instead of dropping it, the count line reads "3 picked
    · tap the ones to fix" with "Done", and in place of "Ask for changes" one box asks "What's wrong?
    (optional)" (at most 120 characters, one line) with "Easier", "Funnier" and "Clearer" as plain
@@ -335,7 +335,7 @@ Three routes, in the order the owner chose to rely on them:
    **Remaking a pack for another game** (every pack game, present and future; `src/lib/remake.ts`,
    `RemakeButton`, `RemakeSource`): a version of a pack, built-in or the player's own, made for
    another game is always a new, ordinary pack of that game; the source is never changed or
-   linked. "Adapt pack" sits with Export and Share in each pack editor's details.
+   linked. "Adapt" sits with Export and Share in each pack editor's details.
    It opens "Choose a game" with a reminder that the original stays unchanged and a search box over every
    other pack game, in the app's order (the drop-down's search). Choosing one opens that game's own
    maker (Don't Say It: its new-pack editor in wizard mode) with the source attached as one line
@@ -672,7 +672,7 @@ by (`shareLog.svelte.ts`, noted on every share that lands, Fizzwick's included; 
 new built-in's id keeps both, so its next share updates the same entry; a deleted pack's record goes). A pack marked for
 sharing with no such record (shared before records were kept) says "This phone has no record of sharing it." over "Share now", asking nothing
 first; while any share of the pack is on its way the button reads "Sharing…" and waits. The
-editor's shared mark's tip says "Shared in the Community library. Edits, Fizzwick's included, go
+editor's shared mark (`SharedMark`, a small 🌍 at the end of the header, taking no row of its own) says when tapped or held "Shared in the Community library. Edits, Fizzwick's included, go
 out when you tap Share changes."
 Each share (and each update) carries the phone's username at that moment; the server keeps it only
 when it is a username by the same rules as the phone's (tidied, 1–24 characters) and otherwise
@@ -832,7 +832,7 @@ preview, past its list too) and ticks the new pack, as before.
   packs: Heads Down., Inn Co Hear Ant, Brain Freeze): shown only while the player has an own pack.
   Closed, one box as tall as a plain field under the label "Save to", reading "A new pack" or "Add
   to" and the pack's icon (if it has one) and name. Tapping it drops a panel over the page under
-  it: the pack lists' own search and sort toggles (`ListTools`, remembered per game, "Search your
+  it: the pack lists' own search toggle and sort pill (`ListTools`, remembered per game, "Search your
   packs", "3 of 12" while searching), then "A new pack" pinned as the first row, never scrolled
   away nor hidden by a search, then the player's own packs in a window that scrolls on its own,
   searched by name and sorted as the pack lists are (packs without a date count as oldest), a ✓ on
@@ -861,7 +861,7 @@ preview, past its list too) and ticks the new pack, as before.
   `PackList`): the page fits the screen and only the packs scroll. Above them, pinned under the
   header, stay any notice (a compact "Game in progress" card with the leading scores, Big Board's
   draft warning, the room games' "A game is running", Sketchy's mode), the players or teams, and the packs row
-  (title, counts, search, sort, tiles/list, and the open search bar or sort chips); under them,
+  (title, counts, search, sort, tiles/list, and the open search bar); under them,
   pinned over the actions, the Add pack row. A hairline (with a soft shade) marks the packs' top
   edge only while some are scrolled away above, and their bottom edge only while more are below,
   rechecked whenever the list scrolls or changes size (a search, the tiles/list switch, an
@@ -892,9 +892,9 @@ preview, past its list too) and ticks the new pack, as before.
 - **Pack editors** (every game's pack page for one pack; `Screen` with `fill`, `PinnedPanel`, the
   same layout as the pack pages): the page fits the screen and only the items scroll (words,
   cards, prompts; Big Board: the open category). Above them, pinned under the header: the pack's
-  details (Community note, status, name, Export, Share and Adapt pack, the add form, Restore or Delete where the
+  details (Community note, status, name, Export, Share and Adapt, the add form, Restore or Delete where the
   editor had them there), which fold away, then the items row (title and count, search, sort, the
-  open search bar or sort chips, and at its end "Details" with an arrow, spoken "Hide pack
+  open search bar, and at its end "Details" with an arrow, spoken "Hide pack
   details" or "Show pack details"). The Details label stays visible on narrow phones. The actions stay pinned at the bottom as before (Add more,
   Restore original, Delete, Paste words, + Card, Done). The same hairlines mark the items'
   top and bottom edges while more is scrolled away that way, and the items keep the same least
@@ -910,7 +910,7 @@ preview, past its list too) and ticks the new pack, as before.
   scroll into view in the list; a field being typed in stays in view if the screen shrinks.
   Leaving and coming Back finds the items scrolled where they were. Per game:
   - Spectrum, Don't Say It: details hold name, status, Export, Share and the add form (Don't Say
-    It: its Paste many and Add more too); Don't Say It keeps "Restore" or "Delete pack" after the last card, unpinned.
+    It: its Paste many and Add more too); Don't Say It keeps "Restore" or "Delete" after the last card, unpinned.
   - Inn Co Hear Ant, Brain Freeze, Snark Tank: details hold the status line with its small
     Restore or Delete button, Export, Share, name (Snark Tank: Stock answers too);
     Snark Tank's finals follow its prompts in the list.
@@ -933,8 +933,16 @@ preview, past its list too) and ticks the new pack, as before.
   pinned bar holding an open popup or menu, popups, the share note.
 - **Tooltips** (`Tooltip.svelte`, one for the whole app): hovering a button with a mouse or pen for
   about half a second, or reaching it with the keyboard, shows what it does (its `tip`; a
-  picture-only button its spoken name), over it or under it, always on screen. Never on touch; it
-  takes no taps and goes on any press, Escape, scroll or when its button goes.
+  picture-only button its spoken name), over it or under it, always on screen. By touch, holding a
+  button that has a `tip` for half a second shows it: that press does nothing else, and the tip
+  stays 1.8 s after the finger lifts. Moving the finger 10 px or scrolling cancels it, fields keep
+  their own long press, and a plain tap acts at once as ever. It takes no taps and goes on any
+  press, Escape, scroll or when its button goes.
+- **Deleting a pack** (`DeletePack`, every editor's "Delete"): a popup names the pack and what goes
+  with it, says it can't be undone (and that a shared pack's Community copy stays), and deletes only
+  after "Hold to delete" is held for 1.5 s while it fills, by finger, mouse, Enter or Space.
+  Letting go early keeps the pack and says so. A press with no hold behind it (a screen reader's)
+  asks for a second one.
 - **Double taps**: a button or the rules row ignores taps in its first 400 ms on screen
   (`src/lib/tapGuard.ts`), so the second tap of a double tap never presses what the next screen
   has in the same spot.
@@ -945,13 +953,13 @@ preview, past its list too) and ticks the new pack, as before.
   and Smarty Pants: "Question packs"; Most Likely To: "Prompt packs") with what is
   picked under it ("2 picked · 320 words"; Big Board: "25 clues"; "pick one or more" when none),
   then search, sort and a tiles/list switch (one choice for every game, kept on the phone; default
-  tiles). Tiles show the name, size, selection mark and any tag or warning. A local thumbnail
+  tiles). Tiles show the name, size, selection mark, an "Edited" tag on a changed built-in, and any warning; the player's own packs carry no tag. A local thumbnail
   fills the tile behind a dark scrim, with the emoji in its own badge. Tiles omit descriptions. A blurb match can appear
   as the search hit. Rows use a leading thumbnail, the emoji beside the name when both exist,
   and any pack details below. New generated covers keep the palette, pattern and up to three
   emoji on the device. The picker, editor, tiles and rows use the same native emoji renderer.
-  The Pack thumbnail preview groups Choose file, Paste image (where supported), Design cover
-  and Use image link. Edit cover reopens a saved design. Older flattened covers stay as pictures.
+  The Pack thumbnail preview has one row of one-word buttons: File, Paste (where supported), Design
+  and Link, whose tips and spoken names say the rest. Design reopens a saved design. Older flattened covers stay as pictures.
   In both views, tapping a pack
   ticks it (several packs; a rounded-square tick) or picks it (Big Board: exactly one, a round
   mark, a radio group), and the pencil (48 px, bottom right of a tile, right end of a row) opens it
@@ -1012,8 +1020,9 @@ preview, past its list too) and ticks the new pack, as before.
   game taken out of the app are left out.
 - **Search and sort** (`ListTools`): every pack list and every pack's contents has a search
   toggle (matches names, blurbs and the items inside; a pack found only through an item shows
-  `has "…"`, or `has "…" and 2 more`) and a sort toggle (Suggested, Newest, Oldest, A–Z). Each list remembers its toggles
-  and order on the phone. Packs carry an `added` date; built-ins without one count as oldest.
+  `has "…"`, or `has "…" and 2 more`) and a sort pill, one drop-down opening the phone's own picker (Suggested, Newest,
+  Oldest, A–Z; packs also Not played lately). On a phone the pill names the order only once it is not
+  Suggested. Each list remembers its search toggle and order on the phone. Packs carry an `added` date; built-ins without one count as oldest.
   Ticking packs during a search still counts every picked pack.
 - **Ended early**: a Heads Down. round quit from the pause menu, or a Spectrum / Inn Co Hear Ant
   game thrown away before a winner (End game; New game over a saved one) is still
@@ -1033,8 +1042,8 @@ Heads Up-style. One player holds the phone on their forehead, screen facing out;
 shout clues; the holder tilts down for "got it", up for "pass".
 
 - **Card pictures in bulk** (the pack editor; saved on this device only, `src/lib/cardPics.svelte.ts`):
-  "📷 Bulk photos" matches picked files to words by name (`BulkPicSheet`); "🔗 Picture links"
-  (`BulkLinkSheet`, `bulkLinks.ts`) lists every word with a link box beside it, the words without a
+  tapping the picture count ("📷 3 / 60") opens a small menu. "Saved photos" matches picked files to
+  words by name (`BulkPicSheet`); "Photo links" (`BulkLinkSheet`, `bulkLinks.ts`) lists every word with a link box beside it, the words without a
   picture first. Several lines pasted into a box fill the boxes below it. "Add N pictures" loads four
   at a time, crops each to 4:3 and saves it; the links are not kept. A link that does not load (some
   sites refuse) says why under its box and stays there to fix, while the rest are saved.
@@ -1049,8 +1058,9 @@ shout clues; the holder tilts down for "got it", up for "pass".
   For new wizard packs Fizzwick suggests a category emoji in the same reply as the words, even
   if the player named the pack. A missing or invalid suggestion falls back to a local theme.
   The icon is editable on review and adding words preserves an existing icon. In the editor,
-  “Suggest icons” sends only the pack name in a private wizard request and offers up to three
-  choices. Only tapping a choice changes the icon. The cover picture stays independent.
+  putting the cursor in the Icon box shows Fizzwick's ideas under it (with wizard access and a pack
+  name): only the pack name goes, in a private request, once per name, and up to three choices come
+  back. They go when the player taps elsewhere. Only tapping a choice changes the icon. The cover picture stays independent.
   On the player's own packs (not built-ins), "🧙 Add more" (`AddMore`, `src/lib/addMore.ts`) defaults to no cap ("any") with an optional cap (see "How many"; steps 10–80) and an optional steer, then the wizard writes more in the pack's spirit (the request carries its name, description and every word, so none repeats); they stream into `Triage` for review and the kept ones go on top. No wizard: the magic-words box in place of the form.
 - **Start tap**: `unlockAudio()`, `requestMotion()` (iOS prompt), sample gravity for the sign fix
   (`axisSignFromLookingAt`) and for where the page's top is (below), `keepAwake(true)`, and on

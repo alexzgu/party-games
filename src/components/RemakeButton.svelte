@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Adapt pack" among a pack's own actions: a version of this pack for another game. It opens one
+  // "Adapt" among a pack's own actions: a version of this pack for another game. It opens one
   // searchable list of every other pack game (the drop-down's search: lib/gamePicker.ts); choosing
   // one opens that game's maker with this pack attached (lib/remake.ts). The source is never changed.
   import type { PackGameId } from '../app.config';
@@ -29,7 +29,7 @@
   }
 </script>
 
-<Button variant="secondary" size="sm" onclick={() => { query = ''; open = true; }} tip="Choose a game to create a new pack. The original stays unchanged.">Adapt pack</Button>
+<Button variant="secondary" size="sm" onclick={() => { query = ''; open = true; }} tip="Makes a version of this pack for another game. This one stays unchanged.">Adapt</Button>
 {#if open}
   <div use:toBody>
   <Popup title="Choose a game" onclose={() => (open = false)}>

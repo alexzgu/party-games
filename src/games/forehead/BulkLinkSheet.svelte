@@ -24,7 +24,7 @@
   $effect(() => () => { closed = true; }); // Back closes it too
 
   const filled = $derived(order.filter((w) => links[w]?.trim()));
-  const BLOCKED = 'That site does not let other apps load its pictures. Try a link from another site, or save the picture and use Bulk photos.';
+  const BLOCKED = 'That site does not let other apps load its pictures. Try a link from another site, or save the picture and use Saved photos.';
   const pictures = (n: number) => `${n} ${n === 1 ? 'picture' : 'pictures'}`;
 
   function paste(e: ClipboardEvent, word: string) {
@@ -66,7 +66,7 @@
   }
 </script>
 
-<Popup title="Picture links" wide onclose={close}>
+<Popup title="Photo links" wide onclose={close}>
   <form id="bulk-links" class="sheet" onsubmit={load}>
     <p class="faint lead">Paste a picture’s link beside its word. A copied column of links fills the boxes below it. Pictures are saved on this device only.</p>
     {#if full}<p class="bad" role="alert">{full}</p>{/if}

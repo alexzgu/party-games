@@ -1,14 +1,15 @@
 <script lang="ts">
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
-  import SharedPill from '../../components/SharedPill.svelte';
+  import SharedMark from '../../components/SharedMark.svelte';
+  import DeletePack from '../../components/DeletePack.svelte';
+  import ToolPill from '../../components/ToolPill.svelte';
   import PackActions from '../../components/PackActions.svelte';
   import Popup from '../../components/Popup.svelte';
   import ListTools from '../../components/ListTools.svelte';
   import PinnedPanel from '../../components/PinnedPanel.svelte';
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
-  import LinkButton from '../../components/LinkButton.svelte';
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
   import { clearThumb } from '../../lib/packThumbs.svelte';
   import FinalForm from './FinalForm.svelte';
@@ -202,11 +203,11 @@
       {#snippet top()}
         {#if pack}
           <div class="about">
-            <p class="muted">{#if builtin}Comes with the app{edited ? ' · edited on this device' : ''}{:else if pack?.shared}<SharedPill />{:else}Your pack, on this device only{/if}</p>
+            <p class="muted">{#if builtin}Comes with the app{edited ? ' · edited on this device' : ''}{:else if pack?.shared}Your pack{:else}Your pack, on this device only{/if}</p>
             {#if builtin && edited}
               <span class="act"><Button variant="secondary" size="sm" onclick={() => (confirm = 'restore')} tip="Undoes your changes and brings back the original pack">Restore original</Button></span>
             {:else if !builtin}
-              <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
+              <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete</Button></span>
             {/if}
           </div>
           <PackActions game="snark" {pack} {waiting} onmarks={(s) => { if (pack) pack = withMarksOf(pack, s); }} onreload={(s) => { pack = s as SnarkPack; name = s.name; nameProblem = ''; unsaved = false; }} />
@@ -228,7 +229,7 @@
         <ListTools key="snark:prompts" bind:query bind:sort placeholder="Search prompts" shown={shown.length} total={pack?.prompts.length}>
           {#snippet title()}
             <h3 class="count" id="snark-items-h">{pack?.prompts.length} prompts</h3>
-            <p class="tip">Tap one to change it{#if !builtin && pack?.prompts.length} · <LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}</p>
+            <p class="tip">Tap one to change it{#if !builtin && pack?.prompts.length} <ToolPill onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</ToolPill>{/if}</p>
           {/snippet}
           {#snippet extra()}{@render toggle()}{/snippet}
         </ListTools>
@@ -252,6 +253,7 @@
       </section>
     </PinnedPanel>
   {/if}
+  {#snippet trailing()}{#if pack?.shared}<SharedMark />{/if}{/snippet}
   {#snippet actions()}
     {#if pack && !gone && !builtin}<Button size="lg" variant="secondary" onclick={() => (adding = 'more')} tip="Fizzwick writes more; you choose which to add">🧙 Add more</Button>{/if}
     {#if pack && !gone}<Button size="lg" onclick={() => edit(null)} tip="Type in a new prompt yourself">+ Prompt</Button>{/if}
@@ -292,13 +294,7 @@
     </div>
   </Popup>
 {:else if pack && confirm === 'delete'}
-  <Popup title="Delete this pack?" onclose={() => (confirm = '')}>
-    <div class="form">
-      <p>“{pack.name}” and its {pack.prompts.length} prompts are deleted from this device.</p>
-      <Button variant="danger" onclick={deletePack}>Delete pack</Button>
-      <Button variant="secondary" onclick={() => (confirm = '')}>Keep it</Button>
-    </div>
-  </Popup>
+  <DeletePack name={pack?.name ?? ''} what={`${pack?.prompts.length ?? 0} ${pack?.prompts.length === 1 ? 'prompt' : 'prompts'}`} shared={!!pack?.shared} ondelete={deletePack} onclose={() => (confirm = '')} />
 {/if}
 
 <style>
@@ -308,7 +304,7 @@
   .count { color: var(--text-dim); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; font-family: var(--font-body); font-weight: 700; }
   .list { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); margin-top: var(--s-5); }
   .list .prompts { width: 100%; }
-  .tip { margin: 0; color: var(--text-faint); font-size: 0.8rem; }
+  .tip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; color: var(--text-faint); font-size: 0.8rem; }
   .none { margin: 0 0 var(--s-3); color: var(--text-dim); }
   .prompts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
   .prompt { width: 100%; min-height: var(--tap); text-align: left; padding: var(--s-2) var(--s-4); border-radius: var(--r-md); border: 1.5px solid var(--line); background: var(--surface); font-weight: 600; line-height: 1.3; }

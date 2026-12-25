@@ -4,11 +4,13 @@
   import Button from '../../components/Button.svelte';
   import ListTools from '../../components/ListTools.svelte';
   import PinnedPanel from '../../components/PinnedPanel.svelte';
-  import SharedPill from '../../components/SharedPill.svelte';
+  import SharedMark from '../../components/SharedMark.svelte';
+  import DeletePack from '../../components/DeletePack.svelte';
+  import ToolPill from '../../components/ToolPill.svelte';
+  import MenuButton from '../../components/MenuButton.svelte';
   import PackActions from '../../components/PackActions.svelte';
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
-  import LinkButton from '../../components/LinkButton.svelte';
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
   import Popup from '../../components/Popup.svelte';
   import CardPicCropper from '../../components/CardPicCropper.svelte';
@@ -88,6 +90,22 @@
     return () => iconRequest?.abort();
   });
 
+  /** The icon box is being edited: from its focus until a tap or the focus goes anywhere but it and its ideas. */
+  let iconEditing = $state(false);
+  let iconTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(iconTimer));
+  function editIcon(e: FocusEvent & { currentTarget: HTMLInputElement }) {
+    e.currentTarget.select();
+    iconEditing = true;
+    if (!hasKey() || !deck.name.trim() || iconIdeas.length || askingIcons) return;
+    // Passing through with the Tab key asks nothing.
+    clearTimeout(iconTimer);
+    iconTimer = setTimeout(() => { if (iconEditing && !askingIcons) void askIcons(); }, 400);
+  }
+  function leaveIcon(e: Event) {
+    if (iconEditing && !(e.target instanceof Element && e.target.closest('[data-icon-edit]'))) iconEditing = false;
+  }
+
   async function askIcons() {
     const ctl = new AbortController();
     iconRequest = ctl;
@@ -98,7 +116,7 @@
       const options = await suggestIcons(deck.name, deck.emoji, ctl.signal);
       if (ctl.signal.aborted) return;
       iconIdeas = options;
-      if (!options.length) iconError = 'No new icons this time. Try again or type one.';
+      if (!options.length) iconError = 'No new icons this time. Type one instead.';
     } catch (err) {
       if (!ctl.signal.aborted) iconError = err instanceof Error ? err.message : 'Could not suggest icons.';
     } finally {
@@ -227,6 +245,11 @@
   let bulkInput: HTMLInputElement | undefined = $state();
   let bulkFiles = $state<File[] | null>(null);
   let bulkLinks = $state(false);
+  /** Under the picture count: the two ways to add many pictures. */
+  const bulkWays = [
+    { icon: '🖼️', label: 'Saved photos', tip: 'Pick many photos; each goes to the word its file is named after', onselect: () => bulkInput?.click() },
+    { icon: '🔗', label: 'Photo links', tip: 'Paste a picture link beside each word', onselect: () => { if (deck.id || persist()) bulkLinks = true; } },
+  ];
   const picNow = $derived(picWord && deck.id ? cardPicFor(deck.id, picWord) : undefined);
   const picHas = $derived(!!picWord && !!deck.id && hasCardPic(deck.id, picWord));
   const coverEmojis = $derived(extractEmojis(coverEmojiInput, 3));
@@ -357,7 +380,6 @@
   }
 
   function remove() {
-    if (!confirmDelete) { confirmDelete = true; return; }
     if (deck.id) {
       customDecks.remove(deck.id);
       void clearThumb('forehead', deck.id);
@@ -441,7 +463,7 @@
   }
 </script>
 
-<svelte:window onpaste={pasted} />
+<svelte:window onpaste={pasted} onpointerdown={leaveIcon} onfocusin={leaveIcon} />
 
 {#if adding}
   <AddMore game="forehead" pack={deck} name={deck.name} noun="words" range={MORE_RANGE} accent="var(--c-forehead)" steerHint="e.g. more 90s ones, harder"
@@ -458,7 +480,6 @@
 <Screen title={existing ? (builtin ? 'Built-in pack' : 'Edit pack') : 'New pack'} accent="var(--c-forehead)" fill>
   <PinnedPanel kind="editor" label="forehead-words-h" foldId="forehead-details" foldName="details" foldSpoken="pack details" needed={!deck.id} keep="items">
     {#snippet top()}
-      {#if !builtin && deck.shared}<SharedPill />{/if}
       {#if builtin}
         <div class="note" class:edited>
           {#if edited}
@@ -476,7 +497,7 @@
         <div class="identity">
           <label class="field">
             <span class="lbl">Icon</span>
-            <input class="pack-icon" type="text" inputmode="text" value={deck.emoji} oninput={iconTyped} onfocus={(e) => e.currentTarget.select()}
+            <input class="pack-icon" type="text" inputmode="text" value={deck.emoji} oninput={iconTyped} onfocus={editIcon} data-icon-edit
               placeholder={DEFAULT_ICON} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Pack icon" aria-describedby="icon-hint" data-tip="Type or paste one emoji or letter" />
             <span hidden id="icon-hint">One emoji or letter</span>
           </label>
@@ -486,11 +507,9 @@
           </label>
         </div>
         <div class="field">
-          {#if hasKey() && deck.name.trim()}
-            <div class="icon-ideas">
-              <Button size="sm" variant="secondary" disabled={askingIcons} onclick={askIcons} tip="Ask Fizzwick for icons using only the pack name">
-                {askingIcons ? 'Thinking…' : '🧙 Suggest icons'}
-              </Button>
+          {#if iconEditing && (askingIcons || iconIdeas.length || iconError)}
+            <div class="icon-ideas" role="group" aria-label="Icon ideas from Fizzwick" data-icon-edit>
+              <span class="faint" role="status">{askingIcons ? '🧙 Finding icons…' : iconIdeas.length ? '🧙 Try' : ''}</span>
               {#each iconIdeas as glyph (glyph)}
                 <button type="button" aria-label="Use {glyph} as pack icon" aria-pressed={deck.emoji === glyph}
                   onclick={() => { deck.emoji = glyph; persist(); }}>{glyph}</button>
@@ -504,10 +523,8 @@
         </div>
       </section>
 
-      {#if deck.id}<PackActions game="forehead" pack={shown} {waiting} onmarks={(s) => (deck = withMarksOf(deck, s))} onreload={(s) => { deck = s as WordDeck; unsaved = false; void pruneCardPics(deck.id, deck.words); }} />{/if}
-      {#if deck.id && !builtin}
-        <Button variant={confirmDelete ? 'danger' : 'ghost'} onclick={remove}>{confirmDelete ? 'Really delete?' : 'Delete pack'}</Button>
-      {/if}
+      {#if deck.id}<PackActions game="forehead" pack={shown} {waiting} onmarks={(s) => (deck = withMarksOf(deck, s))} onreload={(s) => { deck = s as WordDeck; unsaved = false; void pruneCardPics(deck.id, deck.words); }}
+        ondelete={builtin ? undefined : () => (confirmDelete = true)} />{/if}
     {/snippet}
     <!-- Typing words in is this page's main job: the box stays pinned, never folded away. -->
     {#snippet row(toggle)}
@@ -516,7 +533,12 @@
         {#if restorePicError}<p class="bad" role="alert">{restorePicError}</p>{/if}
         <div class="head">
           <ListTools key="forehead:words" bind:query bind:sort placeholder="Search words" shown={words.length} total={deck.words.length}>
-            {#snippet title()}<h3 id="forehead-words-h">Words <span class="faint n">{deck.words.length}{#if deck.id && !builtin && deck.words.length} · <LinkButton onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</LinkButton>{/if}</span></h3>{/snippet}
+            {#snippet title()}
+              <div class="words-title">
+                <h3 id="forehead-words-h">Words <span class="faint n">{deck.words.length}</span></h3>
+                {#if deck.id && !builtin && deck.words.length}<ToolPill onclick={() => (fixing = true)} tip="Mark some for Fizzwick to rewrite">🧙 Fix</ToolPill>{/if}
+              </div>
+            {/snippet}
             {#snippet extra()}{@render toggle()}{/snippet}
           </ListTools>
         </div>
@@ -526,9 +548,10 @@
         </form>
         {#if deck.id && deck.words.length}
           <div class="pic-bar">
-            <span class="pic-count" aria-label="{picCount} of {deck.words.length} cards have pictures">
-              📷 {picCount} / {deck.words.length} pics
-            </span>
+            <MenuButton label="{picCount} of {deck.words.length} words have a picture. Add photos in bulk" tip="Add photos to many words at once" items={bulkWays}>
+              📷 {picCount} / {deck.words.length}
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </MenuButton>
             {#if canFilterMissing}
               <button
                 type="button"
@@ -542,12 +565,6 @@
               </button>
             {/if}
             <input bind:this={bulkInput} type="file" accept="image/*" multiple class="hidden" onchange={bulkFilesChosen} aria-label="Choose multiple card pictures" />
-            <Button size="sm" variant="secondary" onclick={() => bulkInput?.click()} tip="Pick multiple photos and match them to words by filename">
-              📷 Bulk photos
-            </Button>
-            <Button size="sm" variant="secondary" onclick={() => { if (deck.id || persist()) bulkLinks = true; }} tip="Paste a picture link beside each word">
-              🔗 Picture links
-            </Button>
           </div>
         {/if}
         {#if unsaved}<p class="bad" role="alert">{NO_ROOM}</p>{/if}
@@ -587,6 +604,10 @@
     {/if}
   </PinnedPanel>
 
+  {#if confirmDelete}
+    <DeletePack name={shown.name} what={`${deck.words.length} ${deck.words.length === 1 ? 'word' : 'words'}`} shared={!!deck.shared} ondelete={remove} onclose={() => (confirmDelete = false)} />
+  {/if}
+
   {#if picWord}
     {#if cropFile}
       <CardPicCropper file={cropFile} onsave={framed} onclose={() => (cropFile = null)} />
@@ -622,12 +643,12 @@
           </div>
           <input bind:this={picInput} type="file" accept="image/*" class="hidden" onchange={picFileChosen} aria-label="Choose card picture" />
           <div class="pic-acts">
-            <Button size="sm" variant="secondary" disabled={picBusy} onclick={() => { coverOpen = false; picInput?.click(); }} tip="Pick a picture from this device">Choose file</Button>
-            <Button size="sm" variant="secondary" disabled={picBusy} onclick={() => { coverOpen = false; void pasteImage(); }} tip="Use a picture you copied">Paste image</Button>
-            <Button size="sm" variant="secondary" disabled={picBusy} onclick={toggleCardCover} aria-expanded={coverOpen} tip="Make a quick local 4:3 gradient and emoji picture">Design cover</Button>
-            <Button size="sm" variant="secondary" disabled={picBusy} onclick={() => { if (!linkOpen) coverOpen = false; linkOpen = !linkOpen; picError = ''; }} aria-expanded={linkOpen} tip="Load a picture from an https:// link">Use image link</Button>
-            {#if picHas}<Button size="sm" variant="ghost" disabled={picBusy} onclick={removePic} tip="Removes the picture from this device">Remove</Button>{/if}
+            <Button size="sm" variant="secondary" disabled={picBusy} onclick={() => { coverOpen = false; picInput?.click(); }} label="Choose file" tip="Pick a picture from this device">File</Button>
+            <Button size="sm" variant="secondary" disabled={picBusy} onclick={() => { coverOpen = false; void pasteImage(); }} label="Paste image" tip="Use a picture you copied">Paste</Button>
+            <Button size="sm" variant="secondary" disabled={picBusy} onclick={toggleCardCover} aria-expanded={coverOpen} label="Design cover" tip="Make a picture from colors, a pattern and emojis">Design</Button>
+            <Button size="sm" variant="secondary" disabled={picBusy} onclick={() => { if (!linkOpen) coverOpen = false; linkOpen = !linkOpen; picError = ''; }} aria-expanded={linkOpen} label="Use image link" tip="Load a picture from an https:// link">Link</Button>
           </div>
+          {#if picHas}<Button size="sm" variant="ghost" disabled={picBusy} onclick={removePic} tip="Removes the picture from this device">Remove picture</Button>{/if}
           {#if coverOpen}
             <div class="cover-box" role="region" aria-label="Card cover art">
               <div class="cover-row">
@@ -704,6 +725,7 @@
     <BulkLinkSheet deckId={deck.id} words={deck.words} onclose={() => (bulkLinks = false)} />
   {/if}
 
+  {#snippet trailing()}{#if !builtin && deck.shared}<SharedMark />{/if}{/snippet}
   {#snippet actions()}
     {#if deck.id && !builtin}<Button size="lg" onclick={() => (adding = true)} tip="Fizzwick writes more; you choose which to add">🧙 Add more</Button>{/if}
     <Button size="lg" variant="secondary" onclick={paste} disabled={!deck.name.trim() && !deck.words.length} tip="Add a whole list of words at once">📋 Paste words</Button>
@@ -730,6 +752,8 @@
   }
   .icon-ideas button[aria-pressed="true"] { border-color: var(--accent); }
   .hint { font-size: 0.88rem; }
+  .words-title { display: flex; align-items: center; gap: var(--s-2); }
+  .words-title h3 { white-space: nowrap; }
   .n { font-family: var(--font-body); font-weight: 500; font-size: 0.95rem; }
   .add { display: flex; gap: var(--s-2); align-items: center; }
   .add input { flex: 1; }
@@ -753,16 +777,12 @@
     display: grid; place-items: center;
   }
   .pic-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .pic-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+  .pic-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-2); }
+  .pic-acts :global(button) { padding: var(--s-1); border-radius: var(--r-md); }
   .pic-link { display: flex; gap: var(--s-2); align-items: center; }
   .pic-link input { flex: 1; min-width: 0; }
   .pic-bar {
     display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap;
-  }
-  .pic-count {
-    display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s-3);
-    border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--line);
-    color: var(--text-dim); font-size: 0.86rem; font-weight: 600; font-variant-numeric: tabular-nums;
   }
   .filter-chip {
     min-height: var(--tap-min); padding: 0 var(--s-3); border-radius: var(--r-pill);

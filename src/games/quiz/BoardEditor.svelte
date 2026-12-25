@@ -1,7 +1,9 @@
 <script lang="ts">
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
-  import SharedPill from '../../components/SharedPill.svelte';
+  import SharedMark from '../../components/SharedMark.svelte';
+  import DeletePack from '../../components/DeletePack.svelte';
+  import ToolPill from '../../components/ToolPill.svelte';
   import PackActions from '../../components/PackActions.svelte';
   import Popup from '../../components/Popup.svelte';
   import Stepper from '../../components/Stepper.svelte';
@@ -9,7 +11,6 @@
   import AddMore from '../../components/AddMore.svelte';
   import FixCards from '../../components/FixCards.svelte';
   import FactCheck from '../../components/FactCheck.svelte';
-  import LinkButton from '../../components/LinkButton.svelte';
   import PackThumbPicker from '../../components/PackThumbPicker.svelte';
   import { type PackThumb, clearThumb, setThumb } from '../../lib/packThumbs.svelte';
   import { fixMax } from '../../lib/fixCards';
@@ -382,12 +383,12 @@
           <div class="lock" inert={!!changes?.busy}>
           <div class="about">
             <p class="muted">
-              {#if fresh}Not saved yet{:else if builtin}Comes with the app{edited ? ' · edited on this phone' : ''}{:else if board?.shared}<SharedPill />{:else}Your pack, on this phone only{/if}
+              {#if fresh}Not saved yet{:else if builtin}Comes with the app{edited ? ' · edited on this phone' : ''}{:else if board?.shared}Your pack{:else}Your pack, on this phone only{/if}
             </p>
             {#if builtin && edited}
               <span class="act"><Button variant="secondary" size="sm" onclick={() => (confirm = 'restore')} tip="Undoes your changes and brings back the original pack">Restore original</Button></span>
             {:else if !fresh && !builtin}
-              <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete pack</Button></span>
+              <span class="act"><Button variant="ghost" size="sm" onclick={() => (confirm = 'delete')}>Delete</Button></span>
             {/if}
           </div>
           {#if !fresh}<PackActions game="quiz" pack={board} {waiting} onmarks={(s) => (board = board && withMarksOf(board, s))} onreload={(s) => { board = s as QuizBoard; unsaved = false; }} />{/if}
@@ -462,13 +463,14 @@
               </li>
             {/each}
           </ol>
-          <p class="faint small">Easiest at the top, hardest at the bottom.{#if (asked || (!fresh && !builtin)) && board && boardTiles(board).length > 0} · <LinkButton onclick={() => openFix()} tip="Mark clues for Fizzwick to rewrite">🧙 Fix</LinkButton> · <LinkButton onclick={openCheck} tip="Have Fizzwick check clues for mistakes or outdated claims">🔍 Fact-check</LinkButton>{/if}</p>
+          <p class="faint small tools">Easiest at the top, hardest at the bottom.{#if (asked || (!fresh && !builtin)) && board && boardTiles(board).length > 0} <ToolPill onclick={() => openFix()} tip="Mark clues for Fizzwick to rewrite">🧙 Fix</ToolPill> <ToolPill onclick={openCheck} tip="Have Fizzwick check clues for mistakes or outdated claims">🔍 Fact-check</ToolPill>{/if}</p>
         </div>
       {/if}
       {#if changes}<WizardChanges {changes} />{/if}
     </PinnedPanel>
   {/if}
 
+  {#snippet trailing()}{#if board?.shared}<SharedMark />{/if}{/snippet}
   {#snippet actions()}
     {#if changes?.busy}
       <Button size="lg" variant="secondary" onclick={() => changes.stop()} tip="Stops Fizzwick and brings back the board as it was">Stop</Button>
@@ -492,13 +494,7 @@
     </div>
   </Popup>
 {:else if board && confirm === 'delete'}
-  <Popup title="Delete this pack?" onclose={() => (confirm = '')}>
-    <div class="confirm">
-      <p>“{board.name}” is deleted from this phone.</p>
-      <Button variant="danger" onclick={deleteBoard}>Delete pack</Button>
-      <Button variant="secondary" onclick={() => (confirm = '')}>Keep it</Button>
-    </div>
-  </Popup>
+  <DeletePack name={board?.name ?? ''} what="clues" shared={!!board?.shared} ondelete={deleteBoard} onclose={() => (confirm = '')} />
 {:else if board && confirm === 'leave'}
   <Popup title="Save this pack?" onclose={() => (confirm = '')}>
     <div class="confirm">
@@ -530,6 +526,7 @@
 {/if}
 
 <style>
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   .lock { display: contents; }
   .about { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 44px; }
   .about p { margin: 0; }

@@ -123,7 +123,7 @@ try {
   await page.waitForTimeout(450);
   await button('Remove thumbnail').click();
   await button('Design cover').waitFor();
-  await button('Adapt pack').click();
+  await button('Adapt').click();
   const games = page.getByRole('dialog', { name: 'Choose a game' });
   assert.match(await games.innerText(), /The original stays unchanged/);
   await page.keyboard.press('Escape');

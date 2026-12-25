@@ -126,7 +126,7 @@
   }
 </script>
 
-<Popup title="Bulk photos" wide onclose={requestClose}>
+<Popup title="Saved photos" wide onclose={requestClose}>
   <div class="bulk">
     {#if skippedCount > 0}
       <p class="note" role="status">

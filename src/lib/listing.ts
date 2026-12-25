@@ -1,5 +1,5 @@
 // Search and sort for pack lists and pack contents. Each list remembers, per phone, whether its
-// search bar and sort row are shown and which order it uses.
+// search bar is shown and which order it uses.
 import { load, save } from './storage';
 
 export type SortKey = 'suggested' | 'newest' | 'oldest' | 'az' | 'notPlayed';
@@ -12,8 +12,8 @@ export const SORTS: { value: SortKey; label: string }[] = [
   { value: 'notPlayed', label: 'Not played lately' },
 ];
 
-export interface ListPrefs { search: boolean; sorting: boolean; sort: SortKey }
-const DEFAULT_PREFS: ListPrefs = { search: false, sorting: false, sort: 'suggested' };
+export interface ListPrefs { search: boolean; sort: SortKey }
+const DEFAULT_PREFS: ListPrefs = { search: false, sort: 'suggested' };
 
 export const loadPrefs = (key: string): ListPrefs => load(`list:${key}`, DEFAULT_PREFS);
 export const savePrefs = (key: string, prefs: ListPrefs): void => save(`list:${key}`, prefs);
