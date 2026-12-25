@@ -6,12 +6,15 @@
   import Popup from '../../components/Popup.svelte';
   import Connection from '../../components/room/Connection.svelte';
   import SeatAsk from '../../components/room/SeatAsk.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
+  import PausedCard from '../../components/room/PausedCard.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import { back, route } from '../../lib/router.svelte';
-  import { sfx } from '../../lib/sound';
+  import { hearTable } from '../../lib/cards/hear.svelte';
   import { holdAwake } from '../../lib/wakelock';
   import { host } from './host.svelte';
+  import { cues } from './cues';
   import { demo } from './demo';
   import { view } from './view';
   import { active } from './logic';
@@ -45,14 +48,7 @@
     return holdAwake();
   });
 
-  let previous = '';
-  $effect(() => {
-    if (!v || fixed) return;
-    const key = `${v.phase}:${v.at}`;
-    if (previous && key !== previous && v.phase === 'showdown') sfx.correct();
-    if (previous && key !== previous && v.phase === 'over') sfx.win();
-    previous = key;
-  });
+  hearTable(() => (fixed ? null : localV ?? v), cues, () => host.localPid || undefined);
 </script>
 
 <div class="host">
@@ -62,19 +58,19 @@
       <b>{gameName('holdem')}</b>
       {#if v && v.phase !== 'lobby'}<span>Room {code}</span>{/if}
     </div>
-    <div class="controls">
-      {#if playing && !fixed}
-        <Button size="sm" variant="secondary" onclick={() => host.pause()}>{v?.paused ? 'Resume' : 'Pause'}</Button>
-        <Button size="sm" variant="secondary" onclick={() => host.skip()}>{v?.phase === 'bet' ? 'Skip turn' : 'Next hand'}</Button>
-        {#if host.localPid}
+    <div class="help"><HowTo><Rules /></HowTo></div>
+    <HostTools>
+      {#if playing}
+        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }}>{v?.paused ? 'Resume' : 'Pause'}</Button>
+        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }}>{v?.phase === 'bet' ? 'Skip turn' : 'Next hand'}</Button>
+        {#if !fixed && host.localPid}
           <Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Step out of the game and hand host to the oldest remaining player; this screen stays open as a spectator">Leave seat</Button>
         {/if}
         <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)}>Players</Button>
       {/if}
       {#if game}<NewPhone link={host.link} players={game.players} />{/if}
-      <HowTo><Rules /></HowTo>
       {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)}>Close</Button>{/if}
-    </div>
+    </HostTools>
   </header>
 
   {#if !fixed && host.saveFailed}
@@ -100,6 +96,7 @@
   {/if}
 </div>
 
+{#if v?.paused}<PausedCard onresume={() => { if (!fixed) host.pause(); }} />{/if}
 {#if confirm}
   <Popup title="Close the room?" onclose={() => (confirm = false)}>
     <p>This closes room {code} and sends everyone’s phone back to the start.{playing ? ' The game ends.' : ''}</p>
@@ -137,9 +134,11 @@
     width: min(100%, 1600px); min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s-2);
     padding: calc(var(--safe-top) + var(--s-2)) calc(var(--safe-right) + var(--s-4)) calc(var(--safe-bottom) + var(--s-3)) calc(var(--safe-left) + var(--s-4));
   }
-  .bar, .where, .controls, .connection { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
-  .bar { justify-content: space-between; }
+  .bar, .where, .connection { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  /* Above a paused table, so the host can still remove a player or close the room. */
+  .bar { justify-content: space-between; position: relative; z-index: calc(var(--z-overlay) + 1); }
   .where span { color: var(--text-dim); }
-  .bar .controls { justify-content: flex-end; }
+  .where { flex: 1; }
+  .help { display: contents; }
   .connection { justify-content: space-between; padding: var(--s-2) var(--s-3); background: var(--surface); border-radius: var(--r-md); }
 </style>

@@ -59,6 +59,9 @@
   --card-face: #fff; --card-red: #c8102e; --card-black: #17141f; --card-edge: rgb(27 21 48 / 0.3);
   --card-back: #3b2d84; --card-back-2: #5a48b8;
   --card-w-sm: 30px; --card-w-md: 52px; --card-w-lg: 72px;
+  /* The card tables (components/cards/Felt): a cloth per game, the same in both schemes, with light text on it (7:1 or more). */
+  --felt-big2: #6a2136; --felt-fish: #12536b; --felt-holdem: #125c3c; --felt-spoons: #653d1c;
+  --felt-text: #f8f5ff; --felt-dim: #ddd4e8; --felt-rim: #3b2517; --felt-rim-2: #6d4629; --felt-chip: rgb(0 0 0 / 0.42); --felt-seat: #1d1628; --felt-turn: #ffe08a;
 
   /* Spectrum's two rival teams: warm sunrise vs cool moonlight, apart for red-green colour blindness too. */
   --c-team-a: #ff8547;

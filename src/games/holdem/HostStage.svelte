@@ -2,7 +2,9 @@
   import Face from '../../components/Face.svelte';
   import Button from '../../components/Button.svelte';
   import Timer from '../../components/room/Timer.svelte';
+  import CardTable from '../../components/cards/CardTable.svelte';
   import BoardView from './BoardView.svelte';
+  import PokerSeat from './PokerSeat.svelte';
   import type { View } from './view';
 
   // Read-only table / spectator view for Texas Hold'em (zero private hole cards).
@@ -18,7 +20,7 @@
 <main class="stage">
   <div class="top">
     <p class="status">{v.phase === 'over' ? 'Game over' : v.phase === 'showdown' ? 'Showdown' : v.turn ? `${v.players.find((p) => p.pid === v.turn)?.name ?? 'Player'}'s turn` : ''}</p>
-    <Timer left={v.left} total={v.total} paused={v.paused} size={46} />
+    <Timer left={v.left} total={v.total} paused={v.paused} size={64} />
   </div>
 
   {#if v.phase === 'over'}
@@ -37,15 +39,10 @@
       {/if}
     </section>
   {:else}
-    <BoardView {v} size="lg" />
-    <ul class="seats">
-      {#each v.players as p (p.pid)}
-        <li class:acting={v.turn === p.pid} class:folded={p.folded || p.out}>
-          <span class="name">{#if p.dealer}<em class="d">D</em>{/if}<Face name={p.name} />{p.name}</span>
-          <span class="chips">{p.chips} chips{#if p.bet} · bet {p.bet}{/if}{#if p.allin} · ALL-IN{:else if p.folded} · Folded{/if}</span>
-        </li>
-      {/each}
-    </ul>
+    <CardTable game="holdem" players={v.players}>
+      {#snippet seat(p)}<PokerSeat {v} {p} size="lg" />{/snippet}
+      {#snippet middle()}<BoardView {v} size="lg" />{/snippet}
+    </CardTable>
     {#if isController && v.phase === 'showdown' && onnext}
       <Button size="lg" onclick={onnext}>Deal next hand</Button>
     {/if}
@@ -53,16 +50,10 @@
 </main>
 
 <style>
-  .stage { width: min(100%, 900px); margin: 0 auto; display: grid; gap: var(--s-4); }
+  .stage { width: min(100%, 1400px); margin: 0 auto; display: grid; gap: var(--s-3); }
+  .standings { width: min(100%, 700px); margin-inline: auto; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
-  .status { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 1.3rem; }
-  .seats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s-2); }
-  .seats li { display: flex; flex-direction: column; gap: 2px; padding: var(--s-3); border-radius: var(--r-md); background: var(--surface); border: 1.5px solid var(--line); }
-  .seats li.acting { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
-  .seats li.folded { opacity: 0.5; }
-  .name { font-weight: 800; display: flex; align-items: center; gap: 6px; }
-  .chips { color: var(--text-dim); font-variant-numeric: tabular-nums; font-size: 0.92rem; }
-  .d { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-style: normal; font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); font-weight: 800; }
+  .status { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: clamp(1.3rem, calc(2.6vw * var(--text-scale)), 2.4rem); line-height: 1.15; overflow-wrap: anywhere; }
   .standings { display: grid; gap: var(--s-3); }
   .standings ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
   .standings li { display: flex; justify-content: space-between; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--surface); font-weight: 700; }

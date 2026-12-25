@@ -14,7 +14,6 @@
   import type { Card } from '../../lib/cards/deck';
   import { back, route } from '../../lib/router.svelte';
   import { haptic } from '../../lib/haptics';
-  import { sfx } from '../../lib/sound';
   import { holdAwake } from '../../lib/wakelock';
   import { demo, demoPick } from './demo';
   import { needIn } from './bot';
@@ -26,7 +25,12 @@
   import HostStage from './HostStage.svelte';
   import Rules from './Rules.svelte';
   import Standings from './Standings.svelte';
-  import TablePlay from './TablePlay.svelte';
+  import MyTable from './MyTable.svelte';
+  import { cues } from './cues';
+  import { hearTable } from '../../lib/cards/hear.svelte';
+  import { cardSfx } from '../../lib/cards/sounds';
+  import HostTools from '../../components/room/HostTools.svelte';
+  import PausedCard from '../../components/room/PausedCard.svelte';
 
   const fixed = $derived(route.params.get('demo'));
   const code = $derived(route.params.get('code') ?? '');
@@ -55,9 +59,6 @@
   const need = $derived(v ? needIn(v) : { table: null, first: null });
   const canPlay = $derived(myTurn && !sent && !v?.paused && fault(picked, need) === null);
   const canPass = $derived(myTurn && !sent && !v?.paused && !!v?.table);
-  /** The first word of a name that is not a mark like the bots' 🤖. */
-  const firstName = (n: string) => n.split(' ').find((w) => /[\p{L}\p{N}]/u.test(w)) ?? n;
-  const others = $derived(v ? v.players.filter((p) => p.pid !== pid && !p.out && !p.watching) : []);
 
   $effect(() => {
     if (fixed) return;
@@ -90,12 +91,13 @@
       if (deal) dealAt = deal;
     });
   });
+  hearTable(() => (fixed ? null : v), cues, () => (v?.spectator ? undefined : pid), true);
   // A buzz when this phone's turn starts.
   let turnAt = 0;
   $effect(() => {
     if (fixed || !v || !myTurn || v.at === turnAt) return;
     turnAt = v.at;
-    untrack(() => { haptic.correct(); sfx.go(); });
+    untrack(() => haptic.correct());
   });
   const awake = $derived(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
   $effect(() => {
@@ -104,7 +106,7 @@
 
   function tap(card: Card) {
     if (!v || v.paused || sent) return;
-    sfx.tap();
+    cardSfx.slide();
     choice = { seat, cards: picked.includes(card) ? picked.filter((c) => c !== card) : [...picked, card] };
   }
   function play() {
@@ -152,15 +154,15 @@
     <div class="play" inert={v.paused}>
       {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
       <div class="me">
-        <p>{#if me}<b><Face name={me.name} />{me.name}</b>{#if isHost}<span class="host-pill">Host</span>{/if}<span>&nbsp;·&nbsp;</span>{/if}<span>{v.phase === 'lobby' ? `Room ${fixed ? 'BGTW' : phone.me?.code ?? ''}` : v.phase === 'over' ? 'Game over' : `Deal ${v.deal} of ${v.deals}${me ? ` · ${me.points} ${me.points === 1 ? 'pt' : 'pts'}` : ''}`}</span></p>
+        <p>{#if me}<b><Face name={me.name} />{me.name}</b><span>&nbsp;·&nbsp;</span>{/if}<span>{v.phase === 'lobby' ? `Room ${fixed ? 'BGTW' : phone.me?.code ?? ''}` : v.phase === 'over' ? 'Game over' : `Deal ${v.deal} of ${v.deals}${me ? ` · ${me.points} ${me.points === 1 ? 'pt' : 'pts'}` : ''}`}</span></p>
+        {#if isHost && (v.phase === 'turn' || v.phase === 'result')}
+          <HostTools>
+            <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>{v.paused ? 'Resume' : 'Pause'}</Button>
+            <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>{v.phase === 'turn' ? 'Play for them' : 'Next deal'}</Button>
+          </HostTools>
+        {/if}
         <Timer left={remaining} total={v.total} paused={v.paused} size={40} />
       </div>
-      {#if isHost && (v.phase === 'turn' || v.phase === 'result')}
-        <div class="host-bar">
-          <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>{v.paused ? 'Resume' : 'Pause'}</Button>
-          <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>{v.phase === 'turn' ? 'Play for them' : 'Next deal'}</Button>
-        </div>
-      {/if}
       {#if v.phase === 'lobby'}
         <h2>You’re in!</h2>
         <p class="muted">{isHost ? 'You’re the host — deal when everyone is ready.' : 'Waiting for the host to deal. Keep this screen open.'}</p>
@@ -177,15 +179,7 @@
         <DealResult {v} {name} you={pid} />
         <p class="muted">The next deal starts in a moment.</p>
       {:else}
-        <div class="status" role="status">
-          {#if me?.watching}<p class="muted">You’re watching: you’ll be dealt in at the next {me.watching}.</p>{/if}
-          {#if myTurn}<h2 class="you">Your turn!</h2>
-          {:else if v.turn}<p class="said">{name(v.turn)} is playing…</p>{/if}
-        </div>
-        {#if others.length}
-          <p class="others">{#each others as p, i (p.pid)}{i ? ' · ' : ''}<span title={p.name}>{firstName(p.name)} {p.cards}{p.passed ? ' (passed)' : ''}</span>{/each}</p>
-        {/if}
-        <TablePlay {v} {name} size="md" />
+        <MyTable {v} {pid} />
         {#if v.hand}
           <p class="line" class:ok={canPlay}>{line}</p>
           <CardFan cards={hand} selected={picked} size="lg" onpick={sent ? undefined : tap} label="Your hand, {hand.length} cards" />
@@ -195,15 +189,7 @@
       {#if !(v.phase === 'turn' && v.hand)}<Button variant="ghost" size="sm" onclick={() => (leaving = true)} tip="Leaves after asking; the same code lets you back in">Leave room</Button>{/if}
     </div>
     {#if v.paused}
-      <div class="paused" role="status"><div>
-        <h2>Paused</h2>
-        {#if isHost}
-          <p>Game paused.</p>
-          <Button size="lg" onclick={() => hostCmd('pause')}>Resume</Button>
-        {:else}
-          <p>Waiting for the host to resume.</p>
-        {/if}
-      </div></div>
+      <PausedCard onresume={isHost ? () => hostCmd('pause') : undefined} />
     {/if}
   </Screen>
 {/if}
@@ -217,21 +203,14 @@
 
 <style>
   .play { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding-bottom: var(--s-2); }
-  .me { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); color: var(--text-dim); }
-  .me p { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+  .me { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); color: var(--text-dim); }
+  .me p { flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
   .me b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent); font-family: var(--font-display); }
-  .host-pill { font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--accent); }
-  .host-bar, .spec-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
+  .spec-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
   .spec-bar { color: var(--text-dim); font-weight: 700; }
   h2 { overflow-wrap: anywhere; }
-  .status { display: grid; gap: var(--s-1); }
-  .you { color: var(--accent); }
-  .said { font: 700 1.05rem / 1.3 var(--font-display); overflow-wrap: anywhere; }
-  .others { color: var(--text-dim); font-size: 0.88rem; overflow-wrap: anywhere; }
   .line { text-align: center; font-weight: 700; color: var(--text-dim); }
   .line.ok { color: var(--accent); }
   .moves { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s-2); }
   .lost { padding: var(--s-2) var(--s-3); text-align: center; border-radius: var(--r-md); background: var(--surface); }
-  .paused { position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); padding: max(var(--s-4), var(--safe-top)) max(var(--s-4), var(--safe-right)) max(var(--s-4), var(--safe-bottom)) max(var(--s-4), var(--safe-left)); }
-  .paused > div { display: grid; gap: var(--s-2); text-align: center; padding: var(--s-5); background: var(--surface); border-radius: var(--r-lg); }
 </style>

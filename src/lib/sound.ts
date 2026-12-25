@@ -27,9 +27,10 @@ export function unlockAudio(): void {
   }
 }
 
-type Note = { f: number; t: number; d: number; type?: OscillatorType; g?: number; to?: number };
+export type Note = { f: number; t: number; d: number; type?: OscillatorType; g?: number; to?: number };
 
-function play(notes: Note[]): void {
+/** `loud`: 1 as written, less for softer. */
+export function play(notes: Note[], loud = 1): void {
   if (!settings.sound || !ctx) return;
   if (ctx.state !== 'running') void ctx.resume();
   const now = ctx.currentTime + 0.01;
@@ -39,13 +40,43 @@ function play(notes: Note[]): void {
     osc.type = n.type ?? 'sine';
     osc.frequency.setValueAtTime(n.f, now + n.t);
     if (n.to) osc.frequency.exponentialRampToValueAtTime(n.to, now + n.t + n.d);
-    const peak = n.g ?? 0.22;
+    const peak = (n.g ?? 0.22) * loud;
     gain.gain.setValueAtTime(0.0001, now + n.t);
     gain.gain.exponentialRampToValueAtTime(peak, now + n.t + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.d);
     osc.connect(gain).connect(ctx.destination);
     osc.start(now + n.t);
     osc.stop(now + n.t + n.d + 0.05);
+  }
+}
+
+/** A short burst of filtered noise: cards, cloth, taps. `f`: the filter's pitch, gliding `to` another. */
+export type Hiss = { f: number; t: number; d: number; g?: number; q?: number; to?: number; type?: BiquadFilterType };
+let grain: AudioBuffer | null = null;
+export function hiss(list: Hiss[], loud = 1): void {
+  if (!settings.sound || !ctx) return;
+  if (ctx.state !== 'running') void ctx.resume();
+  if (!grain) {
+    grain = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = grain.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  const now = ctx.currentTime + 0.01;
+  for (const n of list) {
+    const src = ctx.createBufferSource();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    src.buffer = grain;
+    filter.type = n.type ?? 'bandpass';
+    filter.Q.value = n.q ?? 1;
+    filter.frequency.setValueAtTime(n.f, now + n.t);
+    if (n.to) filter.frequency.exponentialRampToValueAtTime(n.to, now + n.t + n.d);
+    gain.gain.setValueAtTime(0.0001, now + n.t);
+    gain.gain.exponentialRampToValueAtTime((n.g ?? 0.3) * loud, now + n.t + Math.min(0.006, n.d / 4));
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.d);
+    src.connect(filter).connect(gain).connect(ctx.destination);
+    src.start(now + n.t, Math.random() * 0.5);
+    src.stop(now + n.t + n.d + 0.03);
   }
 }
 

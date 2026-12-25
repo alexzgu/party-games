@@ -18,36 +18,45 @@ async function directLaunch() {
   });
   vi.stubGlobal('addEventListener', events.addEventListener.bind(events));
   vi.stubGlobal('HTMLElement', class {});
-  vi.stubGlobal('document', { querySelectorAll: () => [] });
+  const version = (n: number) => ({ n, at: '2026-12-25T20:00:00.000Z', news: 'x', teaser: 'New' });
+  vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [], querySelector: (q: string) => (q.startsWith('meta') ? { getAttribute: () => JSON.stringify(version(1)) } : null) });
+  vi.stubGlobal('navigator', { onLine: true, serviceWorker: { controller: {}, addEventListener: () => {} } });
+  vi.stubGlobal('fetch', async () => ({ json: async () => version(2) }));
   vi.stubGlobal('scrollTo', vi.fn());
   const router = await import('./router.svelte');
   const updates = await import('./update');
+  const { updates: state } = await import('./updates.svelte');
   updates.startUpdates();
   sw.needReload();
-  expect(location.reload).not.toHaveBeenCalled();
-  return { location, events, router, updates };
+  await vi.waitFor(() => expect(state.next).toMatchObject({ n: 2 }));
+  expect(state.asking).toBe(false);
+  return { location, events, router, updates, state };
 }
 
-it('applies a pending update on Back to Games from a direct launch without hashchange', async () => {
-  const { router, location } = await directLaunch();
+it('asks about a pending update on Back to Games from a direct launch without hashchange', async () => {
+  const { router, location, state } = await directLaunch();
   router.back('/games');
   expect(location.hash).toBe('#/games');
-  expect(location.reload).toHaveBeenCalledTimes(1);
+  expect(state.asking).toBe(true);
+  expect(location.reload).not.toHaveBeenCalled();
+  router.swap('/dial');
+  expect(state.asking).toBe(false); // gone again once a game is open
 });
 
 it('respects nested holds across replacements and ordinary navigation', async () => {
-  const { router, updates, location, events } = await directLaunch();
+  const { router, updates, location, events, state } = await directLaunch();
   const release = updates.holdUpdates();
   const last = updates.holdUpdates();
   router.backHome();
-  expect(location.reload).not.toHaveBeenCalled();
+  expect(state.asking).toBe(false);
   release();
   release();
-  expect(location.reload).not.toHaveBeenCalled();
+  expect(state.asking).toBe(false);
   router.swap('/dial');
   last();
-  expect(location.reload).not.toHaveBeenCalled();
+  expect(state.asking).toBe(false);
   location.hash = '#/games';
   events.dispatchEvent(new Event('hashchange'));
-  expect(location.reload).toHaveBeenCalledTimes(1);
+  expect(state.asking).toBe(true);
+  expect(location.reload).not.toHaveBeenCalled();
 });

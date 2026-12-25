@@ -15,7 +15,9 @@
   import { haptic } from '../lib/haptics';
   import UsernameField from '../components/UsernameField.svelte';
   import { device, soundHint, vibrationHint } from '../lib/device';
-  import { canRefreshApp, refreshApp } from '../lib/update';
+  import { canRefreshApp, refreshApp, updateNow } from '../lib/update';
+  import { updates } from '../lib/updates.svelte';
+  import { thisVersion, versionDate, versionName } from '../lib/version';
   import { clearLearnedPrefs, hasLearnedPrefs } from '../lib/prefLearn';
 
   const tabs = [
@@ -55,6 +57,7 @@
   let cleared = $state(false);
   let learnedCleared = $state(false);
   let hasLearned = $state(hasLearnedPrefs());
+  const mine = thisVersion();
   let refreshing = $state(false);
   let refreshNote = $state('');
 
@@ -291,6 +294,11 @@
     {#if canRefreshApp}
       <section class="stack">
         <h3>App</h3>
+        {#if mine}<p>You have <b>{versionName(mine)}</b> <span class="faint">({versionDate(mine)})</span></p>{/if}
+        {#if updates.next}
+          <Button onclick={updateNow} tip="Reloads the app into the new version">Update to {versionName(updates.next)}</Button>
+        {/if}
+        <Toggle label="Tell me about updates" hint="Off: this version stays until you update here. Rooms work best when everyone has the same version." bind:checked={settings.updatePrompt} onchange={saveSettings} />
         <Button variant="secondary" onclick={refreshCache} disabled={refreshing} tip="Downloads the newest version and reloads the app">
           {refreshing ? 'Refreshing…' : 'Refresh app'}
         </Button>

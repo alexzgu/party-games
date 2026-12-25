@@ -7,10 +7,11 @@
   import PlayingCard from '../../components/cards/PlayingCard.svelte';
   import { cardName, rankOf, rankPlural, type Card, type Rank } from '../../lib/cards/deck';
   import { haptic } from '../../lib/haptics';
-  import { sfx } from '../../lib/sound';
-  import { nameIn, nextLine, said } from './labels';
+  import { nameIn } from './labels';
   import Books from './Books.svelte';
+  import MyTable from './MyTable.svelte';
   import Standings from './Standings.svelte';
+  import { cardSfx } from '../../lib/cards/sounds';
   import type { View } from './view';
 
   // In-process player view for the room creator when playing Go Fish on the host device.
@@ -47,12 +48,12 @@
   $effect(() => {
     if (!myTurn || v.at === turnAt) return;
     turnAt = v.at;
-    untrack(() => { haptic.correct(); sfx.go(); });
+    untrack(() => haptic.correct());
   });
 
   function choose(patch: { rank?: Rank; to?: string }) {
     if (v.paused || !myTurn || asking) return;
-    sfx.tap();
+    cardSfx.slide();
     choice = { ...(mine ?? { at: v.at }), ...patch };
   }
 
@@ -70,7 +71,7 @@
 <main class="play" inert={v.paused}>
   <div class="me">
     <p>
-      {#if me}<b><Face name={me.name} />{me.name}</b>{#if v.hostPid === pid}<span class="badge">Host</span>{/if}{' · '}{/if}
+      {#if me}<b><Face name={me.name} />{me.name}</b>{' · '}{/if}
       {v.phase === 'over' ? 'Game over' : `Pool ${v.pool}`}
     </p>
     <Timer left={remaining} total={v.total} paused={v.paused} size={46} />
@@ -83,18 +84,7 @@
       <Button variant="ghost" onclick={onclose}>Close room</Button>
     </div>
   {:else}
-    <div class="status" role="status">
-      {#if me?.watching}<p class="muted">You’re watching: you’ll be dealt in at the next deal.</p>{/if}
-      {#if v.phase === 'show' && v.shown}
-        {#each v.shown as e (e.n)}<p class="said">{said(e, name)}</p>{/each}
-        {#if nextLine(v, name)}<p class="muted">{nextLine(v, name)}</p>{/if}
-      {:else if myTurn}
-        <h2 class="you">Your turn!</h2>
-        <p class="muted">{asking ? 'Asking…' : 'Tap a card to ask for its rank, then a player.'}</p>
-      {:else if v.turn}
-        <h2>{name(v.turn)} is asking…</h2>
-      {/if}
-    </div>
+    <MyTable {v} {pid} to={mine?.to} {asking} onpick={(to) => choose({ to })} />
     {#if v.drew !== undefined}
       <p class="drew"><PlayingCard card={v.drew} size="sm" named={false} /> You drew the {cardName(v.drew)}.</p>
     {/if}
@@ -104,13 +94,6 @@
       {:else}<p class="muted">No cards in your hand. On your turn you draw one from the pool.</p>{/if}
     {/if}
     {#if myTurn}
-      <div class="targets" role="group" aria-label="Ask a player">
-        {#each targets as p (p.pid)}
-          <button aria-pressed={mine?.to === p.pid} disabled={!p.cards || asking} onclick={() => choose({ to: p.pid })}>
-            <b><Face name={p.name} />{p.name}</b><span>{p.cards ? `${p.cards} ${p.cards === 1 ? 'card' : 'cards'}` : 'No cards'}</span>
-          </button>
-        {/each}
-      </div>
       <Button size="lg" onclick={send} disabled={!mine?.rank || !mine.to || asking || v.paused}>{askLabel}</Button>
     {/if}
     {#if me && !me.watching}<div class="books"><span>Your books</span><Books books={me.books} /></div>{/if}
@@ -122,18 +105,7 @@
   .me { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); color: var(--text-dim); }
   .me p { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; overflow-wrap: anywhere; }
   .me b { color: var(--accent); font-family: var(--font-display); }
-  .badge { font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--accent); }
-  h2 { overflow-wrap: anywhere; }
-  .status { display: grid; gap: var(--s-1); }
-  .you { color: var(--accent); }
-  .said { font: 700 1.1rem / 1.3 var(--font-display); overflow-wrap: anywhere; }
   .drew { display: flex; align-items: center; gap: var(--s-2); font-weight: 600; }
-  .targets { display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); }
-  .targets button { display: grid; gap: 2px; min-height: var(--tap-min); padding: var(--s-2) var(--s-3); text-align: left; border: 2px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); }
-  .targets button b { overflow-wrap: anywhere; line-height: 1.2; }
-  .targets button span { color: var(--text-dim); font-size: 0.85rem; }
-  .targets button[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
-  .targets button:disabled { opacity: 0.45; }
   .books { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; color: var(--text-dim); font-weight: 600; }
   .end { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-2); }
 </style>

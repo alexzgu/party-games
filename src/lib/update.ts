@@ -1,15 +1,23 @@
-// New versions (e.g. a pack pushed mid-party) download in the background and switch in
-// only on the main menu or the Games page, where phones sit between games, so an update never
-// reloads the page in the middle of a game. Something on those pages holding unsaved work (the
-// Games page's category editor) holds an update back while it is open (`holdUpdates`).
+// New versions (e.g. a pack pushed mid-party) download in the background; the player decides when to
+// switch. Once one is ready the app asks, only on the main menu or the Games page, where phones sit
+// between games, never over another popup or while something there holds unsaved work (`holdUpdates`),
+// and once per version. "Not now", or the asking turned off in Settings, stays on this version, also
+// after the app is closed: the service worker keeps its page (sw.ts, KEPT) until `updateNow` drops it.
 import { registerSW } from 'virtual:pwa-register';
 import { withRefreshDeadline } from './refreshDeadline';
 import { onRouteChange, route } from './router.svelte';
+import { settings } from './settings.svelte';
+import { load, save } from './storage';
+import { KEPT } from './swRetain';
+import { updates } from './updates.svelte';
+import { readVersion, thisVersion, versionId } from './version';
 
 const CHECK_EVERY_MS = 60_000;
 const CHUNK_RELOAD_KEY = 'hr:chunkReloadAt';
 const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
 const CHUNK_ERR_RE = /importing a module script failed|failed to fetch dynamically imported module|error loading dynamically imported module/i;
+const SKIPPED = 'update:skipped';
+/** "Refresh app" is done and the page still has to reload. */
 let pending = false;
 /** How many open things hold an update back. */
 let holds = 0;
@@ -20,6 +28,42 @@ export function isChunkError(err: unknown): boolean {
   return typeof msg === 'string' && CHUNK_ERR_RE.test(msg);
 }
 
+/** Reloads into the newest version downloaded. */
+function reloadNewest(): Promise<void> | void {
+  if (!globalThis.caches) { location.reload(); return; }
+  return caches.delete(KEPT).then(() => {}, () => {}).then(() => location.reload());
+}
+
+/** Switches to the new version now. */
+export const updateNow = (): void => void reloadNewest();
+
+/** "Not now": no more asking until there is another version. */
+export function skipUpdate(): void {
+  if (updates.next) save(SKIPPED, versionId(updates.next));
+  updates.asking = false;
+}
+
+/** Asks about the new version if this is a good moment. */
+function offer(): void {
+  if (!updates.next || holds || !onMenu(route.path) || !settings.updatePrompt || load<string>(SKIPPED, '') === versionId(updates.next)) { updates.asking = false; return; }
+  if (updates.asking) return;
+  const at = document.activeElement;
+  if (document.querySelector('[role="dialog"]') || (at instanceof HTMLElement && at.matches('input, textarea'))) return;
+  updates.asking = true;
+}
+
+/** Compares this page with the newest version downloaded. */
+async function look(): Promise<void> {
+  const mine = thisVersion();
+  if (!mine || !navigator.serviceWorker?.controller) return;
+  try {
+    const next = readVersion(await (await fetch('version.json')).json());
+    if (!next || versionId(next) === versionId(mine)) return;
+    updates.next = next;
+    offer();
+  } catch { /* the next look */ }
+}
+
 /** Reloads once (with a short session cooldown so an offline failure can never loop). */
 export function reloadForChunk(): boolean {
   const now = Date.now();
@@ -28,7 +72,7 @@ export function reloadForChunk(): boolean {
     if (Number.isFinite(last) && now - last < CHUNK_RELOAD_COOLDOWN_MS) return false;
     globalThis.sessionStorage?.setItem(CHUNK_RELOAD_KEY, String(now));
   } catch { /* private mode or unavailable sessionStorage */ }
-  location.reload();
+  void reloadNewest();
   return true;
 }
 
@@ -40,7 +84,7 @@ export function onMenu(path: string): boolean {
 function reloadIfIdle(): void {
   if (!pending || holds || !onMenu(route.path)) return;
   pending = false;
-  location.reload();
+  void reloadNewest();
 }
 
 /** Holds a waiting update back until the returned release is called (later calls do nothing). */
@@ -52,6 +96,7 @@ export function holdUpdates(): () => void {
     held = false;
     holds--;
     reloadIfIdle();
+    offer();
   };
 }
 
@@ -117,7 +162,7 @@ export function refreshApp(): Promise<void> {
     await refreshFrom(worker, signal);
     check();
     pending = true;
-    if (route.path === '/settings') location.reload();
+    if (route.path === '/settings') await reloadNewest();
     else reloadIfIdle();
   }).finally(() => {
     if (manualRefresh === attempt) manualRefresh = undefined;
@@ -128,15 +173,17 @@ export function refreshApp(): Promise<void> {
 export function startUpdates(): void {
   registerSW({
     immediate: true,
-    onNeedReload() {
-      pending = true;
-      reloadIfIdle();
-    },
+    // Keeps the plugin from reloading the page by itself.
+    onNeedReload() { void look(); },
     onRegisteredSW(_url, reg) {
       if (reg) setInterval(() => { if (navigator.onLine) void reg.update().catch(() => {}); }, CHECK_EVERY_MS);
     },
   });
-  onRouteChange(reloadIfIdle);
+  navigator.serviceWorker?.addEventListener('controllerchange', () => void look());
+  void look();
+  onRouteChange(() => { reloadIfIdle(); offer(); });
+  // It was a bad moment (a popup open, someone typing): try again a little later.
+  setInterval(offer, 5_000);
   addEventListener('vite:preloadError', (e) => {
     if (navigator.onLine && reloadForChunk()) (e as Event).preventDefault?.();
   });

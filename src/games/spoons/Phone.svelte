@@ -11,6 +11,10 @@
   import { back, route } from '../../lib/router.svelte';
   import { holdAwake } from '../../lib/wakelock';
   import { demo } from './demo';
+  import { cues } from './cues';
+  import { hearTable } from '../../lib/cards/hear.svelte';
+  import HostTools from '../../components/room/HostTools.svelte';
+  import PausedCard from '../../components/room/PausedCard.svelte';
   import { MIN_PLAYERS, NAME_MAX } from './logic';
   import { hostCmd, phone, refusals, sendGrab, sendPass } from './player.svelte';
   import HostStage from './HostStage.svelte';
@@ -42,6 +46,7 @@
     return () => clearInterval(interval);
   });
 
+  hearTable(() => (fixed ? null : v), cues, () => (v?.spectator ? undefined : pid), true);
   const awake = $derived(!fixed && ['live', 'joining', 'lost'].includes(phone.link));
   $effect(() => {
     if (awake) return holdAwake();
@@ -74,10 +79,10 @@
     {#snippet trailing()}<HowTo><Rules /></HowTo>{/snippet}
     {#if !fixed && phone.link !== 'live'}<p class="lost" role="status">{phone.trouble || 'Reconnecting…'}</p>{/if}
     {#if isHost && playing}
-      <div class="host-bar">
+      <div class="host-bar"><HostTools>
         <Button size="sm" variant="secondary" onclick={() => hostCmd('pause')}>{v.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => hostCmd('skip')}>{skipLabel}</Button>
-      </div>
+      </HostTools></div>
     {/if}
     {#if v.phase === 'lobby'}
       <h2>You’re in!</h2>
@@ -106,15 +111,7 @@
       {/if}
     {/if}
     {#if v.paused}
-      <div class="paused" role="status"><div>
-        <h2>Paused</h2>
-        {#if isHost}
-          <p>Game paused.</p>
-          <Button size="lg" onclick={() => hostCmd('pause')}>Resume</Button>
-        {:else}
-          <p>Waiting for the host to resume.</p>
-        {/if}
-      </div></div>
+      <PausedCard onresume={isHost ? () => hostCmd('pause') : undefined} />
     {/if}
   </Screen>
 {/if}
@@ -131,6 +128,4 @@
   .spec-bar, .host-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
   .spec-bar { color: var(--text-dim); font-weight: 700; }
   .lost { padding: var(--s-2) var(--s-3); text-align: center; border-radius: var(--r-md); background: var(--surface); }
-  .paused { position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 85%, transparent); padding: max(var(--s-4), var(--safe-top)) max(var(--s-4), var(--safe-right)) max(var(--s-4), var(--safe-bottom)) max(var(--s-4), var(--safe-left)); }
-  .paused > div { display: grid; gap: var(--s-2); text-align: center; padding: var(--s-5); background: var(--surface); border-radius: var(--r-lg); }
 </style>

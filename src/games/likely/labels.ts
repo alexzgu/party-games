@@ -1,21 +1,9 @@
-import type { Seat, View } from './view';
+import type { View } from './view';
 
 /** A player's name in a view. */
 export const nameIn = (v: View) => (pid: string) => v.players.find((p) => p.pid === pid)?.name ?? 'A player who left';
 
-/** A name up to its first word with a letter or digit in it: "Maya" for "Maya Lopez", "🤖 Ada" for a bot. */
-const firstName = (name: string): string => {
-  const words = name.trim().split(/\s+/);
-  const i = words.findIndex((w) => /[\p{L}\p{N}]/u.test(w));
-  return words.slice(0, i < 0 ? words.length : i + 1).join(' ');
-};
-
-/** Each player's name as a vote button shows it: the first name, or the whole name where two players share a first name. */
-export function shortNames(players: readonly Seat[]): Map<string, string> {
-  const first = players.map((p) => firstName(p.name));
-  const key = (s: string) => s.toLowerCase();
-  return new Map(players.map((p, i) => [p.pid, first.filter((f) => key(f) === key(first[i])).length > 1 ? p.name : first[i]]));
-}
+export { shortNames } from '../../lib/room/names';
 
 const votes = (n: number) => `${n} ${n === 1 ? 'vote' : 'votes'}`;
 

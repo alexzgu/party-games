@@ -5,26 +5,76 @@ vi.mock('virtual:pwa-register', () => ({ registerSW: (o: { onNeedReload: () => v
 const route = vi.hoisted(() => ({ path: '/games' }));
 vi.mock('./router.svelte', () => ({ route, onRouteChange: vi.fn() }));
 
+/** A page running version 1; `release(n)`: version n has just finished downloading. */
+function page() {
+  vi.resetModules();
+  vi.useFakeTimers();
+  const at = '2026-12-25T20:00:00.000Z';
+  const v = (n: number) => ({ n, at, news: 'x', teaser: 'Something new' });
+  const reload = vi.fn();
+  const store = new Map<string, string>();
+  const box = { delete: vi.fn(async () => true) };
+  const doc = { dialog: null as unknown };
+  let newest = 1;
+  vi.stubGlobal('location', { reload });
+  vi.stubGlobal('addEventListener', () => {});
+  vi.stubGlobal('caches', box);
+  vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, x: string) => void store.set(k, x) });
+  vi.stubGlobal('navigator', { onLine: true, serviceWorker: { controller: {}, addEventListener: () => {} } });
+  vi.stubGlobal('HTMLElement', class {});
+  vi.stubGlobal('document', { activeElement: null, querySelector: (q: string) => (q.startsWith('meta') ? { getAttribute: () => JSON.stringify(v(1)) } : doc.dialog) });
+  vi.stubGlobal('fetch', async () => ({ json: async () => v(newest) }));
+  return { reload, box, doc, release: async (n: number) => { newest = n; sw.needReload(); await vi.advanceTimersByTimeAsync(0); } };
+}
+
 describe('updates', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
   it('switch in on the main menu and the Games page only', async () => {
     const { onMenu } = await import('./update');
     expect(onMenu('/')).toBe(true);
     expect(onMenu('/games')).toBe(true);
     expect(onMenu('/forehead')).toBe(false);
   });
-  it('wait while something holds them and switch in once it lets go', async () => {
-    const reload = vi.fn();
-    vi.stubGlobal('location', { reload });
-    vi.stubGlobal('addEventListener', () => {});
-    const { holdUpdates, startUpdates } = await import('./update');
+  it('wait while something holds them, then ask, once per version, and never reload by themselves', async () => {
+    const { reload, box, release: publish } = page();
+    const { holdUpdates, skipUpdate, startUpdates, updateNow } = await import('./update');
+    const { updates } = await import('./updates.svelte');
     startUpdates();
     const release = holdUpdates();
-    sw.needReload();
-    expect(reload).not.toHaveBeenCalled();
+    await publish(2);
+    expect(updates).toMatchObject({ next: { n: 2 }, asking: false });
     release();
     release(); // a second release changes nothing
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(updates.asking).toBe(true);
+    skipUpdate();
+    await publish(2);
+    expect(updates.asking).toBe(false);
+    await publish(3);
+    expect(updates.asking).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+    box.delete.mockClear();
+    updateNow();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(box.delete).toHaveBeenCalledWith('partybox-kept'); // the kept version goes first
+  });
+  it('do not ask with the asking turned off, over another popup, or on the same version', async () => {
+    const { release, doc } = page();
+    const { startUpdates } = await import('./update');
+    const { updates } = await import('./updates.svelte');
+    const { settings } = await import('./settings.svelte');
+    startUpdates();
+    await release(1);
+    expect(updates.next).toBeNull();
+    settings.updatePrompt = false;
+    await release(2);
+    expect(updates).toMatchObject({ next: { n: 2 }, asking: false });
+    settings.updatePrompt = true;
+    doc.dialog = {};
+    await release(3);
+    expect(updates.asking).toBe(false);
+    doc.dialog = null;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(updates.asking).toBe(true);
   });
 
   it('recognizes stale lazy-chunk errors and reloads at most once per cooldown', async () => {

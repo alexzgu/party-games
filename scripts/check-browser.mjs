@@ -1,11 +1,29 @@
 // Exercise the built PWA against a disposable origin. Never change the deployment artifact.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 
 const worker = await readFile('dist/sw.js', 'utf8');
 let version = 1;
+// The next release: another version number in the page and version.json, and one page's code renamed
+// away (its file is gone from the site), as every real release does to some of them.
+const dropped = (await readdir('dist/assets')).find(f => /^News-.*\.js$/.test(f));
+const built = JSON.parse(await readFile('dist/version.json', 'utf8'));
+const next = { ...built, n: 1000 };
+const nextFiles = {
+  '/version.json': JSON.stringify(next),
+  '/index.html': (await readFile('dist/index.html', 'utf8')).replace('{&quot;n&quot;:' + built.n + ',', '{&quot;n&quot;:1000,'),
+};
+let nextWorker = worker;
+for (const [url, body] of Object.entries(nextFiles)) {
+  const entry = new RegExp(`\\{[^{}]*"url":"${url.slice(1)}"[^{}]*\\}`);
+  assert.match(nextWorker, entry);
+  nextWorker = nextWorker.replace(entry, JSON.stringify({ integrity: 'sha256-' + createHash('sha256').update(body).digest('base64'), revision: 'next', url: url.slice(1) }));
+}
+nextWorker = nextWorker.replace(new RegExp(`\\{[^{}]*"url":"assets/${dropped}"[^{}]*\\},?`), '');
+assert.ok(!nextWorker.includes(dropped));
 const server = await preview({
   configFile: false,
   preview: { host: '127.0.0.1', port: 0 },
@@ -15,7 +33,14 @@ const server = await preview({
       server.middlewares.use('/sw.js', (_req, res) => {
         res.setHeader('Content-Type', 'text/javascript');
         res.setHeader('Cache-Control', 'no-store');
-        res.end(worker + '\n// release ' + version);
+        res.end(version > 1 ? nextWorker : worker);
+      });
+      server.middlewares.use((req, res, go) => {
+        const path = req.url.split('?')[0];
+        if (version > 1 && path === '/assets/' + dropped) { res.statusCode = 404; res.end(); return; }
+        if (version === 1 || !nextFiles[path]) { go(); return; }
+        res.setHeader('Content-Type', path.endsWith('json') ? 'application/json' : 'text/html');
+        res.end(nextFiles[path]);
       });
     },
   }],
@@ -54,9 +79,35 @@ try {
     a.animationName === 'fade-in' && a.playState === 'running'));
   await entranceDone();
   await button('Games').click();
-  await page.waitForFunction(() => location.hash === '#/games' && !window.playing);
+  // It asks, with both versions, and changes nothing by itself.
+  const running = () => page.evaluate(() => JSON.parse(document.querySelector('meta[name=version]').content).n);
+  const ask = page.getByRole('dialog', { name: 'Update ready' });
+  await ask.waitFor();
+  assert.match(await ask.innerText(), /You have[\s\S]*Version 1000/);
+  await page.waitForTimeout(450);
+  await button('Not now').click();
+  await ask.waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => window.playing), true);
+  // Staying means staying: opened again, it is the old version, whole, and it does not ask again.
+  await page.goto('about:blank');
+  await page.goto(origin + '/#/new');
+  await page.getByRole('heading', { name: /new/i }).first().waitFor();
+  assert.equal(await running(), built.n);
+  await page.evaluate(() => { location.hash = '/games'; });
+  await page.waitForTimeout(700);
+  assert.equal(await ask.count(), 0);
+  // Until Update in Settings.
+  await page.evaluate(() => { location.hash = '/settings'; });
+  await page.getByRole('tab', { name: 'Device' }).click();
+  await page.waitForTimeout(450);
+  await button('Update to Version 1000').click();
+  await page.waitForFunction(() => document.querySelector('meta[name=version]')?.content.includes(':1000,'));
+  await page.getByText('You have Version 1000').waitFor();
+  assert.equal(await button('Update to Version 1000').count(), 0);
+  await page.getByRole('tab', { name: 'Play', exact: true }).click();
+  await page.evaluate(() => { location.hash = '/games'; });
   await button('Back to the main menu').waitFor();
-  console.log('Updated on direct-launch Back to Games.');
+  console.log('Asked about the new version, stayed on the old one when told to, and updated from Settings.');
 
   await server.close();
   await page.context().setOffline(true);

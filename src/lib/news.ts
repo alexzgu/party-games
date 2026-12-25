@@ -18,6 +18,27 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-25-3',
+    title: 'Pull up a chair',
+    lines: [
+      ['🃏', 'The card games have real tables now. Cards fly. Chips clink.'],
+      ['🔊', 'Turn the sound on: shuffles, slaps and one dramatic spoon.'],
+      ['👑', 'Hosting and playing? Fold the host buttons away.'],
+      ['🔔', 'New version? You get asked first. You can say no.'],
+    ],
+    play: ['big2', 'fish', 'holdem', 'spoons'],
+    nerdy: [
+      `New tables for ${g('big2')}, ${g('fish')}, ${g('holdem')} and ${g('spoons')}: everyone sits round the cloth with their cards, chips or spoons.`,
+      `${g('big2')}: the cards you just beat stay in a pile under yours.`,
+      `${g('fish')}: tap a player at the table to ask them.`,
+      `${g('holdem')}: at the showdown, cards turn over in front of each player on the big screen.`,
+      'Every move has its own sound. On your own phone, other players\' moves are quieter than yours.',
+      'The host buttons sit in a gold strip of their own. Tap "Host" to fold or open it; your device remembers.',
+      'The update question shows the version you have and the new one. Say no and you stay on yours, even after closing the app.',
+      'Tired of being asked? Settings, Device: "Tell me about updates". You can update from there whenever you like.',
+    ],
+  },
+  {
     id: '2026-12-25-2',
     title: 'Up, up and splat',
     lines: [

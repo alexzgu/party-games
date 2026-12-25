@@ -33,6 +33,8 @@ export interface Settings {
   learnPrefs: boolean;
   /** Holiday lights and snow on the main menu, in season (festive.ts). */
   festive: boolean;
+  /** Asks on the main menu when a new version is ready (update.ts). Off: this version stays until "Update" in Settings. */
+  updatePrompt: boolean;
 }
 
 export const TEXT_SIZES = ['small', 'normal', 'large'] as const;
@@ -73,6 +75,7 @@ const DEFAULTS: Settings = {
   wizardNoteSeen: false,
   learnPrefs: true,
   festive: true,
+  updatePrompt: true,
   ...DISPLAY_DEFAULT,
 };
 

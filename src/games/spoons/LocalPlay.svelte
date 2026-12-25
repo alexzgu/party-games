@@ -6,8 +6,13 @@
   import PlayingCard from '../../components/cards/PlayingCard.svelte';
   import { cardName, type Card } from '../../lib/cards/deck';
   import { haptic } from '../../lib/haptics';
-  import { sfx } from '../../lib/sound';
+  import Felt from '../../components/cards/Felt.svelte';
+  import Rivals from '../../components/cards/Rivals.svelte';
+  import SeatChip from '../../components/cards/SeatChip.svelte';
+  import { cardSfx } from '../../lib/cards/sounds';
+  import { shortNames } from '../../lib/room/names';
   import { roundStatus } from './labels';
+  import SpoonPile from './SpoonPile.svelte';
   import Standings from './Standings.svelte';
   import type { PlayerView } from './view';
 
@@ -33,8 +38,8 @@
   let grabOpenedAt = $state(0);
 
   const me = $derived(v.players.find((p) => p.pid === pid));
+  const short = $derived(shortNames(v.players));
   const nameOf = (id: string | null) => (id ? v.players.find((p) => p.pid === id)?.name ?? 'Player' : '');
-  const shortName = (n: string) => n.split(' ').find((w) => /[\p{L}\p{N}]/u.test(w)) ?? n;
 
   const beatKey = $derived(`${v.id}:${v.round}:${v.deal}:${v.beat}`);
   const roundKey = $derived(`${v.id}:${v.round}:${v.deal}`);
@@ -50,11 +55,10 @@
   const grabEnabled = $derived(canOpen || canGrabNow);
   const canTapCard = $derived(v.phase === 'passing' && !!v.you && !v.paused && lockedCard === null && !beatLocked);
 
-  const spoonSlots = $derived(Array.from({ length: v.spoons }, (_, i) => {
-    const rank = i + 1;
-    const holder = v.players.find((p) => p.grabOrder === rank) ?? null;
-    return { rank, holder };
-  }));
+  const others = $derived.by(() => {
+    const at = v.players.findIndex((p) => p.pid === pid);
+    return [...v.players.slice(at + 1), ...v.players.slice(0, Math.max(0, at))];
+  });
 
   // Reset optimistic state when the host refuses a move.
   $effect(() => {
@@ -111,7 +115,6 @@
       grabOpenedAt = Date.now();
       if (!v.you?.grabbed) {
         haptic.end();
-        sfx.warn();
       }
     });
   });
@@ -125,13 +128,13 @@
     alertFourKey = key;
     untrack(() => {
       haptic.correct();
-      sfx.go();
+      cardSfx.turn();
     });
   });
 
   function tapCard(card: Card) {
     if (!canTapCard) return;
-    sfx.tap();
+    cardSfx.slide();
     haptic.light();
     pendingPass = { key: beatKey, card: String(card) };
     onpass(card);
@@ -139,7 +142,6 @@
 
   function tapGrab() {
     if (!grabEnabled) return;
-    sfx.correct();
     haptic.correct();
     const open = v.phase === 'passing';
     pendingGrab = grabKey;
@@ -153,7 +155,6 @@
     <p>
       {#if me}
         <b><Face name={me.name} />{me.name}</b>
-        {#if v.hostPid === pid}<span class="badge">Host</span>{/if}
         <span>·</span>
       {/if}
       <span>
@@ -224,21 +225,16 @@
     </section>
   {:else}
     <div class="live-wrap">
-      <section class="spoon-bar" class:hot={v.phase === 'grab'} aria-label="Spoons on the table">
-        <ul class="spoons">
-          {#each spoonSlots as slot (slot.rank)}
-            <li class:claimed={slot.holder !== null} class:mine={slot.holder?.pid === pid} class:open-hot={v.phase === 'grab' && slot.holder === null}>
-              <span class="sp-icon" aria-hidden="true">🥄</span>
-              {#if slot.holder}
-                <span class="sp-name">#{slot.rank} {shortName(slot.holder.name)}</span>
-              {:else}
-                <span class="sp-open">#{slot.rank}</span>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      </section>
-
+      <Felt game="spoons" glow={grabEnabled}>
+        <Rivals players={others}>
+          {#snippet seat(p)}
+            <SeatChip name={p.name} short={short.get(p.pid)} color={v.players.indexOf(p)} away={p.away} dim={p.out || p.watching}
+              note={p.out ? 'Out' : p.watching ? 'Next round' : p.grabOrder !== null ? `🥄 #${p.grabOrder}` : v.phase === 'passing' ? (p.locked ? 'Ready ✓' : 'Choosing…') : v.phase === 'grab' ? 'No spoon yet' : ''}>
+              {#snippet extra()}{#if p.letters}<span class="seat-letters">{p.letters}</span>{/if}{/snippet}
+            </SeatChip>
+          {/snippet}
+        </Rivals>
+        <SpoonPile {v} {pid} />
       <div class="status-row" role="status">
         {#if me?.watching}
           <p class="status-main">Watching this round</p>
@@ -257,14 +253,16 @@
           <p class="status-sub">Pass 1 card clockwise · {lockedCount}/{activeSeats.length} ready</p>
         {/if}
       </div>
+      </Felt>
 
       {#if v.you}
         <div class="hand-row" role="group" aria-label="Your 4 cards">
-          {#each hand as card (card)}
+          {#each hand as card, i (card)}
             {@const isLocked = lockedCard === String(card)}
             <button
               type="button"
               class="card-btn"
+              style:--i={i}
               class:picked={isLocked}
               class:dimmed={lockedCard !== null && !isLocked && v.phase === 'passing'}
               disabled={!canTapCard}
@@ -319,12 +317,6 @@
   .me p { display: flex; align-items: center; gap: 5px; min-width: 0; flex-wrap: wrap; margin: 0; font-size: 0.92rem; }
   .me b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent); font-family: var(--font-display); }
   .me-letters { font-style: normal; font-family: var(--font-display); font-weight: 800; letter-spacing: 0.08em; color: var(--bad-ink); }
-  .badge {
-    font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem);
-    font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
-    padding: 2px 6px; border-radius: var(--r-pill);
-    background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--accent);
-  }
 
   .live-wrap {
     flex: 1;
@@ -333,33 +325,8 @@
     gap: var(--s-2);
   }
 
-  .spoon-bar {
-    padding: var(--s-2);
-    border-radius: var(--r-md);
-    background: var(--bg-sunk);
-    border: 1.5px solid var(--line);
-  }
-  .spoon-bar.hot {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 14%, var(--bg-sunk));
-  }
-  .spoons {
-    list-style: none; margin: 0; padding: 0;
-    display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
-  }
-  .spoons li {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 4px 10px; border-radius: var(--r-pill);
-    background: var(--surface); border: 1.5px solid var(--line-strong);
-    font-size: 0.85rem; font-weight: 700;
-  }
-  .spoons li.open-hot { border-color: var(--accent); color: var(--accent); }
-  .spoons li.claimed { border-color: var(--c-good); background: color-mix(in srgb, var(--c-good) 14%, var(--surface)); }
-  .spoons li.mine { border-color: var(--c-good); background: color-mix(in srgb, var(--c-good) 26%, var(--surface)); }
-  .sp-icon { line-height: 1; }
-  .sp-open { color: var(--text-dim); }
-  .open-hot .sp-open { color: var(--accent); font-weight: 800; }
-  .sp-name { color: var(--text); max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .live-wrap > :global(.felt) { min-height: clamp(210px, 38dvh, 360px); }
+  .seat-letters { font: 800 0.8rem/1 var(--font-display); letter-spacing: 0.1em; color: var(--felt-turn); }
 
   .status-row {
     min-height: 3.1rem;
@@ -371,8 +338,8 @@
     gap: 2px;
   }
   .status-main { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; line-height: 1.2; }
-  .status-main.hot-txt { color: var(--accent); }
-  .status-sub { margin: 0; color: var(--text-dim); font-size: 0.88rem; line-height: 1.25; }
+  .status-main.hot-txt { color: var(--felt-turn); }
+  .status-sub { margin: 0; color: var(--felt-dim); font-size: 0.88rem; line-height: 1.25; }
 
   /* Four crisp cards in one non-scrolling row, safe down to 360px. */
   .hand-row {
@@ -400,6 +367,10 @@
     -webkit-tap-highlight-color: transparent;
     transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) ease;
   }
+  /* A passed card comes in from the neighbour, the first ones off the deck. */
+  .card-btn { animation: passed 300ms var(--ease-out) backwards; animation-delay: calc(var(--i) * 40ms); }
+  @keyframes passed { from { translate: 130px -30px; rotate: 16deg; opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .card-btn { animation: none; } }
   .card-btn:disabled { cursor: default; }
   .card-btn:active:not(:disabled) { transform: translateY(-4px) scale(0.97); }
   .card-btn.picked { transform: translateY(-10px); }

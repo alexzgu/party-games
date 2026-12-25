@@ -10,3 +10,17 @@ export const sameName = <P extends { name: string }>(held: readonly P[], name: s
   const key = nameKey(name);
   return held.find((p) => nameKey(p.name) === key);
 };
+
+/** A name up to its first word with a letter or digit in it: "Maya" for "Maya Lopez", "🤖 Ada" for a bot. */
+const firstName = (name: string): string => {
+  const words = name.trim().split(/\s+/);
+  const i = words.findIndex((w) => /[\p{L}\p{N}]/u.test(w));
+  return words.slice(0, i < 0 ? words.length : i + 1).join(' ');
+};
+
+/** Each player's name as a vote button or a card table's seat shows it: the first name, or the whole name where two players share a first name. */
+export function shortNames(players: readonly { pid: string; name: string }[]): Map<string, string> {
+  const first = players.map((p) => firstName(p.name));
+  const key = (s: string) => s.toLowerCase();
+  return new Map(players.map((p, i) => [p.pid, first.filter((f) => key(f) === key(first[i])).length > 1 ? p.name : first[i]]));
+}

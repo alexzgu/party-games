@@ -4,7 +4,7 @@ import { cleanupOutdatedCaches, createHandlerBoundToURL, getCacheKeyForURL, prec
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { eachLimited } from './lib/pool';
 import { withRefreshDeadline } from './lib/refreshDeadline';
-import { RETAINED_PREFIX, orphanKeys, retainedNewestFirst, retainedToDelete } from './lib/swRetain';
+import { KEPT, RETAINED_PREFIX, orphanKeys, retainedNewestFirst, retainedToDelete } from './lib/swRetain';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -13,6 +13,8 @@ const manifest = self.__WB_MANIFEST.filter((entry) => typeof entry !== 'string')
 void self.skipWaiting();
 clientsClaim();
 cleanupOutdatedCaches();
+// Before the precache's own route, which would answer the page's address with the newest one.
+registerRoute(new NavigationRoute(async (options) => (await keptPage()) ?? createHandlerBoundToURL('index.html')(options)));
 precacheAndRoute(manifest);
 
 const assetsBase = () => new URL('assets/', self.registration.scope).href;
@@ -65,14 +67,58 @@ async function retainOrphans(): Promise<void> {
     if (response) await retained.put(url, response);
   }));
 }
+const indexUrl = () => new URL('index.html', self.registration.scope).href;
+const keptList = () => new URL('.kept-assets', self.registration.scope).href;
+const bare = (url: string) => url.split('?')[0];
+
+// The player decides when to update, so the version they are on has to outlive its worker: its page is
+// put aside here, with a list of its assets, and served until the app drops it (update.ts). One from
+// before there was a version.json cannot ask, so it is not kept and updates by itself as it always did.
+async function keepPage(): Promise<void> {
+  if (await caches.has(KEPT)) return;
+  const precache = await caches.open(cacheNames.precache);
+  const cached = (await precache.keys()).map((request) => request.url);
+  const now = new Set((manifest as { url: string }[]).map((entry) => getCacheKeyForURL(entry.url)));
+  // The first is the one in use: an update that failed halfway may have left a later one behind it.
+  const page = cached.find((url) => bare(url) === indexUrl() && !now.has(url));
+  if (!page || !cached.some((url) => bare(url) === new URL('version.json', self.registration.scope).href)) return;
+  const response = await precache.match(page);
+  if (!response) return;
+  const kept = await caches.open(KEPT);
+  await kept.put(keptList(), new Response(JSON.stringify(cached.filter((url) => url.startsWith(assetsBase())))));
+  await kept.put(indexUrl(), response);
+}
+
+/** The kept page, as long as what it starts with is still here; otherwise it is dropped for the newest. */
+async function keptPage(): Promise<Response | undefined> {
+  try {
+    if (!(await caches.has(KEPT))) return;
+    const page = await caches.match(indexUrl(), { cacheName: KEPT });
+    if (page) {
+      const files = [...(await page.clone().text()).matchAll(/(?:src|href)="(?:\.\/)?(assets\/[^"]+)"/g)].map((m) => new URL(m[1], self.registration.scope).href);
+      const found = await Promise.all(files.map((url) => caches.match(url, { ignoreSearch: true, ignoreVary: true })));
+      if (files.length && found.every(Boolean)) return page;
+    }
+    await caches.delete(KEPT);
+  } catch { /* the newest page, then */ }
+}
+
 // Copying old chunks is best effort: it must never fail the install.
-self.addEventListener('install', (event) => event.waitUntil(retainOrphans().catch(() => {})));
+self.addEventListener('install', (event) => event.waitUntil(Promise.all([retainOrphans().catch(() => {}), keepPage().catch(() => {})])));
 
 async function pruneRetained(): Promise<void> {
   const names = await caches.keys();
   for (const name of await pendingCopies(names)) await (await caches.open(name)).delete(pendingKey());
   const doomed = retainedToDelete(names, Date.now());
-  await Promise.all(doomed.map((name) => caches.delete(name)));
+  const list = names.includes(KEPT) ? await caches.match(keptList(), { cacheName: KEPT }) : undefined;
+  const needed = new Set<string>(list ? await list.json() : []);
+  await Promise.all(doomed.map(async (name) => {
+    // What the kept version still needs stays, however old.
+    const cache = await caches.open(name);
+    const urls = (await cache.keys()).map((request) => request.url);
+    if (!urls.some((url) => needed.has(url))) await caches.delete(name);
+    else await Promise.all(urls.filter((url) => !needed.has(url)).map((url) => cache.delete(url)));
+  }));
 }
 self.addEventListener('activate', (event) => event.waitUntil(pruneRetained().catch(() => {})));
 
@@ -82,13 +128,12 @@ registerRoute(
   ({ request, url }) => request.method === 'GET' && url.origin === self.location.origin && url.href.startsWith(assetsBase()),
   async ({ request }) => {
     for (const name of retainedNewestFirst(await caches.keys())) {
-      const hit = await caches.match(request, { cacheName: name, ignoreSearch: true });
+      const hit = await caches.match(request, { cacheName: name, ignoreSearch: true, ignoreVary: true });
       if (hit) return hit;
     }
     return fetch(request);
   },
 );
-registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')));
 
 let refreshing: Promise<void> | undefined;
 function refreshCache(): Promise<void> {

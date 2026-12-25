@@ -3,7 +3,9 @@
   import Button from '../../components/Button.svelte';
   import TapToFinish from '../../components/room/TapToFinish.svelte';
   import Timer from '../../components/room/Timer.svelte';
-  import Avatar from '../../components/room/Avatar.svelte';
+  import CardTable from '../../components/cards/CardTable.svelte';
+  import SeatChip from '../../components/cards/SeatChip.svelte';
+  import SpoonPile from './SpoonPile.svelte';
   import PlayingCard from '../../components/cards/PlayingCard.svelte';
   import { roundStatus } from './labels';
   import Standings from './Standings.svelte';
@@ -18,11 +20,6 @@
   const activeSeats = $derived(v.players.filter((p) => !p.out && !p.watching));
   const lockedCount = $derived(activeSeats.filter((p) => p.locked).length);
   const claimedCount = $derived(v.players.filter((p) => p.grabbed).length);
-  const spoonSlots = $derived(Array.from({ length: v.spoons }, (_, i) => {
-    const rank = i + 1;
-    const holder = v.players.find((p) => p.grabOrder === rank) ?? null;
-    return { rank, holder };
-  }));
 </script>
 
 <main class="stage">
@@ -99,55 +96,22 @@
           {/if}
         </section>
       {:else}
-        <section class="ring" class:hot={v.phase === 'grab'} aria-label="Spoons on the table">
-          <p class="ring-title">
-            {#if v.phase === 'grab'}
-              {#if v.opener}<span class="who">{nameOf(v.opener)}</span> grabbed first — race for the rest!
-              {:else}Beat limit reached — grab any spoon!{/if}
-            {:else}
-              {v.spoons} {v.spoons === 1 ? 'spoon' : 'spoons'} in the middle
-            {/if}
-          </p>
-          <ul class="spoons">
-            {#each spoonSlots as slot (slot.rank)}
-              <li class:claimed={slot.holder !== null} class:live={v.phase === 'grab' && slot.holder === null}>
-                <span class="icon" aria-hidden="true">🥄</span>
-                {#if slot.holder}
-                  <span class="claimer">#{slot.rank} {slot.holder.name}</span>
-                {:else}
-                  <span class="open-lbl">{v.phase === 'grab' ? 'Open!' : `#${slot.rank}`}</span>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        </section>
+        <CardTable game="spoons" players={v.players}>
+          {#snippet seat(p, i)}
+            <SeatChip size="lg" name={p.name} color={i} away={p.away || (!!online && !online.has(p.pid))} dim={p.out || p.watching} turn={v.phase === 'grab' && !p.grabbed && !p.out && !p.watching}
+              note={p.out ? 'Out' : p.watching ? 'Watching' : p.grabOrder !== null ? `🥄 #${p.grabOrder}` : v.phase === 'grab' ? 'Grab one!' : p.locked ? 'Ready ✓' : p.away ? 'Away' : 'Choosing…'}>
+              {#snippet extra()}<span class="tally">🥄 {p.score}{#if p.letters}<em>{p.letters}</em>{/if}</span>{/snippet}
+            </SeatChip>
+          {/snippet}
+          {#snippet middle()}
+            <SpoonPile {v} size="lg" />
+            <p class="ring-title">
+              {#if v.phase === 'grab'}{#if v.opener}{nameOf(v.opener)} has four of a kind. Grab!{:else}Time’s up. Grab any spoon!{/if}
+              {:else}{v.spoons} {v.spoons === 1 ? 'spoon' : 'spoons'}, {activeSeats.length} players{/if}
+            </p>
+          {/snippet}
+        </CardTable>
       {/if}
-
-      <ul class="seats" aria-label="Players">
-        {#each v.players as p, i (p.pid)}
-          <li class:locked={v.phase === 'passing' && p.locked} class:grabbed={p.grabbed} class:out={p.out || p.watching}>
-            <div class="who-row">
-              <Avatar name={p.name} color={i} size={28} dim={p.away || (online ? !online.has(p.pid) : false)} />
-              <strong>{p.name}</strong>
-              {#if p.out}
-                <span class="pill dim">Out</span>
-              {:else if p.watching}
-                <span class="pill dim">Watching</span>
-              {:else if p.grabOrder !== null}
-                <span class="pill got">🥄 #{p.grabOrder}</span>
-              {:else if v.phase === 'passing' && p.locked}
-                <span class="pill lock">Locked ✓</span>
-              {:else if p.away}
-                <span class="pill dim">Away</span>
-              {/if}
-            </div>
-            <div class="meta-row">
-              <span class="pts">🥄 {p.score}</span>
-              {#if p.letters}<span class="letters">{p.letters}</span>{/if}
-            </div>
-          </li>
-        {/each}
-      </ul>
     {/if}
   </TapToFinish>
 </main>
@@ -161,17 +125,9 @@
   .note { color: var(--text-dim); font-size: clamp(1rem, calc(1.4vw * var(--text-scale)), 1.2rem); }
   .paused { color: var(--c-pass); font: 800 clamp(1rem, calc(2vw * var(--text-scale)), 1.6rem) / 1 var(--font-display); }
 
-  .ring { display: grid; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-lg); background: var(--bg-sunk); border: 2px solid var(--line); text-align: center; }
-  .ring.hot { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg-sunk)); }
-  .ring-title { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: clamp(1.1rem, calc(2vw * var(--text-scale)), 1.6rem); }
-  .spoons { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
-  .spoons li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-pill); background: var(--surface); border: 2px solid var(--line-strong); font-weight: 700; min-height: var(--tap-sm); }
-  .spoons li.live { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
-  .spoons li.claimed { border-color: var(--c-good); background: color-mix(in srgb, var(--c-good) 14%, var(--surface)); }
-  .icon { font-size: 1.3rem; line-height: 1; }
-  .open-lbl { color: var(--text-dim); }
-  .live .open-lbl { color: var(--accent); font-weight: 800; }
-  .claimer { color: var(--text); }
+  .ring-title { margin: 0; text-align: center; color: var(--felt-dim); font: 700 clamp(1rem, calc(1.6vw * var(--text-scale)), 1.4rem)/1.25 var(--font-display); }
+  .tally { font: 800 1.1rem/1 var(--font-display); }
+  .tally em { margin-left: 8px; font-style: normal; letter-spacing: 0.1em; color: var(--felt-turn); }
 
   .result-card { display: grid; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-lg); background: var(--bg-sunk); border: 2px solid var(--line); }
   .res-head { display: grid; gap: var(--s-2); justify-items: center; text-align: center; }
@@ -185,19 +141,6 @@
   .rank { color: var(--accent); font-weight: 800; min-width: 2em; }
   .miss-box { border: 1.5px solid color-mix(in srgb, var(--c-bad) 35%, var(--line)); }
 
-  .seats { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
-  .seats li { display: grid; gap: var(--s-1); align-content: start; padding: var(--s-2) var(--s-3); border: 2px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
-  .seats li.locked { border-color: var(--accent); }
-  .seats li.grabbed { border-color: var(--c-good); background: color-mix(in srgb, var(--c-good) 12%, var(--surface)); }
-  .seats li.out { opacity: 0.55; }
-  .who-row { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
-  .who-row strong { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
-  .pill { flex: none; padding: 2px 8px; border-radius: var(--r-pill); font-size: 0.85rem; font-weight: 800; }
-  .pill.lock { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); color: var(--accent); }
-  .pill.got { background: color-mix(in srgb, var(--c-good) 20%, var(--surface)); color: var(--c-good); }
-  .pill.dim { background: var(--bg-sunk); color: var(--text-dim); }
-  .meta-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
-  .pts { color: var(--text-dim); font-weight: 700; font-variant-numeric: tabular-nums; }
   .letters { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.12em; color: var(--bad-ink); font-size: 0.9rem; }
   .next { display: grid; width: min(100%, 420px); margin-inline: auto; gap: var(--s-2); }
   @media (max-width: 680px) { .res-cols { grid-template-columns: 1fr; } }

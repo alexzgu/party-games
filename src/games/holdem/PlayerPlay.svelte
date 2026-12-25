@@ -5,8 +5,10 @@
   import Timer from '../../components/room/Timer.svelte';
   import PlayingCard from '../../components/cards/PlayingCard.svelte';
   import { haptic } from '../../lib/haptics';
-  import { sfx } from '../../lib/sound';
+  import Felt from '../../components/cards/Felt.svelte';
+  import Rivals from '../../components/cards/Rivals.svelte';
   import BoardView from './BoardView.svelte';
+  import PokerSeat from './PokerSeat.svelte';
   import type { BetMsg } from './protocol';
   import type { View } from './view';
 
@@ -36,6 +38,10 @@
   const maxTo = $derived(myBet + myChips);
   const minTo = $derived(Math.min(maxTo, v.currentBet + v.minRaise));
   const canRaise = $derived(myTurn && !sent && !v.paused && !v.raiseLocked && maxTo > v.currentBet);
+  const others = $derived.by(() => {
+    const at = v.players.findIndex((p) => p.pid === pid);
+    return [...v.players.slice(at + 1), ...v.players.slice(0, Math.max(0, at))].filter((p) => !p.out && !p.watching);
+  });
   const nameOf = (id: string) => v.players.find((p) => p.pid === id)?.name ?? 'Player';
 
   const presets = $derived.by(() => {
@@ -57,12 +63,11 @@
   $effect(() => {
     if (!myTurn || v.at === turnAt) return;
     turnAt = v.at;
-    untrack(() => { haptic.correct(); sfx.go(); });
+    untrack(() => haptic.correct());
   });
 
   function send(msg: BetMsg) {
     if (!myTurn || sent || v.paused) return;
-    sfx.tap();
     sentAt = v.at;
     onbet(msg);
   }
@@ -71,7 +76,7 @@
 <main class="play" inert={v.paused}>
   <div class="me">
     <p>
-      {#if me}<b><Face name={me.name} />{me.name}</b>{#if v.hostPid === pid}<span class="badge">Host</span>{/if}<span>·</span><span>{me.chips} chips</span>{/if}
+      {#if me}<b><Face name={me.name} />{me.name}</b><span>·</span><span>{me.chips} chips{me.bet ? ` · ${me.bet} in` : ''}</span>{#if me.dealer}<em class="d" aria-label="Dealer">D</em>{/if}{/if}
     </p>
     <Timer left={remaining} total={v.total} paused={v.paused} size={42} />
   </div>
@@ -95,16 +100,11 @@
       {/if}
     </section>
   {:else}
-    <BoardView {v} size="md" />
-
-    <ul class="seats" aria-label="Players">
-      {#each v.players as p (p.pid)}
-        <li class:acting={v.turn === p.pid} class:folded={p.folded || p.out} class:you={p.pid === pid}>
-          <span class="sn">{#if p.dealer}<em class="d">D</em>{/if}<Face name={p.name} />{p.name}</span>
-          <span class="sc">{p.chips}{#if p.bet} · bet {p.bet}{/if}{#if p.allin} · ALL-IN{:else if p.folded} · Folded{/if}</span>
-        </li>
-      {/each}
-    </ul>
+    <Felt game="holdem" glow={myTurn}>
+      <Rivals players={others}>{#snippet seat(p)}<PokerSeat {v} {p} />{/snippet}</Rivals>
+      <BoardView {v} size="md" />
+      <p class="turn" role="status">{#if myTurn}<b class="pop-in">Your turn!</b>{:else if me?.folded}You folded.{:else if v.turn}{nameOf(v.turn)} is thinking…{/if}</p>
+    </Felt>
 
     {#if v.hole}
       <section class="hole-box">
@@ -114,8 +114,7 @@
         </div>
         {#if !hideHole}
           <div class="hole">
-            <PlayingCard card={v.hole[0]} size="lg" />
-            <PlayingCard card={v.hole[1]} size="lg" />
+            {#each v.hole as card, i (card)}<span class="dealt" style:--i={i}><PlayingCard {card} size="lg" /></span>{/each}
           </div>
         {:else}
           <p class="faint hidden-note">Cards hidden — tap Show to peek.</p>
@@ -143,34 +142,32 @@
           </div>
         {/if}
       </div>
-    {:else if v.turn}
-      <p class="muted center">{nameOf(v.turn)} is acting…</p>
     {/if}
   {/if}
 </main>
 
 <style>
   .play { width: min(100%, 640px); margin: 0 auto; display: grid; gap: var(--s-3); padding-bottom: var(--s-3); }
+  @media (max-height: 640px) { .play { gap: var(--s-2); } .hole { --card-w-lg: 54px !important; } .hole-head { max-height: 32px; } }
   .me { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); color: var(--text-dim); }
-  .me p { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
-  .me b { color: var(--accent); font-family: var(--font-display); }
-  .badge { font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--accent); }
-  .seats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
-  .seats li { display: flex; flex-direction: column; padding: 6px 10px; border-radius: var(--r-sm); background: var(--surface); border: 1.5px solid var(--line); font-size: 0.86rem; }
-  .seats li.acting { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
-  .seats li.folded { opacity: 0.5; }
-  .sn { font-weight: 700; display: flex; align-items: center; gap: 5px; }
-  .sc { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .me p { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; white-space: nowrap; }
+  .me b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent); font-family: var(--font-display); }
   .d { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-style: normal; font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem); font-weight: 800; }
-  .hole-box { display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--surface); border: 1.5px solid var(--line); }
+  .hole-box { display: grid; gap: var(--s-1); }
   .hole-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.9rem; color: var(--text-dim); }
   .hole-head b { color: var(--accent); }
   .peek { min-height: var(--tap-min); border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px 8px; }
-  .hole { display: flex; justify-content: center; gap: var(--s-3); }
+  .hole { display: flex; justify-content: center; gap: var(--s-1); --card-w-lg: 84px; }
+  .hole .dealt { rotate: calc((var(--i) - 0.5) * 9deg); animation: dealt 380ms var(--ease-out) backwards; animation-delay: calc(var(--i) * 120ms); }
+  @keyframes dealt { from { translate: 0 -160px; rotate: -30deg; opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .hole .dealt { animation: none; } }
+  .turn { margin: 0; min-height: 1.8rem; display: grid; place-items: center; text-align: center; color: var(--felt-dim); font-weight: 700; }
+  .turn b { color: var(--felt-turn); font: 800 1.3rem/1.2 var(--font-display); }
   .hidden-note { text-align: center; margin: var(--s-3) 0; }
-  .actions { display: grid; gap: var(--s-2); }
+  .actions { display: grid; gap: var(--s-2); position: sticky; bottom: 0; padding: var(--s-2) 0 calc(var(--safe-bottom) + var(--s-2)); background: linear-gradient(transparent, var(--bg) var(--s-2)); }
   .primary { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s-2); }
-  .raises { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  .raises { display: flex; gap: 6px; justify-content: center; }
+  .raises > :global(*) { flex: 0 1 auto; padding-inline: clamp(6px, 2.4vw, 14px); font-size: max(min(var(--text-floor), calc(0.8rem / var(--text-scale))), 0.8rem); white-space: nowrap; }
   .center { text-align: center; margin: 0; }
   .link { min-height: var(--tap-min); border: 0; background: none; color: var(--accent); font-weight: 700; text-decoration: underline; }
   .standings { display: grid; gap: var(--s-3); }

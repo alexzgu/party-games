@@ -1066,9 +1066,14 @@ preview, past its list too) and ticks the new pack, as before.
   win screens); scores are applied before animations start, so skipping never changes them.
   Live play (Heads Down. countdown and round, Inn Co Hear Ant card timer) is never skippable.
 
-Updates reach phones without interrupting play: a new version downloads in the background
-(checked every minute) and switches in only on the main menu or the Games page, where phones sit
-between games (`src/lib/update.ts`).
+Updates never interrupt play and wait for the player (`src/lib/update.ts`): a new version downloads in the background
+(checked every minute), then "Update ready" (`UpdatePopup.svelte`) asks on the main menu or the Games page, never over another popup or
+while someone types. It shows the version in use and the new one ("Version 87 → Version 88", each with its date; the
+number is the deploy run's, `src/lib/version.ts`) and the newest What's new teaser when there is one. "Not now" is
+remembered per version; "Tell me about updates" (`settings.updatePrompt`, also in Settings, Device) turns the asking off.
+Either way this version stays, also after the app is closed, until Update now, Settings' "Update to Version N" or Refresh app:
+the service worker keeps its page in `partybox-kept` and the assets it needs. If any it starts with went missing, or a chunk
+fails to load, the app moves to the newest by itself.
 
 ## Game 1 — Heads Down. (`forehead`)
 
@@ -1820,6 +1825,24 @@ screens (`components/room/StartRoom`, `JoinRoom`, `LobbySeats`).
   cards under it (`fan.ts`), so 30 cards fit a 360 px phone in three rows. With a tap handler each
   card is a button named for its card; selected cards stand raised and outlined in the accent. With
   a count instead (`backs`), a short overlapping row of up to six backs and the number, for a table.
+- **The table** (Big 2, Go Fish, Texas Hold'em and Spoons share it): a cloth in the game's own colour
+  with a wooden rim (`Felt`, `--felt-*` tokens, the same in both schemes). A player's own screen has
+  the others along the far side (`Rivals`, `SeatChip`: emoji, card backs and count, first name, or
+  the whole name where two share one), the play in the middle and their hand below; the rim glows on
+  their turn. The big screen seats everyone around an oval (`CardTable`, rows below 760 px), whoever
+  is on turn lit. Played cards fly in from whoever played them and cards handed over fly between
+  players (`lib/cards/table.ts`, `Flight`); with reduced motion nothing flies. On screens up to 640 px
+  high everything is a size smaller.
+- **Sounds** (`lib/cards/sounds.ts`): made on the spot like the app's others: shuffle, draw, slap
+  (one per card), knock (pass, check), sweep, chips, spoon, splash, alarm, your turn, win and lose.
+  Each game's `cues.ts` says what two views in a row sound like, and `hearTable` plays at most the
+  last three; the same moment again is silent. On a phone other players' moves are faint. The app's
+  sound setting covers them.
+- **Host buttons** (`components/room/HostTools`): in these four games pause, move on, leave seat,
+  players, new phone and close sit in a dashed gold strip under a "👑 Host" tab that folds it away,
+  on the host screen and on the phone that leads the room. The choice is remembered on the device for
+  all four; until then it is open, but folded on a phone. A paused table shows Resume in the middle to
+  whoever may resume, so a folded strip never gets in the way.
 
 ## Game 8 — Word Salad (`salad`)
 
@@ -2377,16 +2400,16 @@ Bad Hand). Choices marked *house* are ours where the published rules vary.
   still in the game (*house*). Late joiners are seated and watch ("You're watching: you'll be dealt
   in at the next deal."); they are dealt in at the next deal.
 - **Host screen** (the table): whose turn it is, large ("Maya's turn"), or the outcome in play,
-  with who plays next; the timer; each player in a panel in seat order (name, status: Asking, Away,
-  Out, Next deal), a fan of backs with their card count and their books as rank badges; in the
-  middle the pool (backs and count), "4 of 13 books down" and the last four outcomes small. Skip
+  with who plays next and "4 of 13 books down"; the timer; everyone around the table in seat order
+  (name, status: Asking, Away, Out, Next deal, backs with their card count, books as rank badges);
+  in the middle the pool and the outcome in play, and underneath the last three before it. Skip
   reads "Ask for them" or "Next" and also ends a pause; pause stops the turn's and the outcome's
   clock. A player removed or leaving while paused passes the turn on as usual and the game stays
   paused, the next turn's clock held at its full length until the host resumes. A Players button
   mid-game removes a player (after a confirm). Fits six 20-character names at 1366×768.
-- **Phone**: the hand as cards sorted by rank (`CardFan`; 25 cards fit a 360×640 phone); on your
-  turn "Your turn!", a buzz and a sound, the hand to tap, the other players as buttons with their
-  card counts, and one Ask button pinned at the foot; otherwise who is asking, or the outcome;
+- **Phone**: the hand as cards sorted by rank (`CardFan`; on a 360×640 phone a 25-card hand at a table of six scrolls a little); on your
+  turn "Your turn!", a buzz and a sound, the hand to tap, the other players at the table to tap,
+  with their card counts, and one Ask button pinned at the foot; otherwise who is asking, or the outcome;
   your books. A phone's picked rank and player, and "Asking…" once sent, belong to its seat in
   that room and that turn: they go when the turn moves on, the host refuses the ask, or the phone
   leaves the seat; a picked rank no longer held or a picked player no longer askable (removed, out
@@ -2552,10 +2575,10 @@ banner as in Bad Hand). Choices marked *house* are ours where the published rule
   players still in the game. Late joiners are seated and watch ("You're watching: you'll be dealt
   in at the next game."), since points add up over the whole game (*house*).
 - **Host screen** (the table): whose turn it is, large ("Maya's turn"), with the deal ("Deal 2 of
-  3") and whether to beat the table or lead; the timer; each player in a panel in seat order
+  3") and whether to beat the table or lead; the timer; everyone around the table in seat order
   (name, status: Leading, Playing, Passed, Away, Out, Next deal, Next game; a fan of backs with
   their card count; their total points); in the middle the play on the table face up with who
-  played it, or who leads, and the last four events. Skip reads "Play for them" or "Next" and also
+  played it, on top of up to two it beat, or who leads; underneath the last three events. Skip reads "Play for them" or "Next" and also
   ends a pause; pause stops the turn's and the result's clock. A player removed or leaving while
   paused passes the turn on as usual (or ends the deal or the game) and the game stays paused, the
   next turn's or result's clock held at its full length until the host resumes; a game that ends is
@@ -2670,6 +2693,9 @@ Two to eight players share a poker table. Each phone shows its player's two priv
 - **Betting**: fold, check with nothing to match, call or raise, including all-in.
 - **Showdown**: the last player left wins uncontested. Otherwise the best five cards from the
   board and hand win. Each side pot goes to its eligible winners, with ties splitting that pot.
+- **Screens**: every seat shows its chips, its bet, the dealer's button and how it stands (Folded, All
+  in!). At the showdown the big screen turns the cards over at their seats with what they made, the
+  winner lit; a phone lists them under the board. Fold, Check or Call and the raises stay at the foot.
 - **Bots** (see Shared room link): on their turn, after 1–4 s, play out the rest of the hand 400
   times with the unseen cards dealt at random (a rival who has bet gets the better of two hands) to
   judge their share of the pot. They call when it is worth the price, bet or raise when well ahead,
@@ -2701,9 +2727,9 @@ and Join, with the shared Return / Rejoin banner, host-can-play, and spectators)
   scores; a reload while passing refreshes the beat clock. A player who leaves or is removed mid-pass
   returns their cards to the discard; fewer than 3 active players ends the game. The host is saved
   under `spoons:host`, a phone's seat under `spoons:me`.
-- **Phone & host views**: phones show the top spoon bar, 4 cards in one non-scrolling 360 px row
+- **Phone & host views**: phones show the table with the spoons in the middle, 4 cards in one non-scrolling 360 px row
   with a ~250 ms post-beat tap lock, and a fixed-position bottom spoon grab button that never shifts
-  across phases. Host/spectator view (`HostStage`) displays the live spoon ring, lock/grab badges,
+  across phases. Host/spectator view (`HostStage`) displays the table, the spoons left, lock/grab badges,
   round reveal, and standings without leaking private hands.
 - Demos at `#/spoons/host?demo=` and `#/spoons/join?demo=` with
   `lobby|passing|picked|open|paused|grab|result|over|full`.

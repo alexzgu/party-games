@@ -166,3 +166,41 @@ it('replaces interrupted copies on retry and prunes completed generations only o
   await run('install');
   expect(store.get(prefix + (now + 4))).toEqual(new Set([old]));
 });
+
+it.each([true, false])('keeps the page in use only when it can ask about updates (%s), with the assets it needs', async (asks) => {
+  vi.resetModules();
+  const scope = 'https://example.test/party/';
+  const files = new Map<string, Map<string, Response>>();
+  const box = (name: string) => {
+    if (!files.has(name)) files.set(name, new Map());
+    const f = files.get(name)!;
+    return {
+      keys: async () => [...f.keys()].map((url) => ({ url })), match: async (url: string) => f.get(url)?.clone(),
+      put: async (url: string, r: Response) => void f.set(url, r), delete: async (url: string) => f.delete(url),
+    };
+  };
+  const old = 'partybox-retained-1'; // long past its days
+  await box('test').put(scope + 'index.html?__WB_REVISION__=1', new Response('<script src="./assets/a.js"></script>'));
+  await box('test').put(scope + 'assets/a.js', new Response('a'));
+  if (asks) await box('test').put(scope + 'version.json?__WB_REVISION__=1', new Response('{}'));
+  await box(old).put(scope + 'assets/a.js', new Response('a'));
+  await box(old).put(scope + 'assets/unused.js', new Response('u'));
+  vi.stubGlobal('caches', {
+    keys: async () => [...files.keys()], has: async (n: string) => files.has(n), delete: async (n: string) => files.delete(n), open: async (n: string) => box(n),
+    match: async (url: string, o?: { cacheName?: string }) => {
+      for (const [n, f] of files) if ((!o?.cacheName || o.cacheName === n) && f.has(url)) return f.get(url)!.clone();
+    },
+  });
+  const listeners: Record<string, (e: { waitUntil: (p: Promise<unknown>) => void }) => void> = {};
+  vi.stubGlobal('self', {
+    __WB_MANIFEST: [{ url: 'index.html', integrity: 'x' }], skipWaiting: vi.fn(), registration: { scope }, location: { origin: 'https://example.test' },
+    addEventListener: (name: string, fn: (typeof listeners)[string]) => { listeners[name] = fn; },
+  });
+  await import('./sw');
+  const run = async (name: string) => { let done: Promise<unknown> = Promise.resolve(); listeners[name]({ waitUntil: (p) => { done = p; } }); await done; };
+  await run('install');
+  expect(files.has('partybox-kept')).toBe(asks);
+  await run('activate');
+  expect([...(files.get(old)?.keys() ?? [])]).toEqual(asks ? [scope + 'assets/a.js'] : []);
+  if (asks) expect(await files.get('partybox-kept')!.get(scope + 'index.html')!.clone().text()).toContain('a.js');
+});

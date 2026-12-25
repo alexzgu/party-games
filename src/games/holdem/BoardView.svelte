@@ -11,22 +11,23 @@
   const nameOf = (pid: string) => v.players.find((p) => p.pid === pid)?.name ?? 'Player';
 </script>
 
-<section class="board" aria-label="Poker table">
-  <div class="meta">
-    <span class="street">Hand #{v.handNum} · {streetLabel}</span>
-    <span class="pot">Pot: <b>{v.pot}</b></span>
-  </div>
-
+<section class="board {size}" aria-label="The board">
+  <p class="street">Hand {v.handNum} · {streetLabel}</p>
   <div class="cards" aria-label="Community cards">
-    {#each v.board as card (card)}
-      <PlayingCard {card} {size} />
+    {#each v.board as card, i (card)}
+      <!-- The flop turns over one after the other; a later card is alone. -->
+      <span class="turned" style:--i={v.board.length === 3 ? i : 0}><PlayingCard {card} {size} /></span>
     {/each}
     {#each Array(Math.max(0, 5 - v.board.length)) as _, i (i)}
       <span class="slot {size}" aria-hidden="true"></span>
     {/each}
   </div>
+  {#if v.phase !== 'showdown' || size !== 'lg'}{#key v.pot}<p class="pot"><span class="coins" aria-hidden="true"><i></i><i></i><i></i></span>Pot <b>{v.pot}</b></p>{/key}{/if}
 
-  {#if v.phase === 'showdown' && v.showdown}
+  {#if v.phase === 'showdown' && v.showdown && size === 'lg'}
+    <!-- Everyone's cards turn over at their seats (PokerSeat). -->
+    <p class="winner pop-in" role="status">{#each v.showdown.rows.filter((r) => r.won > 0) as r (r.pid)}<span><b>{nameOf(r.pid)}</b> wins {r.won}</span>{/each}</p>
+  {:else if v.phase === 'showdown' && v.showdown}
     <div class="showdown" role="status">
       {#each v.showdown.rows as row (row.pid)}
         <div class="srow" class:win={row.won > 0}>
@@ -48,28 +49,33 @@
 </section>
 
 <style>
-  .board {
-    display: grid; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-lg);
-    background: color-mix(in srgb, var(--accent) 10%, var(--bg-raised));
-    border: 1.5px solid color-mix(in srgb, var(--accent) 32%, var(--line));
-  }
-  .meta { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
-  .street { color: var(--text-dim); font-weight: 700; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.06em; }
-  .pot { font-family: var(--font-display); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
-  .pot b { color: var(--accent); }
-  .cards { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; min-height: 76px; }
-  .slot {
-    border-radius: var(--r-sm); border: 1.5px dashed color-mix(in srgb, var(--line-strong) 75%, transparent);
-    background: color-mix(in srgb, var(--bg-sunk) 50%, transparent);
-  }
-  .slot.sm { width: 42px; height: 58px; }
-  .slot.md { width: 54px; height: 76px; }
-  .slot.lg { width: 68px; height: 96px; }
-  .showdown { display: grid; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); }
-  .srow { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--surface); }
-  .srow.win { border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+  .board { display: grid; justify-items: center; gap: var(--s-2); min-width: 0; width: 100%; color: var(--felt-text); }
+  .board.lg { --card-w-lg: clamp(60px, 6.6vw, 104px); }
+  .board.md { --card-w-md: clamp(46px, 14vw, 60px); }
+  @media (max-height: 640px) { .board.md { --card-w-md: 40px; gap: 4px; } .md .street { display: none; } }
+  .street { margin: 0; color: var(--felt-dim); font-weight: 700; font-size: 0.85rem; }
+  .pot { margin: 0; display: flex; align-items: center; gap: 8px; padding: 3px 14px; border-radius: var(--r-pill); background: var(--felt-chip); font: 700 1.05rem/1.5 var(--font-display); font-variant-numeric: tabular-nums; animation: bump 320ms var(--ease-spring); }
+  .lg .pot { font-size: 1.5rem; }
+  .pot b { color: var(--felt-turn); }
+  .coins { position: relative; width: 20px; height: 20px; }
+  .coins i { position: absolute; left: 0; width: 20px; height: 9px; border-radius: 50%; border: 1.5px dashed var(--card-face); background: var(--card-red); bottom: 1px; }
+  .coins i:nth-child(2) { bottom: 5px; background: var(--card-back); }
+  .coins i:nth-child(3) { bottom: 9px; background: var(--felt-rim-2); }
+  @keyframes bump { from { scale: 1.18; } }
+  .cards { display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .turned { animation: turned 420ms var(--ease-out) backwards; animation-delay: calc(var(--i) * 140ms); }
+  @keyframes turned { from { transform: perspective(500px) rotateY(90deg) translateY(-14px); } }
+  .slot { width: var(--card-w-md); aspect-ratio: 5 / 7; border-radius: 8px; border: 2px dashed color-mix(in srgb, var(--felt-text) 28%, transparent); }
+  .slot.sm { width: var(--card-w-sm); }
+  .slot.lg { width: var(--card-w-lg); }
+  @media (prefers-reduced-motion: reduce) { .turned, .pot { animation: none; } }
+  .showdown { display: grid; gap: 6px; width: min(100%, 460px); }
+  .srow { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 6px var(--s-3); border-radius: var(--r-md); border: 1.5px solid transparent; background: var(--felt-chip); }
+  .srow.win { border-color: var(--felt-turn); }
   .stxt { display: flex; flex-direction: column; min-width: 0; }
-  .stxt span { color: var(--text-dim); font-size: 0.86rem; }
-  .rev { display: flex; gap: 4px; flex: none; }
-  .won { font-family: var(--font-display); font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; flex: none; }
+  .stxt span { color: var(--felt-dim); font-size: 0.86rem; }
+  .rev { display: flex; gap: 4px; flex: none; margin-left: auto; }
+  .winner { margin: 0; display: grid; text-align: center; font: 700 clamp(1.1rem, calc(1.9vw * var(--text-scale)), 1.7rem)/1.25 var(--font-display); }
+  .winner b { color: var(--felt-turn); }
+  .won { font-family: var(--font-display); font-weight: 800; color: var(--felt-turn); font-variant-numeric: tabular-nums; flex: none; }
 </style>

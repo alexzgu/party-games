@@ -7,6 +7,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
 import { APP } from './src/app.config.ts';
+import { NEWS } from './src/lib/newsLatest';
 
 function builtinIndex(): Plugin {
   const id = 'virtual:builtin-index';
@@ -40,12 +41,24 @@ function builtinIndex(): Plugin {
   };
 }
 
+/** Puts the version in the page and in version.json (src/lib/version.ts). */
+function version(): Plugin {
+  const content = JSON.stringify({ n: Number(process.env.GITHUB_RUN_NUMBER) || 0, at: new Date().toISOString(), news: NEWS.id, teaser: NEWS.teaser });
+  return {
+    name: 'version',
+    apply: 'build',
+    transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'version', content }, injectTo: 'head' }],
+    generateBundle() { if (this.environment.name === 'client') this.emitFile({ type: 'asset', fileName: 'version.json', source: content }); },
+  };
+}
+
 // base './' keeps the build portable: GitHub Pages subpath, a laptop, anywhere.
 export default defineConfig({
   base: './',
   plugins: [
     builtinIndex(),
     svelte(),
+    version(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,

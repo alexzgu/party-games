@@ -32,7 +32,7 @@
     <ul aria-label={label} style:width="{fan.width}px" style:height="{fan.height}px">
       {#each cards as card, i (card)}
         {@const on = selected.includes(card)}
-        <li class:on style:left="{(i % fan.perRow) * fan.strip}px" style:top="{Math.floor(i / fan.perRow) * fan.step}px">
+        <li class:on style:--i={i} style:left="{(i % fan.perRow) * fan.strip}px" style:top="{Math.floor(i / fan.perRow) * fan.step}px">
           {#if onpick}
             <button aria-label={cardName(card)} aria-pressed={on} {disabled} onclick={() => onpick?.(card)}><PlayingCard {card} {size} named={false} /></button>
           {:else}<PlayingCard {card} {size} />{/if}
@@ -44,14 +44,18 @@
 
 <style>
   .fan { position: relative; width: 100%; }
-  .interactive { overflow: auto; padding-bottom: 4px; }
+  .interactive { padding: 12px 0 4px; }
   .probe { position: absolute; visibility: hidden; width: var(--card-w-md); height: 0; }
   .probe.sm { width: var(--card-w-sm); }
   .probe.lg { width: var(--card-w-lg); }
   ul { position: relative; list-style: none; margin: var(--s-2) auto 0; padding: 0; }
-  li { position: absolute; transition: transform var(--dur-fast) var(--ease-out); }
-  .fan:not(.interactive) li.on { transform: translateY(calc(-1 * var(--s-2))); }
-  li.on :global(.card) { outline: 3px solid var(--accent); outline-offset: 1px; }
+  li { position: absolute; transition: transform var(--dur-fast) var(--ease-out), left var(--dur) var(--ease-out), top var(--dur) var(--ease-out); animation: dealt var(--dur-slow) var(--ease-out) backwards; animation-delay: calc(var(--i) * 32ms); }
+  li.on { transform: translateY(-10px); }
+  /* A new card comes in from the table. */
+  @keyframes dealt { from { translate: 0 -160px; rotate: -14deg; opacity: 0; } }
+  @media (hover: hover) { button:not(:disabled):hover { translate: 0 -3px; } }
+  li.on :global(.card) { outline: 3px solid var(--accent); outline-offset: 1px; box-shadow: 0 8px 16px color-mix(in srgb, var(--shade) 45%, transparent); }
+  @media (prefers-reduced-motion: reduce) { li { animation: none; transition: none; } }
   button { display: block; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; border-radius: var(--r-sm); }
   button:disabled { cursor: default; }
   .backs { display: inline-flex; align-items: center; gap: var(--s-2); }

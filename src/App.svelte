@@ -14,6 +14,7 @@
   import ShareNote from './components/ShareNote.svelte';
   import { acceptInvite } from './lib/join';
   import { applyDisplay } from './lib/settings.svelte';
+  import { updates } from './lib/updates.svelte';
 
   // Games load on demand; the service worker has them cached, so this is instant offline too.
   const games: Record<string, () => Promise<{ default: any }>> = {
@@ -136,5 +137,6 @@
   <Home />
 {/if}
 
+{#if updates.asking}{#await import('./components/UpdatePopup.svelte') then popup}<popup.default />{/await}{/if}
 <ShareNote />
 <Tooltip />

@@ -3,6 +3,8 @@
 
 export const RETAINED_PREFIX = 'partybox-retained-';
 const RETAINED_RE = /^partybox-retained-(\d+)$/;
+/** The page of the version the player is staying on, until they update (sw.ts, update.ts). */
+export const KEPT = 'partybox-kept';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Cached URLs under `assetsBase` that the new release no longer expects. */

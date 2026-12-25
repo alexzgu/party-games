@@ -19,8 +19,8 @@ The owner, or a friend at the party, asks a chat for a pack, e.g. "make a Spectr
 our college", "Heads Down. pack: 2000s cartoons, 60 words" or "a Big Board about Marvel"
 (a Big Board pack is a whole quiz board made from a topic; a request for a Heads Down. "deck"
 or a Big Board "board" means a pack). You write it as a built-in pack,
-check it, and publish it. Phones get it within a minute of the site rebuilding, the next time
-they are on the main menu. Do the whole thing without asking questions unless the game or
+check it, and publish it. Phones download it within a minute of the site rebuilding, then ask
+"Update ready" the next time they are on the main menu. Do the whole thing without asking questions unless the game or
 theme is unclear; pick sensible defaults and say what you chose.
 
 1. **Which game** (folder in `src/content/`):
@@ -85,7 +85,7 @@ theme is unclear; pick sensible defaults and say what you chose.
 7. **Confirm** it went live: poll
    `curl -s https://api.github.com/repos/alexzgu/party-games/actions/runs` until the newest run
    for your commit is `completed` / `success` (about 1–2 minutes), then tell the asker:
-   "Live. Go back to the main menu, wait a moment, then open <game> and tick <pack name> in
+   "Live. Go back to the main menu, tap Update now when it asks, then open <game> and tick <pack name> in
    the pack list" (Big Board: "pick <pack name> in the Pack list"). Mention the 3 to 5 items you are least sure about.
 
 ### Don't Say It packs (`taboo/`)
@@ -298,9 +298,13 @@ Quick look in `src/components/guide/` and register its lazy loader in `guides.ts
 Run the checks above before pushing. Every push to main goes live.
 
 Keep the startup bundle split. The injectManifest worker retains orphan assets on install and
-prunes on activation (three generations, 14 days). Keep refresh bounded end to end (95 seconds
+prunes on activation (three generations, 14 days), except what the version a player chose to stay on
+needs (`partybox-kept`; the page's version comes from `<meta name="version">`, the newest from `version.json`). Keep refresh bounded end to end (95 seconds
 on the page, 90 in the worker, six assets at once). Use `bigStore` for Brawl and Sketch drawings.
 Keep IndexedDB opens retryable and preserve the quota handling in `SeatBook` and history.
+
+Big 2, Go Fish, Hold'em and Spoons share one card table (`src/components/cards/`), its sounds (`src/lib/cards/sounds.ts`,
+a `cues.ts` per game) and the folding host strip (`src/components/room/HostTools.svelte`).
 
 A game, new or old, plays only the packs the player ticked: work out in one function what a whole
 game needs and, when the picks fall short, ask before another pack lends (`src/lib/lend.ts`,
