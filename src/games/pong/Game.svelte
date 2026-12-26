@@ -6,6 +6,7 @@
   import ArcadeShell from '../../components/ArcadeShell.svelte';
   import Button from '../../components/Button.svelte';
   import Segmented from '../../components/Segmented.svelte';
+  import { atKeys } from '../../lib/arrowPads.svelte';
   import { haptic } from '../../lib/haptics';
   import { record } from '../../lib/history';
   import { sfx, unlockAudio } from '../../lib/sound';
@@ -189,7 +190,7 @@
         <div class="card pop-in" role="status">
           {#if phase === 'ready'}
             <Segmented label="Mode" options={MODES} bind:value={() => mode, pickMode} />
-            <p>{mode === 'two' ? 'Phone flat between you, an end each' : `You against the ${mode} bot. You have orange`}. First to {WIN}</p>
+            <p>{mode === 'two' ? atKeys ? 'Orange: ◄ ► keys · Blue: A and D' : 'Phone flat between you, an end each' : `You against the ${mode} bot. You have orange`}. First to {WIN}</p>
             <Button size="sm" guardMs={0} onclick={go}>Play</Button>
           {:else if phase === 'paused'}
             <h3>Paused</h3>

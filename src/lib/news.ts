@@ -18,6 +18,23 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-25-8',
+    title: 'Elbow room',
+    lines: [
+      ['↕️', `Sharing a phone in ${g('snake')} or ${g('cross')}? Take an end each.`],
+      ['🙃', 'Your friend’s arrows face your friend. No more tangled thumbs.'],
+      ['⌨️', 'On a computer, just use the keys. The arrow buttons moved out.'],
+    ],
+    play: ['snake', 'cross', 'pong'],
+    nerdy: [
+      'Lay the phone or tablet flat between you. Each end has its own arrows, name and score, turned to face its player.',
+      'Holding a phone sideways puts one player on the left and one on the right.',
+      'Back hides while two of you are playing, so a stray thumb cannot end the game. Pause brings it back.',
+      'Miss the arrow buttons on your computer? “Show arrow buttons” is under the board.',
+      `${g('snake')}: the start menu fits small phones again, Join button and all.`,
+    ],
+  },
+  {
     id: '2026-12-25-7',
     title: 'The show must go on',
     lines: [
@@ -60,7 +77,7 @@ export const NEWS_LIST: NewsEntry[] = [
       'Every game on your own phones has the same Join screen, and it remembers the name you typed last.',
       'If your phone locked or lost the Wi-Fi for a moment, it gets back into the game sooner.',
       'Making a pack: the options fold into one line, and you can ask for funnier, easier or harder with a tap.',
-      'On the shared screen, each answer or vote plays a note, higher every time, and the last five seconds tick.',
+      'Each answer or vote plays a note, higher every time, and the last five seconds tick.',
       'Final scores come in from last place up.',
     ],
   },

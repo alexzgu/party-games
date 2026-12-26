@@ -9,6 +9,8 @@
   import { record } from '../../lib/history';
   import { holdAwake } from '../../lib/wakelock';
   import Button from '../../components/Button.svelte';
+  import { arrows, atKeys } from '../../lib/arrowPads.svelte';
+  import ArrowKeys from '../../components/ArrowKeys.svelte';
   import Rules from './Rules.svelte';
   import { BONUS_POINTS, SPEEDS, type Dir, type Game, type Point, type Settings, type Speed } from './state';
   import { newGame, pause, resume, start, stepMs, swipeDir, tick, turn } from './logic';
@@ -539,7 +541,7 @@
           <div class="overlay ready">
             <div class="ready-card pop-in">
               <div class="ready-btn"><ModePick mode="solo" {onmode} /></div>
-              <p class="hint">Swipe or tap an arrow to start</p>
+              <p class="hint">{arrows.shown ? 'Swipe or tap an arrow to start' : 'Press an arrow key to start'}</p>
               <div class="ready-btn">
                 <Button size="sm" guardMs={0} onclick={play}>Play</Button>
               </div>
@@ -572,40 +574,45 @@
       </div>
     </div>
 
-    <nav class="dpad" aria-label="Direction pad">
-      <button
-        type="button"
-        class="pad-btn up"
-        class:pressed={pressedDir === 'up'}
-        aria-label="Up"
-        onpointerdown={(e) => onPadDown('up', e)}
-        onclick={(e) => onPadClick('up', e)}
-      >▲</button>
-      <button
-        type="button"
-        class="pad-btn left"
-        class:pressed={pressedDir === 'left'}
-        aria-label="Left"
-        onpointerdown={(e) => onPadDown('left', e)}
-        onclick={(e) => onPadClick('left', e)}
-      >◄</button>
-      <button
-        type="button"
-        class="pad-btn down"
-        class:pressed={pressedDir === 'down'}
-        aria-label="Down"
-        onpointerdown={(e) => onPadDown('down', e)}
-        onclick={(e) => onPadClick('down', e)}
-      >▼</button>
-      <button
-        type="button"
-        class="pad-btn right"
-        class:pressed={pressedDir === 'right'}
-        aria-label="Right"
-        onpointerdown={(e) => onPadDown('right', e)}
-        onclick={(e) => onPadClick('right', e)}
-      >►</button>
-    </nav>
+    <div class="steer">
+      {#if arrows.shown}
+        <nav class="dpad" aria-label="Direction pad">
+          <button
+            type="button"
+            class="pad-btn up"
+            class:pressed={pressedDir === 'up'}
+            aria-label="Up"
+            onpointerdown={(e) => onPadDown('up', e)}
+            onclick={(e) => onPadClick('up', e)}
+          >▲</button>
+          <button
+            type="button"
+            class="pad-btn left"
+            class:pressed={pressedDir === 'left'}
+            aria-label="Left"
+            onpointerdown={(e) => onPadDown('left', e)}
+            onclick={(e) => onPadClick('left', e)}
+          >◄</button>
+          <button
+            type="button"
+            class="pad-btn down"
+            class:pressed={pressedDir === 'down'}
+            aria-label="Down"
+            onpointerdown={(e) => onPadDown('down', e)}
+            onclick={(e) => onPadClick('down', e)}
+          >▼</button>
+          <button
+            type="button"
+            class="pad-btn right"
+            class:pressed={pressedDir === 'right'}
+            aria-label="Right"
+            onpointerdown={(e) => onPadDown('right', e)}
+            onclick={(e) => onPadClick('right', e)}
+          >►</button>
+        </nav>
+      {/if}
+      {#if atKeys}<ArrowKeys {playing} keys="Arrow keys or WASD" />{/if}
+    </div>
   </div>
 </div>
 
@@ -863,8 +870,8 @@
     margin-top: 2px;
   }
 
+  .steer { flex: none; }
   .dpad {
-    flex: none;
     display: grid;
     grid-template-columns: repeat(3, minmax(60px, 84px));
     grid-template-rows: repeat(2, 50px);
@@ -914,9 +921,8 @@
     }
     .stage { grid-area: board; height: 100%; }
     .hud { grid-area: hud; align-self: end; }
+    .steer { grid-area: pad; align-self: start; }
     .dpad {
-      grid-area: pad;
-      align-self: start;
       grid-template-columns: repeat(3, minmax(56px, 72px));
       grid-template-rows: repeat(2, 48px);
     }

@@ -1,11 +1,13 @@
 <script lang="ts">
-  // The frame of a game that fills one screen without scrolling (Copycat, Sweet Tooth, Paddle Battle, Solitaire): the header
+  // The frame of a game that fills one screen without scrolling (Copycat, Sweet Tooth, Paddle Battle, Solitaire, Snake for two, Jaywalkers): the header
   // with Back, an optional Pause and the rules, a row of numbers, then the board in all the room
-  // left. On its side, a phone gets the board on the left and the rest on the right.
+  // left. On its side, a phone gets the board on the left and the rest on the right. With `far`, two
+  // players share the device from opposite ends: one's controls above the board, the other's below,
+  // or left and right of it on a phone on its side.
   import type { Snippet } from 'svelte';
   import { back } from '../lib/router.svelte';
 
-  let { title, onback = () => back(), backLabel = 'Back', onpause, onrules, rules, hud, children, below }: {
+  let { title, onback = () => back(), backLabel = 'Back', onpause, onrules, rules, hud, far, children, below }: {
     title: string;
     onback?: () => void;
     backLabel?: string;
@@ -15,15 +17,17 @@
     onrules?: () => void;
     rules: Snippet;
     hud?: Snippet;
+    /** The controls of the player at the far end; `below` then holds the near one's. */
+    far?: Snippet;
     /** The board; it gets the room that is left and centres itself there. */
     children: Snippet;
     below?: Snippet;
   } = $props();
 </script>
 
-<div class="shell fade-in">
+<div class="shell fade-in" class:ends={far} class:busy={far && onpause}>
   <header>
-    <button class="round" onclick={onback} aria-label={backLabel}>
+    <button class="round quiet" onclick={onback} aria-label={backLabel}>
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
     </button>
     <h2>{title}</h2>
@@ -37,6 +41,7 @@
     </div>
   </header>
   {#if hud}<div class="hud">{@render hud()}</div>{/if}
+  {#if far}<div class="far">{@render far()}</div>{/if}
   <div class="stage">{@render children()}</div>
   <div class="below">{@render below?.()}</div>
 </div>
@@ -53,7 +58,10 @@
   .round { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--surface); }
   .hud { flex: none; display: flex; align-items: stretch; gap: 8px; }
   .stage { flex: 1 1 0; min-height: 0; display: grid; place-items: center; container-type: size; }
-  .below { flex: none; }
+  .far, .below { flex: none; }
+  /* Sharing: Back and the rules are right by the far player's thumbs, so they wait for a pause. */
+  .busy .round.quiet { visibility: hidden; }
+  .busy .rules { display: none; }
   .below:empty { display: none; }
   @media (orientation: landscape) and (max-height: 520px) {
     .shell { max-width: 920px; display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) minmax(250px, 320px); column-gap: 16px; }
@@ -61,5 +69,12 @@
     header { grid-area: 1 / 2; }
     .hud { grid-area: 2 / 2; flex-wrap: wrap; align-self: start; }
     .below { grid-area: 3 / 2; align-self: end; }
+    .ends { position: relative; max-width: none; grid-template: 1fr / minmax(144px, 1fr) minmax(0, 1.6fr) minmax(144px, 1fr); }
+    .ends header { position: absolute; z-index: 2; grid-area: 1 / 1 / 2 / 4; inset: 0 0 auto; pointer-events: none; }
+    .ends header > * { pointer-events: auto; }
+    .ends h2 { visibility: hidden; }
+    .ends .below { grid-area: 1 / 1; align-self: center; }
+    .ends .stage { grid-area: 1 / 2; }
+    .ends .far { grid-area: 1 / 3; align-self: center; }
   }
 </style>

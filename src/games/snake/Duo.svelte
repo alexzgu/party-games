@@ -12,7 +12,11 @@
   import { haptic } from '../../lib/haptics';
   import { record } from '../../lib/history';
   import { holdAwake } from '../../lib/wakelock';
+  import { MediaQuery } from 'svelte/reactivity';
+  import { arrows, atKeys } from '../../lib/arrowPads.svelte';
   import ArcadePad from '../../components/ArcadePad.svelte';
+  import ArcadeShell from '../../components/ArcadeShell.svelte';
+  import ArrowKeys from '../../components/ArrowKeys.svelte';
   import Button from '../../components/Button.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import ModePick from './ModePick.svelte';
@@ -32,6 +36,9 @@
   /** The same for History, where "You" would not last. */
   const recorded = $derived(!duet ? names : mine === 0 ? [duet.me, duet.friend] : [duet.friend, duet.me]);
   const live = $derived(!duet || duet.live);
+  /** Two on this device: with fingers, an end each (the far one's arrows turned); at a keyboard, side by side. */
+  const ends = $derived(!duet && arrows.shown && !atKeys);
+  const sideways = new MediaQuery('(orientation: landscape) and (max-height: 520px)');
   const say = (m: Msg) => duet?.send(m);
   const COLOR = ['var(--c-snake)', 'var(--c-snake-2)'];
   const HINT: Record<DuoMode, string> = { versus: `Don’t crash first. First to ${WIN_ROUNDS} rounds`, together: 'Share the apples. One crashes, the other plays on' };
@@ -46,7 +53,6 @@
   let newBest = $state(false);
   let size = $state(300);
   let colors: BoardColors | null = null;
-  let shell: HTMLElement | undefined = $state();
   let stage: HTMLElement | undefined = $state();
   let canvas: HTMLCanvasElement | undefined = $state();
   /** How far into the step the drawing is, and the cell each tail left on it (null: it grew). */
@@ -232,7 +238,7 @@
 
   // The palette follows Dark and Light.
   $effect(() => {
-    const el = shell;
+    const el = stage;
     if (!el) return;
     const read = () => { colors = readColors(el); paint(); };
     read();
@@ -288,113 +294,101 @@
 
 <svelte:window {onkeydown} />
 
-<div class="shell fade-in" bind:this={shell}>
-  <header>
-    <button class="round" onclick={() => (duet ? back('/snake') : back())} aria-label={duet ? 'Leave the room' : 'Back'}>
-      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-    </button>
-    <h2>{gameName('snake')}</h2>
-    <div class="end">
-      {#if phase === 'playing'}
-        <button class="round" onclick={pause} aria-label="Pause" data-tip="Pause (Space)">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 5h4.5v14H6zM13.5 5H18v14h-4.5z" fill="currentColor" /></svg>
-        </button>
-      {/if}
-      <div class="rules" onclickcapture={pause}><Rules /></div>
-    </div>
-  </header>
+{#snippet scores()}
+  {#if mode === 'versus'}
+    {#each game.wins as n, i (i)}<div class="stat" style:--snake={COLOR[i]}><span><i></i>{names[i]}</span><b>{n}<small>/{WIN_ROUNDS}</small></b></div>{/each}
+  {:else if mine !== null}
+    {#each game.snakes as s, i (i)}<div class="stat" class:out={s.crashed && phase !== 'ready'} style:--snake={COLOR[i]}><span><i></i>{names[i]}</span><b>{s.eaten}</b></div>{/each}
+  {:else}
+    <div class="stat"><span>Apples</span><b>{score}</b></div>
+    <div class="stat"><span>Best</span><b>{Math.max(best, score)}</b></div>
+  {/if}
+{/snippet}
+{#snippet arrowsOf(i: number)}
+  <ArcadePad label={mine === null ? names[i] : 'Steer'} color={COLOR[i]} out={game.snakes[i].crashed && phase === 'playing'} score={ends ? mode === 'versus' ? game.wins[i] : game.snakes[i].eaten : undefined} small={mode === 'versus' ? `/${WIN_ROUNDS}` : undefined} turned={ends && i === 1 && !sideways.current} onpress={(dir) => press(i, dir)} />
+{/snippet}
+{#snippet farPad()}<div class="pads">{@render arrowsOf(1)}</div>{/snippet}
 
-  <div class="hud">
-    {#if mode === 'versus'}
-      {#each game.wins as n, i (i)}<div class="stat" style:--snake={COLOR[i]}><span><i></i>{names[i]}</span><b>{n}<small>/{WIN_ROUNDS}</small></b></div>{/each}
-    {:else if mine !== null}
-      {#each game.snakes as s, i (i)}<div class="stat" class:out={s.crashed && phase !== 'ready'} style:--snake={COLOR[i]}><span><i></i>{names[i]}</span><b>{s.eaten}</b></div>{/each}
-    {:else}
-      <div class="stat"><span>Apples</span><b>{score}</b></div>
-      <div class="stat"><span>Best</span><b>{Math.max(best, score)}</b></div>
+<ArcadeShell title={gameName('snake')} onback={() => (duet ? back('/snake') : back())} backLabel={duet ? 'Leave the room' : 'Back'} onpause={phase === 'playing' ? pause : undefined} onrules={pause} hud={ends ? undefined : scores} far={ends ? farPad : undefined}>
+  {#snippet rules()}<Rules />{/snippet}
+
+  <div class="fit" class:ends bind:this={stage}>
+    <div class="board" role="application" aria-label="{gameName('snake')} board" style:width="{size}px" style:height="{size}px" onpointerdown={boardDown} onpointermove={boardMove} onpointerup={boardUp} onpointercancel={boardUp}>
+      <canvas bind:this={canvas} aria-hidden="true"></canvas>
+    </div>
+    {#if !live}
+      <div class="cover dim"><div class="card pop-in" role="status"><h3>Lost {duet?.friend || 'the other phone'}</h3><p>Trying to get back in touch…</p><Button size="sm" variant="secondary" onclick={() => back('/snake')}>Leave</Button></div></div>
+    {:else if phase === 'ready' && guest}
+      <div class="cover">
+        <div class="card pop-in">
+          <h3>{mode === 'versus' ? 'Versus' : 'Together'}</h3>
+          <p>{HINT[mode]}</p>
+          <p>{SPEED_LABEL[prefs.speed]} · {prefs.wrap ? 'Wrap' : 'Walls'}</p>
+          <p role="status">Waiting for {duet?.friend} to start</p>
+        </div>
+      </div>
+    {:else if phase === 'ready'}
+      <div class="cover">
+        <div class="card pop-in">
+          {#if duet}<Segmented label="Mode" options={[{ value: 'together', label: 'Together' }, { value: 'versus', label: 'Versus' }]} bind:value={() => mode, onmode} />
+          {:else}<ModePick {mode} {onmode} />{/if}
+          <div class="picks">
+            <Segmented label="Speed" options={SPEEDS.map((value) => ({ value, label: SPEED_LABEL[value] }))} bind:value={() => prefs.speed, (speed) => setPrefs({ ...prefs, speed })} />
+            <Segmented label="Edges" options={[{ value: 'walls', label: 'Walls' }, { value: 'wrap', label: 'Wrap' }]} bind:value={() => (prefs.wrap ? 'wrap' : 'walls'), (v) => setPrefs({ ...prefs, wrap: v === 'wrap' })} />
+          </div>
+          <p>{HINT[mode]}</p>
+          {#if duet}<Button size="sm" guardMs={0} onclick={go}>Play</Button>
+          {:else}
+            <div class="buttons">
+              <Button size="sm" guardMs={0} onclick={() => { unlockAudio(); open('/snake/open'); }} tip="Shows a code for your friend's phone to scan">A phone each</Button>
+              <Button size="sm" variant="secondary" guardMs={0} onclick={go} tip="Both play on this phone">Share this one</Button>
+              <Button size="sm" variant="ghost" guardMs={0} onclick={() => { unlockAudio(); open('/snake/join'); }} tip="Type in the code on your friend's phone">Join</Button>
+            </div>
+          {/if}
+        </div>
+      </div>
+    {:else if phase !== 'playing'}
+      <div class="cover dim">
+        <div class="card pop-in" role="status">
+          {#if phase === 'paused'}<h3>Paused</h3>
+          {:else if phase === 'round'}<h3>{game.took === null ? 'Both crashed!' : game.took === mine ? 'You take it!' : `${names[game.took]} takes it!`}</h3><p>{game.wins[0]}–{game.wins[1]}</p>
+          {:else if mode === 'versus'}{@const w = game.wins[0] > game.wins[1] ? 0 : 1}<h3>{w === mine ? 'You win!' : `${names[w]} wins!`}</h3><p>{game.wins[0]}–{game.wins[1]}</p>
+          {:else}<h3>Game over</h3><p>{score} apple{score === 1 ? '' : 's'}{#if newBest}<br /><b class="gold">🏆 New best!</b>{:else if best}<br />Best: {best}{/if}</p>{/if}
+          <div class="buttons">
+            <Button size="sm" guardMs={phase === 'paused' ? 120 : 500} onclick={go}>{phase === 'paused' ? 'Resume' : phase === 'round' ? 'Next round' : 'Play again'}</Button>
+            {#if phase !== 'round' && !guest && !(duet && phase === 'paused')}<Button size="sm" variant="secondary" guardMs={phase === 'paused' ? 120 : 500} onclick={() => lay(newDuo(mode, prefs))}>{phase === 'paused' ? 'Restart' : 'Change mode'}</Button>{/if}
+          </div>
+        </div>
+      </div>
     {/if}
   </div>
 
-  <div class="stage" bind:this={stage}>
-    <div class="board" role="application" aria-label="{gameName('snake')} board" style:width="{size}px" style:height="{size}px" onpointerdown={boardDown} onpointermove={boardMove} onpointerup={boardUp} onpointercancel={boardUp}>
-      <canvas bind:this={canvas} aria-hidden="true"></canvas>
-      {#if !live}
-        <div class="cover dim"><div class="card pop-in" role="status"><h3>Lost {duet?.friend || 'the other phone'}</h3><p>Trying to get back in touch…</p><Button size="sm" variant="secondary" onclick={() => back('/snake')}>Leave</Button></div></div>
-      {:else if phase === 'ready' && guest}
-        <div class="cover">
-          <div class="card pop-in">
-            <h3>{mode === 'versus' ? 'Versus' : 'Together'}</h3>
-            <p>{HINT[mode]}</p>
-            <p>{SPEED_LABEL[prefs.speed]} · {prefs.wrap ? 'Wrap' : 'Walls'}</p>
-            <p role="status">Waiting for {duet?.friend} to start</p>
-          </div>
-        </div>
-      {:else if phase === 'ready'}
-        <div class="cover">
-          <div class="card pop-in">
-            {#if duet}<Segmented label="Mode" options={[{ value: 'together', label: 'Together' }, { value: 'versus', label: 'Versus' }]} bind:value={() => mode, onmode} />
-            {:else}<ModePick {mode} {onmode} />{/if}
-            <Segmented label="Speed" options={SPEEDS.map((value) => ({ value, label: SPEED_LABEL[value] }))} bind:value={() => prefs.speed, (speed) => setPrefs({ ...prefs, speed })} />
-            <Segmented label="Edges" options={[{ value: 'walls', label: 'Walls' }, { value: 'wrap', label: 'Wrap' }]} bind:value={() => (prefs.wrap ? 'wrap' : 'walls'), (v) => setPrefs({ ...prefs, wrap: v === 'wrap' })} />
-            <p>{HINT[mode]}</p>
-            {#if duet}<Button size="sm" guardMs={0} onclick={go}>Play</Button>
-            {:else}
-              <div class="buttons">
-                <Button size="sm" guardMs={0} onclick={() => { unlockAudio(); open('/snake/open'); }} tip="Shows a code for your friend's phone to scan">A phone each</Button>
-                <Button size="sm" variant="secondary" guardMs={0} onclick={go} tip="Both play on this phone">Share this one</Button>
-                <Button size="sm" variant="ghost" guardMs={0} onclick={() => { unlockAudio(); open('/snake/join'); }} tip="Type in the code on your friend's phone">Join</Button>
-              </div>
-            {/if}
-          </div>
-        </div>
-      {:else if phase !== 'playing'}
-        <div class="cover dim">
-          <div class="card pop-in" role="status">
-            {#if phase === 'paused'}<h3>Paused</h3>
-            {:else if phase === 'round'}<h3>{game.took === null ? 'Both crashed!' : game.took === mine ? 'You take it!' : `${names[game.took]} takes it!`}</h3><p>{game.wins[0]}–{game.wins[1]}</p>
-            {:else if mode === 'versus'}{@const w = game.wins[0] > game.wins[1] ? 0 : 1}<h3>{w === mine ? 'You win!' : `${names[w]} wins!`}</h3><p>{game.wins[0]}–{game.wins[1]}</p>
-            {:else}<h3>Game over</h3><p>{score} apple{score === 1 ? '' : 's'}{#if newBest}<br /><b class="gold">🏆 New best!</b>{/if}</p>{/if}
-            <div class="buttons">
-              <Button size="sm" guardMs={phase === 'paused' ? 120 : 500} onclick={go}>{phase === 'paused' ? 'Resume' : phase === 'round' ? 'Next round' : 'Play again'}</Button>
-              {#if phase !== 'round' && !guest && !(duet && phase === 'paused')}<Button size="sm" variant="secondary" guardMs={phase === 'paused' ? 120 : 500} onclick={() => lay(newDuo(mode, prefs))}>{phase === 'paused' ? 'Restart' : 'Change mode'}</Button>{/if}
-            </div>
-          </div>
-        </div>
-      {/if}
-    </div>
-  </div>
-
-  <div class="pads">
-    {#each names as name, i (i)}
-      {#if mine === null || mine === i}<div class="pad" class:out={game.snakes[i].crashed && phase === 'playing'}><ArcadePad label={mine === null ? name : 'Steer'} color={COLOR[i]} onpress={(dir) => press(i, dir)} /></div>{/if}
-    {/each}
-  </div>
-</div>
+  {#snippet below()}
+    {#if arrows.shown}
+      <div class="pads">
+        {#each names as _, i (i)}{#if ends ? i === 0 : mine === null || mine === i}{@render arrowsOf(i)}{/if}{/each}
+      </div>
+    {/if}
+    {#if atKeys}<ArrowKeys playing={phase === 'playing'} keys={mine === null ? 'Green: WASD · Blue: arrow keys' : 'Arrow keys or WASD'} />{/if}
+  {/snippet}
+</ArcadeShell>
 
 <style>
-  .shell {
-    --accent: var(--c-snake);
-    height: 100dvh; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; overflow: hidden;
-    padding: calc(var(--safe-top) + 4px) calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 12px);
-  }
-  header { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; min-height: 46px; }
-  h2 { font-size: 1.3rem; white-space: nowrap; }
-  .end { display: flex; justify-content: flex-end; gap: 8px; }
-  .rules { display: contents; }
-  .round { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--surface); }
-  .hud { flex: none; display: flex; gap: 8px; }
   .stat { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 5px 12px; border: 1.5px solid color-mix(in srgb, var(--snake, transparent) 55%, var(--line)); border-radius: var(--r-md); background: var(--surface); }
-  .stat span { font-size: 0.85rem; font-weight: 700; color: var(--text-dim); white-space: nowrap; }
+  .stat span { font-size: 0.85rem; font-weight: 700; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stat b { font-family: var(--font-display); font-size: 1.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .stat span { overflow: hidden; text-overflow: ellipsis; }
-  .stat.out, .pad.out { opacity: 0.45; }
-  .stat small { font-size: 0.8rem; color: var(--text-dim); }
+  .stat.out { opacity: 0.45; }
   .stat i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--snake); }
-  .stage { flex: 1 1 0; min-height: 0; display: grid; place-items: center; }
+  .stat small { font-size: 0.8rem; color: var(--text-dim); }
+  .picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .fit { position: relative; contain: size; width: 100%; height: 100%; display: grid; place-items: center; }
   .board { position: relative; border-radius: var(--r-md); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; box-shadow: 0 0 0 1.5px var(--line-strong), var(--shadow); }
   canvas { display: block; touch-action: none; }
-  .cover { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; }
-  .dim { background: var(--scrim-soft); }
+  /* The cards have the whole stage, not just the board, and with an end each the controls' room too. */
+  .cover { position: absolute; z-index: 1; inset: 0; display: grid; overflow-y: auto; pointer-events: none; }
+  .cover > :global(*) { margin: auto; pointer-events: auto; }
+  .ends .cover { inset: -112px 0; }
+  .dim { pointer-events: auto; border-radius: var(--r-md); background: var(--scrim-soft); }
   .card {
     max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; text-align: center;
     border: 1.5px solid var(--line-strong); border-radius: var(--r-lg); background: var(--bg-raised); box-shadow: var(--shadow);
@@ -403,13 +397,9 @@
   .card p { font-weight: 600; font-size: 0.92rem; color: var(--text-dim); }
   .gold { color: var(--c-gold); }
   .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-  .pads { flex: none; display: flex; justify-content: center; gap: 16px; }
-  .pad { flex: 1; min-width: 0; max-width: 270px; display: flex; }
+  .pads { display: flex; justify-content: center; gap: 16px; }
   @media (orientation: landscape) and (max-height: 520px) {
-    .shell { max-width: 920px; display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) minmax(290px, 340px); column-gap: 16px; }
-    .stage { grid-area: 1 / 1 / 4 / 2; height: 100%; }
-    header { grid-area: 1 / 2; }
-    .hud { grid-area: 2 / 2; }
-    .pads { grid-area: 3 / 2; align-self: center; }
+    .ends .cover { inset: 0 -96px; }
+    .ends .dim { inset: -8px -50vw; border-radius: 0; }
   }
 </style>

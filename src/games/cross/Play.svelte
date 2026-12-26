@@ -10,7 +10,11 @@
   import { haptic } from '../../lib/haptics';
   import { record } from '../../lib/history';
   import { holdAwake } from '../../lib/wakelock';
+  import { MediaQuery } from 'svelte/reactivity';
+  import { arrows, atKeys } from '../../lib/arrowPads.svelte';
   import ArcadePad from '../../components/ArcadePad.svelte';
+  import ArcadeShell from '../../components/ArcadeShell.svelte';
+  import ArrowKeys from '../../components/ArrowKeys.svelte';
   import Button from '../../components/Button.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import { swipeDir } from '../snake/logic';
@@ -53,7 +57,6 @@
   let cell = $state(34);
   let colors: Colors | null = null;
   let font = 'sans-serif';
-  let shell: HTMLElement | undefined = $state();
   let stage: HTMLElement | undefined = $state();
   let canvas: HTMLCanvasElement | undefined = $state();
 
@@ -67,6 +70,9 @@
   /** Guest: seconds its clock still has to make up on the host's (traffic is worked out from it). */
   let behind = 0;
   const live = $derived(!duet || duet.live);
+  /** Two on this device: with fingers, an end each (the far one's arrows turned); at a keyboard, side by side. */
+  const ends = $derived(!duet && mode !== 'solo' && arrows.shown && !atKeys);
+  const sideways = new MediaQuery('(orientation: landscape) and (max-height: 520px)');
 
   function paint() {
     const ctx = canvas && fit(canvas, cell);
@@ -271,7 +277,7 @@
 
   // The palette follows Dark and Light.
   $effect(() => {
-    const el = shell;
+    const el = stage;
     if (!el) return;
     const read = () => {
       colors = readColors(el);
@@ -319,110 +325,95 @@
 
 <svelte:window {onkeydown} />
 
-<div class="shell fade-in" bind:this={shell}>
-  <header>
-    <button class="round" onclick={() => (duet ? back('/cross') : back())} aria-label="{duet ? 'Leave the room' : 'Back'}">
-      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-    </button>
-    <h2>{gameName('cross')}</h2>
-    <div class="end">
-      {#if phase === 'playing'}
-        <button class="round" onclick={hold} aria-label="Pause" data-tip="Pause (Space)">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 5h4.5v14H6zM13.5 5H18v14h-4.5z" fill="currentColor" /></svg>
-        </button>
-      {/if}
-      <div class="rules" onclickcapture={hold}><Rules /></div>
-    </div>
-  </header>
+{#snippet scores()}
+  {#if mode === 'solo'}
+    <div class="stat"><span>Rows</span><b>{score}</b></div>
+    <div class="stat"><span>Best</span><b>{Math.max(best, score)}</b></div>
+  {:else}
+    {#each tops as n, i (i)}<div class="stat" class:out={!!game.ducks[i].out && phase !== 'ready'} style:--duck={COLOR[i]}><span><i></i>{names[i]}</span><b>{n}</b></div>{/each}
+  {/if}
+{/snippet}
+{#snippet arrowsOf(i: number)}
+  <ArcadePad label={single ? 'Hop' : names[i]} color={COLOR[i]} out={!!game.ducks[i].out && phase === 'playing'} score={ends ? tops[i] : undefined} turned={ends && i === 1 && !sideways.current} onpress={(dir) => press(i, dir)} />
+{/snippet}
+{#snippet farPad()}<div class="pads">{@render arrowsOf(1)}</div>{/snippet}
 
-  <div class="hud">
-    {#if mode === 'solo'}
-      <div class="stat"><span>Rows</span><b>{score}</b></div>
-      <div class="stat"><span>Best</span><b>{Math.max(best, score)}</b></div>
-    {:else}
-      {#each tops as n, i (i)}<div class="stat" class:out={game.ducks[i].out && phase !== 'ready'} style:--duck={COLOR[i]}><span><i class="chip"></i>{names[i]}</span><b>{n}</b></div>{/each}
-    {/if}
-  </div>
+<ArcadeShell title={gameName('cross')} onback={() => (duet ? back('/cross') : back())} backLabel={duet ? 'Leave the room' : 'Back'} onpause={phase === 'playing' ? hold : undefined} onrules={hold} hud={ends ? undefined : scores} far={ends ? farPad : undefined}>
+  {#snippet rules()}<Rules />{/snippet}
 
-  <div class="stage" bind:this={stage}>
+  <div class="fit" class:ends bind:this={stage}>
     <div class="board" role="application" aria-label="{gameName('cross')} board" style:width="{cell * COLS}px" style:height="{cell * VIEW}px"
       onpointerdown={boardDown} onpointermove={boardMove} onpointerup={boardUp} onpointercancel={boardUp}>
       <canvas bind:this={canvas} aria-hidden="true"></canvas>
-      {#if !live}
-        <div class="cover dim"><div class="card pop-in" role="status"><h3>Lost {duet?.friend || 'the other phone'}</h3><p>Trying to get back in touch…</p><Button size="sm" variant="secondary" onclick={() => back('/cross')}>Leave</Button></div></div>
-      {:else if phase === 'ready'}
-        <div class="cover">
-          <div class="card pop-in">
-            {#if guest}<h3>{MODE[mode]}</h3>
-            {:else}<Segmented label="Mode" options={((duet ? ['together', 'versus'] : ['solo', 'together', 'versus']) as Mode[]).map((value) => ({ value, label: MODE[value] }))} bind:value={() => mode, pickMode} />{/if}
-            <p>{HINT[mode]}</p>
-            {#if guest}<p role="status">Waiting for {duet?.friend} to start</p>
-            {:else if duet || mode === 'solo'}<Button size="sm" guardMs={0} onclick={go}>Play</Button>
-            {:else}
-              <div class="buttons">
-                <Button size="sm" guardMs={0} onclick={() => { unlockAudio(); open('/cross/open'); }} tip="Shows a code for your friend's phone to scan">A phone each</Button>
-                <Button size="sm" variant="secondary" guardMs={0} onclick={go} tip="Both play on this phone">Share this one</Button>
-                <Button size="sm" variant="ghost" guardMs={0} onclick={() => { unlockAudio(); open('/cross/join'); }} tip="Type in the code on your friend's phone">Join</Button>
-              </div>
-            {/if}
-          </div>
-        </div>
-      {:else if phase === 'paused'}
-        <div class="cover dim">
-          <div class="card pop-in">
-            <h3>Paused</h3>
-            <div class="buttons">
-              <Button size="sm" onclick={go}>Resume</Button>
-              {#if !duet}<Button size="sm" variant="secondary" onclick={() => fresh(false)}>Restart</Button>{/if}
-            </div>
-          </div>
-        </div>
-      {:else if phase === 'over'}
-        <div class="cover dim">
-          <div class="card pop-in" role="status">
-            <h3>{mode !== 'versus' ? (mode === 'together' ? 'Both down!' : ENDS[game.ducks[0].out ?? 'hit']) : game.winner === null ? 'A draw!' : names[game.winner] === 'You' ? 'You win!' : `${names[game.winner]} wins!`}</h3>
-            <p>{mode === 'versus' ? `${tops[0]}–${tops[1]}` : `${score} row${score === 1 ? '' : 's'}`}{#if newBest}<br /><b class="gold">🏆 New best!</b>{:else if mode !== 'versus' && best}<br />Best: {best}{/if}</p>
-            {#if mode === 'versus' && wins[0] + wins[1] > 1}<p>Runs won: {names[0]} {wins[0]}, {names[1]} {wins[1]}</p>{/if}
-            <div class="buttons">
-              <Button size="sm" guardMs={500} onclick={() => fresh(true)}>Play again</Button>
-              {#if !guest}<Button size="sm" variant="secondary" guardMs={500} onclick={() => (duet ? lobby() : fresh(false))}>Change mode</Button>{/if}
-            </div>
-          </div>
-        </div>
-      {/if}
     </div>
+    {#if !live}
+      <div class="cover dim"><div class="card pop-in" role="status"><h3>Lost {duet?.friend || 'the other phone'}</h3><p>Trying to get back in touch…</p><Button size="sm" variant="secondary" onclick={() => back('/cross')}>Leave</Button></div></div>
+    {:else if phase === 'ready'}
+      <div class="cover">
+        <div class="card pop-in">
+          {#if guest}<h3>{MODE[mode]}</h3>
+          {:else}<Segmented label="Mode" options={((duet ? ['together', 'versus'] : ['solo', 'together', 'versus']) as Mode[]).map((value) => ({ value, label: MODE[value] }))} bind:value={() => mode, pickMode} />{/if}
+          <p>{HINT[mode]}</p>
+          {#if guest}<p role="status">Waiting for {duet?.friend} to start</p>
+          {:else if duet || mode === 'solo'}<Button size="sm" guardMs={0} onclick={go}>Play</Button>
+          {:else}
+            <div class="buttons">
+              <Button size="sm" guardMs={0} onclick={() => { unlockAudio(); open('/cross/open'); }} tip="Shows a code for your friend's phone to scan">A phone each</Button>
+              <Button size="sm" variant="secondary" guardMs={0} onclick={go} tip="Both play on this phone">Share this one</Button>
+              <Button size="sm" variant="ghost" guardMs={0} onclick={() => { unlockAudio(); open('/cross/join'); }} tip="Type in the code on your friend's phone">Join</Button>
+            </div>
+          {/if}
+        </div>
+      </div>
+    {:else if phase === 'paused'}
+      <div class="cover dim">
+        <div class="card pop-in">
+          <h3>Paused</h3>
+          <div class="buttons">
+            <Button size="sm" onclick={go}>Resume</Button>
+            {#if !duet}<Button size="sm" variant="secondary" onclick={() => fresh(false)}>Restart</Button>{/if}
+          </div>
+        </div>
+      </div>
+    {:else if phase === 'over'}
+      <div class="cover dim">
+        <div class="card pop-in" role="status">
+          <h3>{mode !== 'versus' ? (mode === 'together' ? 'Both down!' : ENDS[game.ducks[0].out ?? 'hit']) : game.winner === null ? 'A draw!' : names[game.winner] === 'You' ? 'You win!' : `${names[game.winner]} wins!`}</h3>
+          <p>{mode === 'versus' ? `${tops[0]}–${tops[1]}` : `${score} row${score === 1 ? '' : 's'}`}{#if newBest}<br /><b class="gold">🏆 New best!</b>{:else if mode !== 'versus' && best}<br />Best: {best}{/if}</p>
+          {#if mode === 'versus' && wins[0] + wins[1] > 1}<p>Runs won: {names[0]} {wins[0]}, {names[1]} {wins[1]}</p>{/if}
+          <div class="buttons">
+            <Button size="sm" guardMs={500} onclick={() => fresh(true)}>Play again</Button>
+            {#if !guest}<Button size="sm" variant="secondary" guardMs={500} onclick={() => (duet ? lobby() : fresh(false))}>Change mode</Button>{/if}
+          </div>
+        </div>
+      </div>
+    {/if}
   </div>
 
-  <div class="pads">
-    {#each game.ducks as d, i (i)}
-      {#if mine === null || mine === i}<div class="pad" class:out={d.out && phase === 'playing'}><ArcadePad label={single ? 'Hop' : names[i]} color={COLOR[i]} onpress={(dir) => press(i, dir)} /></div>{/if}
-    {/each}
-  </div>
-</div>
+  {#snippet below()}
+    {#if arrows.shown}
+      <div class="pads">
+        {#each game.ducks as _, i (i)}{#if ends ? i === 0 : mine === null || mine === i}{@render arrowsOf(i)}{/if}{/each}
+      </div>
+    {/if}
+    {#if atKeys}<ArrowKeys playing={phase === 'playing'} keys={single ? 'Arrow keys or WASD' : 'Yellow: WASD · Blue: arrow keys'} />{/if}
+  {/snippet}
+</ArcadeShell>
 
 <style>
-  .shell {
-    --accent: var(--c-cross);
-    height: 100dvh; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; overflow: hidden;
-    padding: calc(var(--safe-top) + 4px) calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 12px);
-  }
-  header { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; min-height: 46px; }
-  h2 { font-size: 1.3rem; white-space: nowrap; }
-  .end { display: flex; justify-content: flex-end; gap: 8px; }
-  .rules { display: contents; }
-  .round { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--surface); }
-  .hud { flex: none; display: flex; align-items: center; gap: 8px; }
   .stat { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 5px 12px; border: 1.5px solid color-mix(in srgb, var(--duck, transparent) 55%, var(--line)); border-radius: var(--r-md); background: var(--surface); }
-  .stat span { font-size: 0.85rem; font-weight: 700; color: var(--text-dim); white-space: nowrap; }
+  .stat span { font-size: 0.85rem; font-weight: 700; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stat b { font-family: var(--font-display); font-size: 1.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .stat span { overflow: hidden; text-overflow: ellipsis; }
-  .stat.out, .pad.out { opacity: 0.45; }
-  .chip { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--duck); }
-  .stage { flex: 1 1 0; min-height: 0; display: grid; place-items: center; }
+  .stat.out { opacity: 0.45; }
+  .stat i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--duck); }
+  .fit { position: relative; contain: size; width: 100%; height: 100%; display: grid; place-items: center; }
   .board { position: relative; border-radius: var(--r-md); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; box-shadow: 0 0 0 1.5px var(--line-strong), var(--shadow); }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-  .cover { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; }
-  .dim { background: var(--scrim-soft); }
+  /* The cards have the whole stage, not just the board, and with an end each the controls' room too. */
+  .cover { position: absolute; z-index: 1; inset: 0; display: grid; overflow-y: auto; pointer-events: none; }
+  .cover > :global(*) { margin: auto; pointer-events: auto; }
+  .ends .cover { inset: -112px 0; }
+  .dim { pointer-events: auto; border-radius: var(--r-md); background: var(--scrim-soft); }
   .card {
     max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 14px; text-align: center;
     border: 1.5px solid var(--line-strong); border-radius: var(--r-lg); background: var(--bg-raised); box-shadow: var(--shadow);
@@ -431,13 +422,9 @@
   .card p { font-weight: 600; color: var(--text-dim); }
   .gold { color: var(--c-gold); }
   .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-  .pads { flex: none; display: flex; justify-content: center; gap: 16px; }
-  .pad { flex: 1; min-width: 0; max-width: 270px; display: flex; }
+  .pads { display: flex; justify-content: center; gap: 16px; }
   @media (orientation: landscape) and (max-height: 520px) {
-    .shell { max-width: 920px; display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) minmax(290px, 340px); column-gap: 16px; }
-    .stage { grid-area: 1 / 1 / 4 / 2; height: 100%; }
-    header { grid-area: 1 / 2; }
-    .hud { grid-area: 2 / 2; }
-    .pads { grid-area: 3 / 2; align-self: center; }
+    .ends .cover { inset: 0 -96px; }
+    .ends .dim { inset: -8px -50vw; border-radius: 0; }
   }
 </style>

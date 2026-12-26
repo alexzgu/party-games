@@ -2831,7 +2831,7 @@ Arcade Snake for one, or two on one phone or a phone each (`#/snake`, `Solo` + `
   the head slides in from the cell behind it and the tail out of the one it left (`snakePath`), over
   cells drawn once per size and palette. A pause keeps the place within the step.
 - **For two** (`duo.ts`, `Duo.svelte`): green starts low on the left, blue high on the right, both moving at the same moment, two
-  red apples out at once (no golden ones), four arrows each (`ArcadePad`, shared with Jaywalkers) or WASD and the arrow
+  red apples out at once (no golden ones), four arrows each (sharing one device: Game 22) or WASD and the arrow
   keys, and 0.7 seconds after Play before they move. Hitting an edge (Walls), itself or the other is a crash. **Together** counts all apples; a snake that crashes
   leaves the board and the other plays on until it crashes too, with its own best per speed and edges. **Versus** gives the round to the snake still going (nobody when
   both crash at once); first to 3 rounds.
@@ -2863,8 +2863,14 @@ board (`Play.svelte`) or, for `#/cross/open` and `#/cross/join`, the same board 
   added up, and when one duck is out the other plays on alone; **Versus**, the higher climb wins: when one is out the other
   has to climb past it, and equal climbs are a draw. Hopping into the other duck shoves it one cell on, in Versus only. Solo
   and Together keep a best (`cross:rows`); every finished game with a row goes to History.
-- **Controls** (`Play.svelte`, `ArcadePad`): four arrows per duck, side by side under the board (44 px or wider, on `pointerdown`,
-  both players at once), yellow left and blue right; with one duck to a phone a tap on the board hops ahead and swipes
+- **Sharing one device** (Snake too; `ArcadeShell`'s `far`, `ArcadePad`): the phone or tablet lies flat with a player at each end, as in
+  Paddle Battle. The first player's arrows are below the board, the second's above it, turned to face them with their name
+  and score; an arrow always steers the way it points on the screen. A phone on its side has them left and right, upright. Back and the
+  rules hide while playing, so a far thumb never leaves the game. On a computer (`src/lib/arrowPads.svelte.ts`, also for one player) the keys
+  steer and the arrow buttons stay away unless its screen takes fingers; "Show arrow buttons" under the board brings
+  them, side by side, and the choice is kept (`arcade:arrows`). Cards lie over the whole stage, not only the board.
+- **Controls** (`Play.svelte`, `ArcadePad`): four arrows per duck (44 px or wider, on `pointerdown`,
+  both players at once); with one duck to a phone a tap on the board hops ahead and swipes
   turn; keys are WASD for yellow and the arrow keys for blue (either, with one duck), Space pauses. It pauses by itself when the
   page is hidden or loses focus or the rules open, keeps the screen awake while playing, and fits a 360×640 phone.
 - **A phone each** (`src/lib/room/duet.svelte.ts`, `components/room/DuetRoom.svelte`, shared with Snake): "A phone each" opens a
