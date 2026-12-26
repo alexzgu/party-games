@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import Button from './Button.svelte';
   import CapCount from './CapCount.svelte';
   import PackNameField from './PackNameField.svelte';
@@ -8,9 +8,11 @@
   import WizardRequest from './WizardRequest.svelte';
   import { EFFORTS, modelFor } from '../lib/wizard';
   import { settings } from '../lib/settings.svelte';
+  import { takeWish } from '../lib/fizz/fizz.svelte';
+  import { REQUEST_MAX } from '../lib/wizardAsk';
   import { libraryOn, sharesPacks, SHARED_NOTE } from '../lib/library';
   import { route } from '../lib/router.svelte';
-  import type { Cap, CapRange } from '../lib/cap';
+  import { CAP_MAX, type Cap, type CapRange } from '../lib/cap';
   import type { PackName } from '../lib/packName.svelte';
   import type { RemakeSource } from '../lib/remake';
   import { sfx } from '../lib/sound';
@@ -63,6 +65,17 @@
   ]);
   /** Saving shares the pack to Community unless Private: said in sight, never only behind the line. */
   const shared = $derived(!!name && !hidden && sharesPacks() && libraryOn(route.path.split('/').filter(Boolean)[0] ?? ''));
+
+  // Asked for in Fizzwick's panel ("make a pack about…"): the form fills itself in, and the player starts it.
+  $effect(() => {
+    if (source) return;
+    const wish = takeWish(route.path.split('/').filter(Boolean)[0] ?? '');
+    if (!wish) return;
+    untrack(() => {
+      if (wish.about) value = wish.about.slice(0, REQUEST_MAX);
+      if (wish.count && range) count = Math.max(range.min, Math.min(CAP_MAX, wish.count));
+    });
+  });
 
   let open = $state(false);
   function fold() {

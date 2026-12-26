@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wished } from '../../lib/fizz/fizz.svelte';
   import { onDestroy, untrack } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
@@ -42,7 +43,7 @@
   let gone = $state(opened.gone);
   const block = $derived(source ? sourceBlock(source, 'snark') : '');
   // svelte-ignore state_referenced_locally
-  let mode = $state<'paste' | 'claude'>(hasKey() || source ? 'claude' : 'paste');
+  let mode = $state<'paste' | 'claude'>(hasKey() || wished() || source ? 'claude' : 'paste');
   /** A pasted list's name, typed on the paste screen. */
   let name = $state('');
   /** The wizard pack's name, on the review screen. */

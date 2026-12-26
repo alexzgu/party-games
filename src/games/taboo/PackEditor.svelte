@@ -4,6 +4,7 @@
   // "Restore original"); the player's own packs can be deleted and get "🧙 Add more". With no id
   // this is a new pack ("Make a pack"), saved (and ticked in setup) on its first change; it can
   // instead be asked of the wizard.
+  import { wished } from '../../lib/fizz/fizz.svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
   import ImportPackButton from '../../components/ImportPackButton.svelte';
@@ -202,7 +203,7 @@
   /** The address named a pack that cannot be found: one quiet line says so, until dismissed. */
   let gone = $state(opened.gone);
   // svelte-ignore state_referenced_locally
-  let mode = $state<'write' | 'claude'>(hasKey() || source ? 'claude' : 'write');
+  let mode = $state<'write' | 'claude'>(hasKey() || wished() || source ? 'claude' : 'write');
   /** The wizard's cards are on screen for review: the mode switch is hidden. */
   let reviewing = $state(false);
   /** Every word on the phone except this pack's: a word is never in two packs. */

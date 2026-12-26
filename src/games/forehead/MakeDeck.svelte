@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wished } from '../../lib/fizz/fizz.svelte';
   import { onDestroy, untrack } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
@@ -79,7 +80,7 @@
     { value: 'claude', label: '🧙 Wizard', tip: 'Fizzwick writes words from what you ask for' },
   ];
   // svelte-ignore state_referenced_locally
-  let mode = $state<Mode>(!pasting && (keyReady || start.isDemo) ? 'claude' : 'paste');
+  let mode = $state<Mode>(!pasting && (keyReady || wished() || start.isDemo) ? 'claude' : 'paste');
   let pasteText = $state('');
   let note = $state('');
   let deckName = $state('');

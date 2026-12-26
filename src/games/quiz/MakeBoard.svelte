@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wished } from '../../lib/fizz/fizz.svelte';
   import { onDestroy } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
@@ -51,7 +52,7 @@
   /** The address named a pack that cannot be found: one quiet line says so, until dismissed. */
   let gone = $state(opened.gone);
   // svelte-ignore state_referenced_locally
-  let mode = $state<'blank' | 'paste' | 'claude'>(keyed || source ? 'claude' : 'blank');
+  let mode = $state<'blank' | 'paste' | 'claude'>(keyed || wished() || source ? 'claude' : 'blank');
   let name = $state('');
   const wizName = new PackName();
   const advanceName = $derived(source ? '' : wizName.ahead.trim());

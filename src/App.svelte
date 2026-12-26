@@ -141,6 +141,7 @@
   <Home />
 {/if}
 
+{#await import('./components/fizz/Fizz.svelte') then fizz}<fizz.default />{:catch}<!-- the app works without him -->{/await}
 {#if updates.asking}{#await import('./components/UpdatePopup.svelte') then popup}<popup.default />{/await}{/if}
 <ShareNote />
 <Tooltip />

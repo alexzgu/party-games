@@ -33,9 +33,14 @@ export interface Settings {
   learnPrefs: boolean;
   /** Holiday lights and snow on the main menu, in season (festive.ts). */
   festive: boolean;
+  /** Where Fizzwick waits: a bubble to drag around, the top bar, or nowhere (components/fizz/). */
+  fizzwick: FizzPlace;
   /** Asks on the main menu when a new version is ready (update.ts). Off: this version stays until "Update" in Settings. */
   updatePrompt: boolean;
 }
+
+export const FIZZ_PLACES = ['bubble', 'header', 'off'] as const;
+export type FizzPlace = (typeof FIZZ_PLACES)[number];
 
 export const TEXT_SIZES = ['small', 'normal', 'large'] as const;
 export const SPACINGS = ['compact', 'normal'] as const;
@@ -76,6 +81,7 @@ const DEFAULTS: Settings = {
   learnPrefs: true,
   festive: true,
   updatePrompt: true,
+  fizzwick: 'bubble',
   ...DISPLAY_DEFAULT,
 };
 
@@ -86,7 +92,7 @@ function stored(): Settings {
   for (const k of Object.keys(DISPLAY_DEFAULT) as DisplayKey[]) {
     if (read[k] === raw[k] && (display === STORES_CHOICES || read[k] !== 'normal')) chosen.add(k);
   }
-  const keys = { apiKey: str(raw.apiKey), wizardPass: str(raw.wizardPass), openaiApiKey: str(raw.openaiApiKey), provider: pick(PROVIDER_CHOICES, raw.provider, DEFAULTS.provider) };
+  const keys = { apiKey: str(raw.apiKey), wizardPass: str(raw.wizardPass), openaiApiKey: str(raw.openaiApiKey), provider: pick(PROVIDER_CHOICES, raw.provider, DEFAULTS.provider), fizzwick: pick(FIZZ_PLACES, raw.fizzwick, DEFAULTS.fizzwick) };
   return { ...DEFAULTS, ...raw, ...keys, textSize: chosen.has('textSize') ? read.textSize : DISPLAY_DEFAULT.textSize, spacing: chosen.has('spacing') ? read.spacing : DISPLAY_DEFAULT.spacing };
 }
 

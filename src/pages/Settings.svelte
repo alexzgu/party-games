@@ -225,6 +225,17 @@
 
   <div role="tabpanel" id="panel-wizard" aria-labelledby="tab-wizard" hidden={current !== 'wizard'}>
     <section class="stack">
+      <h3>Where he waits</h3>
+      <Segmented
+        label="Where Fizzwick waits"
+        options={[{ value: 'bubble', label: 'Bubble', tip: 'Floats over every page; drag him anywhere' }, { value: 'header', label: 'Top bar', tip: 'Beside the buttons at the top' }, { value: 'off', label: 'Off', tip: 'Only on the pages where you make packs' }]}
+        bind:value={settings.fizzwick}
+        onchange={saveSettings}
+      />
+      <p class="faint">{{ bubble: 'Tap him for help, drag him out of the way. He steps aside while an arcade game runs.', header: 'He sits at the top. A few game screens have no top bar, so he waits outside.', off: 'You’ll only meet him where packs are made.' }[settings.fizzwick]}</p>
+    </section>
+
+    <section class="stack">
       <h3>Fizzwick the Wizard</h3>
       {#if hasWizard}
         <p class="muted small">🧙 Fizzwick the Wizard lives on this phone: he can make packs from any theme. Removing him clears his pass and any saved keys; he only comes back with the magic words or a key.</p>

@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { setContext, type Snippet } from 'svelte';
   import { back } from '../lib/router.svelte';
+  import FizzButton from './fizz/FizzButton.svelte';
   import { padScroller } from '../lib/scrollPadding';
 
   // A standard page: header with back button pinned at the top, scrolling body, actions pinned
@@ -53,6 +54,8 @@
     children: Snippet;
   } = $props();
 
+  setContext('in-screen', true); // the header has Fizzwick's place, so its "?" (HowTo) brings none
+
   // What the page scrolls to (a new row, a focused input) stops clear of the pinned bars. The
   // header's scroller is the page, or the screen itself when it fills the screen (again when that changes).
   let head: HTMLElement;
@@ -73,7 +76,7 @@
     {/if}
     <!-- One line, cut with "…" so the pinned header keeps its height; screen readers get it all. -->
     <h2 class="title" title={title}>{title}</h2>
-    <div class="trailing">{@render trailing?.()}</div>
+    <div class="trailing"><FizzButton />{@render trailing?.()}</div>
   </header>
   <svelte:element this={embedded ? 'div' : 'main'} class="body">
     {#if about}<p class="about">{about}</p>{/if}
@@ -104,7 +107,7 @@
   header {
     position: sticky; top: 0; z-index: var(--z-pinned);
     display: grid;
-    grid-template-columns: 48px minmax(0, 1fr) 48px;
+    grid-template-columns: 48px minmax(0, 1fr) minmax(48px, auto);
     align-items: center;
     height: var(--screen-head);
     gap: var(--s-2);
@@ -119,7 +122,7 @@
     transition: transform var(--dur-fast) var(--ease-out);
   }
   .back:active { transform: scale(0.92); }
-  .trailing { display: flex; justify-content: flex-end; }
+  .trailing { display: flex; justify-content: flex-end; gap: var(--s-1); }
   .body { flex: 1; padding: var(--s-4) 0 var(--s-5); display: flex; flex-direction: column; gap: var(--s-4); }
   .about { margin: calc(-1 * var(--s-2)) 0 0; text-align: center; color: var(--text-dim); font-weight: 600; }
   /* A pack page on a short screen or a phone on its side has no room to spare. */

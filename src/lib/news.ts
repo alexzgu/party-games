@@ -18,6 +18,25 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-25-9',
+    title: 'The wizard is in the house',
+    lines: [
+      ['🧙', 'Fizzwick floats on every page now. Drag him anywhere.'],
+      ['👆', 'Lost? Tap “What’s this?”, then tap anything. He’ll explain.'],
+      ['💬', 'Tell him what to do: “start Snake”, “bigger text”.'],
+      ['🫥', 'Too much wizard? Move him to the top bar, or turn him off.'],
+    ],
+    nerdy: [
+      'While “What’s this?” is on, nothing you tap gets pressed. Like what you hear? “Press it” does it for you.',
+      'Ask for a pack (“make a Heads Down. pack about 90s cartoons, 60 words”) and he fills in the form. You press the button.',
+      'He opens games and pages, finds the rules, picks a game for you, and changes sound, vibration, colors, text size and more. Small changes have an Undo.',
+      'He asks first if going somewhere would leave a page with something unfinished.',
+      'All of this works offline, for everyone. Writing packs still takes his full attention and the internet.',
+      'He steps aside while an arcade game runs, and never floats over a word on your forehead.',
+      'Settings, Wizard: Bubble, Top bar or Off.',
+    ],
+  },
+  {
     id: '2026-12-25-8',
     title: 'Elbow room',
     lines: [

@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Component, Snippet } from 'svelte';
+  import { getContext, type Component, type Snippet } from 'svelte';
   import type { GameId } from '../app.config';
+  import FizzButton from './fizz/FizzButton.svelte';
   import Popup from './Popup.svelte';
   import { route } from '../lib/router.svelte';
   import { gameFromRoute, loadHowToTab, saveHowToTab, type HowToTab } from '../lib/howToPref';
@@ -11,6 +12,8 @@
   // The "?" button for a screen header (Screen's `trailing` slot): opens the rules in a popup.
   // Games with a visual guide get a remembered "Quick look | Full rules" switch automatically.
   let { title = 'How to play', game, children }: { title?: string; game?: GameId; children: Snippet } = $props();
+  /** In a game's own top bar, Fizzwick's place is beside the "?"; a Screen has one of its own. */
+  const bare = !getContext('in-screen');
   let open = $state(false);
   let tab = $state<HowToTab>(loadHowToTab());
   let Guide = $state.raw<Component | null>(null);
@@ -76,6 +79,7 @@
   });
 </script>
 
+{#if bare}<FizzButton />{/if}
 <button type="button" class="q" aria-label={title} onclick={openPopup}>?</button>
 {#if open}
   <Popup {title} onclose={() => (open = false)}>

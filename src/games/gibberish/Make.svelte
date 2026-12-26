@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wished } from '../../lib/fizz/fizz.svelte';
   import { onDestroy, untrack } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
@@ -76,7 +77,7 @@
 
   const MODES = [{ value: 'paste' as const, label: 'Paste', tip: 'Type or paste your own, one per line' }, { value: 'claude' as const, label: '🧙 Wizard', tip: 'Fizzwick writes cards from what you ask for' }];
   // svelte-ignore state_referenced_locally
-  let mode = $state<'paste' | 'claude'>(keyed || source ? 'claude' : 'paste');
+  let mode = $state<'paste' | 'claude'>(keyed || wished() || source ? 'claude' : 'paste');
   let pasteText = $state('');
   let note = $state('');
 

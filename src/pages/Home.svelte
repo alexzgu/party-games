@@ -17,6 +17,7 @@
   import { seasonOf, SEASON_LOGO } from '../lib/festive';
   import { settings } from '../lib/settings.svelte';
   import { markNewsSeen, NEWS, newsWaiting } from '../lib/newsLatest';
+  import FizzButton from '../components/fizz/FizzButton.svelte';
   import Festive from '../components/Festive.svelte';
   import FestiveLights from '../components/FestiveLights.svelte';
 
@@ -85,13 +86,14 @@
 </script>
 
 {#if season}<Festive {season} />{/if}
-<div class="home">
+<div class="home" class:five={settings.fizzwick === 'header'}>
   <header class="top pinned-bg pinned-lift" class:lit={season}>
     <div class="brand">
       <button class="logo" class:rolling disabled={!fit.length} onclick={openRandom} aria-label="Random game" data-tip="Opens a random game from the ones shown">{season ? SEASON_LOGO[season] : '🎲'}</button>
       <h1>{APP.name}</h1>
     </div>
     <div class="tools">
+      <FizzButton />
       <button class="gear" class:unread={news} aria-label={news ? 'What’s new, unread' : 'What’s new'} onclick={() => open('new')} data-tip="What changed in every update">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9.5v5h3l9 4.5V5L7 9.5H4ZM8 14.8l1.2 5.2h2.6l-1-3.8M19.5 9.5a4 4 0 0 1 0 5"/></svg>
       </button>
@@ -212,6 +214,7 @@
   .unread::after { content: ''; position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--c-pass, var(--accent)); border: 2px solid var(--bg); }
   /* Too narrow for the name beside four buttons: the picture stands for it, and the name is still read out. */
   @media (max-width: 350px) { .brand h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  @media (max-width: 440px) { .five .brand h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
   .brand { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
   .brand h1 { font-size: clamp(1.35rem, 5.5vw, 1.9rem); white-space: nowrap; }
   .logo {

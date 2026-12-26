@@ -2,6 +2,7 @@
   // "Make a pack": paste a list, or tell Fizzwick what you want and watch cards stream in → name
   // the pack and review in Triage → save as a new pack or add to one of yours → add more, avoiding
   // every card there.
+  import { wished } from '../../lib/fizz/fizz.svelte';
   import { onDestroy } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Button from '../../components/Button.svelte';
@@ -71,7 +72,7 @@
 
   const MODES = [{ value: 'paste' as const, label: 'Paste', tip: 'Type or paste your own, one per line' }, { value: 'claude' as const, label: '🧙 Wizard', tip: 'Fizzwick writes cards from what you ask for' }];
   // svelte-ignore state_referenced_locally
-  let mode = $state<'paste' | 'claude'>(hasKey() || initial.length || source ? 'claude' : 'paste');
+  let mode = $state<'paste' | 'claude'>(hasKey() || wished() || initial.length || source ? 'claude' : 'paste');
   let pasteText = $state('');
   let note = $state('');
 

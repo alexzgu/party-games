@@ -9,6 +9,7 @@
   import { record } from '../../lib/history';
   import { holdAwake } from '../../lib/wakelock';
   import Button from '../../components/Button.svelte';
+  import { stepAside } from '../../lib/fizz/fizz.svelte';
   import { arrows, atKeys } from '../../lib/arrowPads.svelte';
   import ArrowKeys from '../../components/ArrowKeys.svelte';
   import Rules from './Rules.svelte';
@@ -430,6 +431,7 @@
   $effect(() => {
     if (playing) return holdAwake();
   });
+  $effect(() => { if (playing) return stepAside(); });
 </script>
 
 <svelte:window onkeydown={onKeyDown} onpointerup={onPadUp} onpointercancel={onPadUp} />

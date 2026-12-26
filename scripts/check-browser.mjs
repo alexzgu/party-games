@@ -269,6 +269,42 @@ try {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('hr:salad:host')).phase === 'pick');
   assert.deepEqual(errors, []);
   console.log('Restored a lobby and confirmed a disconnected player before starting.');
+
+  // Fizzwick: drag him, ask him for something, point at something, and he is out of the way in a game.
+  await page.goto(origin + '/#/snake');
+  const fizz = button('Fizzwick');
+  const panel = page.getByRole('dialog', { name: 'Fizzwick' });
+  const tell = async (words) => { await fizz.click(); await panel.getByLabel('Tell Fizzwick what to do').fill(words); await page.keyboard.press('Enter'); };
+  await fizz.waitFor();
+  const from = await fizz.boundingBox();
+  await page.mouse.move(from.x + 20, from.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(60, 330, { steps: 6 });
+  await page.mouse.up();
+  assert.ok((await fizz.boundingBox()).x < 80);
+  assert.equal(await panel.count(), 0); // a drag is no tap
+  await page.reload();
+  await fizz.waitFor();
+  assert.ok((await fizz.boundingBox()).x < 80);
+  await tell('light mode');
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+  await panel.getByRole('button', { name: 'Undo' }).click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  await panel.getByRole('button', { name: /What’s this/ }).click();
+  const play = await button('Play').boundingBox();
+  await page.mouse.click(play.x + play.width / 2, play.y + play.height / 2);
+  const note = page.getByRole('dialog', { name: 'What’s this?' });
+  await note.getByText('Starts the game.').waitFor();
+  assert.equal(await button('Pause').count(), 0); // explained, not pressed
+  await page.waitForTimeout(450);
+  await note.getByRole('button', { name: 'Press it' }).click();
+  await button('Pause').waitFor();
+  assert.equal(await fizz.count(), 0);
+  await button('Pause').click();
+  await tell('make a Spectrum pack about food, 30 cards');
+  await page.waitForFunction(() => location.hash === '#/dial/make');
+  assert.deepEqual(errors, []);
+  console.log('Fizzwick was dragged, changed a setting and back, explained a button without pressing it, and opened a make page.');
 } finally {
   await browser?.close();
   if (server.httpServer.listening) await server.close();

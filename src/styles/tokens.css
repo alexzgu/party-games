@@ -138,6 +138,7 @@
   --z-overlay: 40; /* full-screen layers: pauses, game menus, the Community packs */
   --z-raised: 45; /* a pinned bar while a popup it opened is up */
   --z-popup: 50;
+  --z-fizz: 55; /* Fizzwick's bubble and "What's this?": over popups, which he explains too */
   --z-toast: 60;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);

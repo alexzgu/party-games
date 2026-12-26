@@ -759,6 +759,16 @@ preview, past its list too) and ticks the new pack, as before.
   Above the cards, Join room lists the games that support rooms by name. Pick the game to enter its code, or use the phone camera to scan the host’s QR code. Recent lists opened games when available, newest first, regardless of category filters. All games opens `#/games`. Under them, the categories box of the Games page narrows the tiles to one list of the games in every category picked (its picks are its own, kept until the app closes). 
   **How many?** (`CrowdButton`, `seats` in `src/lib/gamesView.ts`) opens a grid of 1–12, 13+ and Any, each with how many games fit; once picked it reads "6 of us" and Home and the Games page show only games that number can play. It is kept until the app closes. A lone last tile in a two-column row spans it.
   The random game comes from the tiles shown, never the one opened last while there is another.
+- **Fizzwick on every page** (`src/components/fizz/`, `src/lib/fizz/`, loaded after the app starts): a bubble over every page and popup that can be dragged
+  anywhere and stays where it was put (`fizz:at`), or a button in the top bar beside the "?" (`FizzButton`, in `Screen`, `HowTo` and Home), or
+  nowhere: Settings, Wizard, "Where he waits" (`settings.fizzwick`, bubble by default). The bubble fades when left alone, is
+  gone while an arcade game runs (`stepAside`) and on the Heads Down. round and tilt screens (`awayFrom`). Tapping him opens a panel: **What's this?**
+  puts a clear sheet over the page, so a tap presses nothing, and he explains what was tapped (`explain.ts`: its `data-tip`, else
+  what kind of thing it is) with "Press it" to do it; Tab does the same on a keyboard. A **box** takes one plain request
+  (`commands.ts`, no AI and no internet): open a game, page or the rules, join a room, a random game, a setting (done at once,
+  with Undo), or a pack ("make a Spectrum pack about food, 30 cards"), which opens that game's make page on the Wizard tab with
+  the form filled in (`fizz.wish`, taken by `WizardForm`); the player still starts it. He asks for the game when none was named, and before
+  leaving any page inside a game (`asksToLeave`). A new button should carry a `data-tip`: it is what he says.
 - **What's new** (`#/new`, `src/pages/News.svelte`, text in `src/lib/news.ts`, loaded with the page): every update,
   newest first: its day, a title, up to six short plain lines with an emoji, buttons to play the new games, and
   the finer points under a closed "Nerdy details". It is opened from its own button in Home's header (a megaphone, with a dot while the newest update is unread), or from the strip under Home's

@@ -1,4 +1,5 @@
 <script lang="ts" generics="Pack extends ListPack & PackMeta">
+  import { wished } from '../lib/fizz/fizz.svelte';
   import { onDestroy, untrack } from 'svelte';
   import type { PackGameId } from '../app.config';
   import Screen from './Screen.svelte';
@@ -72,7 +73,7 @@
   } = $props();
 
   const MODES = [{ value: 'paste' as const, label: 'Paste', tip: 'Type or paste your own, one per line' }, { value: 'claude' as const, label: '🧙 Wizard', tip: 'Fizzwick writes a pack from what you ask for' }];
-  let mode = $state<'paste' | 'claude'>(hasKey() ? 'claude' : 'paste');
+  let mode = $state<'paste' | 'claude'>(hasKey() || wished() ? 'claude' : 'paste');
   /** A pasted list's name, typed on the paste screen. */
   let name = $state('');
   /** The wizard pack's name, on the review screen; empty, it shows and saves as `defaultName`. */

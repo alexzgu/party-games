@@ -309,7 +309,7 @@ Keep IndexedDB opens retryable and preserve the quota handling in `SeatBook` and
 Big 2, Go Fish, Hold'em and Spoons share one card table (`src/components/cards/`), its sounds (`src/lib/cards/sounds.ts`,
 a `cues.ts` per game) and its movement (`src/lib/cards/fly.ts`). Every other room game's host
 screen calls `hostCues` (`src/lib/room/hostCues.svelte.ts`) for its sounds. Room games join through `components/room/JoinRoom.svelte`,
-wizard forms are `components/WizardForm.svelte`, and pass-the-phone games keep their players in `src/lib/friends.svelte.ts`. Host buttons of every room game go in
+wizard forms are `components/WizardForm.svelte`, Fizzwick's bubble and what he understands are `components/fizz/` and `lib/fizz/` (give every new button a `data-tip`: he reads it out), and pass-the-phone games keep their players in `src/lib/friends.svelte.ts`. Host buttons of every room game go in
 `src/components/room/HostTools.svelte`.
 
 A game, new or old, plays only the packs the player ticked: work out in one function what a whole

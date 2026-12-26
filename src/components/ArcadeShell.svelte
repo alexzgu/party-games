@@ -6,6 +6,7 @@
   // or left and right of it on a phone on its side.
   import type { Snippet } from 'svelte';
   import { back } from '../lib/router.svelte';
+  import { stepAside } from '../lib/fizz/fizz.svelte';
 
   let { title, onback = () => back(), backLabel = 'Back', onpause, onrules, rules, hud, far, children, below }: {
     title: string;
@@ -23,6 +24,8 @@
     children: Snippet;
     below?: Snippet;
   } = $props();
+
+  $effect(() => { if (onpause) return stepAside(); });
 </script>
 
 <div class="shell fade-in" class:ends={far} class:busy={far && onpause}>
