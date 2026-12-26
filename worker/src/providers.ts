@@ -1,14 +1,16 @@
 import type { Env } from './env';
 import type { TokenBucket } from './limits';
 import type { GenerateBody } from './validate';
-import { ANTHROPIC_MODELS, ANTHROPIC_WEB_TOOL, OPENAI_MODELS, OPENAI_REASONING, OPENAI_WEB_TOOL } from '../../src/lib/wizard';
+import { ANTHROPIC_MODELS, ANTHROPIC_WEB_TOOL, GEMINI_MODELS, OPENAI_MODELS, OPENAI_REASONING, OPENAI_WEB_TOOL } from '../../src/lib/wizard';
 import { anthropicSources, openaiResponsesEvent, SOURCE_MAX, type WebSource } from '../../src/lib/webSources';
+import { GEMINI_INTERACTIONS, geminiBody, geminiEvent, geminiRefusal, GEMINI_THINKING_ROOM } from '../../src/lib/gemini';
 
 export const ANTHROPIC_MESSAGES = 'https://api.anthropic.com/v1/messages';
 const OPENAI_COMPLETIONS = 'https://api.openai.com/v1/chat/completions';
 const OPENAI_RESPONSES = 'https://api.openai.com/v1/responses';
 
-type Provider = 'anthropic' | 'openai';
+const PROVIDERS = ['anthropic', 'openai', 'gemini'] as const;
+type Provider = (typeof PROVIDERS)[number];
 /** How to read a provider's stream: OpenAI web checks use the Responses API. */
 export type StreamMode = Provider | 'openai_responses';
 export interface ProviderTarget {
@@ -16,11 +18,13 @@ export interface ProviderTarget {
   key: string;
   model: string;
   bucket: TokenBucket;
+  /** The provider may learn from what this key is sent: explicitly public requests only, never web checks. */
   shared: boolean;
 }
 
-/** Order matters: try the default provider, otherwise Anthropic first. Within OpenAI,
- * eligible public requests use the shared bucket first, then the regular bucket. */
+/** Order matters: the default provider first, then Anthropic, OpenAI, Gemini. Within OpenAI,
+ * eligible public requests use the shared bucket first, then the regular bucket. Gemini never
+ * takes web checks (src/lib/gemini.ts). */
 export function providerTargets(env: Env, body: GenerateBody): ProviderTarget[] {
   const anthropic = env.ANTHROPIC_API_KEY?.trim();
   const shared = env.OPENAI_SHARED_API_KEY?.trim();
@@ -31,9 +35,11 @@ export function providerTargets(env: Env, body: GenerateBody): ProviderTarget[] 
     : env.OPENAI_MODEL_FAST?.trim() || OPENAI_MODELS.fast;
   // Treat unrecognized model names as flagship, the smaller allowance.
   const mini = /(?:^|-)mini(?:-|$)/.test(model);
+  const gemini = env.GEMINI_API_KEY?.trim();
+  const billed = env.GEMINI_BILLED?.trim() === 'on';
   const requested = body.provider ?? 'auto';
-  const order: Provider[] = requested !== 'auto' ? [requested]
-    : env.DEFAULT_PROVIDER?.trim() === 'openai' ? ['openai', 'anthropic'] : ['anthropic', 'openai'];
+  const first = PROVIDERS.find((p) => p === env.DEFAULT_PROVIDER?.trim()) ?? 'anthropic';
+  const order: Provider[] = requested !== 'auto' ? [requested] : [first, ...PROVIDERS.filter((p) => p !== first)];
   const targets: ProviderTarget[] = [];
   for (const provider of order) {
     if (provider === 'anthropic' && anthropic) {
@@ -43,12 +49,43 @@ export function providerTargets(env: Env, body: GenerateBody): ProviderTarget[] 
       if (body.private === false && shared) targets.push({ provider, key: shared, model, bucket: mini ? 'openai_shared_mini' : 'openai_shared_flagship', shared: true });
       if (openai && openai !== shared) targets.push({ provider, key: openai, model, bucket: mini ? 'openai_mini' : 'openai_flagship', shared: false });
     }
+    if (provider === 'gemini' && gemini && !body.web && (billed || body.private === false)) {
+      // Google keeps its Thorough model for billed keys, so a free one always runs the fast model.
+      const model = thorough && billed ? env.GEMINI_MODEL_THOROUGH?.trim() || GEMINI_MODELS.thorough
+        : env.GEMINI_MODEL_FAST?.trim() || GEMINI_MODELS.fast;
+      targets.push({ provider, key: gemini, model, bucket: 'gemini', shared: !billed });
+    }
   }
   // Web searches never go through the shared-traffic key.
   return body.web ? targets.filter((t) => !t.shared) : targets;
 }
 
+/** Output tokens a target may spend on top of what was asked for (Gemini's thinking), to reserve with the rest. */
+export const extraTokens = (target: ProviderTarget): number => (target.provider === 'gemini' ? GEMINI_THINKING_ROOM : 0);
+
+/**
+ * The status a failed reply stands for. Gemini answers 400 for a wrong key and 400 or 402 for
+ * missing billing: both are the server's key failing (403, so another provider is tried), not a
+ * bad request. Reads or drops the body either way.
+ */
+export async function failedStatus(target: ProviderTarget, upstream: Response): Promise<number> {
+  if (target.provider === 'gemini' && (upstream.status === 400 || upstream.status === 402)) {
+    const { why } = geminiRefusal(upstream.status, await upstream.text().catch(() => ''));
+    if (why === 'key' || why === 'billing') return 403;
+  } else {
+    await upstream.body?.cancel().catch(() => {});
+  }
+  return upstream.status;
+}
+
 export function callProvider(target: ProviderTarget, body: GenerateBody, signal: AbortSignal): Promise<Response> {
+  if (target.provider === 'gemini') {
+    return fetch(GEMINI_INTERACTIONS, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': target.key },
+      body: JSON.stringify(geminiBody({ model: target.model, system: body.system, messages: body.messages, maxTokens: body.max_tokens })),
+      redirect: 'manual', signal,
+    });
+  }
   const anthropic = target.provider === 'anthropic';
   const web = body.web;
   const responses = !anthropic && web !== undefined;
@@ -115,6 +152,13 @@ export function normalizeStream(body: ReadableStream<Uint8Array>, provider: Stre
   }
 
   function parse(payload: string): WizardEvent | undefined {
+    if (provider === 'gemini') {
+      if (!payload || payload === '[DONE]') return payload ? streamError() : undefined; // [DONE] follows the completed event, never replaces it
+      const g = geminiEvent(JSON.parse(payload));
+      if (g.error) return streamError();
+      if (g.stop) return done(g.stop);
+      return g.text ? delta(g.text) : undefined;
+    }
     if (event === 'error') return streamError();
     if (provider === 'openai' && payload === '[DONE]') {
       if (refused || stop === 'content_filter') return done('refusal');

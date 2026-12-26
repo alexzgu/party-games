@@ -10,6 +10,12 @@ export const ANTHROPIC_MODELS = { fast: 'claude-sonnet-5-5', thorough: 'claude-o
 /** The ChatGPT model behind each tier by default (the wizard server's OPENAI_MODEL_* vars may override it). */
 export const OPENAI_MODELS = { fast: 'gpt-5.4-mini', thorough: 'gpt-5.4' } as const satisfies Record<WizardTier, string>;
 
+/**
+ * The Gemini model behind each tier by default (the wizard server's GEMINI_MODEL_* vars may
+ * override it). The Thorough one works only with a Google key that has billing on.
+ */
+export const GEMINI_MODELS = { fast: 'gemini-helium', thorough: 'gemini-4-neon' } as const satisfies Record<WizardTier, string>;
+
 /** OpenAI models that take `reasoning_effort`: the o-series reasoners and GPT-5. */
 export const OPENAI_REASONING = /^(?:o[134]|gpt-5)/;
 

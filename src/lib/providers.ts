@@ -1,15 +1,16 @@
-// Who answers for Fizzwick, besides the Anthropic SDK in claude.ts: a phone's own ChatGPT key
-// (called straight from the phone), and the wizard server's provider-neutral /v1/generate. Both
+// Who answers for Fizzwick, besides the Anthropic SDK in claude.ts: a phone's own ChatGPT or
+// Gemini key (called straight from the phone), and the wizard server's provider-neutral /v1/generate. Both
 // are plain fetch + a tiny SSE reader, so no SDK is added. Adding a provider later is one entry
 // in PROVIDERS plus, if it has a key of its own on the phone, one adapter here.
 import { WIZARD_SERVER } from './wizardServer';
-import { ANTHROPIC_MODELS, OPENAI_MODELS, OPENAI_REASONING, OPENAI_WEB_TOOL, tierOf, type WizardTier } from './wizard';
+import { ANTHROPIC_MODELS, GEMINI_MODELS, OPENAI_MODELS, OPENAI_REASONING, OPENAI_WEB_TOOL, tierOf, type WizardTier } from './wizard';
 import { cleanTitle, openaiResponsesEvent, safeSourceUrl, type WebSource } from './webSources';
+import { GEMINI_INTERACTIONS, geminiBody, geminiEvent, geminiRefusal } from './gemini';
 
 export { tierOf, type WizardTier };
 
-/** The provider chosen in Settings; 'auto' takes whichever key the phone has (Claude first). */
-export type WizardProvider = 'auto' | 'anthropic' | 'openai';
+/** The provider chosen in Settings; 'auto' takes whichever key the phone has (Claude, then ChatGPT, then Gemini). */
+export type WizardProvider = 'auto' | 'anthropic' | 'openai' | 'gemini';
 export type KeyedProvider = Exclude<WizardProvider, 'auto'>;
 
 export interface ProviderInfo {
@@ -26,6 +27,7 @@ export interface ProviderInfo {
 export const PROVIDERS: Record<KeyedProvider, ProviderInfo> = {
   anthropic: { label: 'Claude (Anthropic)', short: 'Claude', ...ANTHROPIC_MODELS, placeholder: 'sk-ant-…' },
   openai: { label: 'ChatGPT (OpenAI)', short: 'ChatGPT', ...OPENAI_MODELS, placeholder: 'sk-…' },
+  gemini: { label: 'Gemini (Google)', short: 'Gemini', ...GEMINI_MODELS, placeholder: 'Key from Google AI Studio' },
 };
 
 export const PROVIDER_CHOICES = ['auto', ...(Object.keys(PROVIDERS) as KeyedProvider[])] as const satisfies readonly WizardProvider[];
@@ -234,6 +236,44 @@ export async function streamOpenAIResponses(opts: Common & { key: string; model:
   return end ?? 'done';
 }
 
+/** A refused Gemini request, in the wizard's words where they are known. */
+function geminiError(res: Response, body: string, model: string): ProviderError {
+  const { why, message } = geminiRefusal(res.status, body);
+  // Google's free keys cannot run the Thorough model at all; which status says so is not documented.
+  const paidOnly = model === GEMINI_MODELS.thorough && (why === 'billing' || res.status === 403 || res.status === 404 || res.status === 429);
+  const friendly = paidOnly ? "Gemini turned Thorough away. It needs billing on your Google key. If that's on, give him a moment, or try Fast."
+    : why === 'key' ? "Gemini turned down this phone's key. Check it in Settings, under Own API key."
+    : why === 'billing' ? 'Google wants billing sorted out for this Gemini key. Check it in Google AI Studio.'
+    : why === 'quota' ? "This Gemini key has used up today's share. Try again tomorrow."
+    : undefined;
+  return new ProviderError(message, res.status, res.headers, friendly);
+}
+
+/** Streams a reply from Google Gemini with the phone's own key. */
+export async function streamGemini(opts: Common & { key: string; model: string }): Promise<StreamEnd> {
+  const res = await fetch(GEMINI_INTERACTIONS, {
+    method: 'POST',
+    signal: opts.signal,
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': opts.key },
+    body: JSON.stringify(geminiBody(opts)),
+    cache: 'no-store',
+    referrerPolicy: 'no-referrer',
+  });
+  if (!res.ok || !res.body) {
+    const body = await res.text().catch(() => '');
+    if (geminiRefusal(res.status, body).why === 'blocked') return 'refusal';
+    throw geminiError(res, body, opts.model);
+  }
+  for await (const { data } of sseEvents(res.body, opts.signal)) {
+    const evt = geminiEvent(parse(data));
+    if (evt.error) throw new ProviderError(evt.error, 500, res.headers);
+    if (evt.text) opts.onText(evt.text);
+    if (evt.stop) return evt.stop;
+  }
+  if (!opts.signal?.aborted) throw new ProviderError('The stream ended before finishing.', 502, res.headers);
+  return 'done';
+}
+
 /** A phone's /v1/generate is known missing until this time: no request goes there before it. */
 let missingUntil = 0;
 /** How long a missing /v1/generate is believed before it is tried again (a redeploy adds it). */
@@ -297,6 +337,12 @@ export async function streamWorkerGenerate(
     throw new WorkerGenerateUnavailable();
   }
   const reason = res.headers.get('x-wizard-reason');
+  if (opts.provider === 'gemini' && res.status === 400 && !reason) {
+    // A wizard server from before Gemini refuses the word itself: let it pick instead.
+    const msg = await errorText(res);
+    if (/^provider must be/.test(msg)) return streamWorkerGenerate({ ...opts, provider: 'auto' });
+    throw new ProviderError(msg, 400, res.headers);
+  }
   if (opts.web && ((res.status === 400 && !reason) || reason === 'web_off')) {
     await res.body?.cancel().catch(() => {});
     markWebMissing();

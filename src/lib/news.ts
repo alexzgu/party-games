@@ -18,6 +18,21 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-26',
+    title: 'A new brain for the wizard',
+    lines: [
+      ['🧠', 'Fizzwick can think with Google’s Gemini too.'],
+      ['🔀', 'Pick his brain in Settings, under Wizard. Or leave it on Auto.'],
+    ],
+    nerdy: [
+      'It sits next to Claude and ChatGPT. If the one he’s using is busy, Auto lets him try another.',
+      'Got your own Gemini key? Paste it in Settings. It stays on your device.',
+      'Google may read what you send on a free key, so keep secrets out of it. Settings has the details.',
+      'Checking facts on the web still goes through Claude or ChatGPT.',
+      'Fixed: the boxes for pasting a key had shrunk to a sliver. Now you can see what you’re doing.',
+    ],
+  },
+  {
     id: '2026-12-25-9',
     title: 'The wizard is in the house',
     lines: [

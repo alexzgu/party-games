@@ -285,7 +285,8 @@ access, limits, security weaknesses, people's names or feedback, or the tools us
 The owner deploys the wizard Worker. Keep provider keys and phrases in Cloudflare and use fakes
 in tests. Share model defaults through `src/lib/wizard.ts`. Pass clients use `/v1/generate`
 with `/v1/messages` for older servers. Set `isPrivate` before generation. Only explicit public
-requests qualify for the shared OpenAI key. Preserve request and token reservations, star and
+requests qualify for the shared OpenAI key, or for a Gemini key without `GEMINI_BILLED=on`. Gemini
+never does web checks and always sends `store: false` (`src/lib/gemini.ts`). Preserve request and token reservations, star and
 search limits, the workers.dev isolate read cache and the daily library-backup workflow.
 
 Keep `web_verify` behind the Worker's `WEB_VERIFY=on` switch. Keep multi-format transfer

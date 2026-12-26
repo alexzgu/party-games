@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { callProvider, normalizeStream, providerTargets } from './providers';
 import { FAKE_KEY, fakeEnv, fakeStream } from './testing';
 import type { GenerateBody } from './validate';
-import { ANTHROPIC_MODELS, OPENAI_MODELS } from '../../src/lib/wizard';
+import { ANTHROPIC_MODELS, GEMINI_MODELS, OPENAI_MODELS } from '../../src/lib/wizard';
 
 const BODY: GenerateBody = { tier: 'fast', private: false, system: 'system', messages: [{ role: 'user', content: 'prompt' }], max_tokens: 80, stream: true };
 const OPENAI_FAKE = 'fake-openai-key';
@@ -27,6 +27,23 @@ describe('provider routing', () => {
     // Empty or whitespace-only model overrides fall back to defaults instead of sending model: "".
     expect(providerTargets({ ...env, OPENAI_MODEL_FAST: '   ', OPENAI_MODEL_THOROUGH: '' }, { ...BODY, provider: 'openai' })[0].model).toBe('gpt-5.4-mini');
     expect(providerTargets({ ...env, OPENAI_MODEL_FAST: '   ', OPENAI_MODEL_THOROUGH: '' }, { ...BODY, provider: 'openai', tier: 'thorough' })[0].model).toBe('gpt-5.4');
+  });
+
+  it('uses a Gemini key for private packs and the Thorough model only when the owner says it has billing', () => {
+    const env = fakeEnv({ GEMINI_API_KEY: 'fake-gemini' });
+    const gemini = (e: typeof env, body: Partial<GenerateBody>) => providerTargets(e, { ...BODY, provider: 'gemini', ...body }).map((t) => [t.model, t.bucket, t.shared]);
+    expect(gemini(env, { private: true })).toEqual([]);
+    expect(gemini(env, { private: undefined })).toEqual([]);
+    expect(gemini(env, { tier: 'thorough' })).toEqual([[GEMINI_MODELS.fast, 'gemini', true]]);
+    const billed = { ...env, GEMINI_BILLED: 'on' };
+    expect(gemini(billed, { private: true, tier: 'thorough' })).toEqual([[GEMINI_MODELS.thorough, 'gemini', false]]);
+    expect(gemini({ ...billed, GEMINI_MODEL_THOROUGH: 'gemini-4-carbon' }, { tier: 'thorough' })[0][0]).toBe('gemini-4-carbon');
+    // Never web checks, billed or not.
+    expect(gemini(billed, { web: { max_searches: 1 } })).toEqual([]);
+    // Auto: last unless it is the default.
+    const auto = (e: typeof env) => providerTargets(e, BODY).map((t) => t.provider);
+    expect(auto(billed)).toEqual(['anthropic', 'gemini']);
+    expect(auto({ ...billed, DEFAULT_PROVIDER: 'gemini' })).toEqual(['gemini', 'anthropic']);
   });
 
   it("runs the same default models per tier as the phone (shared constants, so they never drift)", () => {
@@ -84,7 +101,7 @@ describe('provider routing', () => {
 const anth = (type: string, fields: object = {}) => `event: ${type}\ndata: ${JSON.stringify({ type, ...fields })}\n\n`;
 const oa = (value: object) => `data: ${JSON.stringify(value)}\r\n\r\n`;
 const result = (event: string, value: object) => `event: ${event}\ndata: ${JSON.stringify(value)}\n\n`;
-function normalize(input: string, provider: 'anthropic' | 'openai') {
+function normalize(input: string, provider: 'anthropic' | 'openai' | 'gemini') {
   const bytes = new TextEncoder().encode(input);
   let at = 0;
   const stream = new ReadableStream<Uint8Array>({
@@ -136,6 +153,20 @@ describe('normalized provider streams', () => {
     ['openai', oa({ choices: [{ finish_reason: 'stop' }] })],
   ] as const)('redacts errors and rejects broken or truncated %s streams', async (provider, input) => {
     expect(await normalize(input, provider)).toBe(result('error', { message: 'The wizard provider stream failed.' }));
+  });
+
+  it('normalizes Gemini text and endings, and rejects a stream that never completed', async () => {
+    const ge = (o: { event_type: string } & Record<string, unknown>) => `event: ${o.event_type}\ndata: ${JSON.stringify(o)}\n\n`;
+    const start = ge({ event_type: 'step.start', step: { type: 'model_output', content: [{ type: 'text', text: 'caf' }] } }) + ge({ event_type: 'step.delta', delta: { type: 'text', text: 'é' } });
+    const end = (status: string) => ge({ event_type: 'interaction.completed', interaction: { status } }) + 'event: done\ndata: [DONE]\n\n';
+    const text = result('delta', { text: 'caf' }) + result('delta', { text: 'é' });
+    const broken = result('error', { message: 'The wizard provider stream failed.' });
+    expect(await normalize(start + end('completed'), 'gemini')).toBe(text + result('done', { stop: 'done' }));
+    expect(await normalize(start + end('incomplete'), 'gemini')).toBe(text + result('done', { stop: 'cut' }));
+    expect(await normalize(ge({ event_type: 'error', error: { code: 'safety', message: 'x' } }), 'gemini')).toBe(result('done', { stop: 'refusal' }));
+    expect(await normalize(ge({ event_type: 'error', error: { code: 'api_error', message: 'sensitive upstream detail' } }), 'gemini')).toBe(broken);
+    expect(await normalize(start, 'gemini')).toBe(text + broken);
+    expect(await normalize(start + 'event: done\ndata: [DONE]\n\n', 'gemini')).toBe(text + broken);
   });
 
   it('delivers text while the upstream stream is still open', async () => {

@@ -1,6 +1,6 @@
 // Live generation ("Fizzwick the Wizard" to players), straight from the phone. Three ways in: a
 // Claude key an invite link (or Settings) stored on the phone, called directly with the SDK; a
-// ChatGPT key typed in Settings, called directly (providers.ts); or the session token the magic
+// ChatGPT or Gemini key typed in Settings, called directly (providers.ts); or the session token the magic
 // words earned, sent to the wizard server (wizardServer.ts), which holds its own keys: first its
 // provider-neutral /v1/generate, and when an older server has none, its /v1/messages.
 // The SDK loads with this module, so Generate needs no separate import when tapped.
@@ -10,7 +10,7 @@ import { ANTHROPIC_WEB_TOOL, canFallBack, modelFor, SERVER_MAX_TOKENS, tierOf, W
 import { SERVER_TROUBLE, WIZARD_SERVER } from './wizardServer';
 import { liftName } from './wizardAsk';
 import {
-  lastWebLeft, markGenerateMissing, markWebMissing, modelOf, ProviderError, streamOpenAI, streamOpenAIResponses, streamWorkerGenerate,
+  lastWebLeft, markGenerateMissing, markWebMissing, modelOf, ProviderError, streamGemini, streamOpenAI, streamOpenAIResponses, streamWorkerGenerate,
   WebVerifyUnavailable, webVerifyMissing, WorkerGenerateUnavailable, type StreamEnd,
 } from './providers';
 import { anthropicSources, type WebSource } from './webSources';
@@ -23,8 +23,11 @@ export type { Route } from './wizardRoute';
 export { cleanItem } from './cleanItem';
 export { WebVerifyUnavailable } from './providers';
 
-/** False while the wizard server is known unable to check the web (re-tried after 10 minutes); a phone's own key always can. */
-export const canWebVerify = (): boolean => route()?.kind !== 'pass' || !webVerifyMissing();
+/** False while the wizard server is known unable to check the web (re-tried after 10 minutes); a phone's own Claude or ChatGPT key always can, a Gemini key never. */
+export function canWebVerify(): boolean {
+  const way = route(true);
+  return way ? way.kind !== 'pass' || !webVerifyMissing() : !route();
+}
 /** Web searches the wizard server last said are left (x-wizard-web-left), or null. */
 export const webVerifyLeft = (): number | null => lastWebLeft();
 
@@ -39,6 +42,7 @@ export function statusMessage(status: number | undefined, pass: boolean, reason:
   if (pass && reason === 'web_off') return 'Web checking is switched off on this wizard server.';
   if (pass && reason === 'web_private') return 'Private packs never go to web search.';
   if (pass && reason === 'web') return "Fizzwick's web searches are used up for now. Try again later.";
+  if (pass && reason === 'provider') return "The AI picked in Settings can't do this one here. Pick Auto in Settings, under Wizard.";
   if (pass && status === 401 && reason === 'expired') return "Fizzwick's pass expired. Say the magic words again.";
   if (pass && status === 401 && reason === 'revoked') return 'The magic words have changed. Ask the host for the new ones.';
   if (pass && status === 401) return 'Fizzwick forgot this phone. Say the magic words again.';
@@ -116,7 +120,8 @@ export type Stop = 'done' | 'cut';
  * complete, so results appear within a second or two instead of after the whole list.
  */
 export async function streamLines(opts: StreamOptions): Promise<Stop> {
-  const way = route();
+  const way = route(!!opts.web);
+  if (!way && opts.web && route()) throw new WebVerifyUnavailable();
   if (!way) throw new ClaudeError(NOT_HERE);
   const pass = way.kind === 'pass' ? way.pass : '';
   let buffer = '';
@@ -145,13 +150,17 @@ export async function streamLines(opts: StreamOptions): Promise<Stop> {
       end = await streamOpenAIResponses({ ...common, key: way.key, model: modelOf('openai', tier), maxSearches: opts.web.maxSearches, onSource: opts.onSource });
     } else if (way.kind === 'openai') {
       end = await streamOpenAI({ ...common, key: way.key, model: modelOf('openai', tier) });
+    } else if (way.kind === 'gemini') {
+      end = await streamGemini({ ...common, key: way.key, model: modelOf('gemini', tier) });
     } else if (way.kind === 'pass') {
       try {
         const isPrivate = opts.isPrivate ?? true;
-        const body = { tier, provider: settings.provider, private: isPrivate, system: opts.system, messages, max_tokens: maxTokens, stream: true, ...web };
+        // Gemini never searches the web, so the server picks who does.
+        const provider = opts.web && settings.provider === 'gemini' ? 'auto' : settings.provider;
+        const body = { tier, provider, private: isPrivate, system: opts.system, messages, max_tokens: maxTokens, stream: true, ...web };
         // The wizard server refuses a body over its limit: one that big is never sent.
         if (bytes(body) > WIZARD_BODY_MAX) throw new ClaudeError(TOO_MUCH);
-        end = await streamWorkerGenerate({ ...common, pass, tier, provider: settings.provider, isPrivate, web: opts.web, onSource: opts.onSource });
+        end = await streamWorkerGenerate({ ...common, pass, tier, provider, isPrivate, web: opts.web, onSource: opts.onSource });
       } catch (err) {
         if (!(err instanceof WorkerGenerateUnavailable)) throw err;
         // A web check never falls back to /v1/messages, which cannot search.

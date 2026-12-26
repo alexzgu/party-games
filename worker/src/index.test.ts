@@ -420,6 +420,29 @@ describe('provider-agnostic generation', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("moves on from a refused Gemini key (a 400 there), reserves its thinking room, and says when the AI asked for can't help", async () => {
+    const env = fakeEnv({ GEMINI_API_KEY: 'fake-gemini', DEFAULT_PROVIDER: 'gemini' });
+    const token = await tokenFor(env);
+    const wrongKey = () => Response.json([{ error: { code: 400, message: 'private detail', details: [{ reason: 'API_KEY_INVALID' }] } }], { status: 400 });
+    let n = 0;
+    const calls = stubAnthropic(() => (n++ ? fakeStream('ok') : wrongKey()));
+    const moved = await generate(env, token, { private: false }).res;
+    expect(moved.headers.get('x-wizard-provider')).toBe('anthropic');
+    await moved.text();
+    expect(calls[0].url).toContain('generativelanguage.googleapis.com');
+    expect(calls[0].headers.get('x-goog-api-key')).toBe('fake-gemini');
+
+    // Room for the request alone, but not for the thinking on top: Gemini is skipped.
+    const body = { provider: 'gemini', private: false };
+    const estimated = Math.ceil(new TextEncoder().encode(JSON.stringify({ ...GENERATION, ...body })).byteLength / 4) + GENERATION.max_tokens;
+    await limit(env.LIMITS, { op: 'spend', session: 'seed', candidates: [{ bucket: 'gemini', tokens: LIMITS.tokensPerDay.gemini - estimated }] });
+    expect((await generate(env, token, body).res).status).toBe(429);
+
+    const priv = await generate(env, token, { provider: 'gemini', private: true }).res;
+    expect(priv.status).toBe(503);
+    expect(priv.headers.get('x-wizard-reason')).toBe('provider');
+  });
+
   it('preserves 429 and numeric Retry-After when all targets fail', async () => {
     const env = fakeEnv({ ANTHROPIC_API_KEY: undefined, SESSION_SECRET: 'fake-session', OPENAI_API_KEY: 'fake-openai', OPENAI_SHARED_API_KEY: 'fake-shared' });
     const token = await tokenFor(env);

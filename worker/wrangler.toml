@@ -8,16 +8,23 @@
 #   ANTHROPIC_API_KEY      the separate, spend-limited Anthropic key the server uses
 #   OPENAI_API_KEY         an OpenAI key for the ChatGPT route (any request)
 #   OPENAI_SHARED_API_KEY  an OpenAI key whose traffic may be shared: only non-private requests use it
+#   GEMINI_API_KEY         a Google Gemini key: only non-private requests use it unless GEMINI_BILLED is "on"
 #   PARTY_PHRASES          the accepted magic words, one phrase per line (required)
 #   LIBRARY_ADMIN          lets the owner hide a community library pack (README.md)
 # Optional plain vars (dashboard, or a [vars] entry below; never secrets):
-#   DEFAULT_PROVIDER       "openai" to try OpenAI before Anthropic for provider "auto"
+#   DEFAULT_PROVIDER       "openai" or "gemini" to try that one before Anthropic for provider "auto"
 #   OPENAI_MODEL_FAST      the OpenAI model for the Fast tier (default: OPENAI_MODELS in src/lib/wizard.ts)
 #   OPENAI_MODEL_THOROUGH  the OpenAI model for the Thorough tier (default: OPENAI_MODELS in src/lib/wizard.ts)
+#   GEMINI_BILLED          "on" when the Gemini key's Google project has billing: private packs may use it, and
+#                          Thorough runs the stronger model
+#   GEMINI_MODEL_FAST      the Gemini model for the Fast tier (default: GEMINI_MODELS in src/lib/wizard.ts)
+#   GEMINI_MODEL_THOROUGH  the Gemini model for the Thorough tier, billed keys only (default: the same)
 name = "jerkbox-wizard"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
 workers_dev = true
+# Plain vars set in the dashboard (WEB_VERIFY, GEMINI_BILLED…) survive a deploy; without this it erases them.
+keep_vars = true
 
 [vars]
 # Sites allowed to call from a browser: the published site, `npm run dev` and `npm run preview`.

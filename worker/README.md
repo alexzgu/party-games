@@ -19,7 +19,7 @@ What it does:
   tokens, at most 64 KB, no betas and no model fallback, so each request is one model run),
   counts the request against the daily allowance, then forwards it with the server's key
   (never following a redirect) and streams the answer back.
-- `POST /v1/generate` streams a provider-neutral response from Anthropic or OpenAI using the same pass.
+- `POST /v1/generate` streams a provider-neutral response from Anthropic, OpenAI or Google Gemini using the same pass.
 - `/library/…` is the Community pack library (below).
 - Everything else is 404. Only the published site and local dev may call it from a browser.
 - It logs nothing: no words, passes, keys or request bodies.
@@ -75,6 +75,7 @@ upstream call. The per-UTC-day token buckets are independent:
 | `openai_mini` | 4,000,000 |
 | `openai_shared_flagship` | 220,000 |
 | `openai_shared_mini` | 2,200,000 |
+| `gemini` (each request reserves 2,048 more, for its thinking) | 3,600,000 |
 
 A request that cannot fit an eligible bucket returns 429 with `x-wizard-reason: party`. The
 reservation is refunded along with the request slot for an upstream 4xx or 529, on its original
@@ -93,7 +94,7 @@ Paid plan, or turning the wizard off, does.
 
 For `POST /v1/generate`, send a magic-words pass in `Authorization: Bearer <pass>` or `x-api-key`. The JSON body is at most
 64 KiB and accepts only these fields: `tier` (required, `fast` or `thorough`), `provider` (optional,
-`auto`, `anthropic`, or `openai`), `private` (optional boolean), `system` (optional plain string),
+`auto`, `anthropic`, `openai` or `gemini`), `private` (optional boolean), `system` (optional plain string),
 `messages` (1–8 `{role, content}` turns, with `user` or `assistant` and string content),
 `max_tokens` (1–8,000), `stream` (must be true), and optional `web: { max_searches }`.
 
@@ -104,28 +105,32 @@ Web verification is off by default. Set `WEB_VERIFY=on` to enable it. Web reques
 `x-wizard-reason` is `web_off` when disabled, `web_private` unless explicitly public, or
 `web` when the requested searches exceed the remaining daily allowance.
 
-Auto tries the configured `DEFAULT_PROVIDER` first, or Anthropic first if no valid default is
-set. Within OpenAI, only non-web requests explicitly marked `private: false` try the shared key first,
+Auto tries the configured `DEFAULT_PROVIDER` first, then the others in the order Anthropic, OpenAI,
+Gemini. Within OpenAI, only non-web requests explicitly marked `private: false` try the shared key first,
 then the regular key; omitting `private` fails closed to `private: true`.
 An exhausted bucket falls through to the next eligible key or provider without spending a
 request slot. On `/v1/generate`, pre-stream provider failures (401, 403, 429, 500, 502, 503, 529,
 or a network error) refund the reservation and fail over to the next eligible target in order;
 an explicit provider choice stays within that provider, and upstream 400 returns a sanitized 400
-without failing over.
+without failing over (except Gemini's 400 for a wrong key or missing billing, which counts as 403).
 
 Set `private: true` (or omit `private`) **before generation** for content that must never use the
 shared-traffic project. It can use only a non-shared provider key. If the selected provider has no
-eligible key, the Worker returns 503. `OPENAI_SHARED_API_KEY` and `OPENAI_API_KEY` **must come
+eligible key, the Worker returns 503 (with `x-wizard-reason: provider` for an explicit choice). `OPENAI_SHARED_API_KEY` and `OPENAI_API_KEY` **must come
 from two separate OpenAI projects** (one with data sharing enabled, one with data sharing
 disabled), because the Worker can only verify that the two key strings are distinct. Provider
 selection does not publish anything to Community.
 
 Anthropic uses `claude-sonnet-5-5` or `claude-opus-5-5` with low effort. OpenAI defaults to
 `gpt-5.4-mini` or `gpt-5.4` and uses the mini bucket for model names with a `mini` component,
-otherwise the flagship bucket. Successful responses stream SSE events: `delta` carries
+otherwise the flagship bucket. Gemini uses the Interactions API with `store: false`: `gemini-helium`
+for Fast, and `gemini-4-neon` for Thorough. Google offers Neon only to projects with billing and
+may use what a free key is sent to improve its products, so unless `GEMINI_BILLED=on` a Gemini key
+serves only `private: false` requests and always runs the Fast model. It never takes web checks
+(Google's terms do not allow saving or sharing its search results). Successful responses stream SSE events: `delta` carries
 `{"text":"..."}`, `done` carries `{"stop":"done"}`, `{"stop":"cut"}`, or `{"stop":"refusal"}`,
 and `error` carries a generic `{"message":"..."}` without upstream details. The response exposes
-`x-wizard-provider` and, only for the shared key, `x-wizard-shared: 1`. Upstream 401/403 become
+`x-wizard-provider` and, only for the shared OpenAI key or an unbilled Gemini key, `x-wizard-shared: 1`. Upstream 401/403 become
 502 so the client does not discard a valid party pass.
 
 ## The Community library
@@ -269,10 +274,15 @@ No secret ever goes into this repo or to an AI chat. You type them into Cloudfla
    - `OPENAI_SHARED_API_KEY`: optional key from a separate OpenAI project enrolled in complimentary
      shared-traffic tokens. Prompts sent through it are shared with OpenAI for training or
      evaluation. Leave it unset if that is not acceptable.
+   - `GEMINI_API_KEY`: optional key from [Google AI Studio](https://aistudio.google.com/apikey). On a
+     free key, Google may use and review what is sent, so only public packs go to it. If its Google
+     project has billing, also add the plain variable `GEMINI_BILLED` = `on`. Google's terms: 18 and
+     over only, and for people in the EEA, Switzerland or the UK only with billing on.
    - `PARTY_PHRASES`: the magic words, one per line, or several on one line separated by commas (see below). A single word works: it matches any one word a friend types. Case and punctuation don't matter.
 
-   Optional plain variables: `DEFAULT_PROVIDER` (`anthropic` or `openai`),
-   `OPENAI_MODEL_FAST`, and `OPENAI_MODEL_THOROUGH`.
+   Optional plain variables: `DEFAULT_PROVIDER` (`anthropic`, `openai` or `gemini`),
+   `OPENAI_MODEL_FAST`, `OPENAI_MODEL_THOROUGH`, `GEMINI_BILLED`, `GEMINI_MODEL_FAST` and
+   `GEMINI_MODEL_THOROUGH`.
 
    Save and deploy. (Or in your own terminal: `npx wrangler@4.165.0 secret put ANTHROPIC_API_KEY`,
    which asks for the value without showing it. The phrase list has several lines, so the

@@ -18,7 +18,7 @@ Solo also includes Big Board, Copycat, Solitaire, Sweet Tooth and Paddle Battle 
 
 Use a game's pack list to make, import or export content. JSON preserves the pack format. CSV and Markdown are also available. Community lets players browse shared packs online. Word Salad supports local transfers only. Odd One Out uses Heads Down. packs.
 
-Private blocks Community sharing. Offline import runs locally. Smart Import and other AI features send the relevant input to a provider even for private packs. Settings supports direct Anthropic or OpenAI keys and access through a wizard pass. The Cloudflare Worker keeps its provider credentials and pass phrases on the server. Only explicitly public requests can use the shared OpenAI key. Web verification requires a public pack, an eligible provider and server support when using a pass.
+Private blocks Community sharing. Offline import runs locally. Smart Import and other AI features send the relevant input to a provider even for private packs. Settings supports direct Anthropic, OpenAI or Gemini keys and access through a wizard pass. The Cloudflare Worker keeps its provider credentials and pass phrases on the server. Only explicitly public requests can use the shared OpenAI key, or a Gemini key not marked `GEMINI_BILLED=on` (Google may use what a free key is sent). Web verification requires a public pack, an eligible provider and server support when using a pass.
 
 ## Develop and verify
 

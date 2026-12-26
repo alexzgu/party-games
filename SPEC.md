@@ -397,8 +397,8 @@ Three routes, in the order the owner chose to rely on them:
    checking, only as many as the address has left are checked, and a right try gives all of
    its guesses back; right tries are limited to 20 per address per day; `worker/README.md` has the numbers)
    and returns a 30-day pass, kept in `settings.wizardPass`, never in a URL or an invite
-   link. With a pass the phone streams from provider-neutral `/v1/generate` (Anthropic or OpenAI),
-   falling back to `/v1/messages` on older servers. A phone with its own Anthropic key uses it directly.
+   link. With a pass the phone streams from provider-neutral `/v1/generate` (Anthropic, OpenAI or Google Gemini),
+   falling back to `/v1/messages` on older servers. A phone with its own Anthropic, OpenAI or Gemini key uses it directly.
    The client sends `isPrivate` as `private` (default true). Only explicit false permits the shared
    OpenAI key. Auto can try another eligible provider on pre-stream failure. An explicit choice
    stays with that provider. Both routes reserve a request (60 per pass and 300 overall per UTC
@@ -465,7 +465,9 @@ to match citations. Both a confirmation and a definite error require a matched s
 unsupported confirmation stays flagged for review and remains eligible for Fix. Players can review the flags
 and send items to Fix. Web verification (`web_verify`) is for public packs only and never uses
 the shared key. Anthropic uses `web_search_20250305` and OpenAI uses Responses `web_search`.
-The wizard server enables it only with `WEB_VERIFY=on`. Gemini is deferred to Phase 2b.
+The wizard server enables it only with `WEB_VERIFY=on`. Gemini never checks the web: Google's
+terms let its search results be shown only to the person who asked, and packs are saved and shared
+(`src/lib/gemini.ts` holds its request and reply format for the phone and the server alike).
 
 **Import and export** (`src/lib/packfile.ts`, `packTransfer.ts`, `packExport.ts`): the native
 format is JSON, `{"jerkBox": 1, "game": "<game id>", "packs": [...]}` (`jerkBox` is the format's fixed

@@ -43,6 +43,7 @@ export const LIMITS = {
     openai_mini: 4_000_000,
     openai_shared_flagship: 220_000,
     openai_shared_mini: 2_200_000,
+    gemini: 3_600_000,
   },
   /** Fact-check web searches (POST /v1/generate with `web`): each one is billed by the provider. */
   web: {

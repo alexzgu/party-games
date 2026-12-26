@@ -96,14 +96,15 @@
     settings.wizardPass = '';
     settings.apiKey = '';
     settings.openaiApiKey = '';
+    settings.geminiApiKey = '';
     saveSettings();
   }
 
   /** Own API keys (Settings > The wizard > Own API key): where each provider's key is kept on this phone. */
-  const KEY_FIELD = { anthropic: 'apiKey', openai: 'openaiApiKey' } as const satisfies Record<KeyedProvider, 'apiKey' | 'openaiApiKey'>;
+  const KEY_FIELD = { anthropic: 'apiKey', openai: 'openaiApiKey', gemini: 'geminiApiKey' } as const satisfies Record<KeyedProvider, string>;
   const keyed = Object.keys(PROVIDERS) as KeyedProvider[];
-  let drafts = $state<Record<KeyedProvider, string>>({ anthropic: '', openai: '' });
-  /** In 'auto' both key boxes show; with one provider picked, only its own. */
+  let drafts = $state<Record<KeyedProvider, string>>({ anthropic: '', openai: '', gemini: '' });
+  /** In 'auto' every key box shows; with one provider picked, only its own. */
   const shownKeys = $derived(settings.provider === 'auto' ? keyed : keyed.filter((p) => p === settings.provider));
   function saveKey(p: KeyedProvider) {
     const key = drafts[p].trim();
@@ -255,7 +256,7 @@
       {/if}
       <MagicWords />
       <details class="own">
-        <summary>Own API key (Claude or ChatGPT)</summary>
+        <summary>Own API key (Claude, ChatGPT or Gemini)</summary>
         <div class="stack">
           <p class="faint">For people with their own API account: Fizzwick runs on your key instead of the magic words. Keys stay on this phone only and are never put in invite links.</p>
           {#if !hasWizard}
@@ -278,8 +279,11 @@
               </div>
             {/if}
           {/each}
-          {#if settings.provider !== 'anthropic'}
+          {#if shownKeys.includes('openai')}
             <p class="faint">ChatGPT: requests go from this phone straight to OpenAI on your account. If you turned on data sharing for your organization on OpenAI's dashboard, what you send (private packs too) may be shared with OpenAI; turn it off there to keep it private.</p>
+          {/if}
+          {#if shownKeys.includes('gemini')}
+            <p class="faint">Gemini: requests go from this phone straight to Google on your account. On a free key, Google may use what you send (private packs too) to improve its products, and people there may read it. A key with billing on keeps it out of that, and Thorough needs one.</p>
           {/if}
         </div>
       </details>
@@ -351,8 +355,8 @@
   .own summary::before { content: '▸' / ''; }
   .own[open] summary::before { content: '▾' / ''; }
   .own[open] summary { margin-bottom: var(--s-2); }
-  .keybox { display: flex; gap: var(--s-2); }
-  .keybox input { flex: 1; min-width: 0; }
+  .keybox { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-2); }
+  .keybox input { min-width: 0; }
   .keyrow { margin: 0; display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
   .status { padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--surface); }
   .status.ok { color: var(--c-good); }

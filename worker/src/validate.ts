@@ -53,7 +53,7 @@ export function checkMessageBody(raw: string): Checked<Record<string, unknown>> 
 
 export interface GenerateBody {
   tier: 'fast' | 'thorough';
-  provider?: 'auto' | 'anthropic' | 'openai';
+  provider?: 'auto' | 'anthropic' | 'openai' | 'gemini';
   private: boolean;
   system?: string;
   messages: { role: 'user' | 'assistant'; content: string }[];
@@ -62,6 +62,8 @@ export interface GenerateBody {
   /** Fact-check with web search, up to `max_searches` searches. Public packs only. */
   web?: { max_searches: number };
 }
+
+const PROVIDERS: readonly unknown[] = ['auto', 'anthropic', 'openai', 'gemini'];
 
 export function checkGenerateBody(raw: string): Checked<GenerateBody> {
   let body: unknown;
@@ -74,8 +76,8 @@ export function checkGenerateBody(raw: string): Checked<GenerateBody> {
     return fail('Send only tier, provider, private, system, messages, max_tokens, stream and web.');
   }
   if (body.tier !== 'fast' && body.tier !== 'thorough') return fail('tier must be fast or thorough.');
-  if (body.provider !== undefined && body.provider !== 'auto' && body.provider !== 'anthropic' && body.provider !== 'openai') {
-    return fail('provider must be auto, anthropic or openai.');
+  if (body.provider !== undefined && !PROVIDERS.includes(body.provider)) {
+    return fail('provider must be auto, anthropic, openai or gemini.'); // the app knows this by its first words (providers.ts)
   }
   if (body.private !== undefined && typeof body.private !== 'boolean') return fail('private must be a boolean.');
   if (body.system !== undefined && typeof body.system !== 'string') return fail('system must be plain text.');

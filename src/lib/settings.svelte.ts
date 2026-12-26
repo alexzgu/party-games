@@ -11,10 +11,12 @@ export interface Settings {
   apiKey: string;
   /** Session token from the wizard server after the magic words (wizardServer.ts). Never an API key; never in an invite link. */
   wizardPass: string;
-  /** Which provider's key the wizard uses ('auto': a Claude key, then a ChatGPT key, then the magic words). This device only. */
+  /** Which provider's key the wizard uses ('auto': a Claude key, then ChatGPT, then Gemini, then the magic words). This device only. */
   provider: WizardProvider;
   /** The player's own OpenAI (ChatGPT) API key, typed in Settings. Stays on this device only; never in an invite link. */
   openaiApiKey: string;
+  /** The player's own Google Gemini API key, typed in Settings. Stays on this device only; never in an invite link. */
+  geminiApiKey: string;
   /** The model behind the wizard's effort choice (one of `EFFORTS` in wizard.ts). */
   model: string;
   /** Heads Down.: how a scored word shows. 'edge' lights the edge on the side picked; 'screen' flashes the whole screen. */
@@ -73,6 +75,7 @@ const DEFAULTS: Settings = {
   wizardPass: '',
   provider: 'auto',
   openaiApiKey: '',
+  geminiApiKey: '',
   model: DEFAULT_MODEL,
   headsDownFeedback: 'edge',
   theme: 'dark',
@@ -92,7 +95,7 @@ function stored(): Settings {
   for (const k of Object.keys(DISPLAY_DEFAULT) as DisplayKey[]) {
     if (read[k] === raw[k] && (display === STORES_CHOICES || read[k] !== 'normal')) chosen.add(k);
   }
-  const keys = { apiKey: str(raw.apiKey), wizardPass: str(raw.wizardPass), openaiApiKey: str(raw.openaiApiKey), provider: pick(PROVIDER_CHOICES, raw.provider, DEFAULTS.provider), fizzwick: pick(FIZZ_PLACES, raw.fizzwick, DEFAULTS.fizzwick) };
+  const keys = { apiKey: str(raw.apiKey), wizardPass: str(raw.wizardPass), openaiApiKey: str(raw.openaiApiKey), geminiApiKey: str(raw.geminiApiKey), provider: pick(PROVIDER_CHOICES, raw.provider, DEFAULTS.provider), fizzwick: pick(FIZZ_PLACES, raw.fizzwick, DEFAULTS.fizzwick) };
   return { ...DEFAULTS, ...raw, ...keys, textSize: chosen.has('textSize') ? read.textSize : DISPLAY_DEFAULT.textSize, spacing: chosen.has('spacing') ? read.spacing : DISPLAY_DEFAULT.spacing };
 }
 

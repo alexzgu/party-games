@@ -11,7 +11,7 @@ import { library } from './libraryRoutes';
 import { LIMITS, type TokenReservation } from './limits';
 import { limit, type LimitReply } from './limitsObject';
 import { checkPass, REASON } from './pass';
-import { ANTHROPIC_MESSAGES, callProvider, normalizeStream, providerTargets } from './providers';
+import { ANTHROPIC_MESSAGES, callProvider, extraTokens, failedStatus, normalizeStream, providerTargets } from './providers';
 import { guessesFrom, matchGuesses, MAX_PHRASE_LENGTH } from './phrase';
 import { newSession, signToken } from './token';
 import { apiVersion, checkBetas, checkGenerateBody, checkMessageBody, MAX_BODY_BYTES, readLimited, readLimitedBody } from './validate';
@@ -181,27 +181,28 @@ async function generate(request: Request, env: Env, ctx: ExecutionContextLike, k
 
   const targets = providerTargets(env, body.value);
   if (!targets.length) return errorResponse(503, 'api_error', body.value.private !== false
-    ? 'Private packs cannot use the shared-traffic key.' : 'The requested wizard provider is not set up.', cors);
+    ? 'Private packs cannot use the shared-traffic key.' : 'The requested wizard provider is not set up.',
+    body.value.provider && body.value.provider !== 'auto' ? { ...cors, [REASON]: 'provider' } : cors);
   const session = pass.session.sid;
   // Each allowed search also reads result pages back in as input.
   const searches = web?.max_searches ?? 0;
-  const tokens = tokenEstimate(raw.bytes, body.value.max_tokens) + searches * LIMITS.web.tokensPerSearch;
+  const base = tokenEstimate(raw.bytes, body.value.max_tokens) + searches * LIMITS.web.tokensPerSearch;
 
   let offset = 0;
   let lastError: Response | undefined;
   while (offset < targets.length) {
     const remaining = targets.slice(offset);
-    const slot = await limit(env.LIMITS, { op: 'spend', session, candidates: remaining.map(({ bucket }) => ({ bucket, tokens })), searches });
+    const slot = await limit(env.LIMITS, { op: 'spend', session, candidates: remaining.map((t) => ({ bucket: t.bucket, tokens: base + extraTokens(t) })), searches });
     if (!slot.ok) return lastError ?? wizardLimit(slot, cors);
     const chosenIdx = targets.findIndex((t, i) => i >= offset && t.bucket === slot.bucket);
     if (chosenIdx < 0) {
       if (slot.bucket) {
-        await limit(env.LIMITS, { op: 'unspend', session, day: slot.day ?? '', reservation: { bucket: slot.bucket, tokens }, searches }).catch(() => {});
+        await limit(env.LIMITS, { op: 'unspend', session, day: slot.day ?? '', reservation: { bucket: slot.bucket, tokens: base }, searches }).catch(() => {});
       }
       throw new Error('Missing reserved provider');
     }
     const target = targets[chosenIdx];
-    const reservation: TokenReservation = { bucket: target.bucket, tokens };
+    const reservation: TokenReservation = { bucket: target.bucket, tokens: base + extraTokens(target) };
     const day = slot.day ?? '';
     // Searches are given back with the tokens: an unbilled answer ran no search either.
     const refund = () => limit(env.LIMITS, { op: 'unspend', session, day, reservation, searches }).catch(() => {});
@@ -236,13 +237,13 @@ async function generate(request: Request, env: Env, ctx: ExecutionContextLike, k
       });
     }
 
-    await upstream.body?.cancel().catch(() => {});
-    if (upstream.status === 400) {
+    const status = await failedStatus(target, upstream);
+    if (status === 400) {
       ctx.waitUntil(refund());
       return errorResponse(400, 'invalid_request_error', 'That request was rejected by the AI provider.', headers);
     }
-    if (FAILOVER_STATUSES.has(upstream.status)) {
-      lastError = generateError(upstream.status, upstream.headers.get('retry-after'), headers);
+    if (FAILOVER_STATUSES.has(status)) {
+      lastError = generateError(status, upstream.headers.get('retry-after'), headers);
       if (hasMore && !request.signal.aborted) {
         await refund();
         offset = chosenIdx + 1;
@@ -251,7 +252,7 @@ async function generate(request: Request, env: Env, ctx: ExecutionContextLike, k
       ctx.waitUntil(refund());
       return lastError;
     }
-    if (unbilled(upstream.status)) ctx.waitUntil(refund());
+    if (unbilled(status)) ctx.waitUntil(refund());
     return errorResponse(502, 'api_error', 'The wizard provider did not return a stream.', headers);
   }
   return lastError ?? errorResponse(502, 'api_error', 'The wizard provider did not return a stream.', cors);

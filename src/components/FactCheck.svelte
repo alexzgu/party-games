@@ -5,7 +5,7 @@
   import LinkButton from './LinkButton.svelte';
   import MagicWords from './MagicWords.svelte';
   import { gameName, type PackGameId } from '../app.config';
-  import { canWebVerify, hasKey, WANTS, WebVerifyUnavailable, webVerifyLeft } from '../lib/claude';
+  import { canWebVerify, hasKey, viaPass, WANTS, WebVerifyUnavailable, webVerifyLeft } from '../lib/claude';
   import {
     FACT_FORMATS, problemSummaryFrom, runFactCheck, runWebVerify, sortFactFlags, WEB_BATCH, WEB_PRIVATE, WEB_SEARCHES,
     type FactFlag, type WebFactResult,
@@ -282,7 +282,7 @@
         {#if webRunning}
           <p class="waiting" role="status"><span class="dot" aria-hidden="true"></span> 🌐 Web-checked {webChecked} of {webTotal}…</p>
         {:else if webNote || !canWebVerify()}
-          <p class="web-note">{webNote || 'This wizard server cannot check the web yet.'} The model check above still stands.</p>
+          <p class="web-note">{webNote || (viaPass() ? 'This wizard server cannot check the web yet.' : 'Checking the web takes a Claude or ChatGPT key, or the magic words.')} The model check above still stands.</p>
         {:else if pending.length > 0}
           {@const priv = isPrivate()}
           <Button variant="secondary" size="sm" onclick={verifyWeb} disabled={priv} tip="Re-checks only the flagged items with a web search">🌐 Verify {pending.length} on the web</Button>

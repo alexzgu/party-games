@@ -11,6 +11,13 @@ export interface Env {
   OPENAI_SHARED_API_KEY?: string;
   OPENAI_MODEL_FAST?: string;
   OPENAI_MODEL_THOROUGH?: string;
+  /** Secret: a Google Gemini key. Only for explicitly public requests unless GEMINI_BILLED is on. */
+  GEMINI_API_KEY?: string;
+  /** Plain var: 'on' says the Gemini key's Google project has billing, so Google may not learn from what it is sent. */
+  GEMINI_BILLED?: string;
+  GEMINI_MODEL_FAST?: string;
+  GEMINI_MODEL_THOROUGH?: string;
+  /** Plain var: who "auto" tries first ('anthropic', 'openai' or 'gemini'). */
   DEFAULT_PROVIDER?: string;
   /** Plain var: 'on' allows fact-check web searches (POST /v1/generate with `web`). */
   WEB_VERIFY?: string;

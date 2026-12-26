@@ -1,4 +1,4 @@
-// The wizard's routes besides the Anthropic SDK: a phone's own ChatGPT key, and the wizard
+// The wizard's routes besides the Anthropic SDK: a phone's own ChatGPT or Gemini key, and the wizard
 // server's /v1/generate with its fallback to /v1/messages. No network: fetch is stubbed. Fake
 // keys and passes only.
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,11 +11,13 @@ import {
 } from './providers';
 import { ANTHROPIC_MODELS, OPENAI_MODELS, OPENAI_REASONING, OPENAI_WEB_TOOL } from './wizard';
 import type { WebSource } from './webSources';
+import { GEMINI_INTERACTIONS } from './gemini';
 
 const SERVER = 'https://wizard.test';
 vi.mock('./wizardServer', async (actual) => ({ ...(await actual<typeof import('./wizardServer')>()), WIZARD_SERVER: 'https://wizard.test' }));
 
 const FAKE_OPENAI = 'sk-test-openai-fake-key-0000';
+const FAKE_GEMINI = 'test-gemini-fake-key-3333';
 const FAKE_CLAUDE = 'sk-ant-test-fake-key-1111';
 const FAKE_PASS = 'fake.pass.2222';
 
@@ -69,6 +71,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   settings.apiKey = '';
   settings.openaiApiKey = '';
+  settings.geminiApiKey = '';
   settings.wizardPass = '';
   settings.provider = 'auto';
   settings.model = 'claude-opus-5-5';
@@ -83,7 +86,7 @@ describe('provider registry', () => {
     expect(tierOf('something-unknown')).toBe('thorough'); // the default model's tier
     expect(PROVIDERS.anthropic).toMatchObject({ label: 'Claude (Anthropic)', fast: 'claude-sonnet-5-5', thorough: 'claude-opus-5-5', placeholder: 'sk-ant-…' });
     expect(PROVIDERS.openai).toMatchObject({ label: 'ChatGPT (OpenAI)', fast: 'gpt-5.4-mini', thorough: 'gpt-5.4', placeholder: 'sk-…' });
-    expect(PROVIDER_CHOICES).toEqual(['auto', 'anthropic', 'openai']);
+    expect(PROVIDER_CHOICES).toEqual(['auto', 'anthropic', 'openai', 'gemini']);
   });
 
   it('takes its models from the constants the wizard server shares', () => {
@@ -98,7 +101,7 @@ describe('provider registry', () => {
 });
 
 describe('which way the wizard goes', () => {
-  const cases: [string, { provider: 'auto' | 'anthropic' | 'openai'; claude?: boolean; openai?: boolean; pass?: boolean }, 'anthropic' | 'openai' | 'pass' | null][] = [
+  const cases: [string, { provider: 'auto' | 'anthropic' | 'openai' | 'gemini'; claude?: boolean; openai?: boolean; gemini?: boolean; pass?: boolean }, 'anthropic' | 'openai' | 'gemini' | 'pass' | null][] = [
     ['nothing at all', { provider: 'auto' }, null],
     ['auto, only the pass', { provider: 'auto', pass: true }, 'pass'],
     ['auto, a Claude key beats the pass', { provider: 'auto', claude: true, pass: true }, 'anthropic'],
@@ -110,11 +113,16 @@ describe('which way the wizard goes', () => {
     ['Claude picked, its key', { provider: 'anthropic', claude: true, openai: true, pass: true }, 'anthropic'],
     ['Claude picked, no key of its own: the pass', { provider: 'anthropic', openai: true, pass: true }, 'pass'],
     ['Claude picked, no key, no pass: the ChatGPT key', { provider: 'anthropic', openai: true }, 'openai'],
+    ['auto, a Gemini key beats the pass', { provider: 'auto', gemini: true, pass: true }, 'gemini'],
+    ['auto, every key: Claude first', { provider: 'auto', claude: true, openai: true, gemini: true }, 'anthropic'],
+    ['Gemini picked, its key', { provider: 'gemini', claude: true, gemini: true, pass: true }, 'gemini'],
+    ['Gemini picked, no key of its own: the pass', { provider: 'gemini', claude: true, pass: true }, 'pass'],
   ];
   it.each(cases)('%s', (_, c, want) => {
     settings.provider = c.provider;
     settings.apiKey = c.claude ? FAKE_CLAUDE : '';
     settings.openaiApiKey = c.openai ? `  ${FAKE_OPENAI}  ` : '';
+    settings.geminiApiKey = c.gemini ? ` ${FAKE_GEMINI} ` : '';
     settings.wizardPass = c.pass ? FAKE_PASS : '';
     expect(route()?.kind ?? null).toBe(want);
     expect(hasKey()).toBe(want !== null);
@@ -124,6 +132,68 @@ describe('which way the wizard goes', () => {
   it('treats a key of only spaces as no key', () => {
     settings.openaiApiKey = '   ';
     expect(hasKey()).toBe(false);
+  });
+});
+
+describe('a phone with its own Gemini key', () => {
+  const evt = (o: { event_type: string }) => `event: ${o.event_type}\ndata: ${JSON.stringify(o)}\n\n`;
+  const words = evt({ event_type: 'step.start', index: 1, step: { type: 'model_output', content: [{ type: 'text', text: 'First' }] } } as never)
+    + evt({ event_type: 'step.delta', index: 1, delta: { type: 'text', text: ' item\nSecond' } } as never);
+  const ended = (status: string) => evt({ event_type: 'interaction.completed', interaction: { status } } as never) + 'event: done\ndata: [DONE]\n\n';
+  const pieces = (s: string) => s.match(/[\s\S]{1,37}/g) ?? [];
+  const refused = (status: number, error: object) => Response.json([{ error }], { status });
+
+  it('streams lines straight from Google, asking it to keep nothing', async () => {
+    settings.geminiApiKey = FAKE_GEMINI;
+    const seen = stub(() => sse(pieces(words + ended('completed'))));
+    expect(await run()).toEqual({ out: ['First item', 'Second'], stop: 'done', cut: false });
+    expect(seen[0].url).toBe(GEMINI_INTERACTIONS);
+    expect(seen[0].headers.get('x-goog-api-key')).toBe(FAKE_GEMINI);
+    expect(seen[0].body).toMatchObject({ model: 'gemini-4-neon', store: false, system_instruction: 'sys' });
+    settings.model = 'claude-sonnet-5-5';
+    await run();
+    expect(seen[1].body.model).toBe('gemini-helium');
+  });
+
+  it('drops a half line when cut off, and never takes a broken stream for a whole one', async () => {
+    settings.geminiApiKey = FAKE_GEMINI;
+    stub(() => sse(pieces(words + ended('incomplete'))));
+    expect(await run()).toEqual({ out: ['First item'], stop: 'cut', cut: true });
+    stub(() => sse(pieces(words)));
+    await expect(run()).rejects.toThrow("crystal ball");
+  });
+
+  it('says what is wrong with the key, and keeps it', async () => {
+    settings.geminiApiKey = FAKE_GEMINI;
+    stub(() => refused(400, { code: 400, message: 'API key not valid.', details: [{ reason: 'API_KEY_INVALID' }] }));
+    await expect(run()).rejects.toThrow("Gemini turned down this phone's key.");
+    expect(settings.geminiApiKey).toBe(FAKE_GEMINI);
+    stub(() => refused(429, { code: 'quota_exceeded', message: 'limit: 0' }));
+    await expect(run()).rejects.toThrow('It needs billing on your Google key'); // Thorough on a free key
+    await expect(run({ tier: 'fast' })).rejects.toThrow("used up today's share");
+    stub(() => refused(400, { code: 'safety', message: 'blocked' }));
+    await expect(run()).rejects.toThrow('Fizzwick refused that one.');
+  });
+
+  it('never checks the web: another way in does, or it says it cannot', async () => {
+    settings.provider = 'gemini';
+    settings.geminiApiKey = FAKE_GEMINI;
+    const seen = stub(() => generateStream('ok\n'));
+    expect(canWebVerify()).toBe(false);
+    await expect(run({ web: { maxSearches: 1 } })).rejects.toBeInstanceOf(WebVerifyUnavailable);
+    expect(seen).toHaveLength(0);
+    settings.openaiApiKey = FAKE_OPENAI;
+    expect(route(true)?.kind).toBe('openai');
+    expect(canWebVerify()).toBe(true);
+  });
+
+  it('lets a wizard server from before Gemini pick someone else', async () => {
+    settings.provider = 'gemini';
+    settings.wizardPass = FAKE_PASS;
+    const seen = stub((_, s) => (s.body.provider === 'gemini'
+      ? Response.json({ error: { message: 'provider must be auto, anthropic or openai.' } }, { status: 400 }) : generateStream('A\n')));
+    expect((await run()).out).toEqual(['A']);
+    expect(seen.map((s) => s.body.provider)).toEqual(['gemini', 'auto']);
   });
 });
 
