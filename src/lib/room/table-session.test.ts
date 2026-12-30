@@ -632,6 +632,37 @@ describe('TableSession', () => {
 
     s.close();
   });
+
+  it('skips early-end history when closing after host handover (link.passed), but still records normal early close', async () => {
+    const historyCalls: { id: string; finished: boolean; phase: string }[] = [];
+    const s = makeSession({
+      history: (g, finished) => historyCalls.push({ id: g.id, finished, phase: g.phase }),
+    });
+
+    // Normal early close mid-game records an ended-early history entry.
+    await s.open();
+    connectPhone(s.link, 'p2', 'Bob');
+    s.start();
+    const firstId = s.game!.id;
+    expect(s.game!.phase).toBe('turn');
+    expect(s.link.passed).toBe(false);
+    s.close();
+    expect(historyCalls).toEqual([{ id: firstId, finished: false, phase: 'turn' }]);
+    expect(s.game).toBeNull();
+    expect(loadSavedLocal(KEY, validToy).game).toBeNull();
+
+    // Closing after host handover / failover (link.passed === true) must NOT record a fake ended-early game.
+    locks.held.clear();
+    await s.open();
+    connectPhone(s.link, 'p2', 'Bob');
+    s.start();
+    expect(s.game!.phase).toBe('turn');
+    s.link.passed = true;
+    s.close();
+    expect(historyCalls).toEqual([{ id: firstId, finished: false, phase: 'turn' }]);
+    expect(s.game).toBeNull();
+    expect(loadSavedLocal(KEY, validToy).game).toBeNull();
+  });
 });
 
 describe('LatestMove', () => {

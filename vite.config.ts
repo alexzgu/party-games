@@ -7,7 +7,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
 import { APP } from './src/app.config.ts';
-import { NEWS } from './src/lib/newsLatest';
+import { NEWS } from './src/lib/newsLatest.ts';
 
 function builtinIndex(): Plugin {
   const id = 'virtual:builtin-index';

@@ -221,3 +221,137 @@ describe('the old host', () => {
     expect([other.passed, back.passed]).toEqual([false, false]);
   });
 });
+
+describe('handover suppresses early-end History across all 9 non-card room games', () => {
+  const cases = [
+    {
+      name: 'snark',
+      setup: async () => {
+        const [{ host }, L] = await Promise.all([import('../../games/snark/host.svelte'), import('../../games/snark/logic')]);
+        const g = L.newGame('BCDF', L.DEFAULT_SETTINGS);
+        host.game = { ...g, phase: 'write', players: [{ pid: 'a', name: 'Ann', color: 0, score: 500, active: true }] };
+        return { link: host.link, shut: () => host.end() };
+      },
+    },
+    {
+      name: 'brawl',
+      setup: async () => {
+        const [{ host }, L] = await Promise.all([import('../../games/brawl/host.svelte'), import('../../games/brawl/logic')]);
+        const g = L.newGame('g1', 'BCDF', L.DEFAULT_SETTINGS);
+        host.game = {
+          ...g, phase: 'draw',
+          players: [{ pid: 'a', name: 'Ann', score: 100 }, { pid: 'b', name: 'Bob', score: 0 }],
+          results: [{ title: 'Test', fighters: [null, null], artists: ['a', 'b'], votes: [2, 0], points: [100, 0], winner: 0, rematch: false }],
+        };
+        return { link: host.link, shut: () => host.close() };
+      },
+    },
+    {
+      name: 'sketch',
+      setup: async () => {
+        const [{ host }, core] = await Promise.all([import('../../games/sketch/host.svelte'), import('../../games/sketch/core')]);
+        const g = core.newGame('g1', 'BCDF', core.DEFAULT_SETTINGS);
+        host.game = {
+          ...g, phase: 'guess',
+          players: [{ pid: 'a', name: 'Ann', score: 200 }, { pid: 'b', name: 'Bob', score: 0 }],
+          dg: { round: 1, order: ['a', 'b'], turn: 0, drawer: 'a', pool: [], offer: [], word: 'Cat', hints: [], shown: 0, got: [], feed: [], close: {}, away: null, points: [] },
+        };
+        return { link: host.link, shut: () => host.close() };
+      },
+    },
+    {
+      name: 'hand',
+      setup: async () => {
+        const [{ host }, L] = await Promise.all([import('../../games/hand/host.svelte'), import('../../games/hand/logic')]);
+        const g = L.newGame('g1', 'BCDF', L.DEFAULT_SETTINGS);
+        host.game = {
+          ...g, phase: 'answer',
+          players: [{ pid: 'a', name: 'Ann', score: 1 }, { pid: 'b', name: 'Bob', score: 0 }],
+          results: [{ prompt: 'Try ___', by: 'a', texts: ['this'] }],
+        };
+        return { link: host.link, shut: () => host.close() };
+      },
+    },
+    {
+      name: 'salad',
+      setup: async () => {
+        const [{ host }, L] = await Promise.all([import('../../games/salad/host.svelte'), import('../../games/salad/logic')]);
+        const g = L.newGame('BCDF', ['classic'], [], 1, 60_000);
+        host.game = {
+          ...g, phase: 'present', total: 1, solved: 1,
+          players: [{ pid: 'a', name: 'Ann', seat: 0, score: 100, roundPoints: 100, kicked: false }],
+        };
+        return { link: host.link, shut: () => host.end() };
+      },
+    },
+    {
+      name: 'reveal',
+      setup: async () => {
+        const [{ host }, L] = await Promise.all([import('../../games/reveal/host.svelte'), import('../../games/reveal/logic')]);
+        const g = L.newGame('g1', 'BCDF', L.defaultSettings('builtin'));
+        host.game = {
+          ...g, phase: 'reveal', round: 1,
+          items: [{ id: 'i1', answer: 'Cat', ref: { kind: 'builtin', id: 'cat' } }],
+          players: [{ pid: 'a', name: 'Ann', score: 100 }, { pid: 'b', name: 'Bob', score: 0 }],
+        };
+        return { link: host.link, shut: () => host.close() };
+      },
+    },
+    {
+      name: 'trivia',
+      setup: async () => {
+        const [{ host }, L] = await Promise.all([import('../../games/trivia/host.svelte'), import('../../games/trivia/logic')]);
+        const g = L.newGame('g1', 'BCDF', L.DEFAULT_SETTINGS);
+        host.game = {
+          ...g, phase: 'reveal',
+          players: [{ pid: 'a', name: 'Ann', score: 900 }],
+          results: [{ category: 'Science', question: 'Q?', right: 'Yes', correct: 1, of: 1 }],
+        };
+        return { link: host.link, shut: () => host.close() };
+      },
+    },
+    {
+      name: 'rather',
+      setup: async () => {
+        const [{ host }, L] = await Promise.all([import('../../games/rather/host.svelte'), import('../../games/rather/logic')]);
+        const g = L.newGame('g1', 'BCDF', L.DEFAULT_SETTINGS);
+        host.game = {
+          ...g, phase: 'reveal',
+          players: [{ pid: 'a', name: 'Ann', score: 1 }],
+          results: [{ prompt: 'fly or swim', counts: [1, 0], winner: 0 }],
+        };
+        return { link: host.link, shut: () => host.close() };
+      },
+    },
+    {
+      name: 'likely',
+      setup: async () => {
+        const [{ host }, L] = await Promise.all([import('../../games/likely/host.svelte'), import('../../games/likely/logic')]);
+        const g = L.newGame('g1', 'BCDF', L.DEFAULT_SETTINGS);
+        host.game = {
+          ...g, phase: 'reveal',
+          players: [{ pid: 'a', name: 'Ann' }],
+          scores: { a: 1 },
+          results: [{ prompt: 'forget their keys', top: ['Ann'], votes: 1 }],
+        };
+        return { link: host.link, shut: () => host.close() };
+      },
+    },
+  ] as const;
+
+  it.each(cases)('$name skips History when link.passed is true and logs when false', async ({ name, setup }) => {
+    const { clearHistory, history } = await import('../history');
+    clearHistory();
+
+    const handed = await setup();
+    handed.link.passed = true;
+    handed.shut();
+    expect(history()).toEqual([]);
+
+    const manual = await setup();
+    manual.link.passed = false;
+    manual.shut();
+    expect(history()).toHaveLength(1);
+    expect(history()[0]).toMatchObject({ game: name, finished: false });
+  });
+});

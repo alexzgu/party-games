@@ -24,6 +24,8 @@ function line(p: L.Past): string {
   return `${a} (${p.counts[0]}) or ${b} (${p.counts[1]})`;
 }
 
+const MAX_SPECTATORS = 16;
+
 class Session {
   game = $state.raw<L.Game | null>(null);
   now = $state(Date.now());
@@ -45,8 +47,12 @@ class Session {
     hello: (pid, name, online) => {
       if (!this.game) return { error: 'This room is closed.' };
       if (isSpectatorJoin(name)) {
-        if (this.game.players.some((p) => p.pid === pid) || this.game.kicked.includes(pid) || this.game.left.includes(pid)) {
+        if (isBot(pid) || this.game.players.some((p) => p.pid === pid) || this.game.kicked.includes(pid) || this.game.left.includes(pid)) {
           return { error: 'That seat already belongs to a player.' };
+        }
+        const connected = [...this.spectators].filter((watcher) => online.has(watcher));
+        if (!connected.includes(pid) && connected.length >= MAX_SPECTATORS) {
+          return { error: 'Too many spectators.' };
         }
         return { pid, name: 'Spectator', fresh: !this.spectators.has(pid), then: () => {
           this.spectators.add(pid);
@@ -266,7 +272,7 @@ class Session {
     this.startGate.pending = '';
     this.openGen++;
     const hadGame = this.game !== null;
-    if (this.game && this.game.phase !== 'over') this.history(this.game, false);
+    if (!this.link.passed && this.game && this.game.phase !== 'over') this.history(this.game, false);
     this.link.close();
     this.bots.close();
     clearInterval(this.timer);

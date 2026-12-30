@@ -346,7 +346,7 @@ class Session {
     this.startGate.pending = '';
     this.generation++;
     this.watchers.clear();
-    if (this.game && this.game.phase !== 'over' && this.game.phase !== 'album') this.history(this.game, false);
+    if (!this.link.passed && this.game && this.game.phase !== 'over' && this.game.phase !== 'album') this.history(this.game, false);
     this.seat.forget();
     this.link.close();
     this.bots.close();

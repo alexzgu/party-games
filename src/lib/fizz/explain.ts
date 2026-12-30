@@ -22,6 +22,7 @@ const KNOWN: Record<string, string> = {
   next: 'On to the next one.', skip: 'Skips this one.', undo: 'Takes back the last thing you did.', save: 'Keeps what you’ve done.',
   delete: 'Removes it. It asks first.', edit: 'Lets you change it.', 'how to play': 'The rules, with pictures.', 'join room': 'Got a friend’s room code? Start here.',
   recent: 'The games you opened last.', 'change mode': 'Back to the choices before the game.', host: 'Extra buttons for whoever runs the room.',
+  hint: 'Shows a move you can make.', finish: 'Wraps up the rest for you.',
 };
 
 const strip = (s: string): string => fold(s).replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();

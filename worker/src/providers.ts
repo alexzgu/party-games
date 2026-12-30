@@ -157,6 +157,7 @@ export function normalizeStream(body: ReadableStream<Uint8Array>, provider: Stre
       const g = geminiEvent(JSON.parse(payload));
       if (g.error) return streamError();
       if (g.stop) return done(g.stop);
+      if (event === 'error') return streamError();
       return g.text ? delta(g.text) : undefined;
     }
     if (event === 'error') return streamError();

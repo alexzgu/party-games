@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampInto, isDoubleTap, isTap } from './drag';
+import { anchorPoint, clampInto, isDoubleTap, isTap, placeIn, readPoint } from './drag';
 import { countdown, pause, reset, running, start, timeLeft, toggle } from './countdown';
 
 describe('dragging a floating box', () => {
@@ -8,6 +8,47 @@ describe('dragging a floating box', () => {
     expect(clampInto({ x: -40, y: 900 }, size, area)).toEqual({ x: 8, y: 609 });
     expect(clampInto({ x: 400, y: -5 }, size, area)).toEqual({ x: 267, y: 8 });
     expect(clampInto({ x: 120, y: 300 }, size, area)).toEqual({ x: 120, y: 300 });
+  });
+
+  it('keeps corners and relative spots across small↔big foldable screen switches', () => {
+    const bubble = { w: 52, h: 52 };
+    const small = { w: 390, h: 667 };
+    const big = { w: 820, h: 1180 };
+
+    // Bottom-right on the small screen stays bottom-right on the big screen and back again.
+    const br = anchorPoint({ x: 330, y: 607 }, bubble, small);
+    expect(br).toEqual({ x: 330, y: 607, rx: 1, ry: 1 });
+    expect(placeIn(br, bubble, big)).toEqual({ x: 760, y: 1120 });
+    expect(placeIn(br, bubble, small)).toEqual({ x: 330, y: 607 });
+
+    // Bottom-left and top-right stay in their corners too.
+    const bl = anchorPoint({ x: 8, y: 607 }, bubble, small);
+    expect(placeIn(bl, bubble, big)).toEqual({ x: 8, y: 1120 });
+    const tr = anchorPoint({ x: 330, y: 8 }, bubble, small);
+    expect(placeIn(tr, bubble, big)).toEqual({ x: 760, y: 8 });
+
+    // Mid-height on the right edge stays mid-height on the right edge.
+    const midRight = anchorPoint({ x: 330, y: 308 }, bubble, small);
+    const onBig = placeIn(midRight, bubble, big);
+    expect(onBig.x).toBe(760);
+    expect(onBig.y).toBeGreaterThan(550);
+    expect(onBig.y).toBeLessThan(580);
+
+    // Safe area insets are respected when placing in the new area.
+    const insetBig = { w: 820, h: 1180, insets: { top: 20, right: 16, bottom: 34, left: 16 } };
+    expect(placeIn(br, bubble, insetBig)).toEqual({ x: 744, y: 1086 });
+    expect(placeIn({ x: 0, y: 0, rx: 0, ry: 0 }, bubble, insetBig)).toEqual({ x: 24, y: 28 });
+  });
+
+  it('handles legacy saved points without fractions and oversized boxes cleanly', () => {
+    const bubble = { w: 52, h: 52 };
+    expect(placeIn({ x: 330, y: 607 }, bubble, { w: 390, h: 667 })).toEqual({ x: 330, y: 607 });
+    expect(anchorPoint({ x: 10, y: 10 }, { w: 500, h: 500 }, { w: 300, h: 300 })).toEqual({ x: 8, y: 8, rx: 0, ry: 0 });
+    expect(readPoint({ x: 12, y: 34 })).toEqual({ x: 12, y: 34 });
+    expect(readPoint({ x: 12, y: 34, rx: 1.5, ry: -0.2 })).toEqual({ x: 12, y: 34, rx: 1, ry: 0 });
+    expect(readPoint({ x: 12, y: 34, rx: Number.NaN, ry: 0.5 })).toEqual({ x: 12, y: 34 });
+    expect(readPoint({ x: Number.NaN, y: 0 })).toBeNull();
+    expect(readPoint(null)).toBeNull();
   });
 
   it('tells a tap from a drag', () => {

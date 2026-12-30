@@ -38,6 +38,7 @@
     holdem: () => import('./games/holdem/Game.svelte'),
     spoons: () => import('./games/spoons/Game.svelte'),
     reveal: () => import('./games/reveal/Game.svelte'),
+    who: () => import('./games/who/Game.svelte'),
     snake: () => import('./games/snake/Game.svelte'),
     cross: () => import('./games/cross/Game.svelte'),
     copycat: () => import('./games/copycat/Game.svelte'),

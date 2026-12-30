@@ -117,8 +117,8 @@
       {#if view && view.phase !== 'lobby' && view.phase !== 'over'}
         {#if skipLabel}<Button size="sm" variant="secondary" onclick={skip} tip={view?.phase === 'pick' ? 'Stops waiting; undecided players get one of their secrets' : view?.phase === 'prepare' ? 'Stops waiting; unfinished opening clues are filled in' : 'Ends this turn now and shows the secret'}>{skipLabel}</Button>{/if}
         <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
+        {#if !fixed && host.seat.pid}<Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Sit out the rest of this game and watch on this device; you can play again in the lobby">Leave seat</Button>{/if}
       {/if}
-      {#if host.seat.pid}<Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Stop playing and watch on this device; you can take the seat back in the lobby">Leave seat</Button>{/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
       {#if game}<Button size="sm" variant="ghost" onclick={() => (ending = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
     </HostTools>
@@ -242,6 +242,7 @@
 {/if}
 
 {#if showPlayers && view}
+  {@const others = view.players.filter((p) => !p.kicked && p.pid !== host.seat.pid)}
   <Popup title="Players" onclose={() => { showPlayers = false; kicking = null; }}>
     <div class="actions">
       {#if kicking}
@@ -250,8 +251,10 @@
         <Button variant="danger" onclick={() => { if (!fixed) host.kick(player.pid); kicking = null; }}>Remove {player.name}</Button>
         <Button variant="secondary" onclick={() => (kicking = null)}>Cancel</Button>
       {:else}
-        {#each view.players.filter((p) => !p.kicked) as player (player.pid)}
+        {#each others as player (player.pid)}
           <Button size="sm" variant="secondary" onclick={() => (kicking = player)}>Remove {player.name}</Button>
+        {:else}
+          <p class="muted">No other players to remove.</p>
         {/each}
       {/if}
     </div>
@@ -260,7 +263,7 @@
 
 {#if leavingSeat}
   <Popup title="Leave your seat?" onclose={() => (leavingSeat = false)}>
-    <p>This device keeps the room open and shows the game. Your points wait for you if you come back.</p>
+    <p>You’ll sit out the rest of this game while this device keeps the room open and shows the game. You can take a seat again in the next lobby.</p>
     <Button variant="danger" onclick={() => { host.seat.leave(); leavingSeat = false; }}>Leave seat</Button>
     <Button variant="secondary" onclick={() => (leavingSeat = false)}>Keep playing</Button>
   </Popup>

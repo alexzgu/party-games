@@ -252,3 +252,26 @@ it('a phone reads only a real picture off the link', async () => {
     expect(readShown(bad)).toBeNull();
   }
 });
+
+it('suppresses early-end History when the room was passed on, and logs normally otherwise', async () => {
+  const { history } = await import('../../lib/history');
+  const closeWith = async (passed: boolean) => {
+    const host = await freshHost();
+    await host.open();
+    connectPhone(host.link, 'p2', 'Sam');
+    await host.start();
+    host.game = {
+      ...host.game!,
+      players: host.game!.players.map((p, i) => (i === 0 ? { ...p, score: 100 } : p)),
+    };
+    host.link.passed = passed;
+    host.close();
+  };
+
+  await closeWith(true);
+  expect(history()).toHaveLength(0);
+
+  await closeWith(false);
+  expect(history()).toHaveLength(1);
+  expect(history()[0]).toMatchObject({ game: 'reveal', finished: false });
+});

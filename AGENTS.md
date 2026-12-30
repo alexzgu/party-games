@@ -290,8 +290,9 @@ never does web checks and always sends `store: false` (`src/lib/gemini.ts`). Pre
 search limits, the workers.dev isolate read cache and the daily library-backup workflow.
 
 Keep `web_verify` behind the Worker's `WEB_VERIFY=on` switch. Keep multi-format transfer
-(`packTransfer`, `packExport`) free of per-game built-in pack imports. All 13 room games
-support read-only remote spectators and phone-leader controls. In a room there are only players and
+(`packTransfer`, `packExport`) free of per-game built-in pack imports. All 13 full room games
+(not two-phone Snake and Jaywalkers via `DuetRoom`) support read-only remote spectators and
+phone-leader controls. In a room there are only players and
 spectators: the host is a player with extra buttons, on any device (never write "TV" or "shared
 screen" for players), and the room moves to the next player when the host goes
 (`src/lib/room/handover.ts`), so everything a room needs must be in its saved game, or in `HostHooks.art`.

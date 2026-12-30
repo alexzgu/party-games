@@ -370,7 +370,7 @@ class Session {
     this.openGen++;
     this.opening = false;
     const owned = this.game !== null;
-    if (this.game && this.game.phase !== 'over' && this.game.phase !== 'lobby') {
+    if (!this.link.passed && this.game && this.game.phase !== 'over' && this.game.phase !== 'lobby') {
       this.history(this.game, false);
     }
     this.seat.forget();

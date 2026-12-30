@@ -89,7 +89,7 @@
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v.paused ? 'Resume' : 'Pause'}</Button>
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v.phase === 'draw' || v.phase === 'challenge' ? 'Stops the drawing now; missing fighters stay blank' : v.phase === 'vote' ? 'Counts the votes so far now' : 'Moves on without waiting for the timer'}>{skipLabel}</Button>
       {/if}
-      {#if host.seat.pid}<Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Stop playing and watch on this device; you can take the seat back in the lobby">Leave seat</Button>{/if}
+      {#if !fixed && playing && host.seat.pid}<Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Sit out the rest of this game and watch on this device; you can play again in the lobby">Leave seat</Button>{/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
       {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
     </HostTools>
@@ -181,7 +181,7 @@
 
 {#if leavingSeat}
   <Popup title="Leave your seat?" onclose={() => (leavingSeat = false)}>
-    <p>This device keeps the room open and shows the game. Your points wait for you if you come back.</p>
+    <p>You’ll sit out the rest of this game while this device keeps the room open and shows the game. You can take a seat again in the next lobby.</p>
     <Button variant="danger" onclick={() => { host.seat.leave(); leavingSeat = false; }}>Leave seat</Button>
     <Button variant="secondary" onclick={() => (leavingSeat = false)}>Keep playing</Button>
   </Popup>

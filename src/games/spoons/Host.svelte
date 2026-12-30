@@ -12,6 +12,7 @@
   import NewPhone from '../../components/room/NewPhone.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import { back, route } from '../../lib/router.svelte';
+  import { stepAside } from '../../lib/fizz/fizz.svelte';
   import { hearTable } from '../../lib/cards/hear.svelte';
   import { holdAwake } from '../../lib/wakelock';
   import { cues } from './cues';
@@ -30,6 +31,7 @@
   const localV = $derived(!fixed && host.localPid && game ? view(game, host.now, host.localPid, { spectators: host.spectatorCount, online: host.online }) : null);
   const code = $derived(fixed ? 'SPOON' : game?.code ?? '');
   const playing = $derived(!!v && v.phase !== 'lobby' && v.phase !== 'over');
+  const grabbing = $derived(v?.phase === 'grab' && !v.paused);
   let confirm = $state(false);
   let leavingSeat = $state(false);
   let connection = $state(false);
@@ -48,6 +50,8 @@
     untrack(() => host.open());
     return holdAwake();
   });
+
+  $effect(() => { if (grabbing) return stepAside(); });
 
   hearTable(() => (fixed ? null : localV ?? v), cues, () => host.localPid || undefined);
 
@@ -71,15 +75,15 @@
     <div class="help"><HowTo><Rules /></HowTo></div>
     <HostTools folds>
       {#if playing}
-        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }}>{v?.paused ? 'Resume' : 'Pause'}</Button>
-        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }}>{skipLabel}</Button>
+        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v?.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>{v?.paused ? 'Resume' : 'Pause'}</Button>
+        <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.skip(); }} tip={v?.phase === 'passing' ? 'Rotates cards now, passing a random card for anyone who has not picked' : v?.phase === 'grab' ? 'Ends the spoon grab and scores the round' : 'Deals the next round without waiting'}>{skipLabel}</Button>
         {#if !fixed && host.localPid}
           <Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Step out of the game and hand host to the oldest remaining player; this screen stays open as a spectator">Leave seat</Button>
         {/if}
-        <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)}>Players</Button>
+        <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
       {/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
-      {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)}>Close</Button>{/if}
+      {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
     </HostTools>
   </header>
 
@@ -88,7 +92,7 @@
   {/if}
   {#if !fixed && host.status !== 'open'}
     <p class="connection" role="status">{host.trouble || (host.link.elsewhere ? ELSEWHERE : `Opening room ${code}…`)}
-      {#if host.trouble}<Button size="sm" variant="secondary" onclick={() => (connection = true)}>Trouble connecting?</Button>{/if}
+      {#if host.trouble}<Button size="sm" variant="secondary" onclick={() => (connection = true)} tip="See how phones connect, or use a backup server">Trouble connecting?</Button>{/if}
     </p>
   {/if}
 

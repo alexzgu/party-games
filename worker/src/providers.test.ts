@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { callProvider, normalizeStream, providerTargets } from './providers';
+import { callProvider, failedStatus, normalizeStream, providerTargets } from './providers';
 import { FAKE_KEY, fakeEnv, fakeStream } from './testing';
 import type { GenerateBody } from './validate';
 import { ANTHROPIC_MODELS, GEMINI_MODELS, OPENAI_MODELS } from '../../src/lib/wizard';
+import { GEMINI_INTERACTIONS, GEMINI_THINKING_ROOM } from '../../src/lib/gemini';
 
 const BODY: GenerateBody = { tier: 'fast', private: false, system: 'system', messages: [{ role: 'user', content: 'prompt' }], max_tokens: 80, stream: true };
 const OPENAI_FAKE = 'fake-openai-key';
@@ -38,6 +39,10 @@ describe('provider routing', () => {
     const billed = { ...env, GEMINI_BILLED: 'on' };
     expect(gemini(billed, { private: true, tier: 'thorough' })).toEqual([[GEMINI_MODELS.thorough, 'gemini', false]]);
     expect(gemini({ ...billed, GEMINI_MODEL_THOROUGH: 'gemini-4-carbon' }, { tier: 'thorough' })[0][0]).toBe('gemini-4-carbon');
+    // Only exact "on" counts as billed; blank model overrides fall back to defaults.
+    expect(gemini({ ...env, GEMINI_BILLED: 'true' }, { private: true })).toEqual([]);
+    expect(gemini({ ...billed, GEMINI_MODEL_FAST: '   ', GEMINI_MODEL_THOROUGH: '' }, { tier: 'fast' })[0][0]).toBe(GEMINI_MODELS.fast);
+    expect(gemini({ ...billed, GEMINI_MODEL_FAST: '   ', GEMINI_MODEL_THOROUGH: '' }, { tier: 'thorough' })[0][0]).toBe(GEMINI_MODELS.thorough);
     // Never web checks, billed or not.
     expect(gemini(billed, { web: { max_searches: 1 } })).toEqual([]);
     // Auto: last unless it is the default.
@@ -95,6 +100,39 @@ describe('provider routing', () => {
     expect(payload(flagship).model).toBe('gpt-5.4');
     expect(payload(custom)).toMatchObject({ model: 'gpt-4.1' });
     expect(payload(custom)).not.toHaveProperty('reasoning_effort');
+  });
+
+  it('posts Gemini Interactions requests with store: false, thinking room and manual redirect, and maps key/billing errors to 403', async () => {
+    const signal = new AbortController().signal;
+    const upstream = vi.fn(async (_url: string, _init: RequestInit) => new Response());
+    vi.stubGlobal('fetch', upstream);
+    const env = fakeEnv({ GEMINI_API_KEY: 'fake-gemini', GEMINI_BILLED: 'on' });
+    for (const tier of ['fast', 'thorough'] as const) {
+      const target = providerTargets(env, { ...BODY, provider: 'gemini', tier })[0];
+      await callProvider(target, { ...BODY, tier }, signal);
+    }
+    const [[fastUrl, fast], [thoroughUrl, thorough]] = upstream.mock.calls;
+    expect(fastUrl).toBe(GEMINI_INTERACTIONS);
+    expect(thoroughUrl).toBe(GEMINI_INTERACTIONS);
+    for (const [, init] of upstream.mock.calls) {
+      expect(init).toMatchObject({ method: 'POST', redirect: 'manual', signal });
+      expect(init.headers).toMatchObject({ 'content-type': 'application/json', 'x-goog-api-key': 'fake-gemini' });
+    }
+    expect(JSON.parse(String(fast.body))).toEqual({
+      model: GEMINI_MODELS.fast, stream: true, store: false, system_instruction: 'system',
+      input: [{ type: 'user_input', content: [{ type: 'text', text: 'prompt' }] }],
+      generation_config: { max_output_tokens: BODY.max_tokens + GEMINI_THINKING_ROOM, thinking_level: 'minimal' },
+    });
+    expect(JSON.parse(String(thorough.body))).toMatchObject({
+      model: GEMINI_MODELS.thorough, store: false,
+      generation_config: { max_output_tokens: BODY.max_tokens + GEMINI_THINKING_ROOM, thinking_level: 'low' },
+    });
+
+    const target = providerTargets(env, { ...BODY, provider: 'gemini' })[0];
+    expect(await failedStatus(target, Response.json([{ error: { code: 400, details: [{ reason: 'API_KEY_INVALID' }] } }], { status: 400 }))).toBe(403);
+    expect(await failedStatus(target, Response.json({ error: { code: 'failed_precondition', status: 'FAILED_PRECONDITION' } }, { status: 400 }))).toBe(403);
+    expect(await failedStatus(target, Response.json({ error: { code: 'payment_required' } }, { status: 402 }))).toBe(403);
+    expect(await failedStatus(target, Response.json({ error: { code: 'invalid_request' } }, { status: 400 }))).toBe(400);
   });
 });
 
@@ -163,8 +201,11 @@ describe('normalized provider streams', () => {
     const broken = result('error', { message: 'The wizard provider stream failed.' });
     expect(await normalize(start + end('completed'), 'gemini')).toBe(text + result('done', { stop: 'done' }));
     expect(await normalize(start + end('incomplete'), 'gemini')).toBe(text + result('done', { stop: 'cut' }));
+    expect(await normalize(start + end('requires_continuation'), 'gemini')).toBe(text + result('done', { stop: 'cut' }));
+    expect(await normalize(ge({ event_type: 'interaction.completed', interaction: { status: 'failed', errors: [{ code: 'safety' }] } }), 'gemini')).toBe(result('done', { stop: 'refusal' }));
     expect(await normalize(ge({ event_type: 'error', error: { code: 'safety', message: 'x' } }), 'gemini')).toBe(result('done', { stop: 'refusal' }));
     expect(await normalize(ge({ event_type: 'error', error: { code: 'api_error', message: 'sensitive upstream detail' } }), 'gemini')).toBe(broken);
+    expect(await normalize('event: error\ndata: {"event_type":"error"}\n\n', 'gemini')).toBe(broken);
     expect(await normalize(start, 'gemini')).toBe(text + broken);
     expect(await normalize(start + 'event: done\ndata: [DONE]\n\n', 'gemini')).toBe(text + broken);
   });

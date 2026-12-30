@@ -416,4 +416,30 @@ describe('Smarty Pants remote roles', () => {
     expect(watcher.view().hostPid).toBeNull();
     host.close();
   });
+
+  it('suppresses early-end History when the room was passed on, and logs normally otherwise', async () => {
+    const { history } = await import('../../lib/history');
+    const closeAfterRound = async (passed: boolean) => {
+      const { host } = await freshHost();
+      await host.open();
+      expect(host.addBot()).toBeNull();
+      host.controlHere('start');
+      vi.advanceTimersByTime(1000);
+      host.controlHere('skip'); // category -> answer
+      host.answerLocal(host.game!.round!.q.right);
+      vi.advanceTimersByTime(1000);
+      host.controlHere('skip'); // answer -> reveal
+      expect(host.game!.results).toHaveLength(1);
+      expect(host.game!.phase).not.toBe('over');
+      host.link.passed = passed;
+      host.close();
+    };
+
+    await closeAfterRound(true);
+    expect(history()).toHaveLength(0);
+
+    await closeAfterRound(false);
+    expect(history()).toHaveLength(1);
+    expect(history()[0]).toMatchObject({ game: 'trivia', finished: false });
+  });
 });

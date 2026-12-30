@@ -6,6 +6,7 @@
   import ArcadeShell from '../../components/ArcadeShell.svelte';
   import Button from '../../components/Button.svelte';
   import { faceOf } from '../../lib/faces.svelte';
+  import { stepAside } from '../../lib/fizz/fizz.svelte';
   import { haptic } from '../../lib/haptics';
   import { record } from '../../lib/history';
   import { sfx, unlockAudio } from '../../lib/sound';
@@ -135,7 +136,9 @@
   }
   const hidden = () => { if (document.hidden) hold(); };
 
+  const live = $derived(!held && (phase === 'show' || open));
   $effect(() => saveGame(game));
+  $effect(() => { if (live) return stepAside(); });
   $effect(() => holdAwake() ?? undefined);
   onDestroy(stop);
 </script>

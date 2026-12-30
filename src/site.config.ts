@@ -12,7 +12,7 @@ export interface SiteConfig {
   iceServers: RTCIceServer[];
 }
 
-const WIZARD_SERVER = 'https://jerkbox-wizard.jerkbox.workers.dev';
+const WIZARD_SERVER = 'https://jerkbox-wizard.eizg.workers.dev';
 // STUN only. PeerJS's built-in list also names two turn.peerjs.com relays that are no longer in DNS.
 const ICE_SERVERS: RTCIceServer[] = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 

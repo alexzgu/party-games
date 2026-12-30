@@ -8,7 +8,7 @@
   import WizardRequest from './WizardRequest.svelte';
   import { EFFORTS, modelFor } from '../lib/wizard';
   import { settings } from '../lib/settings.svelte';
-  import { takeWish } from '../lib/fizz/fizz.svelte';
+  import { fizz, takeWish } from '../lib/fizz/fizz.svelte';
   import { REQUEST_MAX } from '../lib/wizardAsk';
   import { libraryOn, sharesPacks, SHARED_NOTE } from '../lib/library';
   import { route } from '../lib/router.svelte';
@@ -68,10 +68,12 @@
 
   // Asked for in Fizzwick's panel ("make a pack about…"): the form fills itself in, and the player starts it.
   $effect(() => {
-    if (source) return;
-    const wish = takeWish(route.path.split('/').filter(Boolean)[0] ?? '');
-    if (!wish) return;
+    if (source || !fizz.wish) return;
+    const game = route.path.split('/').filter(Boolean)[0] ?? '';
+    if (fizz.wish.game !== game) return;
     untrack(() => {
+      const wish = takeWish(game);
+      if (!wish) return;
       if (wish.about) value = wish.about.slice(0, REQUEST_MAX);
       if (wish.count && range) count = Math.max(range.min, Math.min(CAP_MAX, wish.count));
     });

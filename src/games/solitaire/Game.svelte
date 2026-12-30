@@ -10,9 +10,11 @@
   import PlayingCard from '../../components/cards/PlayingCard.svelte';
   import { cardName, cardOf, SUITS, SYMBOLS, type Card } from '../../lib/cards/deck';
   import { cardSfx } from '../../lib/cards/sounds';
+  import { stepAside } from '../../lib/fizz/fizz.svelte';
   import { haptic } from '../../lib/haptics';
   import { record } from '../../lib/history';
   import { sfx, unlockAudio } from '../../lib/sound';
+  import { holdAwake } from '../../lib/wakelock';
   import Confetti from '../quick/Confetti.svelte';
   import Rules from './Rules.svelte';
   import { best, canFinish, finishStep, hint, lifted, move, newGame, suitIndex, turnStock, won, type Draw, type Game, type Place } from './logic';
@@ -117,6 +119,7 @@
   function undo() {
     const last = past.at(-1);
     if (!last || finishing || over) return;
+    unlockAudio();
     past = past.slice(0, -1);
     show({ ...last, moves: game.moves + 1 });
     cardSfx.draw(0.7);
@@ -124,6 +127,7 @@
   }
   function help() {
     if (over || finishing) return;
+    unlockAudio();
     const h = hint(game);
     if (h === null) { said = 'No moves left. Undo a few, or deal again'; return; }
     hinted = h === 'stock' ? 'stock' : h.card;
@@ -216,6 +220,8 @@
     else if (k === 'h') help();
     else if (k === ' ' && !(e.target as Element | null)?.closest?.('button')) { e.preventDefault(); stock(); }
   }
+  $effect(() => (!over ? stepAside() : undefined));
+  $effect(() => (!over ? holdAwake() : undefined));
   onDestroy(() => { clearTimeout(auto); clearTimeout(settle); keep(); });
 </script>
 
@@ -251,7 +257,7 @@
           <div class="done pop-in" role="status">
             <h3>You did it!</h3>
             <p>{clock(seconds)} · {game.moves} moves{#if quickest}<br /><b class="gold">🏆 Quickest yet!</b>{:else}<br />Best: {clock(stats.best[game.draw])}{/if}<br />Won {stats.won} of {stats.played}</p>
-            <Button size="sm" onclick={() => (asking = true)}>New deal</Button>
+            <Button size="sm" tip="Starts a fresh deal" onclick={() => (asking = true)}>New deal</Button>
           </div>
         </div>
       {/if}
@@ -261,10 +267,10 @@
   {#snippet below()}
     <p class="said" role="status">{said || (stuck ? 'No moves left. Undo a few, or deal again' : '')}</p>
     <div class="tools">
-      <Button size="sm" variant="secondary" guardMs={0} disabled={!past.length || over || finishing} onclick={undo}>Undo</Button>
-      {#if finish && !finishing}<Button size="sm" onclick={finishAll}>Finish</Button>
-      {:else}<Button size="sm" variant="secondary" guardMs={0} disabled={over || finishing} onclick={help}>Hint</Button>{/if}
-      <Button size="sm" variant="secondary" disabled={finishing} onclick={() => (asking = true)}>New deal</Button>
+      <Button size="sm" variant="secondary" guardMs={0} disabled={!past.length || over || finishing} tip="Takes back the last move (U)" onclick={undo}>Undo</Button>
+      {#if finish && !finishing}<Button size="sm" tip="Sends the rest of the cards home for you" onclick={finishAll}>Finish</Button>
+      {:else}<Button size="sm" variant="secondary" guardMs={0} disabled={over || finishing} tip="Shows a move you can make (H)" onclick={help}>Hint</Button>{/if}
+      <Button size="sm" variant="secondary" disabled={finishing} tip="Starts a fresh deal" onclick={() => (asking = true)}>New deal</Button>
     </div>
   {/snippet}
 </ArcadeShell>

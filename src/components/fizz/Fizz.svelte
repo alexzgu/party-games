@@ -5,15 +5,14 @@
   import Floating from '../Floating.svelte';
   import FizzPanel from './FizzPanel.svelte';
   import FizzPoint from './FizzPoint.svelte';
-  import type { Point } from '../../lib/drag';
+  import { readPoint, type Point } from '../../lib/drag';
   import { awayFrom, fizz } from '../../lib/fizz/fizz.svelte';
   import { route } from '../../lib/router.svelte';
   import { settings } from '../../lib/settings.svelte';
   import { load, save } from '../../lib/storage';
 
   const KEY = 'fizz:at';
-  const kept = load<Point | null>(KEY, null);
-  let pos = $state<Point | null>(typeof kept?.x === 'number' && typeof kept.y === 'number' ? kept : null);
+  let pos = $state<Point | null>(readPoint(load<unknown>(KEY, null)));
   const floats = $derived(settings.fizzwick === 'bubble' && !fizz.open && !fizz.pointing && !fizz.live && !awayFrom(route.path));
 </script>
 

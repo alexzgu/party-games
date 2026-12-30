@@ -101,7 +101,7 @@ Three routes, in the order the owner chose to rely on them:
    list is saved at once (Snark Tank, Doodle Brawl, Bad Hand, Sketchy, Would You Rather, Smarty Pants, Most Likely To).
 3. **Ask the wizard in the app**, first way in, the host's own testing route (no screen mentions
    invite links; players are told only about the magic words, route 4): players see live generation as
-   "Fizzwick the Wizard" 🧙; no screen names Claude, Anthropic or an API key. The host (the owner,
+   "Fizzwick the Wizard" 🧙; play and make screens never name a provider or an API key (only Settings → Wizard shows the provider choice and optional own-key boxes). The host (the owner,
    who pays for usage) sends friends a link `<site>#/join/<key>` carrying an Anthropic key; the
    key is never in the repo or the bundle. Opening it (`src/lib/join.ts`, `invite.ts`) stores
    the key in `settings.apiKey` (that phone's localStorage), wipes it from the address bar and
@@ -400,7 +400,7 @@ Three routes, in the order the owner chose to rely on them:
    link. With a pass the phone streams from provider-neutral `/v1/generate` (Anthropic, OpenAI or Google Gemini),
    falling back to `/v1/messages` on older servers. A phone with its own Anthropic, OpenAI or Gemini key uses it directly.
    The client sends `isPrivate` as `private` (default true). Only explicit false permits the shared
-   OpenAI key. Auto can try another eligible provider on pre-stream failure. An explicit choice
+   OpenAI key, or an unbilled Gemini key (without `GEMINI_BILLED=on`). Auto can try another eligible provider on pre-stream failure. An explicit choice
    stays with that provider. Both routes reserve a request (60 per pass and 300 overall per UTC
    day) and tokens in the target bucket (request bytes divided by four, rounded up, plus the
    requested output limit). Removing a phrase ends its passes ("The magic words have changed.
@@ -757,7 +757,7 @@ preview, past its list too) and ticks the new pack, as before.
 
 ## Shared behaviour
 
-- **Home** (`#/`): the pinned header (🎲 Party Box, where the 🎲 itself, or the festive 🎄 or 🎆, is the "Random game" button: it tumbles, then opens a game from the ones shown; plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), **Card Games** ("Everyone plays on their own device") and **Arcade Games** (Snake and Jaywalkers: alone, or two on one phone). Each game is a tile (`GameCard`) with its emoji, its name and how many can play as a sticker on the corner ("3–8", "2+", "1": `players` in `src/app.config.ts`), nothing else: what it is shows as one line at the top of its first screen (`Screen`'s `about`, `gameAbout`; left out of a pack page under 600 px tall) and in the mouse tip. What's new and Install help stay at the foot.
+- **Home** (`#/`): the pinned header (🎲 Party Box, where the 🎲 itself, or the festive 🎄 or 🎆, is the "Random game" button: it tumbles, then opens a game from the ones shown; plus compact corner icons for Community packs when enabled, History, and Settings), then grouped game sections (`src/lib/homeGroups.ts`): main favorites up front (**Heads Down.**, **Spectrum**, **Inn Co Hear Ant**), followed by **More One-Phone Games**, **Group Games** ("Everyone plays on their own device"), **Card Games** ("Everyone plays on their own device") and **Arcade Games** ("Alone, or two of you": Snake, Jaywalkers, Sweet Tooth, Paddle Battle and Solitaire). Each game is a tile (`GameCard`) with its emoji, its name and how many can play as a sticker on the corner ("3–8", "2+", "1": `players` in `src/app.config.ts`), nothing else: what it is shows as one line at the top of its first screen (`Screen`'s `about`, `gameAbout`; left out of a pack page under 600 px tall) and in the mouse tip. What's new and Install help stay at the foot.
   Above the cards, Join room lists the games that support rooms by name. Pick the game to enter its code, or use the phone camera to scan the host’s QR code. Recent lists opened games when available, newest first, regardless of category filters. All games opens `#/games`. Under them, the categories box of the Games page narrows the tiles to one list of the games in every category picked (its picks are its own, kept until the app closes). 
   **How many?** (`CrowdButton`, `seats` in `src/lib/gamesView.ts`) opens a grid of 1–12, 13+ and Any, each with how many games fit; once picked it reads "6 of us" and Home and the Games page show only games that number can play. It is kept until the app closes. A lone last tile in a two-column row spans it.
   The random game comes from the tiles shown, never the one opened last while there is another.
@@ -779,7 +779,7 @@ preview, past its list too) and ticks the new pack, as before.
 - **Packs on the first screen**: a room game with packs has a Packs button by Host and Join that opens its room settings, where packs are picked, made and imported; Back returns to the first screen. While this device has a room open the button is gone, since the lobby's Settings does it for that room.
 - **Festive main menu** (`src/lib/festive.ts`, `Festive`, `FestiveLights`): by the device's date, Christmas (December 1–26) and New Year (December 27 – January 2) put a string of lights under the main menu's header, slow snow or gold flecks behind the page and 🎄 or 🎆 in place of 🎲. Decoration only: never over text or taps, still under reduced motion, on no other page or game, and off with the switch in Settings → Display.
 - **Inline Community previews** (`src/components/CommunityPreviewStrip.svelte`): inside `PackList.svelte` (when Community is on and not searching), shows the first 3 packs of For you (unowned, unskipped, no near-copies or packs mostly on the phone) for that game with one-tap `+ Get` and `Browse all →`.
-- **Room roles**: all 13 room games (not Snake or Jaywalkers, whose rooms are just for two; Copycat, Sweet Tooth and Paddle Battle have none) offer “Watch as spectator”. Up to 16 remote watchers see the
+- **Room roles**: all 13 room games (not Snake or Jaywalkers, whose rooms are just for two; Copycat, Sweet Tooth, Paddle Battle and Solitaire have none) offer “Watch as spectator”. Up to 16 remote watchers see the
   public screen, take no player seats and never count toward pack sizing. Everyone in a room is a player or
   a spectator. The **host** is one of them, with extra buttons: the device that opened the room runs it, and
   is seated as a player at once ("Leave seat" watches instead, "Play" takes the seat back). `leaderPid`
@@ -804,7 +804,7 @@ preview, past its list too) and ticks the new pack, as before.
   picked "+ N" ("Teams + 2"); while anything is picked it is tinted with the accent and holds a ✕
   ("Clear") that unpicks them all without opening it. Open: "Search categories", then every
   category with its number of games (a ✓ when picked): the default categories (the `tags` in
-  `GAME_TAGS` order: One phone, Own phones, Teams, Words, Drawing, Trivia, Cards, Funny; one no game is in
+  `GAME_TAGS` order: One phone, Own phones, Teams, Words, Drawing, Trivia, Cards, Funny, Solo; one no game is in
   is left out), then the phone's own, each tagged "yours" with a pencil ("Edit <name>"); under the
   list New and Done. Tapping a category picks or unpicks it and the menu stays open, the games
   behind changing at once; with several picked a game must be in every one ("No categories
@@ -856,8 +856,10 @@ preview, past its list too) and ticks the new pack, as before.
   He's yours on this phone.", "Fizzwick doesn't know those words." or, after too many guesses,
   how long to wait. A whole invite link or a bare key typed there is stored as the phone's key
   (`keyFromTyped`, for the host's testing; an iPhone Home Screen app keeps its own storage, so a
-  tapped link may not reach it). With either: "Fizzwick the Wizard lives on this phone" and
-  "Remove wizard" (clears both). No key field and no model list. Descriptions are
+  tapped link may not reach it). With either: "Fizzwick the Wizard lives on this phone", an AI
+  provider choice (Auto, Claude, ChatGPT or Gemini) and "Remove wizard" (clears the pass and saved
+  keys). A collapsed "Own API key (Claude, ChatGPT or Gemini)" section lets players store their own
+  provider keys on this device only (never in invite links); no model list. Descriptions are
   --text-dim, weight 600.
 - **Settings** opens on Play (username, sound, vibration, repeats and learned defaults).
   Display groups colors, pack lists, text size, spacing and "Festive main menu" (on by default). Wizard holds Fizzwick access and
@@ -1618,7 +1620,7 @@ Every room game has the one join screen (`components/room/JoinRoom.svelte`): a s
 while joining, a spinner and Cancel.
 The name box starts with the name last typed on a join screen (`join:name`; forgotten when the username
 changes), else the phone's username, cut to that game's name limit (Snark
-Tank 14, Word Salad 18, Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Go Fish, Smarty Pants, Big 2 and Most Likely To 20 characters); after a refused join (a name already taken,
+Tank 14, Word Salad 18, and 20 characters for the other eleven room games: Doodle Brawl, Sketchy, Bad Hand, Would You Rather, Go Fish, Smarty Pants, Big 2, Most Likely To, Texas Hold'em, Spoons and Picture Reveal); after a refused join (a name already taken,
 say) it keeps what was typed, so it can be fixed. A name typed there is kept for
 the next join and never changes the username.
 
@@ -1651,7 +1653,7 @@ A player id is 1–64 letters, digits, `_` or `-`, never a name every JavaScript
 makes a new one for each room it joins and keeps it for that room (after leaving, a refusal, a
 reload, or Play again).
 
-**Names** (`names.ts`, the same in all eight own-phones games): two names that look the same are one
+**Names** (`names.ts`, the same in all 13 room games): two names that look the same are one
 name: the same once compatibility forms (such as full-width letters) are folded, invisible
 characters dropped, spaces trimmed and runs of spaces made one, and case ignored ("Sam Lee",
 "sam  lee"). No two players who may still play (in the room, or gone mid-game and free to come back
@@ -2943,3 +2945,13 @@ Klondike for one (`#/solitaire`, `One phone` + `Cards` + `Solo`, among the arcad
 - **Help**: undo without limit (each counts as a move; the last 40 survive a reload), a hint, a note when no move is left, and Finish once nothing is face down
   (turning three: and the stock is used up).
 - The game (`solitaire:game`), wins, deals played and quickest win per way of turning (`solitaire:stats`) are kept; a win goes to History.
+
+## Game 27 — Who's That? (`who`)
+
+Classic face-deduction for one or two players (`#/who`, `One phone` + `Own phones` + `Solo`, no packs). `Game.svelte` shows the
+local game (`Play.svelte`) or, for `#/who/open` and `#/who/join`, lazily loads `Two.svelte` over `DuetRoom`.
+
+- **Roster & portraits** (`roster.ts`, `Portrait.svelte`, `FaceCard.svelte`): 24 illustrated characters with unique trait signatures across 20 balanced yes/no questions (`accessories`, `hair`, `face`, `shirt`). Tapping a tile flips it down with dimmed styling and an `✕` badge; Undo restores prior flips.
+- **Modes** (`Play.svelte`, `logic.ts`, `store.ts`): **Solo vs Bot** (`Easy` / `Hard` minimax split; 1-tap auto-flip helper; honest-answer verification nudge) and **2P One Phone** (privacy handoff cover screen between turns, secret-peek toggle, built-in faces or any `My Photos` album with 12+ photos). Both support 1-shot or 2-strike final guesses, persist preferences (`who:prefs`) and in-progress games (`who:saved`, storing only album/item IDs, never raw photo bytes), and log finished matches to History.
+- **Two phones** (`Two.svelte`, `photoSync.ts`): uses `Duet` / `DuetRoom` for two linked phones with either the seeded 24 built-in faces or a host-selected `My Photos` album (thumbnails downscaled to `<= 160×160` and sent directly peer-to-peer to the friend only). Neither phone sends its secret ID until a game-ending guess/verdict; each sees the other's live remaining face count.
+

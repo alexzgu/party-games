@@ -18,8 +18,8 @@
 ## Key Architecture Constraints to Keep in Mind
 
 1. **Cloudflare Free Plan & Daily Caps (`worker/src/limits.ts`):** Party-wide cap is 300 wizard requests/day (60/pass/day) plus independent daily token buckets (`openai_shared_flagship` is only 220k tokens/day). Always-on web search or automatic double-pass verification will exhaust budgets mid-party.
-2. **Privacy Split (`isPrivate`):** Private packs (`pack.private === true`) must never hit `OPENAI_SHARED_API_KEY` and must never leak custom/inside-joke prompt text into external web search logs.
-3. **Host-Key & Offline Compatibility:** Phones using a direct Anthropic key (`settings.apiKey`) or playing offline still work cleanly if fact-checking is optional and editor-driven.
+2. **Privacy Split (`isPrivate`):** Private packs (`pack.private === true`) must never hit `OPENAI_SHARED_API_KEY` or an unbilled Gemini key (without `GEMINI_BILLED=on`), and must never leak custom/inside-joke prompt text into external web search logs.
+3. **Host-Key & Offline Compatibility:** Phones using a direct Anthropic, OpenAI, or Gemini key (`settings.apiKey`, `settings.openaiApiKey`, `settings.geminiApiKey`) or playing offline still work cleanly if fact-checking is optional and editor-driven.
 4. **Existing UI Pattern:** Both Big Board and Smarty Pants already have `🧙 Fix` (`FixCards.svelte`), which marks specific items and replaces them in place.
 
 ---
@@ -32,5 +32,11 @@
   - One tap hands flagged items straight into the existing `FixCards` flow so the player can review and accept replacements before sharing.
   - Works on **existing**, **imported**, **hand-written**, and **newly conjured** packs; costs nothing when not clicked.
 - **Phase 2 — Approved and implemented.** Opt-in `web_verify` checks items flagged by Fact-check
-  using Anthropic or OpenAI web search for public packs. Gemini is deferred to Phase 2b.
+  using Anthropic (`web_search_20250305`) or OpenAI (`web_search`) for public packs (gated by
+  `WEB_VERIFY=on` on the Worker).
+- **Gemini status (updated for `65bfd08`):** Gemini pack generation shipped via the Interactions API
+  (`src/lib/gemini.ts`, `worker/README.md`, always sending `store: false`, with unbilled keys
+  restricted to public Fast requests unless `GEMINI_BILLED=on`). Gemini `google_search` web
+  verification is intentionally excluded rather than deferred: Google's terms let search grounding
+  results be shown only to the person who asked, whereas Party Box packs are saved and shared.
 - **Skip for now:** Option 2 (bundled offline reference pools) — high maintenance burden and doesn't help the main failure mode (arbitrary custom party topics like "2024 NBA playoffs" or "our hometown").

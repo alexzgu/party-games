@@ -1,13 +1,12 @@
 // The newest update, for the main menu's "New" strip. Kept apart from the list itself (news.ts),
 // which loads with the What's new page, so the app starts without it.
-import { gameName } from '../app.config';
-import { load, save } from './storage';
+import { load, save } from './storage.ts';
 
 export const NEWS = {
   /** The id of the first entry in news.ts; news.test.ts keeps the two the same. */
-  id: '2026-12-26',
+  id: '2026-12-29',
   /** What the strip says after "New:", a few words. */
-  teaser: 'Fizzwick can think with Gemini',
+  teaser: 'New game: Who’s That? + 4 packs',
 };
 
 const KEY = 'news:seen';

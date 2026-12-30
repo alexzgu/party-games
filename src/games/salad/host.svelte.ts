@@ -248,7 +248,7 @@ class HostSession {
 
   end(): void {
     this.startGate.pending = '';
-    if (this.game && !this.game.recorded && this.game.total) recordGame(this.game, false);
+    if (!this.link.passed && this.game && !this.game.recorded && this.game.total) recordGame(this.game, false);
     this.seat.forget();
     this.link.close();
     this.bots.close();

@@ -4,14 +4,14 @@
   import Fizzwick from '../Fizzwick.svelte';
   import Popup from '../Popup.svelte';
   import { communityGames } from '../../lib/communityView';
-  import { PACK_GAMES, takesPacks, understand, type Act, type Change } from '../../lib/fizz/commands';
+  import { PACK_GAMES, packGameFor, takesPacks, understand, type Act, type Change } from '../../lib/fizz/commands';
   import { aboutPage } from '../../lib/fizz/explain';
   import { asksToLeave, fizz } from '../../lib/fizz/fizz.svelte';
   import { gamesPage } from '../../lib/gamesPage.svelte';
   import { randomGame } from '../../lib/gamesView';
   import { haptic } from '../../lib/haptics';
   import { makePath } from '../../lib/makePath';
-  import { back, backHome, go, route } from '../../lib/router.svelte';
+  import { back, backHome, go, onRouteChange, route } from '../../lib/router.svelte';
   import { applyTheme, choose, saveSettings, settings } from '../../lib/settings.svelte';
   import { sfx, unlockAudio } from '../../lib/sound';
   import { hasKey } from '../../lib/wizardRoute';
@@ -20,7 +20,7 @@
   // AI) and a few examples that fit the page. Small changes are done at once with Undo; he asks
   // before leaving a page where something could end.
   const here = GAMES.find((g) => g.id === route.path.split('/')[1])?.id ?? null;
-  const packGame = takesPacks(here) ? here : null;
+  const packGame = packGameFor(here);
   const EXAMPLES = here
     ? ['How do I play?', ...(packGame ? ['Make a pack about '] : []), 'Main menu']
     : ['Pick a game for me', 'Make a pack about ', settings.theme === 'dark' ? 'Light mode' : 'Dark mode', 'Bigger text'];
@@ -37,6 +37,7 @@
   $effect(() => { if (matchMedia('(pointer: fine)').matches) box?.focus(); });
 
   const close = () => { fizz.open = false; };
+  $effect(() => onRouteChange(close));
 
   function leave(then: () => void) {
     if (!asksToLeave(route.path)) { close(); then(); return; }
@@ -52,7 +53,9 @@
   }
 
   function make(game: PackGameId, about: string, count: number | null) {
-    leave(() => { fizz.wish = { game, about, count }; go(makePath(game)); });
+    const path = makePath(game);
+    if (route.path === path) { fizz.wish = { game, about, count }; close(); return; }
+    leave(() => { fizz.wish = { game, about, count }; go(path); });
   }
 
   /** Opens the rules on the page, which may still be on its way. */

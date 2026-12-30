@@ -1,11 +1,12 @@
 <script lang="ts">
   import { settings } from '../../lib/settings.svelte';
-  import { fizz } from '../../lib/fizz/fizz.svelte';
+  import { awayFrom, fizz } from '../../lib/fizz/fizz.svelte';
+  import { route } from '../../lib/router.svelte';
 
   // Fizzwick's place in a top bar, when the player keeps him there (Settings, Wizard).
 </script>
 
-{#if settings.fizzwick === 'header'}
+{#if settings.fizzwick === 'header' && !fizz.live && !awayFrom(route.path)}
   <button type="button" class="fizz-top" aria-label="Fizzwick" aria-haspopup="dialog" data-tip="Ask Fizzwick to do or explain something" onclick={() => (fizz.open = true)}>🧙</button>
 {/if}
 

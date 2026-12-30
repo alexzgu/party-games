@@ -84,9 +84,16 @@
     });
   }
 
+  function clearFingers() {
+    for (const id of fingers.keys()) {
+      try { if (table?.hasPointerCapture?.(id)) table.releasePointerCapture(id); } catch {}
+    }
+    fingers.clear();
+  }
+
   function fresh(play: boolean) {
     unlockAudio();
-    fingers.clear();
+    clearFingers();
     hands = [null, null];
     game = newGame(mode);
     if (play) game = start(game);
@@ -99,7 +106,7 @@
   }
   function pickMode(m: Mode) { mode = m; saveMode(m); fresh(false); }
   const go = () => { unlockAudio(); if (phase === 'over') fresh(true); else take({ ...start(game), happened: [] }); };
-  const hold = () => { fingers.clear(); take({ ...pause(game), happened: [] }); };
+  const hold = () => { clearFingers(); take({ ...pause(game), happened: [] }); };
 
   // --- fingers and keys ---
   let hands: [number | null, number | null] = [null, null];
@@ -111,12 +118,13 @@
     if (side !== undefined && box) hands[side] = ((e.clientX - box.left) / box.width) * W;
   }
   function down(e: PointerEvent) {
-    if (phase !== 'playing' || !table) return;
+    if (phase !== 'playing' || !table || e.button !== 0) return;
     const box = table.getBoundingClientRect();
     const side = mode === 'two' && e.clientY < box.top + box.height / 2 ? 1 : 0;
     // One finger to a paddle; a second on the same half (a palm) is not listened to.
     if ([...fingers.values()].includes(side)) return;
     fingers.set(e.pointerId, side);
+    try { table.setPointerCapture?.(e.pointerId); } catch {}
     aim(e);
   }
   const up = (e: PointerEvent) => void fingers.delete(e.pointerId);
@@ -173,9 +181,9 @@
 
 <svelte:window {onkeydown} {onkeyup} onpointerup={up} onpointercancel={up} />
 
-<ArcadeShell title={gameName('pong')} onpause={phase === 'playing' ? hold : undefined} onrules={hold}>
+<ArcadeShell title={gameName('pong')} onpause={phase === 'playing' ? hold : undefined} onrules={hold} shared={mode === 'two'}>
   {#snippet rules()}<Rules />{/snippet}
-  <div class="table" bind:this={table} role="application" aria-label="{gameName('pong')} table" onpointerdown={down} onpointermove={aim}
+  <div class="table" bind:this={table} role="application" aria-label="{gameName('pong')} table" onpointerdown={down} onpointermove={aim} onlostpointercapture={up}
     style:--w={W} style:--h={H} style:--ball="{(2 * R / W) * 100}%" style:--pad="{(PAD_W / W) * 100}%" style:--thick="{(PAD_H / H) * 100}%">
     <div class="net"></div>
     <!-- Each score faces the player it belongs to. -->

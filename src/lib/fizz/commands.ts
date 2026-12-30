@@ -4,7 +4,7 @@ import { GAMES, type GameId, type PackGameId } from '../../app.config';
 import type { Settings } from '../settings.svelte';
 import { fold } from '../gamePicker';
 
-type Keys = 'theme' | 'sound' | 'haptics' | 'textSize' | 'spacing' | 'festive' | 'packView' | 'fizzwick';
+type Keys = 'theme' | 'sound' | 'haptics' | 'textSize' | 'spacing' | 'festive' | 'packView' | 'fizzwick' | 'provider';
 export type Change = { [K in Keys]: { key: K; value: Settings[K] } }[Keys];
 export type Act =
   | { do: 'go'; path: string }
@@ -21,10 +21,17 @@ const ALSO: Partial<Record<GameId, string[]>> = {
   rather: ['would you', 'wyr'], fish: ['gofish'], trivia: ['trivia', 'smartypants'], big2: ['big two', 'big2'], likely: ['most likely', 'likely to'],
   holdem: ['holdem', 'hold em', 'poker'], reveal: ['picture game'], cross: ['frogger', 'crossy', 'jaywalker'], copycat: ['simon'],
   sweet: ['candy crush', 'match three'], pong: ['pong', 'paddle'],
+  who: ['guess who', 'whos that', 'who is that', 'face off', 'faces'],
 };
-const NO_PACKS: readonly GameId[] = ['salad', 'odd', 'fish', 'big2', 'holdem', 'spoons', 'reveal', 'snake', 'cross', 'copycat', 'sweet', 'pong', 'solitaire'];
+const NO_PACKS: readonly GameId[] = ['salad', 'odd', 'fish', 'big2', 'holdem', 'spoons', 'reveal', 'who', 'snake', 'cross', 'copycat', 'sweet', 'pong', 'solitaire'];
+const PACK_ALIAS: Partial<Record<GameId, PackGameId>> = { odd: 'forehead' };
 export const PACK_GAMES = GAMES.filter((g) => !NO_PACKS.includes(g.id)) as (typeof GAMES[number] & { id: PackGameId })[];
 export const takesPacks = (id: GameId | null): id is PackGameId => PACK_GAMES.some((g) => g.id === id);
+export const packGameFor = (id: GameId | null): PackGameId | null => {
+  if (!id) return null;
+  const mapped = PACK_ALIAS[id] ?? id;
+  return takesPacks(mapped) ? mapped : null;
+};
 
 /** Lowercase words without accents or punctuation; "Don't" reads "dont". */
 const plain = (s: string): string => fold(s).replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -46,9 +53,19 @@ function makes(text: string, here: GameId | null): Act {
   const about = /\b(?:about|themed?(?: around)?)\b[\s:]*(.+)$/i;
   // The game may be named before or after the theme; a theme can hold a game's name ("about snakes and spoons").
   const lead = rest.replace(about, ' '), tail = about.exec(rest)?.[1] ?? '';
-  const end = /\s*,?\s*\b(?:for|in|on)\s+(.+)$/i.exec(tail);
-  const game = named(plain(lead)) ?? (end ? named(plain(end[1])) : null);
-  if (tail) rest = game && end && !named(plain(lead)) ? tail.slice(0, end.index) : tail;
+  const leadGame = named(plain(lead));
+  let end: { game: (typeof NAMES)[number]; index: number } | null = null;
+  if (!leadGame && tail) {
+    for (const m of [...tail.matchAll(/\s*,?\s*\b(?:for|in|on)\s+/gi)].reverse()) {
+      const p = plain(tail.slice(m.index + m[0].length));
+      const g = named(p);
+      if (!g) continue;
+      const extra = ` ${p} `.replace(` ${g.name} `, ' ').replace(/\b(?:the|a|my|our|game|pack|packs|deck|board|please)\b/g, ' ').trim();
+      if (!extra) { end = { game: g, index: m.index }; break; }
+    }
+  }
+  const game = leadGame ?? end?.game ?? null;
+  if (tail) rest = end ? tail.slice(0, end.index) : tail;
   else {
     if (game) rest = rest.replace(spelled(game.name), ' ');
     rest = rest
@@ -57,7 +74,7 @@ function makes(text: string, here: GameId | null): Act {
       .replace(/^[\s,:-]*(?:for|in|on|of|with|from)\b/i, ' ').replace(/\b(?:for|in|on|of|with|from)[\s,.!]*$/i, ' ');
   }
   const id = game?.id ?? here;
-  return { do: 'make', game: takesPacks(id) ? id : null, about: rest.replace(/\s+/g, ' ').replace(/^[\s,.:!?-]+|[\s,.:!?-]+$/g, ''), count: n ? Number(n[1]) : null };
+  return { do: 'make', game: packGameFor(id), about: rest.replace(/\s+/g, ' ').replace(/^[\s,.:!?-]+|[\s,.:!?-]+$/g, ''), count: n ? Number(n[1]) : null };
 }
 
 const TEXT = ['small', 'normal', 'large'] as const;
@@ -94,6 +111,15 @@ function changes(q: string, now: Pick<Settings, 'textSize'>): Act | null {
   if (/\bpacks?\b/.test(q) && /\b(tiles|list|rows)\b/.test(q) && /\b(show|as|view|in)\b/.test(q)) {
     const v = /\btiles\b/.test(q) ? 'tiles' : 'rows';
     return set({ key: 'packView', value: v }, v === 'tiles' ? 'Packs show as tiles.' : 'Packs show as a list.');
+  }
+  const ai = /\b(?:use|switch|change|set|pick|choose|try|prefer|ai|wizard|provider|model)\b.*\b(gemini|claude|anthropic|chatgpt|chat gpt|openai|gpt|auto|automatic)\b/.exec(q)
+    ?? /\b(gemini|claude|anthropic|chatgpt|chat gpt|openai|gpt|auto|automatic)\s+(?:ai|provider|model)\b/.exec(q)
+    ?? /^(gemini|claude|anthropic|chatgpt|chat gpt|openai)$/.exec(q);
+  if (ai && !/\b(theme|colou?r|mode|dark|light|text|font|sound|about)\b/.test(q)) {
+    const raw = ai[1];
+    const value: Settings['provider'] = raw === 'gemini' ? 'gemini' : raw === 'claude' || raw === 'anthropic' ? 'anthropic' : raw === 'auto' || raw === 'automatic' ? 'auto' : 'openai';
+    const say = value === 'auto' ? 'I’ll pick whichever AI key you have.' : value === 'anthropic' ? 'Using Claude now.' : value === 'openai' ? 'Using ChatGPT now.' : 'Using Gemini now.';
+    return set({ key: 'provider', value }, say);
   }
   return null;
 }

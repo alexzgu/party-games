@@ -280,7 +280,7 @@ class Session {
     this.startGate.pending = '';
     this.openGen++;
     const hadGame = this.game !== null;
-    if (this.game && this.game.phase !== 'over') this.history(this.game, false);
+    if (!this.link.passed && this.game && this.game.phase !== 'over') this.history(this.game, false);
     this.link.close();
     this.bots.close();
     clearInterval(this.timer);

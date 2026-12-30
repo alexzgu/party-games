@@ -78,7 +78,8 @@ describe('library schema', () => {
       expect(sql.exec('SELECT * FROM stars').toArray()).toHaveLength(1);
       expect(sql.exec('SELECT * FROM publishes').toArray()).toHaveLength(1);
       expect(sql.exec('SELECT * FROM quotas').toArray()).toEqual([]);
-      expect(sql.exec('PRAGMA table_info(packs)').toArray().some((c) => c.name === 'username')).toBe(true);
+      const cols = sql.exec('PRAGMA table_info(packs)').toArray().map((c) => c.name);
+      expect(cols).toEqual(expect.arrayContaining(['username', 'cover', 'sketch']));
       // Packs from before sketches get theirs on the first wake.
       expect(sql.exec('SELECT DISTINCT sketch FROM packs').toArray()).toEqual([{ sketch: sketchOf('quick', ['x']) }]);
     }

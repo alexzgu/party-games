@@ -65,7 +65,7 @@
 </section>
 
 <style>
-  .blinds { text-align: center; color: var(--text-dim); font-size: 0.9rem; }
+  .blinds { text-align: center; color: var(--felt-dim); font-size: 0.9rem; }
   .chip { display: block; width: 22px; height: 22px; border-radius: 50%; border: 4px dashed var(--card-face); background: var(--card-red); box-shadow: 0 2px 5px rgb(0 0 0 / 0.5); }
   .lg .chip { width: 32px; height: 32px; border-width: 6px; }
   .pot-spot { position: absolute; left: 50%; bottom: 14px; width: 1px; height: 1px; }

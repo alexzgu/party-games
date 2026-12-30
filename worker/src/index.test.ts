@@ -443,6 +443,66 @@ describe('provider-agnostic generation', () => {
     expect(priv.headers.get('x-wizard-reason')).toBe('provider');
   });
 
+  it('streams Gemini with x-wizard-shared only when unbilled, refunds thinking room on failover, and excludes Gemini from web checks', async () => {
+    const geminiStream = () => new Response(
+      'event: step.delta\ndata: {"event_type":"step.delta","delta":{"type":"text","text":"Hi"}}\n\n' +
+      'event: interaction.completed\ndata: {"event_type":"interaction.completed","interaction":{"status":"completed"}}\n\n',
+      { headers: { 'content-type': 'text/event-stream' } },
+    );
+    const unbilled = fakeEnv({ GEMINI_API_KEY: 'fake-gemini' });
+    const token = await tokenFor(unbilled);
+    const calls = stubAnthropic(geminiStream);
+    const pub = await generate(unbilled, token, { provider: 'gemini', private: false, tier: 'thorough' }).res;
+    expect(pub.status).toBe(200);
+    expect(pub.headers.get('x-wizard-provider')).toBe('gemini');
+    expect(pub.headers.get('x-wizard-shared')).toBe('1');
+    expect(await pub.text()).toBe('event: delta\ndata: {"text":"Hi"}\n\nevent: done\ndata: {"stop":"done"}\n\n');
+    expect(JSON.parse(calls[0].body)).toMatchObject({ model: 'gemini-helium', store: false });
+
+    // Billed Gemini allows private requests, runs Thorough and does not set x-wizard-shared.
+    const billed = fakeEnv({ GEMINI_API_KEY: 'fake-gemini', GEMINI_BILLED: 'on', WEB_VERIFY: 'on' });
+    const billedToken = await tokenFor(billed);
+    const billedCalls = stubAnthropic(geminiStream);
+    const priv = await generate(billed, billedToken, { provider: 'gemini', private: true, tier: 'thorough' }).res;
+    expect(priv.status).toBe(200);
+    expect(priv.headers.get('x-wizard-provider')).toBe('gemini');
+    expect(priv.headers.get('x-wizard-shared')).toBeNull();
+    await priv.text();
+    expect(JSON.parse(billedCalls[0].body)).toMatchObject({ model: 'gemini-4-neon', store: false });
+
+    // Billing 402 fails over and refunds the full reservation (including 2,048 thinking tokens).
+    const body = { provider: 'auto', private: false };
+    const estimated = Math.ceil(new TextEncoder().encode(JSON.stringify({ ...GENERATION, ...body })).byteLength / 4) + GENERATION.max_tokens + 2048;
+    const failoverEnv = fakeEnv({ GEMINI_API_KEY: 'fake-gemini', DEFAULT_PROVIDER: 'gemini' });
+    const failoverToken = await tokenFor(failoverEnv);
+    await limit(failoverEnv.LIMITS, { op: 'spend', session: 'seed', candidates: [{ bucket: 'gemini', tokens: LIMITS.tokensPerDay.gemini - estimated }] });
+    let attempt = 0;
+    stubAnthropic(() => (attempt++ ? fakeStream('fallback') : Response.json({ error: { code: 'payment_required' } }, { status: 402 })));
+    const over = await generate(failoverEnv, failoverToken, body).res;
+    expect(over.status).toBe(200);
+    expect(over.headers.get('x-wizard-provider')).toBe('anthropic');
+    await over.text();
+    // Gemini's full reservation (including thinking room) was refunded, so it can run next.
+    stubAnthropic(geminiStream);
+    const retry = await generate(failoverEnv, failoverToken, body).res;
+    expect(retry.status).toBe(200);
+    expect(retry.headers.get('x-wizard-provider')).toBe('gemini');
+    await retry.text();
+
+    // Non-key/non-billing 400 from Gemini does not fail over and returns sanitized 400.
+    const badCalls = stubAnthropic(() => Response.json({ error: { code: 'invalid_request', message: 'secret detail' } }, { status: 400 }));
+    const bad = generate(failoverEnv, failoverToken, body);
+    const badRes = await bad.res;
+    await bad.ctx.settle();
+    expect(badRes.status).toBe(400);
+    expect(await badRes.text()).not.toContain('secret detail');
+    expect(badCalls).toHaveLength(1);
+
+    // Web checks never route to Gemini, even when billed.
+    const webRefused = await generate(billed, billedToken, { provider: 'gemini', private: false, web: { max_searches: 1 } }).res;
+    expect([webRefused.status, webRefused.headers.get('x-wizard-reason')]).toEqual([503, 'provider']);
+  });
+
   it('preserves 429 and numeric Retry-After when all targets fail', async () => {
     const env = fakeEnv({ ANTHROPIC_API_KEY: undefined, SESSION_SECRET: 'fake-session', OPENAI_API_KEY: 'fake-openai', OPENAI_SHARED_API_KEY: 'fake-shared' });
     const token = await tokenFor(env);

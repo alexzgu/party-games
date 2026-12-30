@@ -64,6 +64,7 @@ describe('generation request checks', () => {
 
   it('accepts strict text requests and defaults omitted private to true (fail-closed)', () => {
     expect(checkGenerateBody(JSON.stringify(valid))).toEqual({ ok: true, value: valid });
+    expect(checkGenerateBody(JSON.stringify({ ...valid, provider: 'gemini' }))).toEqual({ ok: true, value: { ...valid, provider: 'gemini' } });
     expect(checkGenerateBody(JSON.stringify({ ...valid, private: false }))).toEqual({ ok: true, value: { ...valid, private: false } });
     expect(checkGenerateBody(JSON.stringify({
       tier: 'thorough', messages: [{ role: 'assistant', content: 'text' }], max_tokens: 1, stream: true,

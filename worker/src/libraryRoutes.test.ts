@@ -230,8 +230,11 @@ describe('library', () => {
     const listed = async () => Object.fromEntries((await body<{ packs: { name: string; cover?: unknown }[] }>(call(env, '/library/packs?sort=new'))).packs.map((p) => [p.name, p.cover]));
     expect(await listed()).toEqual({ 'Bad Cover': undefined, 'Road Trip': cover });
     expect((await body<{ pack: { cover?: unknown } }>(call(env, `/library/packs/${id}`))).pack.cover).toEqual(cover);
+    expect((await body<{ packs: { name: string; cover?: unknown }[] }>(call(env, '/library/catalog?game=dial'))).packs.find((p) => p.name === 'Road Trip')?.cover).toEqual(cover);
+    expect((await body<{ packs: { name: string; cover?: unknown }[] }>(call(env, '/library/export'))).packs.find((p) => p.name === 'Road Trip')?.cover).toEqual(cover);
     await publish(env, pass, {});
     expect(await listed()).toEqual({ 'Bad Cover': undefined, 'Road Trip': undefined });
+    expect((await body<{ packs: { name: string; cover?: unknown }[] }>(call(env, '/library/catalog?game=dial'))).packs.find((p) => p.name === 'Road Trip')?.cover).toBeUndefined();
   });
 
   it('adds the username column to a library stored before usernames, keeping its packs', async () => {

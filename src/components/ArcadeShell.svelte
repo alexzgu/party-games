@@ -8,7 +8,7 @@
   import { back } from '../lib/router.svelte';
   import { stepAside } from '../lib/fizz/fizz.svelte';
 
-  let { title, onback = () => back(), backLabel = 'Back', onpause, onrules, rules, hud, far, children, below }: {
+  let { title, onback = () => back(), backLabel = 'Back', onpause, onrules, rules, hud, far, shared = false, children, below }: {
     title: string;
     onback?: () => void;
     backLabel?: string;
@@ -20,6 +20,8 @@
     hud?: Snippet;
     /** The controls of the player at the far end; `below` then holds the near one's. */
     far?: Snippet;
+    /** Two players share the screen from opposite ends, so Back and Rules hide during play. */
+    shared?: boolean;
     /** The board; it gets the room that is left and centres itself there. */
     children: Snippet;
     below?: Snippet;
@@ -28,7 +30,7 @@
   $effect(() => { if (onpause) return stepAside(); });
 </script>
 
-<div class="shell fade-in" class:ends={far} class:busy={far && onpause}>
+<div class="shell fade-in" class:ends={far} class:busy={(far || shared) && onpause}>
   <header>
     <button class="round quiet" onclick={onback} aria-label={backLabel}>
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>

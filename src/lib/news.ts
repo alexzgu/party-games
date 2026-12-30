@@ -18,6 +18,23 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-29',
+    title: 'Who’s That? & fresh packs',
+    lines: [
+      ['🥸', `New game: ${g('who')} — narrow down the mystery face.`],
+      ['📷', 'Play built-in faces or your own photo albums, solo or 2P.'],
+      ['📦', 'Four new built-in packs across three classic games.'],
+      ['🧙', 'Fizzwick keeps his corner when you unfold a folding phone.'],
+    ],
+    play: ['who', 'dial', 'rather', 'trivia'],
+    nerdy: [
+      `${g('who')} plays solo against an Easy or Hard bot, pass-and-play on one phone, or on two linked phones.`,
+      'Bring any My Photos album with 12+ photos into pass-and-play or two-phone games; thumbnails travel straight between the two phones.',
+      `Four fresh packs: two for ${g('dial')}, one for ${g('rather')}, and one for ${g('trivia')}.`,
+      'Fizzwick now keeps his relative corner when unfolding a folding phone, alongside a fresh sweep of fixes across rooms, card tables, and arcade games.',
+    ],
+  },
+  {
     id: '2026-12-26',
     title: 'A new brain for the wizard',
     lines: [

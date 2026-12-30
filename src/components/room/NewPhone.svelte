@@ -11,7 +11,10 @@
   let picking = $state(false);
   let passing = $state(false);
   const next = $derived(players.find((p) => p.pid === link.heir)?.name ?? '');
-  const people = $derived(players.filter((p) => !p.pid.startsWith(BOT_PID) && !link.removed(p.pid)));
+  const people = $derived.by(() => {
+    void link.online;
+    return players.filter((p) => !p.pid.startsWith(BOT_PID) && p.pid !== link.mine?.pid && !link.removed(p.pid));
+  });
 </script>
 
 {#if people.length}

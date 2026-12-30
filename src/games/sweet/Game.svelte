@@ -62,6 +62,7 @@
 
   /** Kept as it stands once the sweets have settled. */
   const keep = () => saveGame({ board, match, seconds });
+  const persist = () => { if (phase === 'playing') keep(); };
 
   function fresh(play: boolean) {
     run++;
@@ -82,7 +83,7 @@
   }
   function pickMode(m: Mode) { mode = m; saveMode(m); fresh(false); }
   function start() { unlockAudio(); if (phase === 'over') fresh(true); else phase = 'playing'; }
-  const hold = () => { if (phase === 'playing' && mode === 'rush') { phase = 'paused'; picked = null; if (!busy) keep(); } };
+  const hold = () => { if (phase === 'playing') { phase = 'paused'; picked = null; if (!busy) keep(); } };
 
   async function show(step: Step, chain: number, mine: number) {
     pop(chain);
@@ -265,12 +266,12 @@
     const timer = setTimeout(() => (nudge = hint(board) ?? []), IDLE);
     return () => { clearTimeout(timer); nudge = []; };
   });
-  onDestroy(() => run++);
+  onDestroy(() => { run++; if (phase === 'playing' || (phase === 'paused' && busy)) keep(); });
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onpagehide={persist} />
 
-<ArcadeShell title={gameName('sweet')} onpause={phase === 'playing' && mode === 'rush' ? hold : undefined} onrules={hold}>
+<ArcadeShell title={gameName('sweet')} onpause={phase === 'playing' ? hold : undefined} onrules={hold}>
   {#snippet rules()}<Rules />{/snippet}
   {#snippet hud()}
     {#if mode === 'duel'}

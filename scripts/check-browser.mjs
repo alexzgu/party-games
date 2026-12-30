@@ -205,11 +205,11 @@ try {
     await entranceDone();
   };
   await home();
-  assert.equal(await page.locator('.card .sticker').count(), 26);
+  assert.equal(await page.locator('.card .sticker').count(), 27);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await button('Join room').click();
   const join = page.getByRole('dialog', { name: 'Join a room' });
-  assert.equal(await join.locator('.choices button').count(), 15);
+  assert.equal(await join.locator('.choices button').count(), 16);
   await join.getByRole('button', { name: 'Bad Hand' }).click();
   await page.getByLabel('Room code', { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => location.hash), '#/hand/join');
@@ -276,6 +276,17 @@ try {
   const panel = page.getByRole('dialog', { name: 'Fizzwick' });
   const tell = async (words) => { await fizz.click(); await panel.getByLabel('Tell Fizzwick what to do').fill(words); await page.keyboard.press('Enter'); };
   await fizz.waitFor();
+  // Unfolding from a small phone screen to a big screen keeps the default bottom-right bubble at the bottom right.
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.waitForFunction(() => {
+    const r = document.querySelector('button[aria-label="Fizzwick"]')?.getBoundingClientRect();
+    return !!r && r.right > 780 && r.bottom > 1000;
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => {
+    const r = document.querySelector('button[aria-label="Fizzwick"]')?.getBoundingClientRect();
+    return !!r && r.right <= 390 && r.bottom <= 844;
+  });
   const from = await fizz.boundingBox();
   await page.mouse.move(from.x + 20, from.y + 20);
   await page.mouse.down();
@@ -283,6 +294,17 @@ try {
   await page.mouse.up();
   assert.ok((await fizz.boundingBox()).x < 80);
   assert.equal(await panel.count(), 0); // a drag is no tap
+  // Dragged bubbles also keep their relative corner/position when unfolding to a big screen and back.
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.waitForFunction(() => {
+    const r = document.querySelector('button[aria-label="Fizzwick"]')?.getBoundingClientRect();
+    return !!r && r.left < 160 && r.top > 420;
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => {
+    const r = document.querySelector('button[aria-label="Fizzwick"]')?.getBoundingClientRect();
+    return !!r && r.left < 80 && r.top < 400;
+  });
   await page.reload();
   await fizz.waitFor();
   assert.ok((await fizz.boundingBox()).x < 80);

@@ -154,11 +154,13 @@
       if (m.run === run && game.phase !== 'ready') tell(true);
       else lobby();
     } else if (m.t === 'mode' && guest) {
+      if (m.mode !== mode) wins = [0, 0];
       mode = m.mode;
       best = loadBest(mode);
       run = 0;
       game = newGame(mode, undefined, mine);
     } else if (m.t === 'go' && guest) {
+      if (m.mode !== mode) wins = [0, 0];
       mode = m.mode;
       run = m.run;
       begin(m.seed);

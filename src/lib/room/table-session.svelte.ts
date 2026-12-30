@@ -394,7 +394,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
     this.startGate.pending = '';
     this.openGen++;
     const hadGame = this.game !== null;
-    if (this.game && this.game.phase !== 'over' && this.game.phase !== 'lobby') {
+    if (!this.link.passed && this.game && this.game.phase !== 'over' && this.game.phase !== 'lobby') {
       this.cfg.history?.(this.game, false);
     }
     this.link.close();

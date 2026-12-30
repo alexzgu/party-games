@@ -47,6 +47,8 @@
   $effect(() => {
     void timer.pos?.x;
     void timer.pos?.y;
+    void timer.pos?.rx;
+    void timer.pos?.ry;
     saveTimer();
   });
 

@@ -10,6 +10,7 @@
   import JoinRoom from '../../components/room/JoinRoom.svelte';
   import LobbySeats from '../../components/room/LobbySeats.svelte';
   import { back, route } from '../../lib/router.svelte';
+  import { stepAside } from '../../lib/fizz/fizz.svelte';
   import { holdAwake } from '../../lib/wakelock';
   import { demo } from './demo';
   import { cues } from './cues';
@@ -31,6 +32,7 @@
   const pid = $derived(fixed ? '1' : phone.me?.pid ?? '');
   const isHost = $derived(!fixed && phone.link === 'live' && !!v && !v.spectator && !!pid && v.hostPid === pid);
   const playing = $derived(!!v && (v.phase === 'passing' || v.phase === 'grab' || v.phase === 'result'));
+  const grabbing = $derived(v?.phase === 'grab' && !v.paused);
 
   $effect(() => {
     if (fixed) return;
@@ -52,6 +54,8 @@
   $effect(() => {
     if (awake) return holdAwake();
   });
+
+  $effect(() => { if (grabbing) return stepAside(); });
 
   const skipLabel = $derived(v?.phase === 'passing' ? 'Force pass' : v?.phase === 'grab' ? 'End grab' : 'Next round');
 </script>

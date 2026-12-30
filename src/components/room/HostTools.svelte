@@ -8,6 +8,7 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
 
   // The host's buttons (pause, move on, players, close), kept apart from the game in a marked strip
   // that folds away, for a host who is playing too. It lays out as two items of the row it is in:
@@ -19,7 +20,8 @@
     /** Set while the game is paused: folded, the strip still offers to go on. */
     onresume?: () => void;
   } = $props();
-  const open = $derived(tools.open ?? !(folds && innerWidth < 600));
+  const narrow = typeof matchMedia === 'function' ? new MediaQuery('(max-width: 599px)', false) : { current: false };
+  const open = $derived(tools.open ?? !(folds && narrow.current));
   const id = $props.id();
   function toggle() {
     tools.open = !open;
@@ -34,7 +36,7 @@
 
 <style>
   .tab {
-    flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px; border-radius: var(--r-pill);
+    flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: var(--tap-min); padding: 0 12px; border-radius: var(--r-pill);
     border: 1.5px dashed var(--c-gold); background: color-mix(in srgb, var(--c-gold) 10%, var(--surface)); color: var(--text); font-weight: 700; font-size: 0.85rem; cursor: pointer;
   }
   .resume { border-style: solid; background: var(--c-gold); color: var(--card-black); }

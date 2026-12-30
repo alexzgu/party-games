@@ -239,7 +239,7 @@ class HostSession {
     this.startGate.pending = '';
     const g = this.game;
     if (!g) return;
-    if (!g.recorded) {
+    if (!this.link.passed && !g.recorded) {
       const entry = gameRecord(L.endEarly(g), names(g));
       if (entry) record(entry);
     }

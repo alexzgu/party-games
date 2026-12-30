@@ -192,12 +192,14 @@ async function generate(request: Request, env: Env, ctx: ExecutionContextLike, k
   let lastError: Response | undefined;
   while (offset < targets.length) {
     const remaining = targets.slice(offset);
-    const slot = await limit(env.LIMITS, { op: 'spend', session, candidates: remaining.map((t) => ({ bucket: t.bucket, tokens: base + extraTokens(t) })), searches });
+    const candidates = remaining.map((t) => ({ bucket: t.bucket, tokens: base + extraTokens(t) }));
+    const slot = await limit(env.LIMITS, { op: 'spend', session, candidates, searches });
     if (!slot.ok) return lastError ?? wizardLimit(slot, cors);
     const chosenIdx = targets.findIndex((t, i) => i >= offset && t.bucket === slot.bucket);
     if (chosenIdx < 0) {
       if (slot.bucket) {
-        await limit(env.LIMITS, { op: 'unspend', session, day: slot.day ?? '', reservation: { bucket: slot.bucket, tokens: base }, searches }).catch(() => {});
+        const tokens = candidates.find((c) => c.bucket === slot.bucket)?.tokens ?? base;
+        await limit(env.LIMITS, { op: 'unspend', session, day: slot.day ?? '', reservation: { bucket: slot.bucket, tokens }, searches }).catch(() => {});
       }
       throw new Error('Missing reserved provider');
     }

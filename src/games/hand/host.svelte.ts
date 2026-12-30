@@ -266,7 +266,7 @@ class Session {
 
   close() {
     this.startGate.pending = '';
-    if (this.game && this.game.phase !== 'over') this.history(this.game, false);
+    if (!this.link.passed && this.game && this.game.phase !== 'over') this.history(this.game, false);
     this.seat.forget();
     this.link.close();
     this.bots.close();

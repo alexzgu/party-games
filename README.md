@@ -7,12 +7,12 @@
 | How to play | Games |
 | --- | --- |
 | One device | Heads Down., Spectrum, Inn Co Hear Ant, Big Board, Don't Say It, Brain Freeze, Odd One Out, Copycat, Snake, Jaywalkers, Sweet Tooth, Paddle Battle, Solitaire |
-| One device or a room | Would You Rather, Most Likely To, Picture Reveal |
+| One device or a room | Would You Rather, Most Likely To, Picture Reveal, Who's That? |
 | Solo or a room | Smarty Pants |
 | Party games with player phones | Snark Tank, Word Salad, Doodle Brawl, Sketchy, Bad Hand |
 | Card games with player phones | Go Fish, Big 2, Texas Hold'em, Spoons |
 
-Solo also includes Big Board, Copycat, Solitaire, Sweet Tooth and Paddle Battle (both also for two on one phone), Snake and Jaywalkers (each also for two, on one phone or a phone each). For a room, one player hosts and plays along; the others scan the QR code or enter the room code on their phones. Spectators can watch. If the host leaves or passes the room on, the next player's phone takes over and the game goes on.
+Solo also includes Big Board, Copycat, Solitaire, Sweet Tooth and Paddle Battle (both also for two on one phone), Snake, Jaywalkers and Who's That? (each also for two, on one phone or a phone each). For the 13 full room games, one player hosts and plays along; the others scan the QR code or enter the room code on their phones. Spectators can watch. If the host leaves or passes the room on, the next player's phone takes over and the game goes on.
 
 ## Packs and privacy
 

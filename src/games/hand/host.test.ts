@@ -170,3 +170,24 @@ it('also asks when the away seat becomes the first judge', () => {
   expect(state().round?.judge).toBe('a');
   expect(state().round?.players).toEqual(['b', 'c', 'd']);
 });
+
+it('suppresses early-end History when the room was passed on, and logs normally otherwise', async () => {
+  const { record } = await import('../../lib/history');
+  const scored = () => ({
+    ...L.newGame('g', 'BCDF', L.DEFAULT_SETTINGS),
+    phase: 'answer' as const,
+    players: [{ pid: 'a', name: 'Ann', score: 1 }, { pid: 'b', name: 'Bob', score: 0 }, { pid: 'c', name: 'Cy', score: 0 }],
+    results: [{ prompt: 'Try ___', by: 'a', texts: ['this'] }],
+  });
+
+  host.game = scored();
+  host.link.passed = true;
+  host.close();
+  expect(record).not.toHaveBeenCalled();
+
+  host.game = scored();
+  host.link.passed = false;
+  host.close();
+  expect(record).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(record).mock.calls[0][0]).toMatchObject({ game: 'hand', finished: false });
+});

@@ -357,4 +357,46 @@ describe('Most Likely To remote roles', () => {
     after.close();
     before.close();
   });
+
+  it('caps spectators at 16 and frees slots when a spectator disconnects', async () => {
+    const host = await freshHost();
+    await host.open();
+    const watchers = Array.from({ length: 16 }, (_, i) => connectPhone(host.link, `w${i}`, SPECTATOR_JOIN_NAME));
+    for (const w of watchers) expect(w.got.some((m) => m.t === 'welcome')).toBe(true);
+
+    const overflow = connectPhone(host.link, 'w16', SPECTATOR_JOIN_NAME);
+    expect(overflow.got).toEqual(expect.arrayContaining([
+      expect.objectContaining({ t: 'reject', why: 'Too many spectators.' }),
+    ]));
+
+    watchers[0].conn.close();
+    const replacement = connectPhone(host.link, 'w17', SPECTATOR_JOIN_NAME);
+    expect(replacement.got.some((m) => m.t === 'welcome')).toBe(true);
+    host.close();
+  });
+
+  it('suppresses early-end History when the room was passed on, and logs normally otherwise', async () => {
+    const { history } = await import('../../lib/history');
+    const playOneRound = async (passed: boolean) => {
+      const host = await freshHost();
+      await host.open();
+      connectPhone(host.link, 'p2', 'Sam');
+      connectPhone(host.link, 'p3', 'Dan');
+      host.start();
+      host.voteLocal('p2');
+      vi.advanceTimersByTime(801);
+      host.skip();
+      expect(host.game!.results).toHaveLength(1);
+      expect(host.game!.phase).not.toBe('over');
+      host.link.passed = passed;
+      host.close();
+    };
+
+    await playOneRound(true);
+    expect(history()).toHaveLength(0);
+
+    await playOneRound(false);
+    expect(history()).toHaveLength(1);
+    expect(history()[0]).toMatchObject({ game: 'likely', finished: false });
+  });
 });
