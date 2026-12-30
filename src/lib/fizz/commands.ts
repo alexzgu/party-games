@@ -22,8 +22,10 @@ const ALSO: Partial<Record<GameId, string[]>> = {
   holdem: ['holdem', 'hold em', 'poker'], reveal: ['picture game'], cross: ['frogger', 'crossy', 'jaywalker'], copycat: ['simon'],
   sweet: ['candy crush', 'match three'], pong: ['pong', 'paddle'],
   who: ['guess who', 'whos that', 'who is that', 'face off', 'faces'],
+  raid: ['boss fight', 'boss rush', 'co-op boss', 'party raid', 'boss'],
+  eights: ['crazy eights', 'crazy 8s', 'uno', 'last card'],
 };
-const NO_PACKS: readonly GameId[] = ['salad', 'odd', 'fish', 'big2', 'holdem', 'spoons', 'reveal', 'who', 'snake', 'cross', 'copycat', 'sweet', 'pong', 'solitaire'];
+const NO_PACKS: readonly GameId[] = ['salad', 'odd', 'fish', 'big2', 'holdem', 'spoons', 'eights', 'reveal', 'who', 'raid', 'snake', 'cross', 'copycat', 'sweet', 'pong', 'solitaire'];
 const PACK_ALIAS: Partial<Record<GameId, PackGameId>> = { odd: 'forehead' };
 export const PACK_GAMES = GAMES.filter((g) => !NO_PACKS.includes(g.id)) as (typeof GAMES[number] & { id: PackGameId })[];
 export const takesPacks = (id: GameId | null): id is PackGameId => PACK_GAMES.some((g) => g.id === id);

@@ -4,10 +4,10 @@ export const APP = {
   shortName: 'Party Box',
 } as const;
 
-export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2' | 'likely' | 'holdem' | 'spoons' | 'reveal' | 'who' | 'snake' | 'cross' | 'copycat' | 'sweet' | 'pong' | 'solitaire';
+export type GameId = 'forehead' | 'dial' | 'gibberish' | 'quiz' | 'taboo' | 'quick' | 'snark' | 'salad' | 'brawl' | 'sketch' | 'hand' | 'odd' | 'rather' | 'fish' | 'trivia' | 'big2' | 'likely' | 'holdem' | 'spoons' | 'reveal' | 'who' | 'raid' | 'eights' | 'snake' | 'cross' | 'copycat' | 'sweet' | 'pong' | 'solitaire';
 
-/** Games whose packs players can make, import and export on a phone (Odd One Out plays Heads Down.'s; Go Fish, Big 2, Texas Hold'em, Spoons, Picture Reveal, Who's That?, Snake, Jaywalkers, Copycat, Sweet Tooth, Paddle Battle and Solitaire need none). */
-export type PackGameId = Exclude<GameId, 'salad' | 'odd' | 'fish' | 'big2' | 'holdem' | 'spoons' | 'reveal' | 'who' | 'snake' | 'cross' | 'copycat' | 'sweet' | 'pong' | 'solitaire'>;
+/** Games whose packs players can make, import and export on a phone (Odd One Out plays Heads Down.'s; Go Fish, Big 2, Texas Hold'em, Spoons, Last Card, Picture Reveal, Who's That?, Raid Night, Snake, Jaywalkers, Copycat, Sweet Tooth, Paddle Battle and Solitaire need none). */
+export type PackGameId = Exclude<GameId, 'salad' | 'odd' | 'fish' | 'big2' | 'holdem' | 'spoons' | 'eights' | 'reveal' | 'who' | 'raid' | 'snake' | 'cross' | 'copycat' | 'sweet' | 'pong' | 'solitaire'>;
 
 /** The default categories on the Games page, in the order their chips show. */
 export const GAME_TAGS = ['One phone', 'Own phones', 'Teams', 'Words', 'Drawing', 'Trivia', 'Cards', 'Funny', 'Solo'] as const;
@@ -47,9 +47,11 @@ export const GAMES: GameInfo[] = [
   { id: 'big2', description: 'Beat the last play to shed cards', name: 'Big 2', players: '2–4', tags: ['Own phones', 'Cards'], accent: 'var(--c-big2)', emoji: '♠️' },
   { id: 'holdem', description: 'Bet and bluff your way to the pot', name: "Texas Hold'em", players: '2–8', tags: ['Own phones', 'Cards'], accent: 'var(--c-holdem)', emoji: '♦️' },
   { id: 'spoons', description: 'Match four, then grab a spoon', name: 'Spoons', players: '3–8', tags: ['Own phones', 'Cards'], accent: 'var(--c-spoons)', emoji: '🥄' },
+  { id: 'eights', description: 'Match suit or rank and empty your hand first', name: 'Last Card', players: '2–8', tags: ['Own phones', 'Cards'], accent: 'var(--c-eights)', emoji: '🎱' },
   { id: 'likely', description: 'Vote for the friend who fits', name: 'Most Likely To', players: '3–12', tags: ['One phone', 'Own phones', 'Funny'], accent: 'var(--c-likely)', emoji: '👉' },
   { id: 'reveal', description: 'Guess the picture as it appears', name: 'Picture Reveal', players: '2–10', tags: ['One phone', 'Own phones', 'Drawing'], accent: 'var(--c-reveal)', emoji: '🖼️' },
   { id: 'who', description: 'Ask yes-or-no questions to narrow down the face', name: "Who's That?", players: '1–2', tags: ['One phone', 'Own phones', 'Solo'], accent: 'var(--c-who)', emoji: '🥸' },
+  { id: 'raid', description: 'Team up on your phones to take down the boss', name: 'Raid Night', players: '1–10', tags: ['Own phones', 'Teams', 'Solo'], accent: 'var(--c-raid)', emoji: '🐉' },
   { id: 'snake', description: 'Eat, grow and dodge your tail', name: 'Snake', players: '1–2', tags: ['One phone', 'Own phones', 'Solo'], accent: 'var(--c-snake)', emoji: '🐍' },
   { id: 'cross', description: 'Hop as high as you can', name: 'Jaywalkers', players: '1–2', tags: ['One phone', 'Own phones', 'Solo'], accent: 'var(--c-cross)', emoji: '🦆' },
   { id: 'sweet', description: 'Swap sweets to line up three', name: 'Sweet Tooth', players: '1–2', tags: ['One phone', 'Solo'], accent: 'var(--c-sweet)', emoji: '🍬' },

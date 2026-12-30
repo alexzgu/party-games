@@ -18,6 +18,21 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-30',
+    title: 'Raid Night, Last Card & packs',
+    lines: [
+      ['🐉', `New: ${g('raid')} — team up on your phones to beat the boss.`],
+      ['🎱', `New: ${g('eights')} — match suit or rank, play 8s to switch.`],
+      ['📦', 'Six fresh built-in packs across five party games.'],
+    ],
+    play: ['raid', 'eights', 'likely', 'salad'],
+    nerdy: [
+      `${g('raid')} is co-op for 1 to 10 phones: pick Striker, Tank or Medic, parry boss charges, smash weak spots, and revive fallen teammates across 3 bosses.`,
+      `${g('eights')} plays 2 to 8 phones on the shared card table with wild 8s, optional stackable +2s, Skips and Reverses, plus Easy and Hard bots.`,
+      `Six new built-in packs: Night Out & Main Character (${g('likely')}), Everyday Life (${g('salad')}), Daily Chaos (${g('quick')}), Wild Cards (${g('rather')}) and World Mix (${g('trivia')}).`,
+    ],
+  },
+  {
     id: '2026-12-29',
     title: 'Who’s That? & fresh packs',
     lines: [

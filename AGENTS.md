@@ -290,8 +290,8 @@ never does web checks and always sends `store: false` (`src/lib/gemini.ts`). Pre
 search limits, the workers.dev isolate read cache and the daily library-backup workflow.
 
 Keep `web_verify` behind the Worker's `WEB_VERIFY=on` switch. Keep multi-format transfer
-(`packTransfer`, `packExport`) free of per-game built-in pack imports. All 13 full room games
-(not two-phone Snake and Jaywalkers via `DuetRoom`) support read-only remote spectators and
+(`packTransfer`, `packExport`) free of per-game built-in pack imports. All 15 full room games
+(not two-phone Snake, Jaywalkers and Who's That? via `DuetRoom`) support read-only remote spectators and
 phone-leader controls. In a room there are only players and
 spectators: the host is a player with extra buttons, on any device (never write "TV" or "shared
 screen" for players), and the room moves to the next player when the host goes
@@ -308,7 +308,7 @@ needs (`partybox-kept`; the page's version comes from `<meta name="version">`, t
 on the page, 90 in the worker, six assets at once). Use `bigStore` for Brawl and Sketch drawings.
 Keep IndexedDB opens retryable and preserve the quota handling in `SeatBook` and history.
 
-Big 2, Go Fish, Hold'em and Spoons share one card table (`src/components/cards/`), its sounds (`src/lib/cards/sounds.ts`,
+Big 2, Go Fish, Hold'em, Spoons and Last Card share one card table (`src/components/cards/`), its sounds (`src/lib/cards/sounds.ts`,
 a `cues.ts` per game) and its movement (`src/lib/cards/fly.ts`). Every other room game's host
 screen calls `hostCues` (`src/lib/room/hostCues.svelte.ts`) for its sounds. Room games join through `components/room/JoinRoom.svelte`,
 wizard forms are `components/WizardForm.svelte`, Fizzwick's bubble and what he understands are `components/fizz/` and `lib/fizz/` (give every new button a `data-tip`: he reads it out), and pass-the-phone games keep their players in `src/lib/friends.svelte.ts`. Host buttons of every room game go in

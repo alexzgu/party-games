@@ -35,6 +35,8 @@
   --c-likely: #fbbf24;
   --c-reveal: #22d3ee;
   --c-who: #ff9a5c;
+  --c-raid: #ff5d73;
+  --c-eights: #7dd3fc;
   --c-snake: #2ee58d;
   --c-snake-head: #92f8c2;
   --c-snake-2: #5aa9ff;
@@ -70,7 +72,7 @@
   --card-back: #3b2d84; --card-back-2: #5a48b8;
   --card-w-sm: 30px; --card-w-md: 52px; --card-w-lg: 72px;
   /* The card tables (components/cards/Felt): a cloth per game, the same in both schemes, with light text on it (7:1 or more). */
-  --felt-big2: #6a2136; --felt-fish: #12536b; --felt-holdem: #125c3c; --felt-spoons: #653d1c;
+  --felt-big2: #6a2136; --felt-fish: #12536b; --felt-holdem: #125c3c; --felt-spoons: #653d1c; --felt-eights: #2b276b;
   --felt-text: #f8f5ff; --felt-dim: #ddd4e8; --felt-rim: #3b2517; --felt-rim-2: #6d4629; --felt-chip: rgb(0 0 0 / 0.42); --felt-seat: #1d1628; --felt-turn: #ffe08a;
 
   /* Spectrum's two rival teams: warm sunrise vs cool moonlight, apart for red-green colour blindness too. */
@@ -212,6 +214,8 @@
   --c-likely: #a14a00;
   --c-reveal: #0e7490;
   --c-who: #b84700;
+  --c-raid: #b91c36;
+  --c-eights: #0369a1;
   --c-snake: #0a7b4f;
   --c-snake-head: #2eb87d;
   --c-snake-2: #1d5fd0;

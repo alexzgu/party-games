@@ -13,7 +13,7 @@ describe('categories', () => {
   it('lists the default ones with games, in their order, then the phone’s own', () => {
     const own = put(EMPTY, 'Chill').own;
     expect(categories(own).map((c) => c.name)).toEqual(['One phone', 'Own phones', 'Teams', 'Words', 'Drawing', 'Trivia', 'Cards', 'Funny', 'Solo', 'Chill']);
-    expect(categories([]).find((c) => c.name === 'Teams')!.games).toEqual(['dial', 'quiz', 'taboo']);
+    expect(categories([]).find((c) => c.name === 'Teams')!.games).toEqual(['dial', 'quiz', 'taboo', 'raid']);
   });
   it('leaves out a default category no game is in', () => {
     expect(categories([], GAMES.filter((g) => g.id !== 'quiz' && g.id !== 'trivia')).map((c) => c.name)).not.toContain('Trivia');
@@ -22,7 +22,7 @@ describe('categories', () => {
 
 describe('shownGames', () => {
   it('includes the solo modes of both trivia games alongside Snake', () => {
-    expect(ids(togglePick(EMPTY, 'tag:Solo'))).toEqual(['quiz', 'copycat', 'trivia', 'who', 'snake', 'cross', 'sweet', 'pong', 'solitaire']);
+    expect(ids(togglePick(EMPTY, 'tag:Solo'))).toEqual(['quiz', 'copycat', 'trivia', 'who', 'raid', 'snake', 'cross', 'sweet', 'pong', 'solitaire']);
   });
   it('needs a game to be in every picked category', () => {
     const s = togglePick(togglePick(EMPTY, 'tag:Words'), 'tag:Teams');
@@ -57,7 +57,7 @@ describe('how many of you', () => {
   it('leaves something to play for any number, and narrows with the categories', () => {
     for (let n = 1; n <= CROWD_MAX; n++) expect(shownGames(EMPTY, GAMES, {}, n).length, `${n}`).toBeGreaterThan(2);
     const ids6 = shownGames(togglePick(EMPTY, 'tag:Cards'), GAMES, {}, 6).map((g) => g.id);
-    expect(ids6).toEqual(['fish', 'holdem', 'spoons']);
+    expect(ids6).toEqual(['fish', 'holdem', 'spoons', 'eights']);
   });
   it('says it plainly', () => {
     expect([0, 1, 6, 13].map(crowdLabel)).toEqual(['How many?', 'Just me', '6 of us', '13+ of us']);

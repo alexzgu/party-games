@@ -5,7 +5,7 @@
 
   // The table on the big screen: everyone seated around an oval, the play in the middle. On a narrow
   // screen the seats stand in rows above it instead.
-  let { game, players, seat, middle }: { game: 'big2' | 'fish' | 'holdem' | 'spoons'; players: readonly P[]; seat: Snippet<[P, number]>; middle: Snippet } = $props();
+  let { game, players, seat, middle }: { game: 'big2' | 'fish' | 'holdem' | 'spoons' | 'eights'; players: readonly P[]; seat: Snippet<[P, number]>; middle: Snippet } = $props();
   let width = $state(0);
   const round = $derived(width >= 760);
 </script>

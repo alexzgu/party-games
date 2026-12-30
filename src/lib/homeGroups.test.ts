@@ -23,7 +23,7 @@ describe('homeGroups', () => {
     expect(group?.note).toContain('own device');
     expect(group?.games.map((g) => g.id)).toContain('snark');
     expect(group?.games.map((g) => g.id)).toContain('trivia');
-    expect(cards?.games.map((g) => g.id)).toEqual(['fish', 'big2', 'holdem', 'spoons']);
+    expect(cards?.games.map((g) => g.id)).toEqual(['fish', 'big2', 'holdem', 'spoons', 'eights']);
   });
 
   it('keeps the arcade games out of the ones passed around the room', () => {

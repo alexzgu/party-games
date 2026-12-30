@@ -1,0 +1,296 @@
+{
+  "id": "everyday-life",
+  "name": "Everyday Life",
+  "blurb": "Familiar faces, daily hangouts, household stuff and comfort watches",
+  "added": "2026-12-30T06:28",
+  "secrets": [
+    {"answer": "Oprah Winfrey", "category": "person", "level": "easy", "also": ["Oprah", "Oprah Gail Winfrey"],
+      "words": {
+        "noun": ["a talk show host", "a media mogul", "a billionaire", "an interviewer"],
+        "verb": ["give away cars", "host a talk show", "pick a book club read", "interview celebrities"],
+        "adjective": ["famous", "generous", "charismatic", "influential"],
+        "place": ["on daytime TV", "in a studio", "on a magazine cover"],
+        "time": ["in the afternoon", "during a giveaway", "at book club"]
+      }
+    },
+    {"answer": "Homer Simpson", "category": "person", "level": "easy", "also": ["Homer", "Homer J Simpson", "Homer Jay Simpson"],
+      "words": {
+        "noun": ["a cartoon dad", "a donut lover", "a safety inspector", "a couch potato"],
+        "verb": ["eat donuts", "yell d'oh", "nap at work", "visit a tavern"],
+        "adjective": ["bald", "yellow", "lazy", "goofy"],
+        "place": ["on a couch", "at a nuclear plant", "in Springfield"],
+        "time": ["after work", "on Sunday nights", "during dinner"]
+      }
+    },
+    {"answer": "Martha Stewart", "category": "person", "level": "medium", "also": ["Martha", "Martha Kostyra"],
+      "words": {
+        "noun": ["a lifestyle icon", "a baker", "a homemaker", "a cookbook author"],
+        "verb": ["fold fitted sheets", "host a fancy dinner", "decorate a table", "bake from scratch"],
+        "adjective": ["polished", "crafty", "proper", "classy"],
+        "place": ["in a spotless kitchen", "in a garden", "on a cooking show"],
+        "time": ["before the holidays", "during dinner prep", "on a sunny morning"]
+      }
+    },
+    {"answer": "Garfield", "category": "person", "level": "medium", "also": ["Garfield the Cat"],
+      "words": {
+        "noun": ["an orange cat", "a comic strip pet", "a lasagna fan", "a grumpy tabby"],
+        "verb": ["eat lasagna", "hate Mondays", "nap all day", "kick a dog"],
+        "adjective": ["lazy", "orange", "sarcastic", "chubby"],
+        "place": ["in the Sunday paper", "on a windowsill", "by a food bowl"],
+        "time": ["on Mondays", "at lunchtime", "all afternoon"]
+      }
+    },
+    {"answer": "Michael Scott", "category": "person", "level": "medium", "also": ["Regional Manager Michael Scott", "Prison Mike"],
+      "words": {
+        "noun": ["a regional manager", "an awkward boss", "a paper salesman", "an improv fan"],
+        "verb": ["call a pointless meeting", "tell awkward jokes", "declare bankruptcy", "host an awards night"],
+        "adjective": ["cringey", "needy", "clueless", "well-meaning"],
+        "place": ["in a paper company", "in Scranton", "in a conference room"],
+        "time": ["during a staff meeting", "on pretzel day", "on weekdays"]
+      }
+    },
+    {"answer": "Guy Fieri", "category": "person", "level": "medium", "also": ["Mayor of Flavortown", "Guy Ramsay Fieri"],
+      "words": {
+        "noun": ["a celebrity chef", "a food host", "a sunglasses wearer", "a diner regular"],
+        "verb": ["tour diners", "sample barbecue", "wear flame shirts", "drive a red convertible"],
+        "adjective": ["spiky-haired", "loud", "enthusiastic", "bleached"],
+        "place": ["in a diner", "in a red convertible", "on a food channel"],
+        "time": ["during a road trip", "at dinner", "on a weekend marathon"]
+      }
+    },
+    {"answer": "Marie Kondo", "category": "person", "level": "hard", "also": ["KonMari"],
+      "words": {
+        "noun": ["an organizing guru", "a tidy author", "a clutter fighter", "a folding expert"],
+        "verb": ["spark joy", "fold socks upright", "thank old shirts", "declutter a closet"],
+        "adjective": ["tidy", "calm", "minimalist", "neat"],
+        "place": ["in a messy closet", "on a reality show", "by a neat dresser"],
+        "time": ["during spring cleaning", "before a move", "on a Saturday morning"]
+      }
+    },
+    {"answer": "Julia Child", "category": "person", "level": "hard", "also": ["Julia McWilliams Child"],
+      "words": {
+        "noun": ["a French chef", "a cooking pioneer", "a tall host", "a cookbook legend"],
+        "verb": ["use lots of butter", "flip an omelet", "say bon appétit", "teach French cooking"],
+        "adjective": ["cheerful", "tall", "warbly", "classic"],
+        "place": ["in a TV kitchen", "in Paris", "behind a stove"],
+        "time": ["in the sixties", "at dinner", "during a cooking lesson"]
+      }
+    },
+    {"answer": "Coffee Shop", "category": "place", "level": "easy", "also": ["Cafe", "Café", "Coffeehouse", "Coffee House"],
+      "words": {
+        "noun": ["an espresso machine", "a pastry case", "a chalkboard menu", "a cozy booth"],
+        "verb": ["order a latte", "open a laptop", "meet a friend", "grab a muffin"],
+        "adjective": ["caffeinated", "warm", "buzzy", "aromatic"],
+        "place": ["on a corner", "downtown", "near a bookstore"],
+        "time": ["every morning", "before work", "on a rainy afternoon"]
+      }
+    },
+    {"answer": "Grocery Store", "category": "place", "level": "easy", "also": ["Supermarket", "Food Store"],
+      "words": {
+        "noun": ["a produce aisle", "a checkout belt", "a shopping cart", "a deli counter"],
+        "verb": ["push a cart", "squeeze avocados", "forget reusable bags", "wait in line"],
+        "adjective": ["fluorescent", "chilly", "stocked", "busy"],
+        "place": ["in a plaza", "by a parking lot", "down the street"],
+        "time": ["on Sunday afternoon", "after work", "before a snowstorm"]
+      }
+    },
+    {"answer": "Laundromat", "category": "place", "level": "medium", "also": ["Laundry Mat", "Coin Laundry", "Washateria"],
+      "words": {
+        "noun": ["a row of washers", "a coin machine", "a folding table", "a spinning dryer"],
+        "verb": ["feed quarters", "fold warm towels", "lose a sock", "wait for a spin cycle"],
+        "adjective": ["humid", "soapy", "rumbling", "warm"],
+        "place": ["on a city block", "next to a deli", "in an apartment neighborhood"],
+        "time": ["on a Sunday evening", "once a week", "when you run out of socks"]
+      }
+    },
+    {"answer": "IKEA", "category": "place", "level": "medium", "also": ["Ikea Store"],
+      "words": {
+        "noun": ["a showroom maze", "a blue bag", "a plate of meatballs", "a tiny pencil"],
+        "verb": ["follow floor arrows", "eat Swedish meatballs", "buy flat-pack shelves", "argue with a partner"],
+        "adjective": ["massive", "Swedish", "winding", "minimalist"],
+        "place": ["by a highway", "in a warehouse", "past a cafeteria"],
+        "time": ["after moving in", "on a weekend", "on a rainy Sunday"]
+      }
+    },
+    {"answer": "Costco", "category": "place", "level": "medium", "also": ["Costco Wholesale"],
+      "words": {
+        "noun": ["a giant warehouse", "a sample cart", "a cheap hot dog", "a membership card"],
+        "verb": ["eat free samples", "buy in bulk", "show a receipt", "grab a rotisserie chicken"],
+        "adjective": ["enormous", "crowded", "bulk-sized", "warehouse-style"],
+        "place": ["in the suburbs", "by a huge parking lot", "near a tire center"],
+        "time": ["on Saturday afternoon", "once a month", "before a big party"]
+      }
+    },
+    {"answer": "DMV", "category": "place", "level": "medium", "also": ["Department of Motor Vehicles", "The DMV"],
+      "words": {
+        "noun": ["a numbered ticket", "a plastic chair", "a bad photo backdrop", "a long counter"],
+        "verb": ["take a number", "wait for hours", "renew a license", "pass an eye test"],
+        "adjective": ["slow", "drab", "crowded", "tedious"],
+        "place": ["in a strip mall", "in a government building", "behind a glass window"],
+        "time": ["on a weekday morning", "every few years", "right before closing"]
+      }
+    },
+    {"answer": "Farmers Market", "category": "place", "level": "hard", "also": ["Farmer's Market", "Farmers' Market"],
+      "words": {
+        "noun": ["a white tent", "a basket of peaches", "a jar of honey", "a tote bag"],
+        "verb": ["sample fresh jam", "buy sourdough", "pet dogs", "carry a tote bag"],
+        "adjective": ["sunny", "organic", "lively", "local"],
+        "place": ["in a town square", "in a park", "along a closed street"],
+        "time": ["on Saturday morning", "in summer", "before noon"]
+      }
+    },
+    {"answer": "Bowling Alley", "category": "place", "level": "hard", "also": ["Bowling Lanes"],
+      "words": {
+        "noun": ["a polished lane", "a neon carpet", "a heavy ball", "a pair of rental shoes"],
+        "verb": ["knock down pins", "rent funny shoes", "order nachos", "celebrate a strike"],
+        "adjective": ["loud", "retro", "neon", "slippery"],
+        "place": ["by a snack bar", "under black lights", "in a strip mall"],
+        "time": ["on league night", "on a Friday evening", "at a birthday party"]
+      }
+    },
+    {"answer": "Alarm Clock", "category": "thing", "level": "easy", "also": ["Alarm", "Wake Up Clock"],
+      "words": {
+        "noun": ["a glowing screen", "a loud buzzer", "a nightstand gadget", "a snooze button"],
+        "verb": ["hit snooze", "wake up", "groan", "set it for six"],
+        "adjective": ["shrill", "annoying", "red-numbered", "loud"],
+        "place": ["on a nightstand", "beside a bed", "in a bedroom"],
+        "time": ["at dawn", "every weekday", "at six in the morning"]
+      }
+    },
+    {"answer": "Umbrella", "category": "thing", "level": "easy", "also": ["Umbrellas", "Parasol"],
+      "words": {
+        "noun": ["a folding canopy", "a curved handle", "a rainy-day shield", "a fabric dome"],
+        "verb": ["stay dry", "flip inside out", "pop open", "forget it on a bus"],
+        "adjective": ["waterproof", "collapsible", "wind-battered", "handy"],
+        "place": ["by the front door", "on a wet sidewalk", "in a coat stand"],
+        "time": ["during a downpour", "on a rainy day", "during a storm"]
+      }
+    },
+    {"answer": "Blender", "category": "thing", "level": "medium", "also": ["Blenders", "Smoothie Maker"],
+      "words": {
+        "noun": ["a glass pitcher", "a spinning blade", "a kitchen appliance", "a loud motor"],
+        "verb": ["make a smoothie", "crush ice", "wake the neighbors", "puree fruit"],
+        "adjective": ["noisy", "sharp", "whirring", "messy"],
+        "place": ["on a counter", "in a kitchen", "beside a fruit bowl"],
+        "time": ["at breakfast", "after a workout", "on a hot afternoon"]
+      }
+    },
+    {"answer": "Microwave", "category": "thing", "level": "medium", "also": ["Microwave Oven", "Microwaves"],
+      "words": {
+        "noun": ["a countertop box", "a spinning glass tray", "a digital keypad", "a kitchen heater"],
+        "verb": ["reheat leftovers", "pop snacks", "stop it at one second", "melt butter"],
+        "adjective": ["beeping", "quick", "glowing", "convenient"],
+        "place": ["in a breakroom", "above a stove", "in a dorm room"],
+        "time": ["at lunch", "late at night", "when you feel lazy"]
+      }
+    },
+    {"answer": "Backpack", "category": "thing", "level": "medium", "also": ["Bookbag", "Book Bag", "Rucksack", "Backpacks"],
+      "words": {
+        "noun": ["a zippered bag", "two padded straps", "a canvas sack", "a daily carryall"],
+        "verb": ["sling over your shoulders", "pack a laptop", "zip up", "carry books"],
+        "adjective": ["heavy", "zippered", "strapped", "stuffed"],
+        "place": ["at school", "on a trail", "under an airplane seat"],
+        "time": ["before class", "on a commute", "during a day hike"]
+      }
+    },
+    {"answer": "Air Fryer", "category": "thing", "level": "medium", "also": ["Airfryer", "Air Fryers"],
+      "words": {
+        "noun": ["a countertop basket", "a sleek dome", "a mini oven", "a trendy appliance"],
+        "verb": ["crisp up fries", "preheat fast", "shake a basket", "brag about owning one"],
+        "adjective": ["crispy", "trendy", "bulky", "hot"],
+        "place": ["on a kitchen counter", "next to a toaster", "in an apartment kitchen"],
+        "time": ["at dinner", "on a busy weeknight", "almost every night"]
+      }
+    },
+    {"answer": "Lint Roller", "category": "thing", "level": "hard", "also": ["Lint Brush", "Sticky Roller"],
+      "words": {
+        "noun": ["a sticky tube", "a plastic handle", "a peel-off sheet", "a closet helper"],
+        "verb": ["remove pet hair", "peel a sticky strip", "clean a black coat", "swipe fast"],
+        "adjective": ["sticky", "peelable", "handy", "disposable"],
+        "place": ["by the front door", "in a closet", "in a glove box"],
+        "time": ["before a job interview", "after hugging a dog", "before leaving home"]
+      }
+    },
+    {"answer": "Thermostat", "category": "thing", "level": "hard", "also": ["Thermostats", "Temperature Dial"],
+      "words": {
+        "noun": ["a wall dial", "a digital panel", "a little box", "a house controller"],
+        "verb": ["adjust the heat", "argue over degrees", "save energy", "nudge it up a notch"],
+        "adjective": ["wall-mounted", "forbidden", "digital", "contested"],
+        "place": ["in a hallway", "on a living room wall", "near a vent"],
+        "time": ["in winter", "during a heat wave", "when dad is not looking"]
+      }
+    },
+    {"answer": "The Office", "category": "story", "level": "easy", "also": ["The Office US", "Office"],
+      "words": {
+        "noun": ["a paper salesman", "a cringe boss", "a receptionist", "a beet farmer"],
+        "verb": ["pull a desk prank", "stare at a camera", "sell paper", "survive a workday"],
+        "adjective": ["awkward", "deadpan", "quotable", "fluorescent"],
+        "place": ["in Scranton", "by a copy machine", "in a conference room"],
+        "time": ["on weekdays", "from nine to five", "at a holiday party"]
+      }
+    },
+    {"answer": "Friends", "category": "story", "level": "easy", "also": ["Friends TV Show", "F.R.I.E.N.D.S"],
+      "words": {
+        "noun": ["six roommates", "a goofy paleontologist", "a loud chef", "a quirky guitarist"],
+        "verb": ["hog a huge couch", "drink giant mugs", "pivot a sofa", "date around Manhattan"],
+        "adjective": ["cozy", "nostalgic", "nineties", "chatty"],
+        "place": ["in a coffeehouse", "in a purple apartment", "in Manhattan"],
+        "time": ["in your twenties", "every Thanksgiving", "on a Thursday night"]
+      }
+    },
+    {"answer": "The Sims", "category": "story", "level": "medium", "also": ["Sims", "Sims 4"],
+      "words": {
+        "noun": ["a virtual family", "a green diamond", "a digital homeowner", "a gibberish speaker"],
+        "verb": ["build a dream house", "remove a pool ladder", "speak gibberish", "get a promotion"],
+        "adjective": ["chaotic", "addictive", "suburban", "quirky"],
+        "place": ["on a computer screen", "in a custom house", "by a swimming pool"],
+        "time": ["during a house fire", "late at night", "on a lazy weekend"]
+      }
+    },
+    {"answer": "Animal Crossing", "category": "story", "level": "medium", "also": ["Animal Crossing New Horizons", "ACNH"],
+      "words": {
+        "noun": ["a tiny villager", "a raccoon landlord", "a museum owl", "a singing dog"],
+        "verb": ["pay off a loan", "catch butterflies", "sell turnips", "pull weeds"],
+        "adjective": ["cozy", "wholesome", "pastel", "relaxing"],
+        "place": ["on a tiny island", "by a beach", "in a town hall"],
+        "time": ["on Sunday morning", "in real time", "during lockdown"]
+      }
+    },
+    {"answer": "Groundhog Day", "category": "story", "level": "medium", "also": ["Groundhog Day 1993"],
+      "words": {
+        "noun": ["a grumpy weatherman", "a news producer", "a furry rodent", "an insurance salesman"],
+        "verb": ["relive one morning", "learn piano", "wake up at six", "escape a time loop"],
+        "adjective": ["repetitive", "snowy", "cynical", "funny"],
+        "place": ["in a small town", "in Pennsylvania", "in a snowy diner"],
+        "time": ["every February", "at six in the morning", "over and over"]
+      }
+    },
+    {"answer": "Parks and Recreation", "category": "story", "level": "medium", "also": ["Parks and Rec", "Parks & Rec", "Parks & Recreation"],
+      "words": {
+        "noun": ["a cheerful deputy", "a mustachioed boss", "a miniature horse", "a town hall regular"],
+        "verb": ["fill a pit", "eat waffles", "organize a binder", "mock local citizens"],
+        "adjective": ["upbeat", "small-town", "wholesome", "goofy"],
+        "place": ["in Indiana", "at a waffle diner", "inside city hall"],
+        "time": ["at breakfast", "during a town meeting", "during election season"]
+      }
+    },
+    {"answer": "The Bear", "category": "story", "level": "hard", "also": ["Bear"],
+      "words": {
+        "noun": ["a stressed chef", "a sandwich shop crew", "a loud cousin", "a culinary perfectionist"],
+        "verb": ["shout yes chef", "slice roast beef", "run a chaotic kitchen", "chase a star"],
+        "adjective": ["intense", "loud", "sweaty", "stressful"],
+        "place": ["in Chicago", "behind a prep counter", "in a cramped kitchen"],
+        "time": ["during dinner rush", "before opening night", "every shift"]
+      }
+    },
+    {"answer": "Ted Lasso", "category": "story", "level": "hard", "also": ["Lasso"],
+      "words": {
+        "noun": ["an upbeat coach", "a soccer team", "a grumpy captain", "a club owner"],
+        "verb": ["bake shortbread", "coach English soccer", "believe", "win over critics"],
+        "adjective": ["optimistic", "heartwarming", "mustachioed", "kind"],
+        "place": ["in London", "in a locker room", "at a local pub"],
+        "time": ["before a match", "every morning", "during a winning streak"]
+      }
+    }
+  ]
+}

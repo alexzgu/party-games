@@ -2955,3 +2955,17 @@ local game (`Play.svelte`) or, for `#/who/open` and `#/who/join`, lazily loads `
 - **Modes** (`Play.svelte`, `logic.ts`, `store.ts`): **Solo vs Bot** (`Easy` / `Hard` minimax split; 1-tap auto-flip helper; honest-answer verification nudge) and **2P One Phone** (privacy handoff cover screen between turns, secret-peek toggle, built-in faces or any `My Photos` album with 12+ photos). Both support 1-shot or 2-strike final guesses, persist preferences (`who:prefs`) and in-progress games (`who:saved`, storing only album/item IDs, never raw photo bytes), and log finished matches to History.
 - **Two phones** (`Two.svelte`, `photoSync.ts`): uses `Duet` / `DuetRoom` for two linked phones with either the seeded 24 built-in faces or a host-selected `My Photos` album (thumbnails downscaled to `<= 160×160` and sent directly peer-to-peer to the friend only). Neither phone sends its secret ID until a game-ending guess/verdict; each sees the other's live remaining face count.
 
+## Game 28 — Last Card (`eights`)
+
+Crazy Eights / shedding card game for 2 to 8 players on their own phones (`#/eights`, `Own phones` + `Cards`, no packs), built on `TableSession`, `CardTable`, `Felt` (`--felt-eights`), `Flight`, and `hearTable`.
+
+- **Deck & rules** (`state.ts`, `moves.ts`, `round.ts`): 1 standard 52-card deck for 2–5 players (7 cards each), 2 shuffled decks for 6–8 players (5 cards each). Match the active suit or top discard rank, or play any **8 (Wild)** and choose the next suit (`♠ ♥ ♦ ♣`). Drawing from stock reshuffles the buried discard pile automatically when needed; a playable drawn card may be played immediately or passed. Optional Action Cards (`settings.specials`, default ON): **2** (stackable `+2`), **J** (Skip), **Q** (Reverse; Skip in 2P). Dropping to 1 card triggers a **Last card!** badge.
+- **Scoring & bots** (`bot.ts`, `HostSettings.svelte`): positive scoring when someone empties their hand (`8` = 50 pts, `A/J/Q/K` = 10 pts, `2–10` = face value) toward Single hand or 50/100/150 pts (default 100). Easy and Hard bots (`Hard` saves 8s, sheds high points, stacks 2s, pressures low-hand rivals, picks abundant suits). Full spectator redaction, phone-leader controls, host-can-play, and automatic host handover (`eights:host`).
+
+## Game 29 — Raid Night (`raid`)
+
+Real-time co-op boss fight for 1 to 10 players on their own phones (`#/raid`, `Own phones` + `Teams` + `Solo`, no packs), with full room parity (`HostLink`, `PhoneLink`, `HostSeat`, `HostTools`, `hostCues`, 16-spectator cap, phone-leader controls, Easy/Hard bots, and automatic host handover via `raid:host`).
+
+- **Bosses & roles** (`bosses.ts`, `BossArt.svelte`): 3 bosses (**Ember Wyrm**, **Glitch Kraken**, **Clockwork Titan**, or Random) at `Normal` or `Heroic` difficulty, and 3 lobby-selectable roles (**Striker**, **Tank**, **Medic**). Boss HP scales with party size across 3 phases (100–65%, 65–30%, 30–0% Enraged).
+- **Co-op callouts & combat** (`logic.ts`, `player.svelte.ts`, `Arena.svelte`): telegraphed **SHIELD NOW!** charges (hitting >=50% alive party shield weight — Tanks count 2× — parries & stuns the boss for 5s), **STRIKE NOW!** weak-spot windows (`2×`/`2.5×` damage), and **HEAL & REVIVE!** blasts (downed players cheer while teammates revive them; Medics revive faster). Phones coalesce rapid strike taps over 200 ms (`StrikeBatcher`) to keep WebRTC lightweight; host ticks every 200 ms and logs Victory/Defeat + MVPs to History.
+

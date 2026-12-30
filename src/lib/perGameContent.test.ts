@@ -8,7 +8,7 @@ import { builtinsNow } from './packs/builtins';
 
 const root = new URL('../../', import.meta.url);
 const SHARED_PACKS = new Set(['builtins', 'customStore', 'stores']);
-const NO_PACKS = new Set(['big2', 'fish', 'holdem', 'spoons', 'reveal', 'who', 'snake', 'cross', 'copycat', 'sweet', 'pong', 'solitaire']);
+const NO_PACKS = new Set(['big2', 'fish', 'holdem', 'spoons', 'eights', 'reveal', 'who', 'raid', 'snake', 'cross', 'copycat', 'sweet', 'pong', 'solitaire']);
 const BORROWS: Record<string, string> = { odd: 'forehead' };
 
 const gamePack = (file: string) => /^src\/lib\/packs\/(\w+)\.ts$/.exec(file)?.[1];
