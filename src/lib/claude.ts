@@ -1,20 +1,21 @@
 // Live generation ("Fizzwick the Wizard" to players), straight from the phone. Three ways in: a
-// Claude key an invite link (or Settings) stored on the phone, called directly with the SDK; a
+// Claude key an invite link (or Settings) stored on the phone, called directly over fetch + SSE; a
 // ChatGPT or Gemini key typed in Settings, called directly (providers.ts); or the session token the magic
 // words earned, sent to the wizard server (wizardServer.ts), which holds its own keys: first its
 // provider-neutral /v1/generate, and when an older server has none, its /v1/messages.
-// The SDK loads with this module, so Generate needs no separate import when tapped.
-import Anthropic from '@anthropic-ai/sdk';
 import { settings, saveSettings } from './settings.svelte';
 import { ANTHROPIC_WEB_TOOL, canFallBack, modelFor, SERVER_MAX_TOKENS, tierOf, WIZARD_BETAS, type WizardTier } from './wizard';
 import { SERVER_TROUBLE, WIZARD_SERVER } from './wizardServer';
 import { liftName } from './wizardAsk';
 import {
-  lastWebLeft, markGenerateMissing, markWebMissing, modelOf, ProviderError, streamGemini, streamOpenAI, streamOpenAIResponses, streamWorkerGenerate,
+  lastWebLeft, markGenerateMissing, markWebMissing, modelOf, ProviderError, sseEvents, streamGemini, streamOpenAI, streamOpenAIResponses, streamWorkerGenerate,
   WebVerifyUnavailable, webVerifyMissing, WorkerGenerateUnavailable, type StreamEnd,
 } from './providers';
 import { anthropicSources, type WebSource } from './webSources';
 import { NOT_HERE, route } from './wizardRoute';
+
+export const ANTHROPIC_MESSAGES = 'https://api.anthropic.com/v1/messages';
+export const ANTHROPIC_VERSION = '2023-06-01';
 
 export class ClaudeError extends Error {}
 
@@ -135,6 +136,7 @@ export async function streamLines(opts: StreamOptions): Promise<Stop> {
     }
   };
   const onText = (delta: string) => {
+    if (opts.signal?.aborted) return;
     buffer += delta;
     if (delta.includes('\n')) flush(false);
   };
@@ -178,6 +180,7 @@ export async function streamLines(opts: StreamOptions): Promise<Stop> {
     } else {
       end = await streamAnthropic(opts, common, '', tier);
     }
+    if (opts.signal?.aborted) return 'done';
     // A reply cut off by a limit ends mid-line: that half line is never an item.
     if (end === 'cut') buffer = '';
     flush(true);
@@ -192,7 +195,28 @@ export async function streamLines(opts: StreamOptions): Promise<Stop> {
 
 const bytes = (body: unknown) => new TextEncoder().encode(JSON.stringify(body)).length;
 
-/** The Claude Messages API through the SDK: with the phone's own key, or `pass` through the wizard server's /v1/messages. */
+/** Maps an Anthropic mid-stream error type to an HTTP status so `statusMessage` words it consistently. */
+function anthropicStreamStatus(type: unknown): number {
+  if (type === 'authentication_error') return 401;
+  if (type === 'rate_limit_error') return 429;
+  if (type === 'overloaded_error') return 529;
+  return 500;
+}
+
+/** Extracts an error message from an Anthropic JSON error body, falling back to `HTTP <status>`. */
+async function anthropicErrorText(res: Response): Promise<string> {
+  try {
+    const parsed = JSON.parse(await res.text());
+    const err = parsed?.error as { message?: unknown } | string | undefined;
+    const msg = typeof err === 'string' ? err : err?.message ?? parsed?.message;
+    if (typeof msg === 'string' && msg) return msg;
+  } catch {
+    /* non-JSON error body */
+  }
+  return `HTTP ${res.status}`;
+}
+
+/** The Claude Messages API over plain fetch + SSE: with the phone's own key, or `pass` through the wizard server's /v1/messages. */
 async function streamAnthropic(
   opts: StreamOptions,
   common: { system: string; messages: { role: 'user' | 'assistant'; content: string }[]; maxTokens: number; onText: (delta: string) => void },
@@ -200,13 +224,11 @@ async function streamAnthropic(
   tier: WizardTier,
 ): Promise<StreamEnd> {
   if (pass && opts.web) throw new WebVerifyUnavailable();
-  const anthropic = pass
-    ? new Anthropic({ apiKey: pass, baseURL: WIZARD_SERVER, dangerouslyAllowBrowser: true, maxRetries: 1 })
-    : new Anthropic({ apiKey: settings.apiKey.trim(), dangerouslyAllowBrowser: true, maxRetries: 1 });
   // The stored choice when it is this tier's (so legacy picks keep their model), else the tier's model.
   const stored = modelFor(settings.model);
   const model = tierOf(stored) === tier ? stored : modelOf('anthropic', tier);
-  const params = {
+  const useFallback = !pass && canFallBack(model);
+  const body = {
     model,
     max_tokens: common.maxTokens,
     // Lists like these need speed more than deep reasoning.
@@ -214,19 +236,74 @@ async function streamAnthropic(
     // A phone's own key may fall back to another model; the wizard server allows no
     // fallback, so each request it pays for is one model run.
     // Haiku has no server-side fallback, so it never asks for one.
-    ...(pass || !canFallBack(model) ? {} : { betas: [...WIZARD_BETAS], fallbacks: 'default' as const }),
+    ...(useFallback ? { fallbacks: 'default' as const } : {}),
     system: common.system,
     messages: common.messages,
+    stream: true as const,
     ...(opts.web && { tools: [{ type: ANTHROPIC_WEB_TOOL, name: 'web_search', max_uses: opts.web.maxSearches } as const] }),
   };
   // The wizard server refuses a body over its limit: one that big is never sent. Every route's
   // own budget keeps well inside it; this holds for any input those budgets let through.
-  if (pass && bytes({ ...params, stream: true }) > WIZARD_BODY_MAX) throw new ClaudeError(TOO_MUCH);
-  const stream = anthropic.beta.messages.stream(params, { signal: opts.signal });
-  stream.on('text', common.onText);
-  if (opts.onSource) stream.on('streamEvent', (evt) => anthropicSources(evt).forEach((s) => opts.onSource?.(s)));
-  const message = await stream.finalMessage();
-  const why = message.stop_reason as string | null;
-  if (why === 'max_tokens' || why === 'model_context_window_exceeded' || why === 'pause_turn') return 'cut';
-  return message.stop_reason === 'refusal' ? 'refusal' : 'done';
+  if (pass && bytes(body) > WIZARD_BODY_MAX) throw new ClaudeError(TOO_MUCH);
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    'anthropic-version': ANTHROPIC_VERSION,
+    'anthropic-dangerous-direct-browser-access': 'true',
+    ...(pass ? { authorization: `Bearer ${pass}` } : { 'x-api-key': settings.apiKey.trim() }),
+    ...(useFallback ? { 'anthropic-beta': WIZARD_BETAS.join(',') } : {}),
+  };
+  const res = await fetch(pass ? `${WIZARD_SERVER}/v1/messages` : ANTHROPIC_MESSAGES, {
+    method: 'POST',
+    signal: opts.signal,
+    headers,
+    body: JSON.stringify(body),
+    cache: 'no-store',
+    referrerPolicy: 'no-referrer',
+  });
+  if (opts.signal?.aborted) {
+    await res.body?.cancel().catch(() => {});
+    return 'done';
+  }
+  if (!res.ok || !res.body) throw new ProviderError(await anthropicErrorText(res), res.status, res.headers);
+  let stopReason: string | null = null;
+  let sawStop = false;
+  for await (const { event, data } of sseEvents(res.body, opts.signal)) {
+    if (opts.signal?.aborted) break;
+    if (!data) continue;
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      const v = JSON.parse(data);
+      if (v && typeof v === 'object') parsed = v as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (!parsed) continue;
+    const type = typeof parsed.type === 'string' ? parsed.type : event;
+    if (type === 'error' || parsed.error) {
+      const err = parsed.error as { type?: unknown; message?: unknown } | undefined;
+      const msg = typeof err?.message === 'string' ? err.message : typeof parsed.message === 'string' ? parsed.message : 'Anthropic stopped with an error.';
+      throw new ProviderError(msg, anthropicStreamStatus(err?.type), res.headers);
+    }
+    if (opts.onSource) {
+      for (const s of anthropicSources(parsed)) opts.onSource(s);
+    }
+    if (type === 'content_block_delta') {
+      const delta = parsed.delta as { type?: unknown; text?: unknown } | undefined;
+      if (delta?.type === 'text_delta' && typeof delta.text === 'string' && delta.text) common.onText(delta.text);
+    } else if (type === 'content_block_start') {
+      const block = parsed.content_block as { type?: unknown; text?: unknown } | undefined;
+      if (block?.type === 'text' && typeof block.text === 'string' && block.text) common.onText(block.text);
+    } else if (type === 'message_delta') {
+      const delta = parsed.delta as { stop_reason?: unknown } | undefined;
+      if (typeof delta?.stop_reason === 'string') stopReason = delta.stop_reason;
+    } else if (type === 'message_stop') {
+      sawStop = true;
+      break;
+    }
+  }
+  if (!sawStop && !opts.signal?.aborted) {
+    throw new ProviderError('The stream ended before finishing.', 502, res.headers);
+  }
+  if (stopReason === 'max_tokens' || stopReason === 'model_context_window_exceeded' || stopReason === 'pause_turn') return 'cut';
+  return stopReason === 'refusal' ? 'refusal' : 'done';
 }

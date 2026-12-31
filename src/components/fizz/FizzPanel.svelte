@@ -7,8 +7,8 @@
   import { PACK_GAMES, packGameFor, takesPacks, understand, type Act, type Change } from '../../lib/fizz/commands';
   import { aboutPage } from '../../lib/fizz/explain';
   import { asksToLeave, fizz } from '../../lib/fizz/fizz.svelte';
-  import { gamesPage } from '../../lib/gamesPage.svelte';
-  import { randomGame } from '../../lib/gamesView';
+  import { crowd, gamesPage } from '../../lib/gamesPage.svelte';
+  import { randomGame, seats } from '../../lib/gamesView';
   import { haptic } from '../../lib/haptics';
   import { makePath } from '../../lib/makePath';
   import { back, backHome, go, onRouteChange, route } from '../../lib/router.svelte';
@@ -85,7 +85,12 @@
         else if (here && document.querySelector('button[aria-label^="How to play"]')) { close(); setTimeout(rules, 60); }
         else say = here ? 'The rules aren’t on this screen. Try the game’s first page.' : 'Which game? Say “how do I play Snake”.';
         return;
-      case 'random': { const g = randomGame(GAMES, gamesPage.opened); if (g) leave(() => go(`/${g.id}`)); return; }
+      case 'random': {
+        const g = randomGame(GAMES.filter((x) => seats(x.players, crowd.n)), gamesPage.opened);
+        if (g) leave(() => go(`/${g.id}`));
+        else say = 'No games fit that group size right now.';
+        return;
+      }
       case 'back': leave(() => back()); return;
       case 'go': {
         if (act.path === '/community' && !communityGames().length) { say = 'There’s no Community here yet.'; return; }

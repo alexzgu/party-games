@@ -114,5 +114,12 @@ export function sendRole(role: Role): void {
 export function hostCmd(cmd: HostCmd): void {
   const v = phone.view;
   if (!v || v.spectator) return;
-  phone.send({ t: 'host', cmd, at: v.at });
+  phone.send({
+    t: 'host',
+    cmd,
+    id: v.id,
+    phase: v.phase,
+    at: v.at,
+    ...(v.callout ? { calloutId: v.callout.id } : {}),
+  });
 }

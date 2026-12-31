@@ -42,7 +42,7 @@
 
   let now = $state(Date.now());
   const left = $derived(fixed ? (fixed.view?.left ?? null) : phone.left(now));
-  const routeCode = cleanCode(route.params.get('code') ?? '');
+  const routeCode = $derived(cleanCode(route.params.get('code') ?? ''));
   let leaving = $state(false);
 
   onMount(() => {

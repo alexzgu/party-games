@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { route } from './lib/router.svelte';
-  import { GAMES } from './app.config';
+  import { GAMES, type GameId } from './app.config';
+  import { GAME_LOADERS, hasGame } from './lib/registry';
   import { noteOpened } from './lib/gamesPage.svelte';
   import Home from './pages/Home.svelte';
   import Games from './pages/Games.svelte';
@@ -16,38 +17,7 @@
   import { applyDisplay } from './lib/settings.svelte';
   import { updates } from './lib/updates.svelte';
 
-  // Games load on demand; the service worker has them cached, so this is instant offline too.
-  const games: Record<string, () => Promise<{ default: any }>> = {
-    forehead: () => import('./games/forehead/Game.svelte'),
-    dial: () => import('./games/dial/Game.svelte'),
-    gibberish: () => import('./games/gibberish/Game.svelte'),
-    quiz: () => import('./games/quiz/Game.svelte'),
-    taboo: () => import('./games/taboo/Game.svelte'),
-    quick: () => import('./games/quick/Game.svelte'),
-    snark: () => import('./games/snark/Game.svelte'),
-    salad: () => import('./games/salad/Game.svelte'),
-    brawl: () => import('./games/brawl/Game.svelte'),
-    sketch: () => import('./games/sketch/Game.svelte'),
-    hand: () => import('./games/hand/Game.svelte'),
-    odd: () => import('./games/odd/Game.svelte'),
-    rather: () => import('./games/rather/Game.svelte'),
-    fish: () => import('./games/fish/Game.svelte'),
-    trivia: () => import('./games/trivia/Game.svelte'),
-    likely: () => import('./games/likely/Game.svelte'),
-    big2: () => import('./games/big2/Game.svelte'),
-    holdem: () => import('./games/holdem/Game.svelte'),
-    spoons: () => import('./games/spoons/Game.svelte'),
-    eights: () => import('./games/eights/Game.svelte'),
-    reveal: () => import('./games/reveal/Game.svelte'),
-    who: () => import('./games/who/Game.svelte'),
-    raid: () => import('./games/raid/Game.svelte'),
-    snake: () => import('./games/snake/Game.svelte'),
-    cross: () => import('./games/cross/Game.svelte'),
-    copycat: () => import('./games/copycat/Game.svelte'),
-    sweet: () => import('./games/sweet/Game.svelte'),
-    pong: () => import('./games/pong/Game.svelte'),
-    solitaire: () => import('./games/solitaire/Game.svelte'),
-  };
+  // Games load on demand from the registry; the service worker has them cached, so this is instant offline too.
 
   const segment = $derived(route.path.split('/').filter(Boolean)[0] ?? '');
 
@@ -59,8 +29,8 @@
 
   const remakeFromGame = $derived(route.params.get('from'));
 
-  function openGame(game: string, from: string | null) {
-    const page = games[game]();
+  function openGame(game: GameId, from: string | null) {
+    const page = GAME_LOADERS[game]();
     if (!from) return page;
     // Remake makers read their source synchronously when they mount.
     const source = import('./lib/packs/builtins').then((b) => b.ensureBuiltins(from)).catch(() => {});
@@ -129,7 +99,7 @@
       <Crashed game={segment} {error} {reset} />
     {/snippet}
   </svelte:boundary>
-{:else if games[segment]}
+{:else if hasGame(segment)}
   <svelte:boundary>
     {#key remakeFromGame}
       {#await openGame(segment, remakeFromGame) then mod}

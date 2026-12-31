@@ -3,13 +3,15 @@
 // and what each message means (`HostHooks`), seats.ts whose seat it is; this only moves messages. Big messages travel as
 // parts (parts.ts) both ways. A seat run on this screen (a bot, `seat`) joins, is sent and acts
 // exactly as a phone would, through the same hooks; only the wire is skipped.
+import type { GameId } from '../../app.config';
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { BROKER_TROUBLE, LINK_TIMEOUT, PING_MS, backoff, classify, makePeer } from './net';
-import { currentBroker } from './broker';
+import { patchPeerIce, peerOptions, warmTurnServers } from './broker';
 import { hostPeerId, newCode, newPid } from './code';
+import { registerRoom, saveSwitchCode, takeSwitchCode, unregisterRoom } from './directory';
 import { Assembler, toWire } from './parts';
-import { inLine, savedRoom, settled } from './handover';
+import { PASS_TIMEOUT_MS, inLine, savedRoom, settled } from './handover';
 import { ASK_HOST, Desk, KeyRing, REMOVED, SeatBook, ends, type Hello, type Recovery, type Seat } from './seats';
 import { own, release } from './owner';
 import { deviceKind, isDeviceKind, type DeviceKind } from '../device';
@@ -19,6 +21,11 @@ import { isFace } from '../faces';
 import { ownFace, showRoomFaces, type RoomFaces } from '../faces.svelte';
 
 export type HostStatus = 'connecting' | 'open' | 'trouble';
+
+/** Transport protocol version exchanged in hello/welcome handshakes. */
+export const ROOM_PROTO = 1;
+/** Shown when a phone and host speak different explicit protocol versions. */
+export const VERSION_MISMATCH = 'Different app versions — tap Update on the main menu';
 
 const HELLO_TIMEOUT = 10000;
 /** How often the next in line gets the room as it is now. */
@@ -89,10 +96,17 @@ export class HostLink {
   private asking = false;
   /** The room is being passed on: this device no longer speaks for it. */
   private leaving = false;
+  /** The successor pid currently expected to acknowledge a voluntary handover with `{ t: 'took' }`. */
+  private passingTo = '';
+  private passTimer: ReturnType<typeof setTimeout> | null = null;
   /** Sent with each welcome in a room this device took over, else ''. */
   private by = '';
 
   private code = '';
+  /** Last room code registered in the Worker's ephemeral directory (cleared on close/switch). */
+  private registeredCode = '';
+  /** True while switching this room to another game so `close()` skips `ended` and `unregisterRoom`. */
+  private switching = false;
   private peer: Peer | null = null;
   private links = new Map<string, DataConnection>();
   private pidOf = new Map<DataConnection, string>();
@@ -100,6 +114,8 @@ export class HostLink {
   private parts = new Map<DataConnection, Assembler>();
   /** What each connection's hello said it is; an older page says nothing. */
   private kinds = new Map<DataConnection, DeviceKind>();
+  /** Connections whose hello included `proto` (echoed back on welcome). */
+  private protos = new Set<DataConnection>();
   /** The emoji each player picked, by player id, with the name they joined under; kept while they are away. */
   private faces = new Map<string, RoomFaces[number]>();
   /** The name and emoji in each connection's hello, until it is seated. */
@@ -154,15 +170,25 @@ export class HostLink {
    * room's id and who was removed, but trusts no saved key: another tab may have written them.
    */
   open(code: string, saved: string): void {
-    this.code = code;
+    const switched = takeSwitchCode(this.game);
+    const activeCode = switched ?? code;
+    this.code = activeCode;
+    this.registeredCode = '';
+    this.switching = false;
     this.passed = false;
     this.leaving = false;
+    this.passingTo = '';
+    if (this.passTimer) clearTimeout(this.passTimer);
+    this.passTimer = null;
     this.by = saved && settled.room === saved ? settled.by : '';
     this.sparer ??= setInterval(() => this.spare(), SPARE_MS);
     this.faces.clear();
     showRoomFaces([]);
     this.book.open(saved, this.sure);
+    if (switched && switched !== code) this.hooks.move(switched);
+    this.stopPeer();
     this.connect();
+    warmTurnServers(() => patchPeerIce(this.peer));
     if (!this.pinger) {
       this.lastTick = Date.now();
       this.pinger = setInterval(() => this.ping(), PING_MS);
@@ -242,16 +268,41 @@ export class HostLink {
     this.connect();
   }
 
+  /**
+   * Switches the room to another game under the same 4-letter code: registers `(code, nextGame)` in
+   * the room directory, stores a short-lived handoff code for the next host, and broadcasts
+   * `{ t: 'switch', game, code }` to every connected phone (players and spectators).
+   */
+  switchGame(nextGame: GameId): string {
+    const code = this.code;
+    if (!code || nextGame === this.game) return `#/${nextGame}/host`;
+    this.switching = true;
+    saveSwitchCode(nextGame, code);
+    void registerRoom(code, nextGame);
+    for (const conn of this.links.values()) this.write(conn, { t: 'switch', game: nextGame, code });
+    return `#/${nextGame}/host`;
+  }
+
   /** Tells every phone the game ended and closes the room. */
   close(): void {
-    // Passed on, the game goes on elsewhere: phones that still hold on to this one let go and find it.
-    for (const conn of this.links.values()) if (this.passed) conn.close(); else this.write(conn, { t: 'ended' });
+    const wasSwitching = this.switching;
+    const reg = this.registeredCode;
+    this.switching = false;
+    this.registeredCode = '';
+    // Passed on or switching games, the room goes on elsewhere: never tell phones the game ended.
+    for (const conn of this.links.values()) {
+      if (this.passed) conn.close();
+      else if (!wasSwitching) this.write(conn, { t: 'ended' });
+    }
     for (const pid of this.locals.keys()) this.deliver(pid, { t: 'ended' });
     this.locals.clear();
     if (this.self) running.delete(this.self.pid);
     this.self = null;
     this.heir = '';
     this.leaving = false;
+    this.passingTo = '';
+    if (this.passTimer) clearTimeout(this.passTimer);
+    this.passTimer = null;
     if (this.sparer) clearInterval(this.sparer);
     this.sparer = null;
     this.faces.clear();
@@ -262,6 +313,7 @@ export class HostLink {
     this.stopPeer();
     this.book.close();
     release(this.game);
+    if (!wasSwitching && !this.passed && reg) void unregisterRoom(reg);
     if (this.pinger) clearInterval(this.pinger);
     this.pinger = null;
     if (this.onVisible && typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
@@ -273,13 +325,25 @@ export class HostLink {
 
   /** Passes the room on now to whoever is next in line; this device then joins it as a player. */
   passOn(): void {
-    const conn = this.links.get(this.heir);
+    const heir = this.heir;
+    const conn = this.links.get(heir);
     if (!conn || this.leaving) return;
     this.spare();
     this.leaving = true;
+    this.passingTo = heir;
     this.write(conn, { t: 'yours' });
-    // Once the word is out, the code is let go for the new host to take.
-    setTimeout(() => { if (!this.leaving) return; this.stopPeer(); this.passed = true; }, 700);
+    // Wait for the successor's `{ t: 'took' }` ack, or release after fallback timeout so handover never hangs.
+    this.passTimer = setTimeout(() => this.finishPass(), PASS_TIMEOUT_MS);
+  }
+
+  private finishPass(): void {
+    if (!this.leaving) return;
+    if (this.passTimer) clearTimeout(this.passTimer);
+    this.passTimer = null;
+    this.passingTo = '';
+    this.leaving = false;
+    this.stopPeer();
+    this.passed = true;
   }
 
   /** Keeps the next in line stocked with the room as it is now (handover.ts); each gets only what changed. */
@@ -321,7 +385,7 @@ export class HostLink {
   private contest(): void {
     if (this.asking) return;
     this.asking = true;
-    const peer = makePeer(null, currentBroker());
+    const peer = makePeer(null, peerOptions());
     const done = (here: boolean) => {
       if (!this.asking) return;
       this.asking = false;
@@ -350,6 +414,7 @@ export class HostLink {
     this.heard.clear();
     this.parts.clear();
     this.kinds.clear();
+    this.protos.clear();
     this.asked.clear();
     this.desk.clear();
     this.refresh();
@@ -386,13 +451,15 @@ export class HostLink {
   private connect(): void {
     this.status = 'connecting';
     this.moving = false;
-    const peer = makePeer(hostPeerId(this.game, this.code), currentBroker());
+    const peer = makePeer(hostPeerId(this.game, this.code), peerOptions());
     this.peer = peer;
     peer.on('open', () => {
       if (this.peer !== peer) return;
       this.status = 'open';
       this.trouble = '';
       this.attempts = 0;
+      this.registeredCode = this.code;
+      void registerRoom(this.code, this.game);
     });
     peer.on('connection', (conn) => { if (this.peer === peer) this.accept(conn); });
     peer.on('disconnected', () => this.recover(peer));
@@ -472,6 +539,7 @@ export class HostLink {
     this.heard.delete(conn);
     this.parts.delete(conn);
     this.kinds.delete(conn);
+    this.protos.delete(conn);
     this.asked.delete(conn);
     if (pid && this.links.get(pid) === conn) {
       this.links.delete(pid);
@@ -514,7 +582,7 @@ export class HostLink {
   }
 
   private receive(conn: DataConnection, raw: unknown): void {
-    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; pid?: unknown; name?: unknown; keys?: unknown; tickets?: unknown; macs?: unknown; key?: unknown; held?: unknown; device?: unknown; face?: unknown } | null | undefined;
+    const msg = this.parts.get(conn)?.take(raw) as { t?: unknown; proto?: unknown; pid?: unknown; name?: unknown; keys?: unknown; tickets?: unknown; macs?: unknown; key?: unknown; held?: unknown; device?: unknown; face?: unknown } | null | undefined;
     if (!msg || typeof msg !== 'object') return;
     this.heard.set(conn, Date.now());
     if (msg.t === 'pong') return;
@@ -526,6 +594,8 @@ export class HostLink {
       else if (msg.t === 'key') this.desk.key(conn, msg.key);
       // Never a ticket itself: a page that would send one is not sent one (it does not say `tickets`).
       else if (str(msg.pid, 64) && str(msg.name, 200)) {
+        if (msg.proto !== undefined && msg.proto !== ROOM_PROTO) return this.refuse(conn, VERSION_MISMATCH);
+        if (msg.proto === ROOM_PROTO) this.protos.add(conn);
         if (isDeviceKind(msg.device)) this.kinds.set(conn, msg.device);
         this.asked.set(conn, [unmarked(msg.name), isFace(msg.face) && !isSpectatorJoin(msg.name) ? msg.face : '']);
         this.hello(conn, msg.pid, msg.name, { keys: msg.keys === 1, tickets: msg.tickets === 1, held: msg.held === 1 });
@@ -534,6 +604,10 @@ export class HostLink {
     }
     if (!pid) {
       if (msg.t === 'leave') this.desk.drop(conn); // Cancel on a phone still asking for a seat: whatever it had waiting ends
+      return;
+    }
+    if (msg.t === 'took') {
+      if (this.leaving && pid === this.passingTo) this.finishPass();
       return;
     }
     if (msg.t === 'leave') {
@@ -588,7 +662,7 @@ export class HostLink {
     this.links.set(seat.pid, conn);
     this.pidOf.set(conn, seat.pid);
     this.refresh();
-    this.write(conn, { t: 'welcome', pid: seat.pid, ...(this.by ? { by: this.by } : {}) });
+    this.write(conn, { t: 'welcome', ...(this.protos.has(conn) ? { proto: ROOM_PROTO } : {}), pid: seat.pid, ...(this.by ? { by: this.by } : {}) });
     const [name, face] = this.asked.get(conn) ?? ['', ''];
     const had = this.faces.size;
     const before = this.faces.get(seat.pid);

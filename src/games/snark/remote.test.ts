@@ -175,3 +175,57 @@ it('requires fresh TV consent when a leader requests borrowed packs and the rost
   expect(game().phase).toBe('write');
   expect(game().lent?.prompts.length).toBeGreaterThan(0);
 });
+
+it('preserves custom pack prompts, safety answers and finals across host handover when successor lacks the pack', () => {
+  const builtins = packs.snarkPacks();
+  const customPack = {
+    id: 'college-custom',
+    name: 'College Custom',
+    blurb: 'Dorm life',
+    custom: true,
+    prompts: Array.from({ length: 12 }, (_, i) => `Dorm prompt ${i}`),
+    safety: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`Dorm prompt ${i}`, `Dorm safety ${i}`])),
+    finals: Array.from({ length: 4 }, (_, i) => ({
+      prompt: `Three dorm rules ${i}`,
+      house: ['No microwave fish', 'Lock the door', 'Buy earplugs'] as [string, string, string],
+    })),
+  };
+  const packSpy = vi.spyOn(packs, 'snarkPacks').mockReturnValue([customPack, ...builtins]);
+
+  host.game = { ...game(), settings: { ...game().settings, rounds: 2, final: 'duels', packIds: ['college-custom'] } };
+  command('a', 'start');
+  expect(game().phase).toBe('write');
+  expect(game().deck?.map((d) => d.id)).toEqual(['college-custom']);
+  expect(game().items.every((it) => it.prompt.startsWith('Dorm prompt '))).toBe(true);
+
+  // Handover to a successor phone that ONLY has built-in packs installed (customPack is gone!).
+  const handedOver = store.validGame(JSON.parse(JSON.stringify(game())))!;
+  expect(handedOver).not.toBeNull();
+  packSpy.mockReturnValue(builtins);
+  host.game = handedOver;
+
+  // Advance from round 1 to the three-line duel final on the successor.
+  while (game().phase !== 'scores' && game().phase !== 'over') {
+    vi.advanceTimersByTime(900);
+    host.skip();
+  }
+  expect(game().phase).toBe('scores');
+  vi.advanceTimersByTime(900);
+  host.skip();
+  expect(game().phase).toBe('write');
+  expect(game().round).toBe(2);
+  // Every final duel prompt comes from the handed-over custom pack, NOT Classic!
+  expect(game().items.length).toBeGreaterThan(0);
+  expect(game().items.every((it) => it.kind === 'lines' && it.prompt.startsWith('Three dorm rules '))).toBe(true);
+});
+
+it('tracks storage failure reactively and blocks bot-ID spectator collisions', () => {
+  expect(hooks.hello('bot-spoof', SPECTATOR_JOIN_NAME, host.online)).toHaveProperty('error');
+  expect(host.saveFailed).toBe(false);
+  vi.mocked(store.saveGame).mockReturnValueOnce(false);
+  command('a', 'start');
+  expect(host.saveFailed).toBe(true);
+  vi.mocked(store.saveGame).mockReturnValue(true);
+  command('a', 'pause');
+  expect(host.saveFailed).toBe(false);
+});

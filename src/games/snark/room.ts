@@ -6,7 +6,12 @@
 import { dedupe } from '../../lib/packTypes';
 import type { SnarkFinal, SnarkPack } from '../../lib/packTypes';
 import { ask, count, lenders, pickedOr, type Ask } from '../../lib/lend';
-import { DEFAULT_SETTINGS, MAX_PLAYERS, type Settings } from './logic';
+import { shuffle } from '../../lib/random';
+import { DEFAULT_SETTINGS, MAX_PLAYERS, type DeckPack, type Settings } from './logic';
+
+/** Maximum prompts and finals embedded in a game's handover snapshot so saved state stays compact. */
+export const DECK_PROMPT_CAP = 64;
+export const DECK_FINAL_CAP = 16;
 
 /** The packs that lend to a game, by the kind they lend (pack ids). */
 export interface Lent { prompts: string[]; finals: string[] }
@@ -119,5 +124,88 @@ export function dealIn<T>(pools: readonly (readonly T[])[], count: number, id: (
 export function poolNames(all: readonly SnarkPack[], ids: readonly string[], lent: Lent | undefined): string[] {
   const { prompts, finals } = pools(all, ids, lent);
   return [...new Set([...prompts, ...finals].map((p) => p.name))];
+}
+
+/**
+ * Builds a bounded snapshot of active custom/edited packs for embedding in the saved host game,
+ * so a successor phone after host handover keeps playing the same prompts, safety lines and finals
+ * even when those custom packs are not installed locally.
+ */
+export function snapshotDeck(
+  all: readonly SnarkPack[],
+  ids: readonly string[],
+  lent: Lent | undefined,
+  include: (p: SnarkPack) => boolean = (p) => !!p.custom || !!p.fromLibrary,
+  rand: () => number = Math.random,
+): DeckPack[] | undefined {
+  const from = pools(all, ids, lent);
+  const active = [...new Set([...from.picks, ...from.prompts, ...from.finals])].filter(include);
+  if (!active.length) return undefined;
+
+  let promptBudget = DECK_PROMPT_CAP;
+  let finalBudget = DECK_FINAL_CAP;
+  const out: DeckPack[] = [];
+
+  for (let i = 0; i < active.length; i++) {
+    const p = active[i];
+    const remaining = active.length - i;
+
+    const allPrompts = dedupe(p.prompts);
+    const takePrompts = Math.min(allPrompts.length, Math.max(0, Math.ceil(promptBudget / remaining)));
+    const chosenPrompts = allPrompts.length > takePrompts
+      ? shuffle(allPrompts, rand).slice(0, takePrompts)
+      : allPrompts;
+    promptBudget -= chosenPrompts.length;
+
+    let safety: Record<string, string> | undefined;
+    if (p.safety && chosenPrompts.length) {
+      const entries = chosenPrompts
+        .map((q) => [q, p.safety![q]] as const)
+        .filter(([, a]) => typeof a === 'string' && a.trim().length > 0);
+      if (entries.length) safety = Object.fromEntries(entries);
+    }
+
+    const allFinals = finalsOf(p);
+    const takeFinals = Math.min(allFinals.length, Math.max(0, Math.ceil(finalBudget / remaining)));
+    const chosenFinals = allFinals.length > takeFinals
+      ? shuffle(allFinals, rand).slice(0, takeFinals)
+      : allFinals;
+    finalBudget -= chosenFinals.length;
+
+    out.push({
+      id: p.id,
+      name: p.name,
+      prompts: chosenPrompts,
+      ...(safety ? { safety } : {}),
+      ...(chosenFinals.length ? { finals: chosenFinals } : {}),
+    });
+  }
+
+  return out.length ? out : undefined;
+}
+
+/**
+ * Merges a device's local packs with any embedded `deck` snapshot from a saved/handed-over game.
+ * Local packs always take precedence for any pack ID present locally; `deck` only fills in packs
+ * that are missing from `local` (e.g. custom packs on a successor phone after host handover).
+ */
+export function packsWithDeck(local: readonly SnarkPack[], deck: readonly DeckPack[] | undefined): SnarkPack[] {
+  if (!deck?.length) return [...local];
+  const localIds = new Set(local.map((p) => p.id));
+  const out = [...local];
+  for (const d of deck) {
+    if (localIds.has(d.id)) continue;
+    localIds.add(d.id);
+    out.push({
+      id: d.id,
+      name: d.name,
+      blurb: '',
+      custom: true,
+      prompts: d.prompts,
+      ...(d.safety ? { safety: d.safety } : {}),
+      ...(d.finals?.length ? { finals: d.finals } : {}),
+    });
+  }
+  return out;
 }
 

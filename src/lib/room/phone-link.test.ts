@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BROKER_TROUBLE, LINK_TIMEOUT } from './net';
+import { clearTurnCache, takeAutoJoin } from './directory';
 import { PhoneLink, type BaseView } from './phone-link.svelte';
+import { SPECTATOR_JOIN_NAME } from './roles';
+import { SITE } from '../../site.config';
+
+const nav = vi.hoisted(() => ({ go: vi.fn() }));
+vi.mock('../router.svelte', () => ({ go: nav.go }));
 
 type Handlers = Record<string, (x?: unknown) => void>;
 
@@ -18,14 +24,15 @@ interface FakeConn {
   /** The host screen sends a message. */
   say(m: object): void;
 }
-interface FakePeer { on_: Handlers; open: boolean; destroyed: boolean; disconnected: boolean; dials: FakeConn[] }
+interface FakePeer { on_: Handlers; open: boolean; destroyed: boolean; disconnected: boolean; dials: FakeConn[]; options: { config: RTCConfiguration } }
 
 const net = vi.hoisted(() => ({ peers: [] as unknown[] }));
 vi.mock('./net', async (original) => ({
   ...(await original<typeof import('./net')>()),
-  makePeer: () => {
+  makePeer: (_id: string | null, broker?: { config?: RTCConfiguration } | null) => {
     const peer = {
       on_: {} as Handlers, open: false, destroyed: false, disconnected: false, dials: [] as FakeConn[],
+      options: { config: { iceServers: SITE.iceServers, ...(broker?.config ?? {}) } },
       destroy: () => { peer.destroyed = true; },
       reconnect: () => {},
       on: (e: string, f: Handlers[string]) => { peer.on_[e] = f; },
@@ -58,12 +65,19 @@ const DIAL_TIMEOUT = 10000;
 let visibilityChanged: () => void;
 
 beforeEach(() => {
+  nav.go.mockReset();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   const store = new Map<string, string>();
+  const sess = new Map<string, string>();
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => store.set(k, v),
     removeItem: (k: string) => store.delete(k),
+  });
+  vi.stubGlobal('sessionStorage', {
+    getItem: (k: string) => sess.get(k) ?? null,
+    setItem: (k: string, v: string) => sess.set(k, v),
+    removeItem: (k: string) => sess.delete(k),
   });
   vi.stubGlobal('document', {
     visibilityState: 'visible',
@@ -75,6 +89,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearTurnCache();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -347,5 +362,73 @@ describe('what a phone just sent', () => {
     end(p, conn);
     expect(p.sent).toBeNull();
     p.leave();
+  });
+});
+
+describe('PhoneLink cross-game room switching', () => {
+  it.each([
+    ['player', 'Sam', false],
+    ['spectator', SPECTATOR_JOIN_NAME, true],
+  ] as const)('handles incoming { t: "switch" } for a %s: saves auto-join ticket, leaves cleanly, and navigates', async (_, name, spectator) => {
+    vi.stubGlobal('location', { hash: '#/snark/join?code=BCDF', protocol: 'https:', search: '' });
+    vi.stubGlobal('history', { state: null, replaceState: () => {} });
+
+    const phone = new PhoneLink<{ t: string }, BaseView>('snark', { keep: () => false });
+    phone.join('BCDF', name);
+    const peer = net.peers.at(-1) as FakePeer;
+    peer.open = true;
+    peer.on_.open?.();
+    const conn = peer.dials[0];
+    conn.up();
+    conn.say({ t: 'welcome', pid: phone.me!.pid });
+    expect(phone.link).toBe('live');
+
+    conn.say({ t: 'switch', game: 'trivia', code: 'BCDF' });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(phone.link).toBe('idle');
+    expect(phone.stopped).toBe('');
+    expect(phone.me?.code).toBe('');
+    expect(takeAutoJoin('trivia', 'BCDF')).toMatchObject({ game: 'trivia', code: 'BCDF', name, spectator });
+    expect(nav.go).toHaveBeenCalledWith('/trivia/join?code=BCDF');
+  });
+
+  it('retries peer-unavailable briefly when joining with { waitHost: true } after a game switch', async () => {
+    const phone = new PhoneLink<{ t: string }, BaseView>('trivia', { keep: () => false });
+    phone.join('BCDF', 'Sam', { waitHost: true });
+    const peer = net.peers.at(-1) as FakePeer;
+    peer.open = true;
+    peer.on_.open?.();
+
+    // New host peer isn't registered yet -> should retry rather than immediately halting.
+    peer.on_.error({ type: 'peer-unavailable' });
+    expect(phone.link).toBe('joining');
+    expect(phone.stopped).toBe('');
+    expect(phone.trouble).toMatch(/new game/i);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(peer.dials).toHaveLength(2);
+    const second = peer.dials[1];
+    second.up();
+    second.say({ t: 'welcome', pid: phone.me!.pid });
+    expect(phone.link).toBe('live');
+    phone.leave();
+  });
+
+  it('patches live peer ICE servers when TURN credentials resolve after start()', async () => {
+    const turn: RTCIceServer = { urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u', credential: 'p' };
+    let resolveTurn!: (r: Response) => void;
+    vi.stubGlobal('window', { addEventListener: () => {} });
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { resolveTurn = r; })));
+
+    const phone = new PhoneLink<{ t: string }, BaseView>('trivia', { keep: () => false });
+    phone.join('BCDF', 'Sam');
+    const peer = net.peers.at(-1) as FakePeer;
+    expect(peer.options.config.iceServers).toEqual(SITE.iceServers);
+
+    resolveTurn(Response.json({ iceServers: [turn] }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(peer.options.config.iceServers).toEqual([...SITE.iceServers, turn]);
+    phone.leave();
   });
 });

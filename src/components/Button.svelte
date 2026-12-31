@@ -1,9 +1,30 @@
+<script module lang="ts">
+  import { TAP_GUARD_MS } from '../lib/tapGuard';
+
+  /** Short bounce guard for buttons that appear in place on the same screen (not after a route change). */
+  export const IN_PLACE_GUARD_MS = 120;
+
+  /**
+   * Computes the effective mount guard duration:
+   * - Explicit `guardMs` is always honored as given.
+   * - Right after a route transition, guards for the remainder of `TAP_GUARD_MS` (400 ms) so the
+   *   tail of a double tap on the previous screen cannot press the next screen's button.
+   * - On in-place mounts (same screen), uses `inPlaceMs` so newly shown controls feel responsive.
+   */
+  export function resolveGuardMs(guardMs: number | undefined, sinceRoute: number, inPlaceMs = IN_PLACE_GUARD_MS): number {
+    if (guardMs !== undefined) return guardMs;
+    const remaining = TAP_GUARD_MS - sinceRoute;
+    return remaining > inPlaceMs ? remaining : inPlaceMs;
+  }
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import { sfx } from '../lib/sound';
   import { haptic } from '../lib/haptics';
-  import { TAP_GUARD_MS, tapGuard } from '../lib/tapGuard';
+  import { lastRouteAt } from '../lib/router.svelte';
+  import { tapGuard } from '../lib/tapGuard';
 
   let {
     variant = 'primary',
@@ -12,7 +33,7 @@
     type = 'button',
     label,
     tip,
-    guardMs = TAP_GUARD_MS,
+    guardMs,
     onclick,
     children,
     ...menu
@@ -32,7 +53,7 @@
   } & Pick<HTMLButtonAttributes, 'id' | 'aria-haspopup' | 'aria-expanded' | 'aria-controls' | 'onkeydown'> = $props();
 
   // svelte-ignore state_referenced_locally
-  const ready = tapGuard(guardMs);
+  const ready = tapGuard(resolveGuardMs(guardMs, performance.now() - lastRouteAt()));
 
   function click(e: MouseEvent) {
     if (!ready()) return;

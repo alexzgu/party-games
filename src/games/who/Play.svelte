@@ -715,6 +715,12 @@
           Join room
         </Button>
       </div>
+      {#if !eligibleAlbums.length}
+        <p class="hint">
+          Want to use your own photos in 2P? Add {MIN_ALBUM_PHOTOS}+ photos in
+          <button type="button" class="link-btn" onclick={() => go('/reveal')} data-tip="Open Picture Reveal to create a My Photos album">My Photos</button>.
+        </p>
+      {/if}
     </section>
 
     <section class="card section">

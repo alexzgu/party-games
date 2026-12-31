@@ -6,15 +6,18 @@
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { BROKER_TROUBLE, LINK_TIMEOUT, PING_MS, backoff, classify, makePeer } from './net';
-import { currentBroker } from './broker';
-import { hostPeerId, newPid } from './code';
+import { patchPeerIce, peerOptions, warmTurnServers } from './broker';
+import { hostPeerId, isCode, newPid } from './code';
+import { saveAutoJoin } from './directory';
 import { Assembler, toWire } from './parts';
 import { ASK_HOST, KeyRing, ends, isKey, proofOf, signAt, type Sign } from './seats';
 import { NEXT_MS, QUIET_MS, SILENT_MS, readSpare, settleIn, type Spare } from './handover';
+import { isSpectatorJoin, SPECTATOR_JOIN_NAME } from './roles';
+import { hasGame } from '../registry';
 import { load, remove, save } from '../storage';
 import { deviceKind } from '../device';
 import { ownFace, showRoomFaces } from '../faces.svelte';
-import type { LocalSeat } from './host-link.svelte';
+import { ROOM_PROTO, VERSION_MISMATCH, type LocalSeat } from './host-link.svelte';
 
 /** A room open on this same device (host-link.svelte.ts), to sit in without the network. */
 export interface RoomHere {
@@ -128,6 +131,8 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
    * `HOLD_MS`). In memory only; gone once seated or stopped (Cancel included).
    */
   private ticket = '';
+  /** When auto-joining after a host game switch, retry `no-host` until this timestamp while the new host opens. */
+  private waitHostUntil = 0;
 
   constructor(readonly game: string, private hooks: PhoneHooks<Out, V>) {
     this.keys = new KeyRing(game);
@@ -186,12 +191,13 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     this.me = loadMe(this.game);
   }
 
-  /** Joins a room by code and name (a new attempt: an unknown code is reported, not retried). */
-  join(code: string, name: string): void {
+  /** Joins a room by code and name (a new attempt: an unknown code is reported, not retried unless `waitHost`). */
+  join(code: string, name: string, opts?: { waitHost?: boolean }): void {
     if (this.local) this.leave();
     // An id belongs to one room: nobody who met it in another can sit on it here.
     const pid = this.me && (this.me.code || this.me.of) === code ? this.me.pid : newPid();
     this.halt(''); // a fresh peer, on the broker chosen now
+    this.waitHostUntil = opts?.waitHost ? Date.now() + 12_000 : 0;
     this.setMe({ pid, name, code, of: code, joined: false });
     this.room = code;
     this.view = null;
@@ -233,7 +239,9 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
       this.spare = null; // the next in line gets it
       return false;
     }
-    this.halt('');
+    const ack = !!this.conn?.open;
+    if (ack) this.write({ t: 'took' });
+    this.halt('', ack ? LEAVE_GRACE : 0);
     this.link = 'idle';
     this.view = null;
     this.room = '';
@@ -274,6 +282,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     this.link = 'joining';
     this.watchdog ??= setInterval(() => this.check(), 2000);
     this.connect();
+    warmTurnServers(() => patchPeerIce(this.peer));
   }
 
   /** Stops trying; the old link and peer close now, or after `grace` ms so a last message gets out. */
@@ -282,6 +291,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     this.trouble = '';
     this.sign = null;
     this.ticket = '';
+    this.waitHostUntil = 0;
     this.sent = null;
     this.spare = null;
     this.spareArt = {};
@@ -336,7 +346,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
   private fresh(): void {
     this.peer?.destroy();
     if (!this.trouble) this.trouble = 'Connecting to the online service…';
-    const peer = makePeer(null, currentBroker());
+    const peer = makePeer(null, peerOptions());
     this.peer = peer;
     peer.on('open', () => {
       if (this.peer !== peer) return;
@@ -352,6 +362,11 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
       if (this.peer !== peer) return;
       const kind = classify(err);
       if (kind === 'no-host' && !this.me?.joined) {
+        if (Date.now() < this.waitHostUntil) {
+          this.trouble = 'Waiting for the host to open the new game…';
+          this.later();
+          return;
+        }
         this.halt(`No game with code ${this.me?.code}. Check the game and the code with the host.`);
         return;
       }
@@ -387,7 +402,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
       if (this.conn !== conn || !this.me) return;
       this.heard = Date.now();
       this.trouble = '';
-      this.write({ t: 'hello', pid: this.me.pid, name: this.me.name, keys: 1, tickets: 1, device: deviceKind, ...(ownFace() ? { face: ownFace() } : {}), ...(this.ticket ? { held: 1 } : {}) });
+      this.write({ t: 'hello', proto: ROOM_PROTO, pid: this.me.pid, name: this.me.name, keys: 1, tickets: 1, device: deviceKind, ...(ownFace() ? { face: ownFace() } : {}), ...(this.ticket ? { held: 1 } : {}) });
     });
     conn.on('data', (raw) => {
       if (this.conn !== conn) return;
@@ -477,7 +492,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     this.write({ t: 'key', key: this.keys.make(room) });
   }
 
-  private receive(msg: { t: string; pid?: unknown; v?: unknown; why?: unknown; ask?: unknown; room?: unknown; nonce?: unknown; moved?: unknown; faces?: unknown; i?: unknown; ticket?: unknown; held?: unknown; id?: unknown; d?: unknown; by?: unknown }): void {
+  private receive(msg: { t: string; proto?: unknown; pid?: unknown; v?: unknown; why?: unknown; ask?: unknown; room?: unknown; nonce?: unknown; moved?: unknown; faces?: unknown; i?: unknown; ticket?: unknown; held?: unknown; id?: unknown; d?: unknown; by?: unknown; game?: unknown; code?: unknown }): void {
     this.heard = Date.now();
     switch (msg.t) {
       case 'ping': this.write({ t: 'pong' }); break;
@@ -489,12 +504,18 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
         this.ticket = isKey(msg.ticket) ? msg.ticket : '';
         break;
       case 'welcome':
+        if (msg.proto !== undefined && msg.proto !== ROOM_PROTO) {
+          this.halt(VERSION_MISMATCH);
+          this.forget();
+          break;
+        }
         if (!this.local && this.me && typeof msg.pid === 'string') this.setMe({ ...this.me, pid: msg.pid, joined: true });
         if (this.link !== 'lost' && !this.local) showRoomFaces([]); // the host says who picked what right after, if anyone did
         // Another host may have missed the very last thing this phone sent: its view says what counts.
         if (typeof msg.by === 'string' && msg.by !== this.by) { this.by = msg.by; this.sent = null; }
         this.link = 'live';
         this.lostAt = 0;
+        this.waitHostUntil = 0;
         this.sign = null;
         this.ticket = '';
         this.trouble = '';
@@ -533,6 +554,26 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
         this.halt('The host ended the game. Thanks for playing!');
         this.forget();
         break;
+      case 'switch': {
+        if (this.local) break;
+        const nextGame = typeof msg.game === 'string' && hasGame(msg.game) ? msg.game : null;
+        const nextCode = typeof msg.code === 'string' && isCode(msg.code) ? msg.code : null;
+        if (!nextGame || !nextCode) break;
+        const myName = this.me?.name ?? '';
+        const spectator = isSpectatorJoin(myName);
+        saveAutoJoin({
+          game: nextGame,
+          code: nextCode,
+          name: spectator ? SPECTATOR_JOIN_NAME : myName,
+          spectator,
+          at: Date.now(),
+        });
+        this.leave();
+        if (typeof location !== 'undefined' && typeof history !== 'undefined') {
+          void import('../router.svelte').then(({ go }) => go(`/${nextGame}/join?code=${nextCode}`));
+        }
+        break;
+      }
       default: this.hooks.other?.(msg);
     }
   }

@@ -20,6 +20,8 @@ export interface Me { pid: string; name: string }
 export const QUIET_MS = 15_000;
 export const SILENT_MS = 40_000;
 export const NEXT_MS = 30_000;
+/** Fallback timeout (ms) for voluntary host handover when the successor never sends `{ t: 'took' }`. */
+export const PASS_TIMEOUT_MS = 3_000;
 const IN_LINE = 2;
 
 const isDict = (x: unknown): x is Dict => typeof x === 'object' && x !== null && !Array.isArray(x);

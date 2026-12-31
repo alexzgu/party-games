@@ -298,21 +298,29 @@ screen" for players), and the room moves to the next player when the host goes
 (`src/lib/room/handover.ts`), so everything a room needs must be in its saved game, or in `HostHooks.art`.
 
 Follow `SPEC.md`. Keep each game in `src/games/<id>/`, shared code in `src/lib/` and
-`src/components/`, colours and sizes in `src/styles/tokens.css`. Give each new game a three-step
-Quick look in `src/components/guide/` and register its lazy loader in `guides.ts`.
-Run the checks above before pushing. Every push to main goes live.
+`src/components/`, colours and sizes in `src/styles/tokens.css`. Register every game's metadata,
+topology, pack strategy and lazy loaders in `src/lib/registry.ts` (never eager imports); give each
+new game a three-step Quick look in `src/components/guide/`. Run the checks above before pushing.
+Every push to main goes live.
 
-Keep the startup bundle split. The injectManifest worker retains orphan assets on install and
-prunes on activation (three generations, 14 days), except what the version a player chose to stay on
-needs (`partybox-kept`; the page's version comes from `<meta name="version">`, the newest from `version.json`). Keep refresh bounded end to end (95 seconds
-on the page, 90 in the worker, six assets at once). Use `bigStore` for Brawl and Sketch drawings.
-Keep IndexedDB opens retryable and preserve the quota handling in `SeatBook` and history.
+Keep the startup bundle split and tiered PWA precaching (core shell precached, game/pack/guide
+chunks cached on demand in `partybox-runtime` via `offline-manifest.json`). The injectManifest
+worker retains orphan assets on install and prunes on activation (three generations, 14 days),
+except what the version a player chose to stay on needs (`partybox-kept`; the page's version comes
+from `<meta name="version">`, the newest from `version.json`). Keep refresh and offline download
+bounded end to end (95 seconds on the page, 90 in the worker, six assets at once). Use `bigStore`
+for Brawl and Sketch drawings. Keep IndexedDB opens retryable and preserve the quota handling in
+`SeatBook` and history.
 
-Big 2, Go Fish, Hold'em, Spoons and Last Card share one card table (`src/components/cards/`), its sounds (`src/lib/cards/sounds.ts`,
-a `cues.ts` per game) and its movement (`src/lib/cards/fly.ts`). Every other room game's host
-screen calls `hostCues` (`src/lib/room/hostCues.svelte.ts`) for its sounds. Room games join through `components/room/JoinRoom.svelte`,
-wizard forms are `components/WizardForm.svelte`, Fizzwick's bubble and what he understands are `components/fizz/` and `lib/fizz/` (give every new button a `data-tip`: he reads it out), and pass-the-phone games keep their players in `src/lib/friends.svelte.ts`. Host buttons of every room game go in
-`src/components/room/HostTools.svelte`.
+Big 2, Go Fish, Hold'em, Spoons and Last Card share `TableSession`, one card table (`src/components/cards/`), its sounds (`src/lib/cards/sounds.ts`,
+a `cues.ts` per game) and its movement (`src/lib/cards/fly.ts`). All 10 other full room games share
+`RoomSession` (`src/lib/room/room-session.svelte.ts`) and `<RoomHostShell>` (`src/components/room/RoomHostShell.svelte`),
+and call `hostCues` (`src/lib/room/hostCues.svelte.ts`) for host sounds. Room games join through
+`components/room/JoinRoom.svelte` (and universal 4-letter lookup + cross-game `<SwitchGame>` via
+Worker `/room` and optional `/ice` TURN routes), wizard forms are `components/WizardForm.svelte`,
+Fizzwick's bubble and what he understands are `components/fizz/` and `lib/fizz/` (give every new
+button a `data-tip`: he reads it out), and pass-the-phone games keep their players in
+`src/lib/friends.svelte.ts`. Host buttons of every room game go in `src/components/room/HostTools.svelte`.
 
 A game, new or old, plays only the packs the player ticked: work out in one function what a whole
 game needs and, when the picks fall short, ask before another pack lends (`src/lib/lend.ts`,

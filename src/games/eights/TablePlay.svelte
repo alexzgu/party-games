@@ -75,7 +75,13 @@
               style:--lean="{under ? LEAN[i % 3] : 0}deg"
               style:--shift="{under * (i % 2 ? 7 : -7)}px"
               style:--lift="{under * -5}px"
-              use:comeFrom={{ from: entry.by ? [`card:${entry.card}`, `seat:${entry.by}`] : ['stock'] }}
+              use:comeFrom={{
+                from: entry.by
+                  ? entry.by === you
+                    ? [`card:${entry.card}`, `card:${entry.card}:0`, `card:${entry.card}:1`, `seat:${entry.by}`]
+                    : [`seat:${entry.by}`]
+                  : ['stock'],
+              }}
             >
               <span class="turner">
                 <PlayingCard card={entry.card} {size} named={!under} />

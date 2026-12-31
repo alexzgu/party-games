@@ -48,7 +48,9 @@
           <li>
             <Avatar name={p.name} color={p.seat} dim={!online.has(p.pid)} />
             <b>{p.name}<DeviceIcon pid={p.pid} />{#if !online.has(p.pid)} <small>Away</small>{/if}</b>
-            <button class="remove" aria-label="Remove {p.name}" onclick={() => (kicking = p)}>✕</button>
+            {#if p.pid !== host.localPid}
+              <button class="remove" aria-label="Remove {p.name}" onclick={() => (kicking = p)}>✕</button>
+            {/if}
           </li>
         {/each}
       </ul>

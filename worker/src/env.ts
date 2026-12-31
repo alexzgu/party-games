@@ -30,6 +30,10 @@ export interface Env {
    * that route always refuses.
    */
   LIBRARY_ADMIN?: string;
+  /** Optional secret: Cloudflare Calls TURN key ID for ephemeral relay credentials (POST /ice). */
+  TURN_KEY_ID?: string;
+  /** Optional secret: Cloudflare Calls TURN API token paired with TURN_KEY_ID. */
+  TURN_API_TOKEN?: string;
   LIMITS: DurableObjectNamespaceLike;
   /** The community pack library (libraryObject.ts). */
   LIBRARY: DurableObjectNamespaceLike;
@@ -54,6 +58,8 @@ export interface DurableObjectNamespaceLike {
 export interface DurableObjectStorageLike {
   get<T>(key: string): Promise<T | undefined>;
   put<T>(key: string, value: T): Promise<void>;
+  /** SQLite storage present on SQLite-backed Durable Objects (e.g. Limits). */
+  sql?: SqlStorageLike;
 }
 
 export interface DurableObjectStateLike {

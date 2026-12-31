@@ -4,6 +4,7 @@ import { StartGate } from './startGate.svelte';
 // leader-gated host commands, bot seating, timers, history recording, and optional broadcast coalescing.
 import { HostLink } from './host-link.svelte';
 import { newCode, newPid } from './code';
+import { takeSwitchCode } from './directory';
 import { seatIn } from './seats';
 import { isSpectatorJoin, leaderPid } from './roles';
 import { joinName } from '../username';
@@ -12,6 +13,7 @@ import type { TableControl, TableTurn } from './table-control';
 import type { Joined } from './seating';
 import type { SavedWithLocal } from './saved';
 
+export const MAX_SPECTATORS = 16;
 export type HostCmd = 'start' | 'pause' | 'skip' | 'rematch';
 export type HostMsg = { t: 'host'; cmd: HostCmd };
 
@@ -105,6 +107,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
   private sentOnline?: ReadonlySet<string>;
   private broadcastQueued = false;
   private openGen = 0;
+  private opening = false;
   private lastLocalPid: string | null = null;
 
   constructor(protected readonly cfg: TableSessionConfig<G, S, V, M>) {
@@ -113,6 +116,7 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
         if (!this.game) return { error: 'This room is closed.' };
         if (isSpectatorJoin(name)) {
           if (
+            isBot(pid) ||
             pid === this.localPid ||
             this.game.players.some((p) => p.pid === pid) ||
             this.game.kicked.includes(pid) ||
@@ -120,7 +124,8 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
           ) {
             return { error: 'That seat already belongs to a player.' };
           }
-          if (!this.spectators.has(pid) && this.spectators.size >= 16) {
+          const onlineSpectators = [...this.spectators].filter((s) => online.has(s)).length;
+          if (!this.spectators.has(pid) && onlineSpectators >= MAX_SPECTATORS) {
             return { error: 'Too many spectators.' };
           }
           return {
@@ -128,8 +133,9 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
             name: 'Spectator',
             fresh: !this.spectators.has(pid),
             then: () => {
-              if (!this.spectators.has(pid)) {
-                const next = new Set(this.spectators);
+              const live = [...this.spectators].filter((s) => this.online.has(s));
+              if (!this.spectators.has(pid) || live.length !== this.spectators.size) {
+                const next = new Set(live);
                 next.add(pid);
                 this.spectators = next;
                 this.broadcast();
@@ -199,16 +205,33 @@ export class TableSession<G extends TableGame<S>, S, V extends BotView, M extend
 
   /** Only in the tab that owns the game's saved room (owner.ts); another tab opens nothing. */
   async open(): Promise<void> {
-    if (this.game) return;
+    if (this.game || this.opening) return;
+    this.opening = true;
     const gen = ++this.openGen;
-    if (!(await this.link.own()) || gen !== this.openGen || this.game) return;
-    const { game: old, room, localPid: savedLocalPid } = this.cfg.store.loadRoom();
+    let owned = false;
+    try {
+      owned = await this.link.own();
+    } finally {
+      this.opening = false;
+    }
+    if (!owned) return;
+    if (gen !== this.openGen || this.game) {
+      this.link.close();
+      return;
+    }
+    const switched = takeSwitchCode(this.cfg.gameId);
+    const { game: old, room, localPid: savedLocalPid } = switched
+      ? { game: null, room: '', localPid: null }
+      : this.cfg.store.loadRoom();
     this.now = Date.now();
     this.game = old
       ? this.cfg.logic.afterReload(old, this.now)
-      : this.cfg.logic.newGame(newPid(), newCode(), this.cfg.store.loadSettings());
+      : this.cfg.logic.newGame(newPid(), switched ?? newCode(), this.cfg.store.loadSettings());
     this.link.open(this.game.code, room);
-    if (gen !== this.openGen) return;
+    if (gen !== this.openGen) {
+      this.link.close();
+      return;
+    }
     if (!old) {
       if (this.cfg.autoJoinLocal !== false) this.joinLocal();
     } else if (savedLocalPid && this.cfg.logic.isActive(this.game, savedLocalPid)) {

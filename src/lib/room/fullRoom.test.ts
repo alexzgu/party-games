@@ -9,6 +9,7 @@ import type { HostLink } from './host-link.svelte';
 import { Assembler } from './parts';
 import { KeyRing, newKey, proofOf } from './seats';
 import { albumEnd } from '../../games/sketch/telephone';
+import { FULL_ROOM_GAMES } from '../registry';
 
 type Handlers = Record<string, (x?: unknown) => void>;
 vi.mock('./net', async (original) => ({
@@ -79,7 +80,7 @@ interface Host {
   game: { phase: string; players: { pid: string; score?: number }[]; [k: string]: unknown } | null;
   open(): void | Promise<void>; start(): unknown; leaveLocal?(): void; close?(): void; end?(): void; page?(dir: number): void; settings?(s: object): void;
 }
-interface Table { seats: number; settings?: object; host(): Promise<Host>; brain(host: Host): Promise<Brain<BotView>> }
+interface Table { seats: number; settings?: object; midMs?: number; host(): Promise<Host>; brain(host: Host): Promise<Brain<BotView>> }
 const plain = (mod: () => Promise<Record<string, unknown>>, name: string) => async () => ((await mod())[name] as () => Brain<BotView>)();
 const table = (seats: number, host: () => Promise<unknown>, brain: Table['brain']): Table => ({ seats, host: async () => ((await host()) as { host: Host }).host, brain });
 const TABLES: Record<string, Table> = {
@@ -100,7 +101,14 @@ const TABLES: Record<string, Table> = {
   fish: table(6, () => import('../../games/fish/host.svelte'), plain(() => import('../../games/fish/bot'), 'fishBrain')),
   holdem: table(8, () => import('../../games/holdem/host.svelte'), plain(() => import('../../games/holdem/bot'), 'holdemBrain')),
   spoons: table(8, () => import('../../games/spoons/host.svelte'), plain(() => import('../../games/spoons/bot'), 'spoonsBrain')),
+  eights: table(8, () => import('../../games/eights/host.svelte'), plain(() => import('../../games/eights/bot'), 'eightsBrain')),
+  raid: { ...table(10, () => import('../../games/raid/host.svelte'), plain(() => import('../../games/raid/bot'), 'raidBrain')), midMs: 15_000 },
 };
+
+it('enrolls every full room game from the registry', () => {
+  const enrolled = new Set(Object.keys(TABLES).map((k) => k.split(',')[0]));
+  expect([...enrolled].sort()).toEqual([...FULL_ROOM_GAMES].sort());
+});
 
 /** A device's own storage. */
 function device(): void {
@@ -186,7 +194,8 @@ it.each(Object.keys(TABLES))('%s: the host goes for good mid-game, the next in l
   sitting(old.link, own);
 
   const ended = (host: Host) => host.game!.phase === 'over' || (host.game!.phase === 'album' && albumEnd(host.game!.tel as Parameters<typeof albumEnd>[0]));
-  for (const until = Date.now() + 40_000 + rand() * 30_000; Date.now() < until && !ended(old);) await vi.advanceTimersByTimeAsync(STEP);
+  const mid = t.midMs ?? 40_000 + rand() * 30_000;
+  for (const until = Date.now() + mid; Date.now() < until && !ended(old);) await vi.advanceTimersByTimeAsync(STEP);
   expect(ended(old)).toBe(false);
   const before = JSON.parse(JSON.stringify(old.game)) as NonNullable<Host['game']>;
   const heir = others.find((p) => p.pid === old.link.heir)!;

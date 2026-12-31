@@ -16,6 +16,7 @@
   import UsernameField from '../components/UsernameField.svelte';
   import { device, soundHint, vibrationHint } from '../lib/device';
   import { canRefreshApp, refreshApp, updateNow } from '../lib/update';
+  import { canOfflineDownload, downloadAllOffline, offlineStatus, type OfflineProgress, type OfflineStatus } from '../lib/offline';
   import { updates } from '../lib/updates.svelte';
   import { thisVersion, versionDate, versionName } from '../lib/version';
   import { clearLearnedPrefs, hasLearnedPrefs } from '../lib/prefLearn';
@@ -60,6 +61,36 @@
   const mine = thisVersion();
   let refreshing = $state(false);
   let refreshNote = $state('');
+  let offline = $state<OfflineStatus | null>(null);
+  let downloadingOffline = $state(false);
+  let offlineProgress = $state<OfflineProgress | null>(null);
+  let offlineNote = $state('');
+  const allOffline = $derived(!!offline && offline.total > 0 && offline.cached >= offline.total);
+
+  $effect(() => {
+    if (current !== 'device' || !canOfflineDownload) return;
+    let active = true;
+    void offlineStatus().then((status) => {
+      if (active && status) offline = status;
+    });
+    return () => { active = false; };
+  });
+
+  async function downloadOffline() {
+    downloadingOffline = true;
+    offlineNote = '';
+    offlineProgress = offline ? { done: offline.cached, total: offline.total } : null;
+    try {
+      offline = await downloadAllOffline((p) => { offlineProgress = p; });
+    } catch {
+      offlineNote = 'Could not download all games. Check your connection and try again.';
+      const latest = await offlineStatus();
+      if (latest) offline = latest;
+    } finally {
+      downloadingOffline = false;
+      offlineProgress = null;
+    }
+  }
 
   async function refreshCache() {
     refreshing = true;
@@ -326,6 +357,41 @@
       </section>
     {/if}
 
+    {#if canOfflineDownload}
+      <section class="stack">
+        <h3>Offline ready</h3>
+        {#if allOffline}
+          <p class="status ok" role="status">All games saved offline ({offline?.total} files).</p>
+        {:else}
+          <p class="faint">
+            {#if offline && offline.total > 0}
+              {offline.cached} / {offline.total} game files saved — games also save automatically as you play.
+            {:else}
+              Games save automatically as you play, or download them all now for no-signal parties.
+            {/if}
+          </p>
+          {#if downloadingOffline && offlineProgress && offlineProgress.total > 0}
+            <div class="progress-track" role="progressbar" aria-label="Offline download progress" aria-valuemin={0} aria-valuemax={offlineProgress.total} aria-valuenow={offlineProgress.done}>
+              <div class="progress-fill" style:width={`${Math.min(100, Math.round((offlineProgress.done / offlineProgress.total) * 100))}%`}></div>
+            </div>
+          {/if}
+          <Button
+            variant="secondary"
+            onclick={downloadOffline}
+            disabled={downloadingOffline}
+            tip="Saves every game and built-in pack on this device so everything works with no signal"
+          >
+            {#if downloadingOffline}
+              {offlineProgress && offlineProgress.total > 0 ? `Downloading… (${offlineProgress.done} / ${offlineProgress.total})` : 'Downloading…'}
+            {:else}
+              Download all for offline
+            {/if}
+          </Button>
+        {/if}
+        {#if offlineNote}<p class="status" role="status">{offlineNote}</p>{/if}
+      </section>
+    {/if}
+
     <section class="stack">{@render tilt()}</section>
   </div>
 </Screen>
@@ -360,4 +426,6 @@
   .keyrow { margin: 0; display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
   .status { padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--surface); }
   .status.ok { color: var(--c-good); }
+  .progress-track { height: 8px; border-radius: var(--r-pill); background: var(--surface); overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: var(--r-pill); background: var(--accent); transition: width var(--dur-fast) var(--ease-out); }
 </style>

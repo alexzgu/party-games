@@ -1,40 +1,11 @@
 import type { Component } from 'svelte';
 import type { GameId } from '../../app.config';
+import { GUIDE_LOADERS as REGISTRY_GUIDES, type LazyComponent } from '../../lib/registry';
 
-export type GuideLoader = () => Promise<{ default: Component }>;
+export type GuideLoader = LazyComponent;
 
 /** Lazy visual guide components for every game's Quick look storyboard. */
-export const GUIDE_LOADERS: Record<GameId, GuideLoader> = {
-  forehead: () => import('./forehead.svelte'),
-  dial: () => import('./dial.svelte'),
-  gibberish: () => import('./gibberish.svelte'),
-  quiz: () => import('./quiz.svelte'),
-  taboo: () => import('./taboo.svelte'),
-  quick: () => import('./quick.svelte'),
-  snark: () => import('./snark.svelte'),
-  salad: () => import('./salad.svelte'),
-  brawl: () => import('./brawl.svelte'),
-  sketch: () => import('./sketch.svelte'),
-  hand: () => import('./hand.svelte'),
-  odd: () => import('./odd.svelte'),
-  rather: () => import('./rather.svelte'),
-  fish: () => import('./fish.svelte'),
-  trivia: () => import('./trivia.svelte'),
-  big2: () => import('./big2.svelte'),
-  holdem: () => import('./holdem.svelte'),
-  spoons: () => import('./spoons.svelte'),
-  eights: () => import('./eights.svelte'),
-  reveal: () => import('./reveal.svelte'),
-  who: () => import('./who.svelte'),
-  raid: () => import('./raid.svelte'),
-  snake: () => import('./snake.svelte'),
-  cross: () => import('./cross.svelte'),
-  copycat: () => import('./copycat.svelte'),
-  sweet: () => import('./sweet.svelte'),
-  pong: () => import('./pong.svelte'),
-  solitaire: () => import('./solitaire.svelte'),
-  likely: () => import('./likely.svelte'),
-};
+export const GUIDE_LOADERS: Readonly<Record<GameId, GuideLoader>> = REGISTRY_GUIDES;
 
 const cache = new Map<GameId, Component>();
 

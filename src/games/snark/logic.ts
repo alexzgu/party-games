@@ -100,6 +100,15 @@ export type Item = Duel | Finale | Lines;
 /** 'show': a three-line duel's lines appear on screen one at a time before its vote opens. */
 export type Phase = 'lobby' | 'write' | 'show' | 'vote' | 'reveal' | 'scores' | 'over';
 
+/** Minimal pack snapshot embedded in `Game.deck` so host handover preserves custom packs. */
+export interface DeckPack {
+  id: string;
+  name: string;
+  prompts: string[];
+  safety?: Record<string, string>;
+  finals?: { prompt: string; house: [string, string, string] }[];
+}
+
 export interface Game {
   code: string;
   /** Which game of this room it is: 0 (or missing), then one more for each Play again. */
@@ -128,6 +137,8 @@ export interface Game {
   lent?: { prompts: string[]; finals: string[] };
   /** Every prompt and final dealt this game, so none is dealt twice while another is left. */
   dealt?: string[];
+  /** Bounded snapshot of active custom/edited packs so handover keeps them without local installation. */
+  deck?: DeckPack[];
 }
 
 /** A dealt prompt: its text, or with its pack's stock answer, or (a final for three-line duels) the house's three lines. */
@@ -467,7 +478,12 @@ export function afterReload(g: Game, now: number): Game {
 /** Same players, scores back to zero, back in the lobby; the removed stay marked, so they stay out. */
 export function rematch(g: Game): Game {
   const players = g.players.filter((p) => !p.left).map((p) => ({ ...p, score: 0, active: !p.kicked }));
-  return { ...newGame(g.code, g.settings), match: matchOf(g) + 1, players, nextColor: g.nextColor };
+  return {
+    ...newGame(g.code, g.settings),
+    match: matchOf(g) + 1,
+    players,
+    nextColor: g.nextColor,
+  };
 }
 
 /** The full length of the current step's timer (ms), for drawing how much is left. */

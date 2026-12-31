@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { reach } from '../test/importGraph';
 import './content';
 import { builtinsNow } from './packs/builtins';
+import { NO_PACKS as REGISTRY_NO_PACKS, PACK_BORROWS } from './registry';
 
 const root = new URL('../../', import.meta.url);
 const SHARED_PACKS = new Set(['builtins', 'customStore', 'stores']);
-const NO_PACKS = new Set(['big2', 'fish', 'holdem', 'spoons', 'eights', 'reveal', 'who', 'raid', 'snake', 'cross', 'copycat', 'sweet', 'pong', 'solitaire']);
-const BORROWS: Record<string, string> = { odd: 'forehead' };
+const NO_PACKS = new Set<string>(REGISTRY_NO_PACKS);
+const BORROWS: Record<string, string> = PACK_BORROWS as Record<string, string>;
 
 const gamePack = (file: string) => /^src\/lib\/packs\/(\w+)\.ts$/.exec(file)?.[1];
 const perGame = (file: string) => { const g = gamePack(file); return !!g && !SHARED_PACKS.has(g); };

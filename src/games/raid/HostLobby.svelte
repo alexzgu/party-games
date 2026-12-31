@@ -37,7 +37,7 @@
     void brokerChanged;
     return joinLink('raid', code, brokerSetting());
   });
-  const me = $derived(v.players.find((p) => p.pid === host.seat.pid));
+  const me = $derived(v.players.find((p) => p.pid === host.localPid));
   const botCount = $derived(v.players.filter((p) => isBot(p.pid)).length);
   const bossLabel = $derived(
     v.settings.boss === 'random'
@@ -81,9 +81,15 @@
     <SelfSeat
       name={me?.name}
       full={v.players.length >= MAX_PLAYERS}
-      onplay={() => host.seat.join()}
-      onwatch={() => host.seat.leave()}
+      onplay={() => host.joinLocal()}
+      onwatch={() => host.leaveLocal()}
     />
+
+    {#if !me && v.players.length > 0}
+      <p class="watch-note muted">
+        Watch only — this device shows the boss arena without adding a raider to the party.
+      </p>
+    {/if}
 
     {#if me}
       <div class="my-role" role="group" aria-label="Your raid role">
@@ -110,7 +116,7 @@
         players={v.players}
         {online}
         onkick={(pid) => {
-          if (pid !== host.seat.pid) onkick(pid);
+          if (pid !== host.localPid) onkick(pid);
         }}
       />
     {:else}
@@ -200,7 +206,7 @@
     border-color: var(--accent);
     color: var(--on-accent);
   }
-  .summary, .empty {
+  .summary, .empty, .watch-note {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -209,6 +215,11 @@
     border-radius: var(--r-md);
     background: var(--bg-sunk);
     color: var(--text-dim);
+  }
+  .watch-note {
+    margin: 0;
+    padding: var(--s-2) var(--s-3);
+    font-size: 0.9rem;
   }
   @media (max-width: 760px), (max-aspect-ratio: 1/1) {
     .lobby { grid-template-columns: 1fr; align-items: start; }

@@ -1,4 +1,6 @@
 // Whose go it is, what it scored and when it is over; the board itself is in logic.ts.
+import { hint, reshuffle, type Board, type Rand, type Step } from './logic';
+
 export const MODES = ['moves', 'rush', 'duel'] as const;
 export type Mode = (typeof MODES)[number];
 /** Moves to spend: alone, and each in a duel. */
@@ -25,3 +27,32 @@ export const timeUp = (m: Match): Match => ({ ...m, over: true });
 
 /** Duel, once over: the higher score, or null for a draw. */
 export const winner = (m: Match): number | null => (!m.over || m.scores.length < 2 || m.scores[0] === m.scores[1] ? null : m.scores[0] > m.scores[1] ? 0 : 1);
+
+export interface MoveOutcome {
+  /** Whether the opening match created a new special sweet (free extra turn in Duel). */
+  four: boolean;
+  /** Board once every cascade step has settled, before any reshuffle. */
+  settledBoard: Board;
+  /** Final playable board (reshuffled if stuck and the match is still going). */
+  board: Board;
+  /** True when the settled board had no valid swaps and had to be reshuffled. */
+  shuffled: boolean;
+  /** Authoritative post-move match state (all cascade points applied + move spent / turn switched). */
+  match: Match;
+}
+
+/**
+ * Computes the complete, atomic post-move outcome for a valid swap (`steps.length > 0`) up front,
+ * so persistence always writes a settled, consistent snapshot even if the page closes mid-cascade.
+ */
+export function resolveMove(board: Board, match: Match, steps: readonly Step[], rand: Rand = Math.random): MoveOutcome {
+  const old = new Set(board.map((t) => t.id));
+  const four = steps[0].left.some((t) => t && !old.has(t.id));
+  let nextMatch = match;
+  for (const step of steps) nextMatch = scored(nextMatch, step.points);
+  nextMatch = moved(nextMatch, four);
+  const settledBoard = steps.at(-1)!.board;
+  const shuffled = !nextMatch.over && !hint(settledBoard);
+  const finalBoard = shuffled ? reshuffle(settledBoard, rand) : settledBoard;
+  return { four, settledBoard, board: finalBoard, shuffled, match: nextMatch };
+}

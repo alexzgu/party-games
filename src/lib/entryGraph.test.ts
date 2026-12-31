@@ -20,4 +20,9 @@ describe('startup dependency graph', () => {
   it('keeps pack stores, per-game packs, the Community library and the SDK off the static entry graph', () => {
     expect([...reach('src/main.ts')].filter(blocked)).toEqual([]);
   });
+
+  it('keeps @anthropic-ai/sdk out of src/lib/claude.ts as well', () => {
+    const isSdk = (file: string) => file === '@anthropic-ai/sdk' || file.startsWith('@anthropic-ai/sdk/');
+    expect([...reach('src/lib/claude.ts')].filter(isSdk)).toEqual([]);
+  });
 });

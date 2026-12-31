@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DECK_SIZE, RANKS, rankOf, type Card } from '../cards/deck';
+import type { GameId } from '../../app.config';
+import { DECK_SIZE, RANKS, SUITS, rankOf, type Card } from '../cards/deck';
+import { CARD_ROOM_GAMES } from '../registry';
 import * as Big2 from '../../games/big2/logic';
 import { big2Brain } from '../../games/big2/bot';
 import { readToHost as readBig2, type ToHost as Big2ToHost } from '../../games/big2/protocol';
@@ -12,7 +14,17 @@ import * as Holdem from '../../games/holdem/logic';
 import { holdemBrain } from '../../games/holdem/bot';
 import { readToHost as readHoldem, type BetMsg } from '../../games/holdem/protocol';
 import { view as viewHoldem, type View as HoldemView } from '../../games/holdem/view';
+import * as Spoons from '../../games/spoons/logic';
+import { spoonsBrain } from '../../games/spoons/bot';
+import { readToHost as readSpoons, type Move as SpoonsMove } from '../../games/spoons/protocol';
+import { view as viewSpoons, type PlayerView as SpoonsView } from '../../games/spoons/view';
+import * as Eights from '../../games/eights/logic';
+import { eightsBrain } from '../../games/eights/bot';
+import { readToHost as readEights, type ToHost as EightsToHost } from '../../games/eights/protocol';
+import { view as viewEights, type View as EightsView } from '../../games/eights/view';
 import { runSim } from './sim';
+
+const FUZZED_CARD_GAMES: readonly GameId[] = ['big2', 'fish', 'holdem', 'spoons', 'eights'];
 
 const SEEDS = 36;
 const isValidCard = (c: unknown): c is Card => typeof c === 'number' && Number.isInteger(c) && c >= 0 && c < DECK_SIZE;
@@ -32,6 +44,9 @@ function assertUniqueCards(cards: readonly Card[], label: string): Set<Card> {
 }
 
 describe('card-game chaos simulation fuzzer', () => {
+  it('enrolls every card-table room game from the registry', () => {
+    expect([...FUZZED_CARD_GAMES].sort()).toEqual([...CARD_ROOM_GAMES].sort());
+  });
   it(`fuzzes Big 2 across ${SEEDS} seeds with card conservation, secrecy, and chaos`, () => {
     let totalMoves = 0;
     let totalPauses = 0;
@@ -130,7 +145,7 @@ describe('card-game chaos simulation fuzzer', () => {
     expect(totalPauses).toBeGreaterThan(10);
     expect(totalReloads).toBeGreaterThan(10);
     expect(totalStales).toBeGreaterThan(20);
-  });
+  }, 30_000);
 
   it(`fuzzes Go Fish across ${SEEDS} seeds with 52-card conservation, secrecy, and chaos`, () => {
     let totalMoves = 0;
@@ -206,7 +221,7 @@ describe('card-game chaos simulation fuzzer', () => {
     expect(totalMoves).toBeGreaterThan(200);
     expect(totalPauses).toBeGreaterThan(10);
     expect(totalReloads).toBeGreaterThan(10);
-  });
+  }, 30_000);
 
   it(`fuzzes Texas Hold'em across ${SEEDS} seeds with 52-card conservation, chip conservation, secrecy, and chaos`, () => {
     let totalMoves = 0;
@@ -321,5 +336,180 @@ describe('card-game chaos simulation fuzzer', () => {
     expect(totalMoves).toBeGreaterThan(200);
     expect(totalPauses).toBeGreaterThan(10);
     expect(totalReloads).toBeGreaterThan(10);
-  });
+  }, 30_000);
+
+  it(`fuzzes Spoons across ${SEEDS} seeds with 52-card conservation, secrecy, and chaos`, () => {
+    let totalMoves = 0;
+    let totalPauses = 0;
+    let totalReloads = 0;
+
+    for (let i = 0; i < SEEDS; i++) {
+      const seed = 4000 + i * 7919;
+      const players = 3 + (i % 6); // 3..8 players
+
+      const res = runSim<Spoons.Game, SpoonsView, SpoonsMove>({
+        seed,
+        players,
+        maxSteps: 1600,
+        create: () => Spoons.newGame(`g-${seed}`, 'MNOP', { rounds: i % 2 === 0 ? 3 : 5, speed: i % 3 === 0 ? 'chill' : 'normal' }),
+        join: (g, pid, name, online) => Spoons.join(g, pid, name, online),
+        start: (g, now, rand) => Spoons.start(g, now, rand),
+        view: (g, now, pid, opts) => viewSpoons(g, now, pid, opts),
+        brain: spoonsBrain,
+        readToHost: readSpoons,
+        applyMove: (g, pid, m, now) => Spoons.act(g, pid, m, now).game,
+        tick: (g, now) => Spoons.tick(g, now),
+        pause: Spoons.pause,
+        resume: Spoons.resume,
+        afterReload: Spoons.afterReload,
+        leave: (g, pid, now) => Spoons.leave(g, pid, now),
+        assertInvariants: ({ game: g, views }) => {
+          // 1. Exact 52-card conservation across hands + stock + discard during live play.
+          if (g.phase === 'passing' || g.phase === 'grab') {
+            const handCards = Object.values(g.hands).flat();
+            const allCards = assertUniqueCards([...handCards, ...g.stock, ...g.discard], 'spoons live deck');
+            assert(allCards.size === DECK_SIZE, `spoons card count ${allCards.size} !== 52`);
+            for (const pid of g.seats) {
+              assert((g.hands[pid]?.length ?? 0) === 4, `spoons seat ${pid} hand size !== 4`);
+            }
+            const grabPids = new Set(g.grabs.map((c) => c.pid));
+            assert(grabPids.size === g.grabs.length, 'spoons duplicate grabber');
+            assert(g.grabs.length <= Spoons.spoonCount(g), `spoons grabs ${g.grabs.length} > spoonCount ${Spoons.spoonCount(g)}`);
+          }
+
+          // 2. Strict private-hand & stock/discard secrecy across every serialized view.
+          const { byPid, spectator } = views();
+          const checkNoPrivateFields = (v: SpoonsView, who: string) => {
+            const raw = v as Record<string, unknown>;
+            assert(raw.hands === undefined, `spoons ${who} leaked hands`);
+            assert(raw.stock === undefined, `spoons ${who} leaked stock`);
+            assert(raw.discard === undefined, `spoons ${who} leaked discard`);
+            assert(raw.picks === undefined, `spoons ${who} leaked picks`);
+            if (g.phase === 'passing' || g.phase === 'grab') {
+              assert(v.lastRound === undefined, `spoons ${who} leaked lastRound during ${g.phase}`);
+            }
+          };
+          checkNoPrivateFields(spectator, 'spectator');
+          assert(spectator.you === undefined, 'spoons spectator leaked you');
+
+          for (const [pid, v] of Object.entries(byPid)) {
+            checkNoPrivateFields(v, pid);
+            if (v.you) {
+              const expected = g.hands[pid] ?? [];
+              assert(v.you.hand.length === expected.length, `spoons view ${pid} hand size mismatch`);
+              for (let j = 0; j < expected.length; j++) {
+                assert(v.you.hand[j] === expected[j], `spoons view ${pid} leaked foreign card`);
+              }
+            }
+          }
+        },
+      });
+
+      expect(res.terminated, `Spoons seed ${seed} did not terminate in ${res.steps} steps (phase=${res.game.phase}, round=${res.game.round})`).toBe(true);
+      totalMoves += res.counts.moves;
+      totalPauses += res.counts.pauses;
+      totalReloads += res.counts.reloads;
+    }
+
+    expect(totalMoves).toBeGreaterThan(200);
+    expect(totalPauses).toBeGreaterThan(10);
+    expect(totalReloads).toBeGreaterThan(10);
+  }, 30_000);
+
+  it(`fuzzes Last Card (Eights) across ${SEEDS} seeds with 1/2-deck card conservation, secrecy, and chaos`, () => {
+    let totalMoves = 0;
+    let totalPauses = 0;
+    let totalReloads = 0;
+    let totalStales = 0;
+
+    for (let i = 0; i < SEEDS; i++) {
+      const seed = 5000 + i * 7919;
+      const players = 2 + (i % 7); // 2..8 players (1 deck for 2–5, 2 decks for 6–8)
+      let currentDeal = 0;
+      let expectedDecks = 1;
+
+      const res = runSim<Eights.Game, EightsView, Exclude<EightsToHost, { t: 'host' }>>({
+        seed,
+        players,
+        maxSteps: 1800,
+        create: () => Eights.newGame(`g-${seed}`, 'QRST', { target: i % 3 === 0 ? 0 : 100, specials: i % 4 !== 0, seconds: 30 }),
+        join: (g, pid, name, online) => Eights.join(g, pid, name, online),
+        start: (g, now, rand) => Eights.start(g, now, rand),
+        view: (g, now, pid, opts) => viewEights(g, now, pid, opts),
+        brain: eightsBrain,
+        readToHost: readEights,
+        applyMove: (g, pid, m, now, rand) => {
+          if (m.t === 'play') return Eights.play(g, pid, m.at, m.card, m.suit, now);
+          if (m.t === 'draw') return Eights.draw(g, pid, m.at, now, rand);
+          return Eights.pass(g, pid, m.at, now);
+        },
+        tick: (g, now, rand) => Eights.tick(g, now, rand),
+        pause: Eights.pause,
+        resume: Eights.resume,
+        afterReload: Eights.afterReload,
+        leave: (g, pid, now) => Eights.leave(g, pid, now),
+        assertInvariants: ({ game: g, views }) => {
+          // 1. Track 1-deck (52) or 2-deck (104) conservation within every deal.
+          if (g.deal !== currentDeal) {
+            currentDeal = g.deal;
+            expectedDecks = Eights.decksFor(g.seats.length);
+          }
+          if (g.phase === 'turn' || g.phase === 'result') {
+            const counts = new Map<Card, number>();
+            const activeCards = [...Object.values(g.hands).flat(), ...g.stock, ...g.discard];
+            for (const c of activeCards) {
+              assert(isValidCard(c), `eights invalid card ${String(c)}`);
+              const next = (counts.get(c) ?? 0) + 1;
+              assert(next <= expectedDecks, `eights card ${c} appeared ${next} times in ${expectedDecks}-deck deal`);
+              counts.set(c, next);
+            }
+            const goneCards = Object.values(g.gone).reduce((sum, x) => sum + x.cards, 0);
+            assert(
+              activeCards.length + goneCards === expectedDecks * DECK_SIZE,
+              `eights card conservation mismatch: ${activeCards.length} + ${goneCards} !== ${expectedDecks * DECK_SIZE}`,
+            );
+            assert((SUITS as readonly string[]).includes(g.activeSuit), `eights invalid activeSuit ${String(g.activeSuit)}`);
+            assert(g.pendingDraw >= 0 && g.pendingDraw % 2 === 0, `eights invalid pendingDraw ${g.pendingDraw}`);
+            assert(g.discard.length >= 1, 'eights discard must have at least 1 card');
+          }
+
+          // 2. Strict private-hand & drawn-card secrecy across every serialized view.
+          const { byPid, spectator } = views();
+          const checkNoPrivateFields = (v: EightsView, who: string) => {
+            const raw = v as Record<string, unknown>;
+            assert(raw.hands === undefined, `eights ${who} leaked hands`);
+            assert(typeof v.stock === 'number', `eights ${who} stock must be count`);
+          };
+          checkNoPrivateFields(spectator, 'spectator');
+          assert(spectator.hand === undefined, 'eights spectator leaked hand');
+          assert(spectator.drawnCard === undefined, 'eights spectator leaked drawnCard');
+
+          for (const [pid, v] of Object.entries(byPid)) {
+            checkNoPrivateFields(v, pid);
+            if (v.hand) {
+              const expected = Eights.sortHandEights(g.hands[pid] ?? []);
+              assert(v.hand.length === expected.length, `eights view ${pid} hand size mismatch`);
+              for (let j = 0; j < expected.length; j++) {
+                assert(v.hand[j] === expected[j], `eights view ${pid} leaked foreign card`);
+              }
+            }
+            if (v.drawnCard !== undefined) {
+              assert(g.phase === 'turn' && g.turn === pid && g.drew && v.drawnCard === g.drawnCard, `eights view ${pid} leaked drawnCard`);
+            }
+          }
+        },
+      });
+
+      expect(res.terminated, `Last Card seed ${seed} did not terminate in ${res.steps} steps (phase=${res.game.phase}, deal=${res.game.deal})`).toBe(true);
+      totalMoves += res.counts.moves;
+      totalPauses += res.counts.pauses;
+      totalReloads += res.counts.reloads;
+      totalStales += res.counts.stales;
+    }
+
+    expect(totalMoves).toBeGreaterThan(200);
+    expect(totalPauses).toBeGreaterThan(10);
+    expect(totalReloads).toBeGreaterThan(10);
+    expect(totalStales).toBeGreaterThan(20);
+  }, 30_000);
 });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SnarkPack } from '../../lib/content';
 import { consent } from '../../lib/lend';
-import { dealIn, lending, needs, pools, roomPrompts } from './room';
+import * as L from './logic';
+import { dealIn, DECK_FINAL_CAP, DECK_PROMPT_CAP, lending, needs, packsWithDeck, poolNames, pools, roomPrompts, snapshotDeck } from './room';
 
 const pack = (id: string, prompts: number, finals = 0, custom = false): SnarkPack => ({
   id, name: id, blurb: '', custom, prompts: Array.from({ length: prompts }, (_, i) => `${id} prompt ${i}`),
@@ -76,5 +77,83 @@ describe("a Snark Tank room's prompts and finals", () => {
     expect([prompts.noun, finals.noun, prompts.lenders, finals.lenders]).toEqual(['prompts', 'finals', ['classic'], ['classic']]);
     expect(consent(finals, prompts.key, '')).toBeNull();
     expect(roomPrompts(both, { packIds: ['mine'], ...duels }, 5).ask?.noun).toBe('prompts and finals');
+  });
+
+  it('snapshots active custom packs within bounds and preserves them on a successor without local install', () => {
+    const huge: SnarkPack = {
+      id: 'house-custom',
+      name: 'House Party Custom',
+      blurb: '',
+      custom: true,
+      prompts: Array.from({ length: 120 }, (_, i) => `Custom prompt ${i}`),
+      safety: Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`Custom prompt ${i}`, `Stock ${i}`])),
+      finals: Array.from({ length: 24 }, (_, i) => ({
+        prompt: `Three custom things ${i}`,
+        house: ['Alpha', 'Beta', 'Gamma'] as [string, string, string],
+      })),
+    };
+    const classic = pack('classic', 20, 4);
+    const deck = snapshotDeck([huge, classic], ['house-custom'], undefined, (p) => !!p.custom, () => 0.25);
+
+    expect(deck).toHaveLength(1);
+    expect(deck![0].id).toBe('house-custom');
+    expect(deck![0].name).toBe('House Party Custom');
+    expect(deck![0].prompts).toHaveLength(DECK_PROMPT_CAP);
+    expect(Object.keys(deck![0].safety ?? {})).toHaveLength(DECK_PROMPT_CAP);
+    expect(deck![0].finals).toHaveLength(DECK_FINAL_CAP);
+
+    // Built-in-only game embeds no deck snapshot.
+    expect(snapshotDeck([huge, classic], ['classic'], undefined, (p) => !!p.custom)).toBeUndefined();
+
+    // Successor only has built-in `classic` installed locally: packsWithDeck restores `house-custom`.
+    const successorPacks = packsWithDeck([classic], deck);
+    const resolved = pools(successorPacks, ['house-custom'], undefined);
+    expect(ids(resolved.picks)).toEqual(['house-custom']);
+    expect(ids(resolved.prompts)).toEqual(['house-custom']);
+    expect(ids(resolved.finals)).toEqual(['house-custom']);
+    expect(poolNames(successorPacks, ['house-custom'], undefined)).toEqual(['House Party Custom']);
+
+    // Old saves without `deck` remain backwards-compatible and fall back to Classic.
+    expect(ids(pools(packsWithDeck([classic], undefined), ['house-custom'], undefined).picks)).toEqual(['classic']);
+  });
+
+  it('prefers local pack edits over an embedded deck snapshot and clears deck on rematch', () => {
+    const classic = pack('classic', 20, 4);
+    const originalCustom: SnarkPack = {
+      id: 'house-custom',
+      name: 'House Party Custom',
+      blurb: '',
+      custom: true,
+      prompts: Array.from({ length: 100 }, (_, i) => `Original prompt ${i}`),
+      finals: Array.from({ length: 20 }, (_, i) => ({
+        prompt: `Original final ${i}`,
+        house: ['One', 'Two', 'Three'] as [string, string, string],
+      })),
+    };
+    const deck = snapshotDeck([originalCustom, classic], ['house-custom'], undefined, (p) => !!p.custom, () => 0.1)!;
+    expect(deck[0].prompts).toHaveLength(DECK_PROMPT_CAP);
+
+    // Host edits the local pack after starting: local pack wins over the capped/stale deck snapshot.
+    const editedCustom: SnarkPack = {
+      ...originalCustom,
+      name: 'House Party Edited',
+      prompts: [...originalCustom.prompts, 'Brand new edited prompt'],
+    };
+    const onOriginalHost = packsWithDeck([editedCustom, classic], deck);
+    const resolvedHost = onOriginalHost.find((p) => p.id === 'house-custom')!;
+    expect(resolvedHost.name).toBe('House Party Edited');
+    expect(resolvedHost.prompts).toHaveLength(101);
+    expect(resolvedHost.prompts).toContain('Brand new edited prompt');
+
+    // Successor without `house-custom` installed still gets the full embedded deck snapshot.
+    const onSuccessor = packsWithDeck([classic], deck);
+    const resolvedSuccessor = onSuccessor.find((p) => p.id === 'house-custom')!;
+    expect(resolvedSuccessor.name).toBe('House Party Custom');
+    expect(resolvedSuccessor.prompts).toEqual(deck[0].prompts);
+    expect(resolvedSuccessor.finals).toEqual(deck[0].finals);
+
+    // Rematch clears `deck` so a rematch on the host does not carry stale snapshots.
+    const finished: L.Game = { ...L.newGame('ABCD', L.DEFAULT_SETTINGS), phase: 'over', deck };
+    expect(L.rematch(finished).deck).toBeUndefined();
   });
 });

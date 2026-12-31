@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack, type Component } from 'svelte';
+  import { onMount, untrack, type Component } from 'svelte';
   import { gameName, type GameId } from '../../app.config';
   import Screen from '../Screen.svelte';
   import Button from '../Button.svelte';
@@ -8,7 +8,9 @@
   import ConnectionLink from './ConnectionLink.svelte';
   import { back } from '../../lib/router.svelte';
   import { unlockAudio } from '../../lib/sound';
+  import { warmTurnServers } from '../../lib/room/broker';
   import { cleanCode, isCode } from '../../lib/room/code';
+  import { takeAutoJoin } from '../../lib/room/directory';
   import { joinName, keepTypedName, typedName } from '../../lib/username';
   import { isSpectatorJoin, SPECTATOR_JOIN_NAME } from '../../lib/room/roles';
   import type { BaseView, PhoneLink } from '../../lib/room/phone-link.svelte';
@@ -52,6 +54,27 @@
     known = false;
     code = '';
   }
+
+  onMount(() => {
+    if (fixed) return;
+    warmTurnServers();
+    const clean = cleanCode(initial);
+    if (!isCode(clean)) return;
+    const ticket = takeAutoJoin(game, clean);
+    if (!ticket) return;
+    code = clean;
+    known = true;
+    if (ticket.spectator && allowSpectate) {
+      phone.join(clean, SPECTATOR_JOIN_NAME, { waitHost: true });
+      return;
+    }
+    const who = ticket.name.trim().slice(0, nameMax) || name.trim();
+    if (who && !isSpectatorJoin(who)) {
+      name = who;
+      keepTypedName(who, nameMax);
+      phone.join(clean, who, { waitHost: true });
+    }
+  });
 </script>
 
 <Screen title={joining ? `Joining ${phone.me?.code ?? ''}` : `Join ${gameName(game)}`} onback={() => { if (mine) phone.leave(); back(`/${game}`); }}>

@@ -22,7 +22,7 @@
   const isLastRound = $derived(v.round >= v.rounds);
 </script>
 
-<main class="stage" inert={v.paused}>
+<main class="stage">
   {#if v.phase === 'draw'}
     <section class="draw-stage">
       <div class="draw-head">
@@ -164,15 +164,6 @@
   {/if}
 </main>
 
-{#if v.paused}
-  <div class="paused" role="status">
-    <div>
-      <h2>Paused</h2>
-      <p>Waiting for the host to resume.</p>
-    </div>
-  </div>
-{/if}
-
 <style>
   .stage { flex: 1; display: grid; align-content: center; gap: var(--s-4); }
   .draw-stage { width: min(100%, 860px); margin-inline: auto; display: grid; gap: var(--s-4); }
@@ -258,13 +249,6 @@
 
   .over-stage { display: grid; gap: var(--s-4); justify-items: center; }
   .over-acts { display: flex; flex-wrap: wrap; gap: var(--s-3); justify-content: center; }
-
-  .paused {
-    padding: max(var(--s-4), var(--safe-top)) max(var(--s-4), var(--safe-right)) max(var(--s-4), var(--safe-bottom)) max(var(--s-4), var(--safe-left));
-    position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center;
-    background: color-mix(in srgb, var(--bg) 85%, transparent);
-  }
-  .paused > div { display: grid; gap: var(--s-2); text-align: center; padding: var(--s-5); background: var(--surface); border-radius: var(--r-lg); }
 
   @media (max-width: 820px) {
     .reveal-grid, .recap-grid { grid-template-columns: 1fr; }

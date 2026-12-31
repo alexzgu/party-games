@@ -10,12 +10,13 @@ export const FAKE_KEY = 'sk-ant-test-not-a-real-key-000000';
 export const FAKE_PHRASES = 'test phrase one\ntest phrase two';
 export const SITE = 'https://alexzgu.github.io';
 
-export function fakeNamespace(): DurableObjectNamespaceLike {
+export function fakeNamespace(sql: SqlStorageLike = fakeSql()): DurableObjectNamespaceLike {
   const data = new Map<string, unknown>();
   const object = new Limits({
     storage: {
       get: async <T>(k: string) => structuredClone(data.get(k)) as T | undefined,
       put: async <T>(k: string, v: T) => void data.set(k, structuredClone(v)),
+      sql,
     },
   });
   return {

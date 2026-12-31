@@ -3,6 +3,7 @@
 import { GAMES, type GameId, type PackGameId } from '../../app.config';
 import type { Settings } from '../settings.svelte';
 import { fold } from '../gamePicker';
+import { PACK_BORROWS, PACK_GAME_IDS } from '../registry';
 
 type Keys = 'theme' | 'sound' | 'haptics' | 'textSize' | 'spacing' | 'festive' | 'packView' | 'fizzwick' | 'provider';
 export type Change = { [K in Keys]: { key: K; value: Settings[K] } }[Keys];
@@ -25,13 +26,12 @@ const ALSO: Partial<Record<GameId, string[]>> = {
   raid: ['boss fight', 'boss rush', 'co-op boss', 'party raid', 'boss'],
   eights: ['crazy eights', 'crazy 8s', 'uno', 'last card'],
 };
-const NO_PACKS: readonly GameId[] = ['salad', 'odd', 'fish', 'big2', 'holdem', 'spoons', 'eights', 'reveal', 'who', 'raid', 'snake', 'cross', 'copycat', 'sweet', 'pong', 'solitaire'];
-const PACK_ALIAS: Partial<Record<GameId, PackGameId>> = { odd: 'forehead' };
-export const PACK_GAMES = GAMES.filter((g) => !NO_PACKS.includes(g.id)) as (typeof GAMES[number] & { id: PackGameId })[];
-export const takesPacks = (id: GameId | null): id is PackGameId => PACK_GAMES.some((g) => g.id === id);
+const PACK_SET = new Set<GameId>(PACK_GAME_IDS);
+export const PACK_GAMES = GAMES.filter((g): g is (typeof GAMES)[number] & { id: PackGameId } => PACK_SET.has(g.id));
+export const takesPacks = (id: GameId | null): id is PackGameId => !!id && PACK_SET.has(id);
 export const packGameFor = (id: GameId | null): PackGameId | null => {
   if (!id) return null;
-  const mapped = PACK_ALIAS[id] ?? id;
+  const mapped = PACK_BORROWS[id] ?? id;
   return takesPacks(mapped) ? mapped : null;
 };
 

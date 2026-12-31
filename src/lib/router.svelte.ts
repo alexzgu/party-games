@@ -5,7 +5,7 @@ import { cleanKept, readKept, restoreKept } from './keepScroll';
 export type Route = { path: string; params: URLSearchParams };
 
 function parse(): Route {
-  const hash = location.hash.replace(/^#/, '') || '/';
+  const hash = (typeof location === 'undefined' ? '' : location.hash.replace(/^#/, '')) || '/';
   const [path, query = ''] = hash.split('?');
   return { path: path || '/', params: new URLSearchParams(query) };
 }
@@ -19,7 +19,7 @@ export const route = $state<Route>(parse());
  * and `parts`, how far each part scrolling on its own was (keepScroll.ts).
  */
 type EntryState = { depth?: unknown; y?: unknown; parts?: unknown };
-const entry = (): EntryState => (history.state as EntryState | null) ?? {};
+const entry = (): EntryState => (typeof history === 'undefined' ? {} : ((history.state as EntryState | null) ?? {}));
 const stepsHere = (): number => {
   const d = entry().depth;
   return typeof d === 'number' && d >= 0 ? d : 0;
@@ -27,11 +27,12 @@ const stepsHere = (): number => {
 let depth = stepsHere();
 
 // The app places the page itself: a new screen starts at the top, a return restores its scroll.
-if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+if (typeof history !== 'undefined' && 'scrollRestoration' in history) history.scrollRestoration = 'manual';
 
 export function blurActiveInput(): void {
+  if (typeof document === 'undefined') return;
   const active = document.activeElement;
-  if (active instanceof HTMLElement && active !== document.body) active.blur();
+  if (typeof HTMLElement !== 'undefined' && active instanceof HTMLElement && active !== document.body) active.blur();
   try {
     globalThis.getSelection?.()?.removeAllRanges?.();
   } catch {
@@ -39,19 +40,29 @@ export function blurActiveInput(): void {
   }
 }
 
-// replaceState never fires hashchange. Notify after both kinds of navigation.
-const listeners = new Set<() => void>();
-export function onRouteChange(listener: () => void): () => void {
+// replaceState never fires hashchange. Track path transitions and notify after both kinds of navigation.
+const listeners = new Set<(path: string) => void>();
+let routeChangedAt = -Infinity;
+
+/** Timestamp (`performance.now()`) of the last path change across hashchange, `go`, `back`, `backHome`, and `swap`. */
+export function lastRouteAt(): number {
+  return routeChangedAt;
+}
+
+export function onRouteChange(listener: (path: string) => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
 function syncRoute(): void {
   const next = parse();
-  if (next.path !== route.path) blurActiveInput();
+  if (next.path !== route.path) {
+    routeChangedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    blurActiveInput();
+  }
   route.path = next.path;
   route.params = next.params;
-  for (const listener of listeners) listener();
+  for (const listener of listeners) listener(route.path);
 }
 
 function sync(): void {
@@ -59,26 +70,35 @@ function sync(): void {
   const y = entry().y;
   const to = typeof y === 'number' ? y : 0;
   const kept = cleanKept(entry().parts);
-  const place = () => { scrollTo(0, to); restoreKept(kept); };
+  const place = () => {
+    if (typeof scrollTo === 'function') scrollTo(0, to);
+    if (typeof document !== 'undefined') restoreKept(kept);
+  };
   void tick().then(() => {
     place();
-    if (to > 0 || Object.keys(kept).length) requestAnimationFrame(place); // a game page may render a moment later
+    if ((to > 0 || Object.keys(kept).length) && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(place); // a game page may render a moment later
+    }
   });
 }
 
-addEventListener('hashchange', () => {
-  depth = stepsHere();
-  sync();
-});
+if (typeof addEventListener === 'function') {
+  addEventListener('hashchange', () => {
+    depth = stepsHere();
+    sync();
+  });
+}
 
 /** Where `backHome` is walking to, settled when the walk lands. */
 let homing = false;
-addEventListener('popstate', () => {
-  if (!homing) return;
-  homing = false;
-  depth = stepsHere();
-  if (parse().path !== '/') go('/', true); // the app was opened on a game's own address
-});
+if (typeof addEventListener === 'function') {
+  addEventListener('popstate', () => {
+    if (!homing) return;
+    homing = false;
+    depth = stepsHere();
+    if (parse().path !== '/') go('/', true); // the app was opened on a game's own address
+  });
+}
 
 export function go(path: string, replace = false): void {
   const url = '#' + path;
@@ -86,7 +106,7 @@ export function go(path: string, replace = false): void {
     history.replaceState({ depth }, '', url);
     sync();
   } else if (location.hash !== url) {
-    history.replaceState({ ...entry(), depth, y: scrollY, parts: readKept() }, ''); // remembered for Back
+    history.replaceState({ ...entry(), depth, y: scrollY, parts: typeof document !== 'undefined' ? readKept() : {} }, ''); // remembered for Back
     location.hash = path; // a new entry; hashchange updates the route
     history.replaceState({ depth: ++depth }, '', url);
   }

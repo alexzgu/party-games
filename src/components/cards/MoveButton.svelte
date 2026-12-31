@@ -1,16 +1,20 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { haptic } from '../../lib/haptics';
+  import { lastRouteAt } from '../../lib/router.svelte';
   import { sfx } from '../../lib/sound';
   import { TAP_GUARD_MS, tapGuard } from '../../lib/tapGuard';
 
   // A move at a card table, as a chunky key that presses down: `go` (the main one, in the game's
   // colour, lit while it can be made), `quiet` (pass, fold) with an icon and, under its name, what
   // it does right now.
-  let { kind = 'go', icon, sub = '', disabled = false, tip, onclick, children }: {
-    kind?: 'go' | 'quiet'; icon?: 'cards' | 'hand' | 'check' | 'chips' | 'ask'; sub?: string; disabled?: boolean; tip?: string; onclick: () => void; children: Snippet;
+  let { kind = 'go', icon, sub = '', disabled = false, tip, guardMs, onclick, children }: {
+    kind?: 'go' | 'quiet'; icon?: 'cards' | 'hand' | 'check' | 'chips' | 'ask'; sub?: string; disabled?: boolean; tip?: string; guardMs?: number; onclick: () => void; children: Snippet;
   } = $props();
-  const ready = tapGuard(TAP_GUARD_MS);
+  // Live turn controls mount in place with no dead-zone; only guard right after a route change (or when explicitly asked).
+  // svelte-ignore state_referenced_locally
+  const effectiveGuard = guardMs ?? Math.max(0, TAP_GUARD_MS - (performance.now() - lastRouteAt()));
+  const ready = tapGuard(effectiveGuard);
   function click() {
     if (!ready()) return;
     sfx.tap();
@@ -19,7 +23,7 @@
   }
 </script>
 
-<button type="button" class="move {kind}" {disabled} data-tip={tip} onclick={click}>
+<button type="button" class="move {kind}" {disabled} data-tip={tip} data-no-hold={disabled ? undefined : ''} onclick={click}>
   {#if icon}
     <svg viewBox="0 0 32 32" aria-hidden="true">
       {#if icon === 'cards'}

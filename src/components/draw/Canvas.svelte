@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { stepAside } from '../../lib/fizz/fizz.svelte';
   import { SIZE, MAX_POINTS, PALETTE, WIDTHS, ERASER, point, append, pointCount, paint, type Point, type Drawing } from '../../lib/ink';
   // The drawing pad shared by Doodle Brawl and Sketchy. `eraser` adds an Eraser tool (a thick
   // paper-coloured pen) to the tools row; without it the toolbar is Doodle Brawl's.
@@ -83,6 +84,7 @@
     onchange([]);
   }
 
+  $effect(() => (!disabled ? stepAside() : undefined));
   $effect(() => { if (disabled) unlock(); });
   onDestroy(unlock);
 </script>

@@ -71,7 +71,9 @@
           <li class="pop-in">
             <Avatar name={p.name} color={p.color} size={40} dim={!here} />
             <span class="name">{p.name}<DeviceIcon pid={p.pid} />{#if !here}<small>away</small>{/if}</span>
-            <button class="kick" aria-label="Remove {p.name}" onclick={() => askKick(p.pid, p.name)}>✕</button>
+            {#if p.pid !== host.localPid}
+              <button class="kick" aria-label="Remove {p.name}" onclick={() => askKick(p.pid, p.name)}>✕</button>
+            {/if}
           </li>
         {/each}
       </ul>

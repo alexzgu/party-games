@@ -4,9 +4,19 @@ import { cleanupOutdatedCaches, createHandlerBoundToURL, getCacheKeyForURL, prec
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { eachLimited } from './lib/pool';
 import { withRefreshDeadline } from './lib/refreshDeadline';
-import { KEPT, RETAINED_PREFIX, orphanKeys, retainedNewestFirst, retainedToDelete } from './lib/swRetain';
+import { KEPT, OFFLINE_MANIFEST, RETAINED_PREFIX, RUNTIME_CACHE, orphanKeys, retainedNewestFirst, retainedToDelete } from './lib/swRetain';
 
 declare const self: ServiceWorkerGlobalScope;
+
+interface OfflineEntry {
+  url: string;
+  integrity: string;
+  size?: number;
+}
+
+type OfflineReply =
+  | { ok: true; cached: number; total: number }
+  | { ok: false; error: string };
 
 // Vite also adds the web manifest without a digest. The glob already includes it.
 const manifest = self.__WB_MANIFEST.filter((entry) => typeof entry !== 'string').filter((entry) => entry.integrity);
@@ -31,6 +41,14 @@ async function pendingCopies(names: string[]): Promise<string[]> {
   return pending;
 }
 
+async function openFreshRetained(names: string[]): Promise<Cache> {
+  let timestamp = Date.now();
+  while (names.includes(RETAINED_PREFIX + timestamp)) timestamp++;
+  const name = RETAINED_PREFIX + timestamp;
+  names.push(name);
+  return caches.open(name);
+}
+
 // A page still running the previous release may lazy-load a hashed chunk this release dropped.
 // Before Workbox removes those stale entries on activate, copy them to a retained cache (its name
 // must not contain "-precache-", or cleanupOutdatedCaches would delete it).
@@ -52,10 +70,8 @@ async function retainOrphans(): Promise<void> {
   }
   const orphans = orphanKeys(cached, expected, assetsBase());
   if (!orphans.length) return;
-  let timestamp = Date.now();
-  while (names.includes(RETAINED_PREFIX + timestamp)) timestamp++;
-  const name = RETAINED_PREFIX + timestamp;
-  const retained = await caches.open(name);
+  const retained = await openFreshRetained(names);
+  const name = names[names.length - 1];
   try {
     await retained.put(pendingKey(), new Response('pending'));
   } catch {
@@ -84,8 +100,16 @@ async function keepPage(): Promise<void> {
   if (!page || !cached.some((url) => bare(url) === new URL('version.json', self.registration.scope).href)) return;
   const response = await precache.match(page);
   if (!response) return;
+  // Also preserve runtime-cached on-demand assets (games/packs already opened on the kept version).
+  const assetUrls = new Set(cached.filter((url) => url.startsWith(assetsBase())));
+  if (await caches.has(RUNTIME_CACHE)) {
+    const runtime = await caches.open(RUNTIME_CACHE);
+    for (const req of await runtime.keys()) {
+      if (req.url.startsWith(assetsBase())) assetUrls.add(req.url);
+    }
+  }
   const kept = await caches.open(KEPT);
-  await kept.put(keptList(), new Response(JSON.stringify(cached.filter((url) => url.startsWith(assetsBase())))));
+  await kept.put(keptList(), new Response(JSON.stringify([...assetUrls])));
   await kept.put(indexUrl(), response);
 }
 
@@ -106,9 +130,54 @@ async function keptPage(): Promise<Response | undefined> {
 // Copying old chunks is best effort: it must never fail the install.
 self.addEventListener('install', (event) => event.waitUntil(Promise.all([retainOrphans().catch(() => {}), keepPage().catch(() => {})])));
 
+async function readOfflineManifest(signal?: AbortSignal): Promise<OfflineEntry[]> {
+  const url = new URL(OFFLINE_MANIFEST, self.registration.scope);
+  const key = getCacheKeyForURL(OFFLINE_MANIFEST);
+  const precache = await caches.open(cacheNames.precache);
+  const cached = (key ? await precache.match(key) : undefined) ?? (await precache.match(url, { ignoreSearch: true }));
+  if (cached) return (await cached.json()) as OfflineEntry[];
+  const res = await fetch(url, { cache: 'no-cache', signal });
+  if (!res.ok) throw new Error('Could not read the offline manifest');
+  return (await res.json()) as OfflineEntry[];
+}
+
+/**
+ * Moves runtime-cached chunks that no longer belong to the active release into a retained cache
+ * so open tabs and kept versions still find them while `RUNTIME_CACHE` stays bounded to this release.
+ */
+async function retainStaleRuntime(names: string[]): Promise<void> {
+  if (!names.includes(RUNTIME_CACHE)) return;
+  let entries: OfflineEntry[];
+  try {
+    const key = getCacheKeyForURL(OFFLINE_MANIFEST);
+    const precache = await caches.open(cacheNames.precache);
+    const hit = key ? await precache.match(key) : undefined;
+    if (!hit) return;
+    entries = (await hit.json()) as OfflineEntry[];
+  } catch {
+    return;
+  }
+  const expected = new Set<string>();
+  for (const entry of manifest) expected.add(bare(new URL(entry.url, self.registration.scope).href));
+  for (const entry of entries) expected.add(bare(new URL(entry.url, self.registration.scope).href));
+  const runtime = await caches.open(RUNTIME_CACHE);
+  const runtimeUrls = (await runtime.keys()).map((request) => request.url);
+  const stale = orphanKeys(runtimeUrls, expected, assetsBase());
+  if (!stale.length) return;
+  const retained = await openFreshRetained(names);
+  await Promise.all(stale.map(async (url) => {
+    const res = await runtime.match(url);
+    if (res) {
+      await retained.put(url, res);
+      await runtime.delete(url);
+    }
+  }));
+}
+
 async function pruneRetained(): Promise<void> {
   const names = await caches.keys();
   for (const name of await pendingCopies(names)) await (await caches.open(name)).delete(pendingKey());
+  await retainStaleRuntime(names).catch(() => {});
   const doomed = retainedToDelete(names, Date.now());
   const list = names.includes(KEPT) ? await caches.match(keptList(), { cacheName: KEPT }) : undefined;
   const needed = new Set<string>(list ? await list.json() : []);
@@ -122,16 +191,23 @@ async function pruneRetained(): Promise<void> {
 }
 self.addEventListener('activate', (event) => event.waitUntil(pruneRetained().catch(() => {})));
 
-// Registered after precacheAndRoute, so this only sees asset requests the current release
-// does not precache.
+// Registered after precacheAndRoute, so this handles on-demand game/pack chunks and
+// retained chunks from previous releases: Runtime (CacheFirst) -> Retained -> Network (+ cache).
 registerRoute(
   ({ request, url }) => request.method === 'GET' && url.origin === self.location.origin && url.href.startsWith(assetsBase()),
   async ({ request }) => {
+    const runtime = await caches.open(RUNTIME_CACHE);
+    const cached = await runtime.match(request, { ignoreSearch: true, ignoreVary: true });
+    if (cached) return cached;
     for (const name of retainedNewestFirst(await caches.keys())) {
       const hit = await caches.match(request, { cacheName: name, ignoreSearch: true, ignoreVary: true });
       if (hit) return hit;
     }
-    return fetch(request);
+    const response = await fetch(request);
+    if (response.ok) {
+      await runtime.put(request, response.clone()).catch(() => {});
+    }
+    return response;
   },
 );
 
@@ -163,10 +239,86 @@ function refreshCache(): Promise<void> {
   return refreshing = attempt;
 }
 
+async function postOfflineProgress(done: number, total: number): Promise<void> {
+  const clients = await self.clients.matchAll({ type: 'window' });
+  for (const client of clients) client.postMessage({ type: 'OFFLINE_PROGRESS', done, total });
+}
+
+async function getOfflineStatus(): Promise<{ cached: number; total: number }> {
+  const entries = await readOfflineManifest();
+  const precache = await caches.open(cacheNames.precache);
+  const have = new Set<string>();
+  for (const req of await precache.keys()) have.add(bare(req.url));
+  if (await caches.has(RUNTIME_CACHE)) {
+    const runtime = await caches.open(RUNTIME_CACHE);
+    for (const req of await runtime.keys()) have.add(bare(req.url));
+  }
+  let cached = 0;
+  for (const entry of entries) {
+    if (have.has(bare(new URL(entry.url, self.registration.scope).href))) cached++;
+  }
+  return { cached, total: entries.length };
+}
+
+let cachingAll: Promise<OfflineReply> | undefined;
+function cacheAllOffline(): Promise<OfflineReply> {
+  if (cachingAll) return cachingAll;
+  const attempt = withRefreshDeadline(90_000, async (signal, check): Promise<OfflineReply> => {
+    const entries = await readOfflineManifest(signal);
+    check();
+    const precache = await caches.open(cacheNames.precache);
+    const runtime = await caches.open(RUNTIME_CACHE);
+    const have = new Set<string>();
+    for (const req of await precache.keys()) have.add(bare(req.url));
+    for (const req of await runtime.keys()) have.add(bare(req.url));
+    const missing = entries.filter((entry) => !have.has(bare(new URL(entry.url, self.registration.scope).href)));
+    const total = entries.length;
+    let done = total - missing.length;
+    await postOfflineProgress(done, total);
+    if (missing.length) {
+      await eachLimited(missing, 6, async (entry) => {
+        check();
+        const target = new URL(entry.url, self.registration.scope);
+        const response = await fetch(target, { integrity: entry.integrity, signal });
+        check();
+        if (!response.ok) throw new Error(`Could not download ${entry.url}`);
+        await runtime.put(target, response);
+        check();
+        done++;
+        if (done === total || total <= 20 || done % 4 === 0) void postOfflineProgress(done, total);
+      });
+    }
+    check();
+    await postOfflineProgress(done, total);
+    return { ok: true, cached: done, total };
+  }).catch((err): OfflineReply => ({
+    ok: false,
+    error: err instanceof Error ? err.message : 'Could not download games for offline use',
+  })).finally(() => {
+    if (cachingAll === attempt) cachingAll = undefined;
+  });
+  return cachingAll = attempt;
+}
+
 self.addEventListener('message', (event) => {
-  if (event.data !== 'refresh-app-cache' || !event.ports[0]) return;
   const port = event.ports[0];
-  event.waitUntil(refreshCache()
-    .then(() => port.postMessage(true), () => port.postMessage(false))
-    .finally(() => port.close()));
+  if (!port) return;
+  if (event.data === 'refresh-app-cache') {
+    event.waitUntil(refreshCache()
+      .then(() => port.postMessage(true), () => port.postMessage(false))
+      .finally(() => port.close()));
+    return;
+  }
+  const type = typeof event.data === 'object' && event.data !== null ? (event.data as { type?: unknown }).type : undefined;
+  if (type === 'OFFLINE_STATUS') {
+    event.waitUntil(getOfflineStatus()
+      .then((res) => port.postMessage({ ok: true, ...res }), (err) => port.postMessage({ ok: false, error: err instanceof Error ? err.message : 'Status check failed' }))
+      .finally(() => port.close()));
+    return;
+  }
+  if (type === 'CACHE_ALL_OFFLINE') {
+    event.waitUntil(cacheAllOffline()
+      .then((res) => port.postMessage(res))
+      .finally(() => port.close()));
+  }
 });

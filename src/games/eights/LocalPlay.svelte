@@ -102,6 +102,17 @@
   function pickSuit(suit: Suit) {
     if (v.paused || sent) return;
     choice = { ...choice, suit };
+    if (
+      myTurn &&
+      pickedCard !== null &&
+      v.top !== undefined &&
+      v.suit !== undefined &&
+      fault(pickedCard, suit, v.top, v.suit, v.pendingDraw, v.specials, hand.length === 1) === null
+    ) {
+      unlockAudio();
+      choice = { index: null, suit: null, sent: v.at };
+      onplay(v.at, pickedCard, suit);
+    }
   }
 
   function play() {
@@ -163,7 +174,7 @@
     {#if v.hand}
       <p class="line">{line}</p>
       {#if needSuit}
-        <SuitPicker value={choice.suit} disabled={sent || v.paused} onpick={pickSuit} />
+        <SuitPicker value={choice.suit} disabled={sent || v.paused} autoPlay={myTurn} onpick={pickSuit} />
       {/if}
       <HandFan
         cards={hand}

@@ -10,6 +10,7 @@
   import HostTools from '../../components/room/HostTools.svelte';
   import PausedCard from '../../components/room/PausedCard.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
+  import SwitchGame from '../../components/room/SwitchGame.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import { back, route } from '../../lib/router.svelte';
   import { hearTable } from '../../lib/cards/hear.svelte';
@@ -70,6 +71,7 @@
         <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
       {/if}
       {#if game}<NewPhone link={host.link} players={game.players} />{/if}
+      {#if !fixed && game}<SwitchGame game="holdem" link={host.link} onclose={() => host.close()} />{/if}
       {#if v}<Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>Close</Button>{/if}
     </HostTools>
   </header>

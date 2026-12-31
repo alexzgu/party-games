@@ -1,6 +1,6 @@
 <script lang="ts">
-  // One game's tile, shared by Home and the Games list: its emoji and name, with how many can play
-  // as a sticker on the corner. What the game is waits on its first screen (and in the mouse tip).
+  // One game's tile, shared by Home and the Games list: its emoji, name and a concise tagline,
+  // with how many can play as a sticker on the corner.
   let { emoji, name, players, description, accent, delay = 0, onclick }: {
     emoji: string;
     name: string;
@@ -17,13 +17,14 @@
 <button class="card pop-in" style:--accent={accent} style:animation-delay="{delay}ms" {onclick} data-tip={description}>
   <span class="emoji" aria-hidden="true">{emoji}</span>
   <span class="name">{name}</span>
+  <span class="desc">{description}</span>
   <span class="sticker"><span class="sr-only">, players: </span>{players}</span>
 </button>
 
 <style>
   .card {
-    position: relative; width: 100%; min-height: 108px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1);
-    padding: var(--s-3) var(--s-2); text-align: center; border-radius: var(--r-lg); border: 1.5px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    position: relative; width: 100%; min-height: 116px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: var(--s-3) var(--s-2) var(--s-2); text-align: center; border-radius: var(--r-lg); border: 1.5px solid color-mix(in srgb, var(--accent) 40%, transparent);
     background:
       radial-gradient(140% 120% at 0% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 60%),
       var(--bg-raised);
@@ -31,10 +32,17 @@
     transition: transform var(--dur-fast) var(--ease-out);
   }
   .card:active { transform: scale(0.97); }
-  .emoji { font-size: 2.3rem; line-height: 1.15; filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--shade) 40%, transparent)); }
+  .emoji { font-size: 2.2rem; line-height: 1.1; filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--shade) 40%, transparent)); }
   .name {
-    max-width: 100%; font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; line-height: 1.15; color: var(--accent);
+    max-width: 100%; font-family: var(--font-display); font-weight: 800; font-size: 1.12rem; line-height: 1.15; color: var(--accent);
     letter-spacing: -0.01em; overflow-wrap: anywhere; text-wrap: balance;
+  }
+  .desc {
+    max-width: 100%;
+    font-size: max(min(var(--text-floor), calc(0.75rem / var(--text-scale))), 0.75rem);
+    line-height: 1.25; color: var(--text-dim); font-weight: 500;
+    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    text-wrap: balance;
   }
   /* Stuck on a little crooked, over the tile's edge. */
   .sticker {

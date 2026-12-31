@@ -416,13 +416,16 @@ export type DuetWhoMsg =
   | { t: 'sync-done' }
   | { t: 'ready' }
   | { t: 'left'; n: number }
-  | { t: 'guess'; id: string }
-  | { t: 'verdict'; guessId: string; hit: boolean; over: boolean; secretId?: string }
+  | { t: 'guess'; id: string; seq?: number }
+  | { t: 'verdict'; guessId: string; hit: boolean; over: boolean; secretId?: string; seq?: number }
   | { t: 'reveal'; secretId: string }
   | { t: 'rematch' };
 
+export type VerdictMsg = Extract<DuetWhoMsg, { t: 'verdict' }>;
+
 const validStrikes = (x: unknown): x is StrikeRule => x === 1 || x === 2;
 const validFaceId = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length <= 64;
+const validSeq = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 1_000_000;
 
 /** Strictly validates an incoming message from the linked friend's phone. */
 export function parseDuetMsg(raw: unknown, maxAlbumTotal = MAX_BOARD_FACES): DuetWhoMsg | null {
@@ -453,11 +456,21 @@ export function parseDuetMsg(raw: unknown, maxAlbumTotal = MAX_BOARD_FACES): Due
       if (typeof r.n !== 'number' || !Number.isInteger(r.n) || r.n < 0 || r.n > MAX_BOARD_FACES) return null;
       return { t: 'left', n: r.n };
     case 'guess':
-      return validFaceId(r.id) ? { t: 'guess', id: r.id } : null;
+      if (!validFaceId(r.id)) return null;
+      if (r.seq !== undefined && !validSeq(r.seq)) return null;
+      return { t: 'guess', id: r.id, ...(r.seq !== undefined ? { seq: r.seq } : {}) };
     case 'verdict':
       if (!validFaceId(r.guessId) || typeof r.hit !== 'boolean' || typeof r.over !== 'boolean') return null;
       if (r.secretId !== undefined && !validFaceId(r.secretId)) return null;
-      return { t: 'verdict', guessId: r.guessId, hit: r.hit, over: r.over, ...(r.secretId ? { secretId: r.secretId } : {}) };
+      if (r.seq !== undefined && !validSeq(r.seq)) return null;
+      return {
+        t: 'verdict',
+        guessId: r.guessId,
+        hit: r.hit,
+        over: r.over,
+        ...(r.secretId ? { secretId: r.secretId } : {}),
+        ...(r.seq !== undefined ? { seq: r.seq } : {}),
+      };
     case 'reveal':
       return validFaceId(r.secretId) ? { t: 'reveal', secretId: r.secretId } : null;
     case 'rematch':
@@ -476,7 +489,7 @@ export function buildVerdict(
   guessId: string,
   opponentPriorMisses: number,
   strikes: StrikeRule,
-): { msg: Extract<DuetWhoMsg, { t: 'verdict' }>; nextMisses: number } {
+): { msg: VerdictMsg; nextMisses: number } {
   const hit = evaluateGuess(mySecretId, guessId);
   const nextMisses = hit ? opponentPriorMisses : opponentPriorMisses + 1;
   const over = hit || nextMisses >= strikes;
@@ -490,4 +503,43 @@ export function buildVerdict(
       ...(over ? { secretId: mySecretId } : {}),
     },
   };
+}
+
+/**
+ * Idempotently resolves an opponent's guess by command `seq`.
+ * If `seq` was already processed in this round, returns the exact cached verdict without charging
+ * another strike so reconnects or manual Resends never double-penalize a wrong guess.
+ */
+export function resolveGuess(
+  mySecretId: string,
+  guessId: string,
+  seq: number | undefined,
+  opponentPriorMisses: number,
+  strikes: StrikeRule,
+  seen: Map<number, VerdictMsg>,
+): { msg: VerdictMsg; nextMisses: number; duplicate: boolean } {
+  if (seq !== undefined) {
+    const cached = seen.get(seq);
+    if (cached) return { msg: cached, nextMisses: opponentPriorMisses, duplicate: true };
+  }
+  const { msg, nextMisses } = buildVerdict(mySecretId, guessId, opponentPriorMisses, strikes);
+  const verdict: VerdictMsg = seq !== undefined ? { ...msg, seq } : msg;
+  if (seq !== undefined) seen.set(seq, verdict);
+  return { msg: verdict, nextMisses, duplicate: false };
+}
+
+/**
+ * True only when every expected thumbnail slot of a synced photo album has arrived so the guest's
+ * board matches the host's full deck before picking secrets.
+ */
+export function isSyncedDeckReady(
+  incoming: readonly (BoardFace | undefined)[],
+  expectedTotal: number,
+): boolean {
+  if (!Number.isInteger(expectedTotal) || expectedTotal < MIN_ALBUM_PHOTOS || expectedTotal > MAX_BOARD_FACES) return false;
+  if (incoming.length !== expectedTotal) return false;
+  for (let i = 0; i < expectedTotal; i++) {
+    if (!incoming[i]) return false;
+  }
+  return true;
 }

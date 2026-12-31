@@ -1,20 +1,29 @@
 // The Games page's choices (pages/Games.svelte): the order, the categories picked, the phone's
 // own categories and when each game was last opened. Kept on the phone
 // (gamesPage.svelte.ts), never in the address; read defensively, since storage may hold anything.
-import { GAME_TAGS, GAMES, type GameId, type GameInfo } from '../app.config';
+import { GAME_TAGS, GAMES, type GameId, type GameInfo, type GameTag } from '../app.config';
+import { fold } from './gamePicker';
 
 export type Order = 'default' | 'az' | 'recent';
 export const ORDERS: readonly Order[] = ['default', 'az', 'recent'];
+
+/** Device/play-mode tags (ANDed with genre, crowd, and search). */
+export const DEVICE_TAGS: readonly GameTag[] = ['One phone', 'Own phones', 'Solo'];
+const DEVICE_TAG_SET = new Set<string>(DEVICE_TAGS);
+/** Genre/vibe tags (ORed with one another so picking two genres broadens instead of dead-ending). */
+export const GENRE_TAGS: readonly GameTag[] = GAME_TAGS.filter((t) => !DEVICE_TAG_SET.has(t));
+
+export type CategoryKind = 'device' | 'genre' | 'own';
 
 /** A category made on this phone. */
 export interface OwnCategory { id: string; name: string; games: GameId[] }
 
 /** A chip on the Games page: a default category (from the games' `tags`) or one of the phone's. */
-export interface Category { id: string; name: string; games: GameId[]; own: boolean }
+export interface Category { id: string; name: string; games: GameId[]; own: boolean; kind: CategoryKind }
 
 export interface GamesState {
   order: Order;
-  /** The categories picked; a game shows only when it is in every one. */
+  /** The categories picked: OR within genre/own categories, AND across device tags, crowd, and search. */
   picked: string[];
   own: OwnCategory[];
   /** When each game was last opened (ms since 1970). */
@@ -36,8 +45,22 @@ const tagId = (tag: string) => `tag:${tag}`;
 
 /** The default categories that have games, in `GAME_TAGS` order, then the phone's own. */
 export function categories(own: readonly OwnCategory[], games: readonly GameInfo[] = GAMES): Category[] {
-  const defaults = GAME_TAGS.map((tag) => ({ id: tagId(tag), name: tag, games: games.filter((g) => g.tags.includes(tag)).map((g) => g.id), own: false }));
-  return [...defaults.filter((c) => c.games.length), ...own.map((c) => ({ ...c, own: true }))];
+  const defaults = GAME_TAGS.map((tag) => ({
+    id: tagId(tag),
+    name: tag,
+    games: games.filter((g) => g.tags.includes(tag)).map((g) => g.id),
+    own: false,
+    kind: (DEVICE_TAG_SET.has(tag) ? 'device' : 'genre') as CategoryKind,
+  }));
+  return [...defaults.filter((c) => c.games.length), ...own.map((c) => ({ ...c, own: true, kind: 'own' as const }))];
+}
+
+/** Whether `game` matches a free-text search query (matching name, description, and tags). */
+export function matchesQuery(game: GameInfo, query: string): boolean {
+  const terms = fold(query.trim()).split(/\s+/).filter(Boolean);
+  if (!terms.length) return true;
+  const hay = fold(`${game.name} ${game.description} ${game.tags.join(' ')}`);
+  return terms.every((t) => hay.includes(t));
 }
 
 /** The largest group the "How many of you?" picker names; it stands for that many or more ("13+"). */
@@ -55,20 +78,50 @@ export function seats(players: string, n: number): boolean {
 export const crowdLabel = (n: number): string => (!n ? 'How many?' : n === 1 ? 'Just me' : `${n}${n >= CROWD_MAX ? '+' : ''} of us`);
 
 /**
- * The games to show: in every picked category, for `crowd` people (0: any number), in the chosen
- * order. Recent goes by `opened`, by default the stored times (the page passes the ones it opened with).
+ * The games to show: matching picked device tags (AND), any picked genre tag (OR), any picked own
+ * category (OR), `crowd` people (0: any number), and optional text `query`, in the chosen order.
+ * Recent goes by `opened`, by default the stored times (the page passes the ones it opened with).
  */
-export function shownGames(s: GamesState, games: readonly GameInfo[] = GAMES, opened = s.opened, crowd = 0): GameInfo[] {
+export function shownGames(
+  s: GamesState,
+  games: readonly GameInfo[] = GAMES,
+  opened = s.opened,
+  crowd = 0,
+  query = '',
+): GameInfo[] {
   const picked = categories(s.own, games).filter((c) => s.picked.includes(c.id));
-  const fit = games.filter((g) => seats(g.players, crowd) && picked.every((c) => c.games.includes(g.id)));
+  const devicePicked = picked.filter((c) => c.kind === 'device');
+  const genrePicked = picked.filter((c) => c.kind === 'genre');
+  const ownPicked = picked.filter((c) => c.kind === 'own');
+  const fit = games.filter(
+    (g) =>
+      seats(g.players, crowd) &&
+      matchesQuery(g, query) &&
+      devicePicked.every((c) => c.games.includes(g.id)) &&
+      (!genrePicked.length || genrePicked.some((c) => c.games.includes(g.id))) &&
+      (!ownPicked.length || ownPicked.some((c) => c.games.includes(g.id))),
+  );
   return sortGames(fit, s.order, opened);
 }
 
-/** One of `games` at random (`random`: 0 up to 1), never the one opened last while there is another. */
-export function randomGame(games: readonly GameInfo[], opened: GamesState['opened'], random: () => number = Math.random): GameInfo | undefined {
-  const last = Math.max(0, ...games.map((g) => opened[g.id] ?? 0));
-  const others = games.filter((g) => !last || opened[g.id] !== last);
-  const from = others.length ? others : games;
+const isSoloOrDuet = (players: string) => players === '1' || players === '1–2';
+
+/**
+ * One of `games` at random (`random`: 0 up to 1), never the one opened last while there is another.
+ * When `crowd` is 0 (unspecified party size), excludes solo/2-player toys (`1` / `1–2`) unless those
+ * are the only games in `games`.
+ */
+export function randomGame(
+  games: readonly GameInfo[],
+  opened: GamesState['opened'],
+  random: () => number = Math.random,
+  crowd = 0,
+): GameInfo | undefined {
+  const party = crowd === 0 ? games.filter((g) => !isSoloOrDuet(g.players)) : games;
+  const eligible = party.length ? party : games;
+  const last = Math.max(0, ...eligible.map((g) => opened[g.id] ?? 0));
+  const others = eligible.filter((g) => !last || opened[g.id] !== last);
+  const from = others.length ? others : eligible;
   return from[Math.floor(random() * from.length)];
 }
 

@@ -196,7 +196,8 @@ describe('the magic words, phone to server to API', () => {
     settings.wizardPass = 'some.pass';
     expect(await lines()).toEqual(['Test item one', 'Test item two']);
     expect(phone).toHaveLength(0);
-    expect(upstream[0].headers.get('authorization')).toBe('Bearer sk-ant-test-invite-fake-key-3333333');
+    expect(upstream[0].headers.get('x-api-key')).toBe('sk-ant-test-invite-fake-key-3333333');
+    expect(upstream[0].headers.get('authorization')).toBeNull();
     expect(upstream[0].headers.get('anthropic-beta')).toBe('server-side-fallback-2026-07-01');
     expect(upstream[0].body.fallbacks).toBe('default');
     expect(upstream[0].body.max_tokens).toBe(9000);

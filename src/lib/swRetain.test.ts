@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { orphanKeys, retainedNewestFirst, retainedToDelete } from './swRetain';
+import { KEPT, OFFLINE_MANIFEST, RETAINED_PREFIX, RUNTIME_CACHE, orphanKeys, retainedNewestFirst, retainedToDelete } from './swRetain';
 
 const BASE = 'https://x.test/party-games/assets/';
 const DAY = 24 * 60 * 60 * 1000;
@@ -49,5 +49,14 @@ describe('retainedNewestFirst', () => {
   it('orders retained caches newest first and drops others', () => {
     expect(retainedNewestFirst(['partybox-retained-5', 'other', 'partybox-retained-9', 'partybox-retained-1']))
       .toEqual(['partybox-retained-9', 'partybox-retained-5', 'partybox-retained-1']);
+  });
+});
+
+describe('cache names', () => {
+  it('keep custom caches out of Workbox precache cleanup', () => {
+    for (const name of [KEPT, RETAINED_PREFIX, RUNTIME_CACHE]) {
+      expect(name).not.toContain('-precache-');
+    }
+    expect(OFFLINE_MANIFEST).toBe('offline-manifest.json');
   });
 });

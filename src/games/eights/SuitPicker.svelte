@@ -6,9 +6,10 @@
   import { isRedSuit, SUIT_NAMES } from './labels';
 
   // Tactile 4-suit picker shown when a player selects a Wild 8.
-  let { value, disabled = false, onpick }: {
+  let { value, disabled = false, autoPlay = false, onpick }: {
     value: Suit | null;
     disabled?: boolean;
+    autoPlay?: boolean;
     onpick: (suit: Suit) => void;
   } = $props();
 
@@ -21,8 +22,8 @@
   }
 </script>
 
-<div class="picker pop-in" role="group" aria-label="Choose the next suit">
-  <span class="lbl">Wild 8 · Pick next suit</span>
+<div class="picker pop-in" role="group" aria-label={autoPlay ? 'Pick a suit to play your Wild 8' : 'Choose the next suit'}>
+  <span class="lbl">{autoPlay ? 'Wild 8 · Tap a suit to play' : 'Wild 8 · Pick next suit'}</span>
   <div class="suits">
     {#each SUITS as suit (suit)}
       {@const on = value === suit}
@@ -33,7 +34,7 @@
         class:on
         {disabled}
         aria-pressed={on}
-        data-tip="Switch the active suit to {SUIT_NAMES[suit]}"
+        data-tip={autoPlay ? `Play this 8 and switch the suit to ${SUIT_NAMES[suit]}` : `Switch the active suit to ${SUIT_NAMES[suit]}`}
         onclick={() => choose(suit)}
       >
         <i aria-hidden="true">{SYMBOLS[suit]}</i>

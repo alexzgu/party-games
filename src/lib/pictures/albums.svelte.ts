@@ -1,5 +1,6 @@
 // Local-only host photo albums for Picture Reveal, stored in their own IndexedDB database.
-// STRICT PRIVACY INVARIANT: never integrates with library.ts, packfile.ts, or WebRTC.
+// STRICT PRIVACY INVARIANT: never integrates with library.ts, packfile.ts, packExport.ts, or WebRTC
+// (enforced by src/lib/contracts.test.ts).
 // PictureItem objects returned by `toItems()` carry only `{ kind: 'photo', albumId, itemId }`
 // references — never raw `data:` bytes.
 import { databaseOpener, idbRead, idbTransaction } from '../idb';

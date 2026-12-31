@@ -1,25 +1,20 @@
-import { StartGate } from '../../lib/room/startGate.svelte';
 import { record } from '../../lib/history';
 import { albums } from '../../lib/pictures/albums.svelte';
 import { BUILTIN_DECKS, BUILTIN_PICTURES, builtinItems } from '../../lib/pictures/builtin';
 import type { PictureItem } from '../../lib/pictures/types';
-import { Bots, isBot } from '../../lib/room/bots';
-import { newCode, newPid } from '../../lib/room/code';
+import { isBot } from '../../lib/room/bots';
 import { settled } from '../../lib/room/handover';
-import { HostLink } from '../../lib/room/host-link.svelte';
-import { HostSeat } from '../../lib/room/hostSeat.svelte';
-import { isSpectatorJoin } from '../../lib/room/roles';
-import { seatIn } from '../../lib/room/seats';
+import type { HostSeat } from '../../lib/room/hostSeat.svelte';
+import { RoomSession, type RoomOpenOpts } from '../../lib/room/room-session.svelte';
 import { brain } from './bot';
 import * as L from './logic';
 import { Painter, onlyHere, stageNow, type Shown } from './picture';
 import { phone } from './player.svelte';
-import { readToHost } from './protocol';
+import { readToHost, type ToHost } from './protocol';
 import * as store from './store';
 import { phoneLeader, phoneView, type PhoneView } from './view';
 
 const ALL_DECK_IDS = BUILTIN_DECKS.map((d) => d.id);
-const MAX_SPECTATORS = 16;
 
 /** Clean secret drawing prompts combining built-in scene names + drawable nouns. */
 function drawPromptItems(): PictureItem[] {
@@ -50,133 +45,105 @@ function sourceLabel(s: L.Settings): string {
   return BUILTIN_DECKS.filter((d) => decks.includes(d.id)).map((d) => d.name).join(', ');
 }
 
-class Session {
-  game = $state.raw<L.Game | null>(null);
-  now = $state(Date.now());
-  spectators = $state.raw<ReadonlySet<string>>(new Set());
-  private timer?: ReturnType<typeof setInterval>;
-  private lastSkip = -Infinity;
-  private sentOnline?: ReadonlySet<string>;
-  private openGen = 0;
-  private opening = false;
+function recordHistory(g: L.Game, finished: boolean): void {
+  if (!g.items.length || (!finished && !g.players.some((p) => p.score > 0))) return;
+  const scores = L.standings(g).map(({ name, score }) => ({ name, score }));
+  const top = scores.filter((s) => s.score === scores[0]?.score).map((s) => s.name);
+  const label = sourceLabel(g.settings);
+  record({
+    game: 'reveal',
+    title: top.length ? `${top.join(' & ')}${finished ? ' won' : ' led'}` : 'Picture Reveal',
+    finished,
+    scores,
+    packs: label ? [label] : [],
+    ...(g.settings.source === 'photos' ? {} : { details: g.items.slice(0, g.round).map((item) => item.answer) }),
+  });
+}
+
+class Session extends RoomSession<L.Game, L.Settings, PhoneView, ToHost> {
+  /** Whoever opened the room plays on this device too (`Host & play`), or watches (`Watch only`). */
+  declare readonly seat: HostSeat;
 
   private painter = new Painter();
   /** What the room sees of the picture now, and which one that is or is about to be. */
   private shown: Shown | null = null;
   private showing = '';
+  private sentPic = new Map<string, string>();
+  private photoGen = 0;
 
-  readonly link: HostLink = new HostLink('reveal', {
-    hello: (pid, name, online) => {
-      const g = this.game;
-      if (!g) return { error: 'This room is closed.' };
-      if (isSpectatorJoin(name)) {
-        if (g.players.some((p) => p.pid === pid) || g.kicked.includes(pid) || g.left.includes(pid)) {
-          return { error: 'That seat already belongs to a player.' };
+  constructor() {
+    let self: Session;
+    super({
+      gameId: 'reveal',
+      nameMax: L.NAME_MAX,
+      seat: phone,
+      allowSelfKick: true,
+      fencedCommands: [],
+      bots: {
+        brain: () => brain,
+      },
+      store: {
+        loadRoom: () => store.loadRoom(),
+        saveGame: (g, room) => store.saveGame(g, room),
+        loadSettings: () => store.loadSettings(),
+        saveSettings: (s) => store.saveSettings(s),
+      },
+      newGame: L.newGame,
+      afterReload: L.afterReload,
+      isActive: L.isActive,
+      activePlayers: L.active,
+      join: L.join,
+      leave: (g, pid, now) => L.leave(g, pid, now, self.online),
+      kick: (g, pid, now) => L.kick(g, pid, now, self.online),
+      canStart: (g) => g.phase === 'lobby',
+      start: (g) => g,
+      pause: L.pause,
+      resume: L.resume,
+      step: L.step,
+      tick: L.tick,
+      rematch: L.rematch,
+      quiet: L.quiet,
+      leader: phoneLeader,
+      readToHost,
+      readLeaderCommand: (m) => (m.t === 'host' ? { cmd: m.cmd } : null),
+      onLeaderCommand: (cmd) => {
+        if (cmd.cmd === 'start') void self.start();
+        else if (cmd.cmd === 'pause') self.pause();
+        else if (cmd.cmd === 'skip') self.skip();
+        else if (cmd.cmd === 'rematch' && self.game?.phase === 'over') self.rematch();
+      },
+      applyMessage: (g, pid, m, now) => {
+        if (m.t === 'host') return;
+        if (m.t === 'draw') {
+          const next = L.submitDraw(g, pid, m.drawing, now);
+          return { game: next, refused: next === g, resync: next === g, urgent: true };
         }
-        if (!this.spectators.has(pid) && this.spectators.size >= MAX_SPECTATORS) {
-          return { error: 'Too many spectators.' };
-        }
-        return {
-          pid,
-          name: 'Spectator',
-          fresh: !this.spectators.has(pid),
-          then: () => {
-            if (!this.spectators.has(pid)) {
-              const next = new Set(this.spectators);
-              next.add(pid);
-              this.spectators = next;
-              this.broadcast();
-            } else {
-              this.send(pid);
-            }
-            this.sendPicture(pid);
-          },
-        };
-      }
-      const joined = L.join(g, pid, name, online);
-      if (joined.error !== undefined) return { error: joined.error };
-      return {
-        ...seatIn(g.players, joined),
-        then: () => {
-          if (this.spectators.has(joined.pid) || this.spectators.has(pid)) {
-            const next = new Set(this.spectators);
-            next.delete(joined.pid);
-            next.delete(pid);
-            this.spectators = next;
-          }
-          if (joined.game === this.game) this.broadcast();
-          else this.commit(joined.game);
-          this.sendPicture(joined.pid);
-        },
-      };
-    },
-    message: (pid, raw) => this.receive(pid, raw),
-    known: (pid) =>
-      this.spectators.has(pid) ||
-      (!!this.game && (
-        this.game.players.some((p) => p.pid === pid) ||
-        this.game.kicked.includes(pid) ||
-        this.game.left.includes(pid)
-      )),
-    left: (pid) => {
-      if (this.spectators.has(pid)) {
-        const next = new Set(this.spectators);
-        next.delete(pid);
-        this.spectators = next;
-        this.broadcast();
-        return;
-      }
-      if (!this.game) return;
-      this.commit(L.leave(this.game, pid, Date.now(), this.online));
-      this.tick();
-    },
-    vacant: () => this.game?.phase === 'lobby' && L.active(this.game).every((p) => isBot(p.pid) || p.pid === this.seat.pid),
-    move: (code) => { this.seat.recode(code); this.commit({ ...this.game!, code }); },
-  });
-
-  /** Whoever opened the room plays on this device too, or watches. */
-  readonly seat = new HostSeat('reveal', this.link, phone, L.NAME_MAX, () => this.game);
-
-  private bots = new Bots<PhoneView>(
-    this.link,
-    () => brain,
-    () => this.game?.players.map((p) => ({ pid: p.pid, name: p.name, out: this.game!.kicked.includes(p.pid) })) ?? [],
-    (pid) => this.kick(pid),
-  );
-
-  readonly startGate = new StartGate();
-  get online() { return this.link.online; }
-  get status() { return this.link.status; }
-  get trouble() { return this.link.trouble; }
-  get spectatorCount(): number {
-    return [...this.spectators].filter((pid) => this.online.has(pid)).length;
+        const res = L.guess(g, pid, m.text, now, self.online, m.round);
+        return { game: res.game, refused: res.refused, resync: res.refused && res.game === g, urgent: true };
+      },
+      // STRICT PRIVACY GUARANTEE: a view is ONLY phoneView(...): NEVER hostView, NEVER PictureRef.
+      // The picture goes on its own (`sendPicture`), as much of it as the room may see.
+      view: (g, now, pid, opts) =>
+        phoneView(g, now, opts.spectator ? undefined : pid, {
+          spectator: opts.spectator,
+          spectators: opts.spectators,
+          online: opts.online,
+          here: pid === self.seat.pid,
+        }),
+      history: recordHistory,
+    });
+    self = this;
   }
 
-  /** Only in the tab that owns the game's saved room (owner.ts); another tab opens nothing. */
-  async open(): Promise<void> {
-    if (this.game || this.opening) return;
-    const gen = ++this.openGen;
-    this.opening = true;
-    let owned = false;
-    try {
-      owned = await this.link.own();
-    } finally {
-      if (gen === this.openGen) this.opening = false;
-    }
-    if (!owned) return;
-    if (gen !== this.openGen || this.game) {
-      if (!this.opening && !this.game) this.link.close();
-      return;
-    }
-    const { game: old, room } = store.loadRoom();
-    void albums.load().then(() => { if (gen === this.openGen && settled.room === room) this.missingPhotos(); });
-    this.now = Date.now();
-    this.game = old ? L.afterReload(old, this.now) : L.newGame(newPid(), newCode(), store.loadSettings());
-    this.link.open(this.game.code, room);
-    store.saveGame(this.game, this.link.room);
-    this.seat.open(!old);
-    this.bots.open();
-    this.timer = setInterval(() => this.tick(), 250);
+  override async open(opts?: RoomOpenOpts): Promise<void> {
+    if (this.game || this.isOpening) return;
+    const gen = ++this.photoGen;
+    await super.open(opts);
+    if (!this.game || gen !== this.photoGen) return;
+    const room = this.link.room;
+    void albums.load().then(() => {
+      if (gen === this.photoGen && settled.room === room) this.missingPhotos();
+    });
     this.show();
   }
 
@@ -184,26 +151,9 @@ class Session {
   private missingPhotos(): void {
     const g = this.game;
     if (!g) return;
-    const here = (item: PictureItem) => item.ref.kind !== 'photo' || albums.toItems(item.ref.albumId).some((x) => x.id === item.id);
-    if (!g.items.slice(g.round - 1).every(here)) this.commit(L.cutShort(g, Date.now()));
-  }
-
-  /**
-   * STRICT PRIVACY GUARANTEE: a view is ONLY phoneView(...): NEVER hostView, NEVER PictureRef.
-   * The picture goes on its own (`sendPicture`), as much of it as the room may see.
-   */
-  private send(pid: string): void {
-    if (!this.game) return;
-    const isSpec = this.spectators.has(pid);
-    this.link.send(pid, {
-      t: 'view',
-      v: phoneView(this.game, Date.now(), isSpec ? undefined : pid, {
-        spectator: isSpec,
-        spectators: this.spectatorCount,
-        online: this.online,
-        here: pid === this.seat.pid,
-      }),
-    });
+    const here = (item: PictureItem) =>
+      item.ref.kind !== 'photo' || albums.toItems(item.ref.albumId).some((x) => x.id === item.id);
+    if (!g.items.slice(g.round - 1).every(here)) this.commit(L.cutShort(g, Date.now()), { urgent: true });
   }
 
   /** Paints the picture whenever the room should see another one, and sends it round. */
@@ -213,7 +163,11 @@ class Session {
     const key = g && stage !== null ? `${g.id}:${g.round}:${stage}` : '';
     if (key === this.showing) return;
     this.showing = key;
-    if (!g || !key) { this.shown = null; return; }
+    if (!g || !key) {
+      this.shown = null;
+      this.sentPic.clear();
+      return;
+    }
     void this.painter.paint(g).then((shown) => {
       if (this.showing !== key) return;
       this.shown = shown;
@@ -223,167 +177,80 @@ class Session {
 
   /** The host's own photos go to this device's player alone, unless the host shares them. */
   private sendPicture(pid: string): void {
-    if (!this.game || !this.shown || isBot(pid) || stageNow(this.game) === null) return;
-    if (this.shown.round !== this.game.round || (onlyHere(this.game) && pid !== this.seat.pid)) return;
+    const g = this.game;
+    if (!g || !this.shown || isBot(pid) || stageNow(g) === null) return;
+    if (this.shown.round !== g.round || (onlyHere(g) && pid !== this.seat.pid)) return;
+    const key = `${g.id}:${this.shown.round}:${this.shown.stage}`;
+    if (this.sentPic.get(pid) === key) return;
+    this.sentPic.set(pid, key);
     this.link.send(pid, { t: 'pic', ...this.shown });
   }
 
-  private broadcast(): void {
-    this.sentOnline = this.online;
-    const connected = [...this.spectators].filter((pid) => this.online.has(pid));
-    if (connected.length !== this.spectators.size) this.spectators = new Set(connected);
-    for (const pid of this.link.pids()) this.send(pid);
+  protected override send(pid: string, now?: number): void {
+    super.send(pid, now);
+    this.sendPicture(pid);
   }
 
-  private receive(pid: string, raw: unknown): void {
-    if (this.spectators.has(pid)) return;
-    const m = readToHost(raw);
-    const g = this.game;
-    if (!m || !g) return;
-    if (m.t === 'host') {
-      if (phoneLeader(g, this.online) !== pid) return;
-      if (m.cmd === 'start') void this.start();
-      else if (m.cmd === 'pause') this.pause();
-      else if (m.cmd === 'skip') this.skip();
-      else if (m.cmd === 'rematch' && g.phase === 'over') this.rematch();
-      return;
+  override broadcastNow(): void {
+    for (const pid of this.sentPic.keys()) {
+      if (!this.online.has(pid)) this.sentPic.delete(pid);
     }
-    const now = Date.now();
-    if (m.t === 'draw') {
-      const next = L.submitDraw(g, pid, m.drawing, now);
-      if (next !== g) this.commit(next);
-      else {
-        this.send(pid);
-        this.link.send(pid, { t: 'refused', m: m.t });
-      }
-      this.tick();
-      return;
-    }
-    const res = L.guess(g, pid, m.text, now, this.online, m.round);
-    if (res.game !== g) this.commit(res.game);
-    if (res.refused) {
-      if (res.game === g) this.send(pid);
-      this.link.send(pid, { t: 'refused', m: m.t });
-    }
-    this.tick();
+    super.broadcastNow();
   }
 
-  private history(g: L.Game, finished: boolean): void {
-    if (!g.items.length || (!finished && !g.players.some((p) => p.score > 0))) return;
-    const scores = L.standings(g).map(({ name, score }) => ({ name, score }));
-    const top = scores.filter((s) => s.score === scores[0]?.score).map((s) => s.name);
-    const label = sourceLabel(g.settings);
-    record({
-      game: 'reveal',
-      title: top.length ? `${top.join(' & ')}${finished ? ' won' : ' led'}` : 'Picture Reveal',
-      finished,
-      scores,
-      packs: label ? [label] : [],
-      ...(g.settings.source === 'photos' ? {} : { details: g.items.slice(0, g.round).map((item) => item.answer) }),
-    });
-  }
-
-  private commit(next: L.Game): void {
-    if (next === this.game) return;
-    const finished = next.phase === 'over' && this.game?.phase !== 'over';
-    this.game = next;
-    store.saveGame(next, this.link.room);
-    if (finished) this.history(next, true);
-    this.broadcast();
+  protected override commit(next: L.Game, opts?: { urgent?: boolean }): void {
+    super.commit(next, opts);
     this.show();
   }
 
-  private tick(): void {
-    this.now = Date.now();
-    if (this.game) this.commit(L.tick(this.game, this.now, this.online));
-    if (this.sentOnline !== this.online) this.broadcast();
+  protected override receive(pid: string, raw: unknown): void {
+    const before = this.game;
+    super.receive(pid, raw);
+    if (this.game && this.game !== before) this.tick();
   }
 
-  async start(): Promise<void> {
+  override async start(): Promise<void> {
     let g = this.game;
     if (!g || g.phase !== 'lobby') return;
     if (g.settings.source === 'photos' && !albums.loaded) {
-      const gen = this.openGen;
+      const gen = this.photoGen;
       await albums.load();
       g = this.game;
-      if (gen !== this.openGen || !g || g.phase !== 'lobby' || g.settings.source !== 'photos') return;
+      if (gen !== this.photoGen || !g || g.phase !== 'lobby' || g.settings.source !== 'photos') return;
     }
     if (!this.startGate.allow(L.scoredPlayers(g), this.online)) return;
     const items = itemsFor(g.settings);
     const next = L.prepareStart(g, items);
     const started = L.start(next, items, Date.now());
-    if (started !== next) this.commit(started);
-  }
-
-  settings(settings: L.Settings): void {
-    store.saveSettings(settings);
-    if (this.game?.phase === 'lobby') this.commit({ ...this.game, settings });
-  }
-
-  pause(): void {
-    const g = this.game;
-    if (!g) return;
-    this.commit(g.paused === null ? L.pause(g, Date.now()) : L.resume(g, Date.now()));
+    if (started !== next) this.commit(started, { urgent: true });
   }
 
   sharpen(): void {
     const g = this.game;
     if (!g) return;
-    this.commit(L.sharpen(g, Date.now()));
+    this.commit(L.sharpen(g, Date.now()), { urgent: true });
   }
 
   revealAnswer(): void {
     const g = this.game;
     if (!g) return;
-    this.commit(L.revealAnswer(g, Date.now()));
+    this.commit(L.revealAnswer(g, Date.now()), { urgent: true });
   }
 
-  skip(): void {
-    const now = Date.now();
-    if (!this.game || now - this.lastSkip < 800) return;
-    this.lastSkip = now;
-    this.commit(L.step(this.game, now));
-  }
-
-  kick(pid: string): void {
-    if (!this.game) return;
-    this.link.remove(pid, 'The host removed you from this room.');
-    this.commit(L.kick(this.game, pid, Date.now(), this.online));
+  override kick(pid: string): void {
+    super.kick(pid);
     this.tick();
   }
 
-  addBot(): string | null {
-    return this.game ? this.bots.add() : null;
+  override rematch(): void {
+    if (this.game?.phase === 'over') super.rematch();
   }
 
-  rematch(): void {
-    if (this.game?.phase === 'over') this.commit(L.rematch(this.game, newPid(), store.loadSettings()));
-  }
-
-  rebroker(): void {
-    this.link.rebroker();
-    if (this.game) this.commit(L.quiet(this.game, Date.now()));
-  }
-
-  close(): void {
-    this.startGate.pending = '';
-    this.openGen++;
-    this.opening = false;
-    const owned = this.game !== null;
-    if (!this.link.passed && this.game && this.game.phase !== 'over' && this.game.phase !== 'lobby') {
-      this.history(this.game, false);
-    }
-    this.seat.forget();
-    this.link.close();
-    this.bots.close();
-    clearInterval(this.timer);
-    this.timer = undefined;
-    this.game = null;
-    this.spectators = new Set();
-    this.sentOnline = undefined;
-    this.lastSkip = -Infinity;
+  override close(): void {
+    this.photoGen++;
+    super.close();
+    this.sentPic.clear();
     this.show();
-    if (owned) store.saveGame(null, '');
   }
 }
 

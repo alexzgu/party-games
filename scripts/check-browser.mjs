@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
+import { PeerServer } from 'peer';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 
@@ -47,6 +48,11 @@ const server = await preview({
 });
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
 let browser;
+let rtcServer;
+let peerHttp;
+let hostCtx;
+let playerCtx;
+let exitCode = 0;
 try {
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -104,6 +110,12 @@ try {
   await page.waitForFunction(() => document.querySelector('meta[name=version]')?.content.includes(':1000,'));
   await page.getByText('You have Version 1000').waitFor();
   assert.equal(await button('Update to Version 1000').count(), 0);
+  // Tiered precaching keeps game/pack chunks out of initial precache; explicit download caches them all.
+  await page.getByText(/game files saved/).waitFor();
+  await page.waitForTimeout(450);
+  await button('Download all for offline').click();
+  await page.getByText(/All games saved offline/).waitFor({ timeout: 30_000 });
+  console.log('Tiered precaching verified and "Download all for offline" cached all game chunks.');
   await page.getByRole('tab', { name: 'Play', exact: true }).click();
   await page.evaluate(() => { location.hash = '/games'; });
   await button('Back to the main menu').waitFor();
@@ -209,6 +221,8 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await button('Join room').click();
   const join = page.getByRole('dialog', { name: 'Join a room' });
+  await join.getByLabel('Room code', { exact: true }).waitFor();
+  await join.getByRole('button', { name: 'Or pick a game manually' }).click();
   assert.equal(await join.locator('.choices button').count(), 18);
   await join.getByRole('button', { name: 'Bad Hand' }).click();
   await page.getByLabel('Room code', { exact: true }).waitFor();
@@ -327,7 +341,67 @@ try {
   await page.waitForFunction(() => location.hash === '#/dial/make');
   assert.deepEqual(errors, []);
   console.log('Fizzwick was dragged, changed a setting and back, explained a button without pressing it, and opened a make page.');
+
+  // 2-tab real WebRTC room E2E against a local ephemeral PeerServer (no external internet).
+  rtcServer = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
+  const rtcOrigin = 'http://127.0.0.1:' + rtcServer.httpServer.address().port;
+  peerHttp = await new Promise((resolve) => {
+    PeerServer({ host: '127.0.0.1', port: 0, path: '/' }, (srv) => resolve(srv));
+  });
+  const peerAddr = `127.0.0.1:${peerHttp.address().port}`;
+  hostCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  playerCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await hostCtx.route('https://**', (route) => route.abort());
+  await playerCtx.route('https://**', (route) => route.abort());
+  const hostPage = await hostCtx.newPage();
+  const playerPage = await playerCtx.newPage();
+  hostPage.setDefaultTimeout(15_000);
+  playerPage.setDefaultTimeout(15_000);
+  const rtcErrors = [];
+  hostPage.on('pageerror', (e) => rtcErrors.push(`host: ${e.message}`));
+  playerPage.on('pageerror', (e) => rtcErrors.push(`player: ${e.message}`));
+
+  await hostPage.goto(`${rtcOrigin}/#/trivia/host?peer=${encodeURIComponent(peerAddr)}`);
+  const codeEl = hostPage.locator('.qr strong');
+  await codeEl.waitFor();
+  await hostPage.locator('.connection').waitFor({ state: 'detached' });
+  const roomCode = (await codeEl.innerText()).trim();
+  assert.match(roomCode, /^[A-Z0-9]{4}$/);
+
+  await playerPage.goto(`${rtcOrigin}/#/trivia/join?code=${roomCode}&peer=${encodeURIComponent(peerAddr)}`);
+  const nameInput = playerPage.getByLabel('Your name');
+  await nameInput.waitFor();
+  await nameInput.fill('WebRTCGuest');
+  await playerPage.waitForTimeout(450);
+  await playerPage.getByRole('button', { name: 'Join', exact: true }).click();
+  await playerPage.getByRole('heading', { name: 'You’re in!' }).waitFor();
+  await hostPage.getByText('Players · 2 / 12').waitFor();
+  await hostPage.getByText('WebRTCGuest').waitFor();
+
+  await hostPage.waitForTimeout(450);
+  await hostPage.getByRole('button', { name: 'Start with 2 players', exact: true }).click();
+  await hostPage.getByText(`Room ${roomCode} · Question 1 of`).waitFor();
+  await playerPage.getByText(/Question 1 of/).waitFor();
+
+  // Reload the player tab and verify automatic WebRTC reconnect back into the active game.
+  await playerPage.reload();
+  await playerPage.getByText(/Question \d+ of/).waitFor();
+  await playerPage.getByText('WebRTCGuest').waitFor();
+  await playerPage.locator('.lost').waitFor({ state: 'detached' });
+  assert.deepEqual(rtcErrors, []);
+  console.log(`2-tab local WebRTC room E2E passed (room ${roomCode} on ${peerAddr}, including live reload reconnect).`);
+} catch (err) {
+  console.error(err);
+  exitCode = 1;
 } finally {
+  await hostCtx?.close();
+  await playerCtx?.close();
   await browser?.close();
   if (server.httpServer.listening) await server.close();
+  if (rtcServer?.httpServer.listening) await rtcServer.close();
+  if (peerHttp) {
+    peerHttp.closeAllConnections?.();
+    await new Promise((resolve) => peerHttp.close(resolve));
+  }
 }
+process.exit(exitCode);

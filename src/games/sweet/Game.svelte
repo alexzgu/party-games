@@ -13,8 +13,8 @@
   import Confetti from '../quick/Confetti.svelte';
   import Rules from './Rules.svelte';
   import Sweet from './Sweet.svelte';
-  import { COLS, colOf, hint, near, newBoard, reshuffle, rowOf, ROWS, swap, type Board, type Step, type Tile } from './logic';
-  import { DUEL_MOVES, moved, MOVES, newMatch, RUSH_SECONDS, scored, timeUp, winner, type Mode } from './match';
+  import { COLS, colOf, hint, near, newBoard, rowOf, ROWS, swap, type Board, type Step, type Tile } from './logic';
+  import { DUEL_MOVES, MOVES, newMatch, resolveMove, RUSH_SECONDS, scored, timeUp, winner, type Match, type Mode } from './match';
   import { nope, pop, slide, whoosh } from './sounds';
   import { loadBest, loadGame, loadMode, recordBest, saveGame, saveMode } from './store';
 
@@ -34,6 +34,9 @@
   // svelte-ignore state_referenced_locally
   let match = $state.raw(kept?.match ?? newMatch(mode));
   let board: Board = kept?.board ?? newBoard();
+  /** Authoritative post-move state persisted on save/pagehide/destroy so mid-cascade reloads stay atomic. */
+  // svelte-ignore state_referenced_locally
+  let committed: { board: Board; match: Match } = { board, match };
   /** What is on screen: the sweets, and the ones popping. */
   let cells = $state.raw<(Tile | null)[]>(board);
   let popping = $state.raw(new Set<number>());
@@ -60,15 +63,19 @@
   let cheers = 0;
   const shout = (text: string) => (cheer = { text, n: ++cheers });
 
-  /** Kept as it stands once the sweets have settled. */
-  const keep = () => saveGame({ board, match, seconds });
-  const persist = () => { if (phase === 'playing') keep(); };
+  /** Persists the authoritative post-move snapshot (or clears it when the committed move ends the game). */
+  const keep = () => {
+    if (committed.match.over) saveGame(null);
+    else saveGame({ board: committed.board, match: committed.match, seconds });
+  };
+  const persist = () => { if (phase === 'playing' || (phase === 'paused' && busy)) keep(); };
 
   function fresh(play: boolean) {
     run++;
     saveGame(null);
     match = newMatch(mode);
     board = newBoard();
+    committed = { board, match };
     cells = board;
     popping = new Set();
     falling = new Map();
@@ -83,7 +90,7 @@
   }
   function pickMode(m: Mode) { mode = m; saveMode(m); fresh(false); }
   function start() { unlockAudio(); if (phase === 'over') fresh(true); else phase = 'playing'; }
-  const hold = () => { if (phase === 'playing') { phase = 'paused'; picked = null; if (!busy) keep(); } };
+  const hold = () => { if (phase === 'playing') { phase = 'paused'; picked = null; keep(); } };
 
   async function show(step: Step, chain: number, mine: number) {
     pop(chain);
@@ -121,33 +128,37 @@
     unlockAudio();
     slide();
     const steps = swap(board, from, to);
+    const outcome = steps.length ? resolveMove(board, match, steps) : null;
+    if (outcome) {
+      // Commit and persist the full settled post-move state atomically before visual cascade delays run.
+      committed = { board: outcome.board, match: outcome.match };
+      keep();
+    }
     const turned = [...board];
     [turned[from], turned[to]] = [board[to], board[from]];
     cells = turned;
     await wait(SWAP);
     if (mine !== run) return;
-    if (!steps.length) {
+    if (!outcome) {
       nope();
       cells = board;
       await wait(SWAP);
       if (mine === run) { busy = false; if (phase === 'playing' && seconds <= 0) finish(); }
       return;
     }
-    const old = new Set(board.map((t) => t.id));
-    const four = steps[0].left.some((t) => t && !old.has(t.id));
     for (const [i, step] of steps.entries()) {
       await show(step, i, mine);
       if (mine !== run) return;
     }
-    match = moved(match, four);
-    if (four && mode === 'duel') shout('Go again!');
-    if (match.over || (mode === 'rush' && seconds <= 0)) return finish();
-    if (!hint(board)) {
+    match = outcome.match;
+    if (outcome.four && mode === 'duel') shout('Go again!');
+    if (outcome.match.over || (mode === 'rush' && seconds <= 0)) return finish();
+    if (outcome.shuffled) {
       shout('No moves. Shuffle!');
       sfx.reveal();
       await wait(500);
       if (mine !== run) return;
-      board = reshuffle(board);
+      board = outcome.board;
       cells = board;
       await wait(FALL);
       if (mine !== run) return;
@@ -158,7 +169,10 @@
 
   function finish() {
     saveGame(null);
-    match = timeUp(match);
+    match = timeUp(committed.match);
+    board = committed.board;
+    cells = board;
+    committed = { board, match };
     busy = false;
     picked = null;
     phase = 'over';

@@ -11,8 +11,10 @@ export const loadGame = () => loadRoom().game;
  * The game, with its room's id. Drawings from before rooms (`OLD_ART`, ids only) stay readable until
  * a game naming a room is stored: until then a reload reads the game as it was, and its drawings.
  */
-export function saveGame(g: Game | null, room: string): void {
-  if (keepGame('sketch:host', g, room) && room) remove(OLD_ART);
+export function saveGame(g: Game | null, room: string): boolean {
+  const ok = keepGame('sketch:host', g, room);
+  if (ok && room) remove(OLD_ART);
+  return ok;
 }
 const ART = 'sketch:drawings';
 const OLD_ART = 'sketch:art';

@@ -18,6 +18,24 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-30-2',
+    title: 'Faster rooms, lighter app',
+    lines: [
+      ['🔑', 'Type any 4-letter code on Home to jump right into the room.'],
+      ['🔀', 'Hosts can switch the whole room to a new game in one tap.'],
+      ['⚡', '85% lighter first install, plus a save-all-offline button.'],
+      ['🔍', 'Search games by name, mix genres, and play wild 8s in one tap.'],
+    ],
+    play: ['raid', 'eights', 'trivia', 'who'],
+    nerdy: [
+      'Joining a room no longer makes you hunt through 18 games first — enter the 4-letter code and go straight in.',
+      'From Host controls, Switch game moves every seated player and spectator into the next room game under the same code.',
+      'Games now cache themselves as you play instead of downloading everything up front; tap Download all for offline in Settings anytime.',
+      `${g('snark')} now carries custom packs across host handovers, ${g('eights')} plays wild 8s on suit tap, and live combat buttons stay snappy.`,
+      'Popups respect Android Back, Fizzwick steps clear of drawing pads, and rooms check for app version mismatches.',
+    ],
+  },
+  {
     id: '2026-12-30',
     title: 'Raid Night, Last Card & packs',
     lines: [

@@ -279,6 +279,7 @@
                 type="button"
                 class="act rescue"
                 disabled={!cheerReady}
+                data-no-hold
                 data-tip="Calls for teammates to revive you and speeds up your rescue bar"
                 onclick={tapCheer}
               >
@@ -298,6 +299,7 @@
                   class="act strike"
                   class:glow={exposed}
                   class:pulse={strikePulse % 2 === 1}
+                  data-no-hold
                   data-tip="Attack the boss; rapid taps batch together cleanly and deal huge damage during Weak Spot or Stunned windows"
                   onclick={tapStrike}
                 >
@@ -323,6 +325,7 @@
                   class:glow={charging && !you.shielded}
                   class:active={you.shielded}
                   disabled={!shieldReady}
+                  data-no-hold
                   data-tip="Blocks incoming damage and contributes to Parrying & Stunning the boss during Charge Attacks"
                   onclick={tapShield}
                 >
@@ -347,6 +350,7 @@
                   class="act heal"
                   class:glow={healUrgent && healReady}
                   disabled={!healReady}
+                  data-no-hold
                   data-tip="Heals the party, or revives a downed teammate (Medics revive in one tap)"
                   onclick={tapHeal}
                 >

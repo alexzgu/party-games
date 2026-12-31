@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.spyOn(host.link, 'send').mockImplementation((pid, msg) => {
     if ('v' in msg) views.set(pid, msg.v as PhoneView);
   });
-  vi.spyOn(store, 'saveGame').mockImplementation(() => {});
+  vi.spyOn(store, 'saveGame').mockReturnValue(true);
   vi.spyOn(store, 'saveArt').mockResolvedValue(true);
   vi.spyOn(store, 'clearArt').mockResolvedValue();
 });
@@ -190,4 +190,19 @@ it('requires fresh TV consent after the roster changes a pending pack request', 
   expect(game().phase).toBe('lobby');
   host.start(host.asked);
   expect(game().phase).toBe('pick');
+});
+
+it('tracks storage failure reactively, blocks bot-ID spectator collisions, and preserves HostHooks.art', () => {
+  room('telephone');
+  expect(hooks.hello('bot-spoof', SPECTATOR_JOIN_NAME, host.online)).toHaveProperty('error');
+  expect(host.saveFailed).toBe(false);
+  vi.mocked(store.saveGame).mockReturnValueOnce(false);
+  cmd('a', 'start');
+  expect(host.saveFailed).toBe(true);
+  vi.mocked(store.saveGame).mockReturnValue(true);
+  skip();
+  expect(host.saveFailed).toBe(false);
+  hooks.message('a', { t: 'draw', at: game().at, d: stroke });
+  expect(hooks.art?.()).toBe(host.art);
+  expect(Object.keys(hooks.art?.() ?? {}).length).toBe(1);
 });

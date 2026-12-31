@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BotView, Brain } from './bots';
 import type { HostLink } from './host-link.svelte';
 import { LatestMove } from './latest';
+import { clearRoomTokens, saveSwitchCode } from './directory';
 import { SPECTATOR_JOIN_NAME } from './roles';
 import { keepGameLocal, loadSavedLocal } from './saved';
 import * as S from './seating';
 import { newKey, proofOf } from './seats';
 import * as T from './table';
 import { readTableControl, tableControl, type TableControl } from './table-control';
-import { TableSession, type MoveResult, type TableSessionConfig } from './table-session.svelte';
+import { MAX_SPECTATORS, TableSession, type MoveResult, type TableSessionConfig } from './table-session.svelte';
 
 type Handlers = Record<string, (x?: unknown) => void>;
 vi.mock('./net', async (original) => ({
@@ -199,16 +200,23 @@ function makeSession(opts: {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   const store = new Map<string, string>();
+  const sess = new Map<string, string>();
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => store.set(k, v),
     removeItem: (k: string) => store.delete(k),
+  });
+  vi.stubGlobal('sessionStorage', {
+    getItem: (k: string) => sess.get(k) ?? null,
+    setItem: (k: string, v: string) => sess.set(k, v),
+    removeItem: (k: string) => sess.delete(k),
   });
   vi.stubGlobal('navigator', { locks: fakeLocks });
   locks.held.clear();
 });
 
 afterEach(() => {
+  clearRoomTokens();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -555,24 +563,55 @@ describe('TableSession', () => {
     s.close();
   });
 
-  it('aborts open() cleanly when close() is called while link.own() is in flight', async () => {
+  it('aborts open() cleanly and releases the link when close() is called while link.own() is in flight', async () => {
     const s = makeSession();
     let resolveOwn!: (ok: boolean) => void;
     const ownSpy = vi.spyOn(s.link, 'own').mockImplementation(() => new Promise<boolean>((r) => { resolveOwn = r; }));
     const openLinkSpy = vi.spyOn(s.link, 'open');
+    const closeLinkSpy = vi.spyOn(s.link, 'close');
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
 
     const opening = s.open();
+    // Re-entrant open() while link.own() is in flight is a no-op.
+    const second = s.open();
+    expect(ownSpy).toHaveBeenCalledTimes(1);
+
     s.close();
+    const closesBeforeResolve = closeLinkSpy.mock.calls.length;
     resolveOwn(true);
-    await opening;
+    await Promise.all([opening, second]);
 
     expect(ownSpy).toHaveBeenCalledTimes(1);
     expect(openLinkSpy).not.toHaveBeenCalled();
+    expect(closeLinkSpy.mock.calls.length).toBeGreaterThan(closesBeforeResolve);
     expect(setIntervalSpy).not.toHaveBeenCalled();
     expect(s.game).toBeNull();
     expect(s.localPid).toBeNull();
     expect(loadSavedLocal(KEY, validToy).game).toBeNull();
+  });
+
+  it('skips resuming a stale saved room when opening via a switchGame code', async () => {
+    // First create and start an older room so localStorage holds an active saved game & seat room id.
+    const prev = makeSession();
+    await prev.open();
+    connectPhone(prev.link, 'p2', 'Bob');
+    prev.start();
+    const staleId = prev.game!.id;
+    const staleRoom = prev.link.room;
+    expect(prev.game!.phase).toBe('turn');
+    locks.held.clear();
+
+    // Another game switches to 'toy' with code 'WXZV'.
+    saveSwitchCode('toy' as never, 'WXZV');
+    const next = makeSession();
+    await next.open();
+    expect(next.game!.code).toBe('WXZV');
+    expect(next.game!.phase).toBe('lobby');
+    expect(next.game!.id).not.toBe(staleId);
+    expect(next.link.room).not.toBe(staleRoom);
+    expect(next.game!.players.some((p) => p.pid === 'p2')).toBe(false);
+    next.close();
+    prev.close();
   });
 
   it('ignores remote host rematch unless the game is over', async () => {
@@ -662,6 +701,38 @@ describe('TableSession', () => {
     expect(historyCalls).toEqual([{ id: firstId, finished: false, phase: 'turn' }]);
     expect(s.game).toBeNull();
     expect(loadSavedLocal(KEY, validToy).game).toBeNull();
+  });
+
+  it('rejects bot PIDs from joining as spectators and counts only online spectators against MAX_SPECTATORS', async () => {
+    const s = makeSession({ autoJoinLocal: false });
+    await s.open();
+
+    // Direct hello hook rejects a bot PID attempting to join as a spectator.
+    const hooks = (s.link as unknown as { hooks: { hello(pid: string, name: string, online: ReadonlySet<string>): unknown } }).hooks;
+    expect(hooks.hello('bot-1', SPECTATOR_JOIN_NAME, s.online)).toEqual({
+      error: 'That seat already belongs to a player.',
+    });
+
+    // Fill all MAX_SPECTATORS slots with online spectators.
+    const specs = Array.from({ length: MAX_SPECTATORS }, (_, i) =>
+      connectPhone(s.link, `sp-${i}`, SPECTATOR_JOIN_NAME),
+    );
+    expect(specs.every((sp) => sp.types().includes('welcome'))).toBe(true);
+
+    // An extra spectator while all MAX_SPECTATORS are online is rejected.
+    const blocked = connectPhone(s.link, 'sp-extra-1', SPECTATOR_JOIN_NAME);
+    expect(blocked.types()).toEqual(['reject']);
+    expect(blocked.got[0].why).toBe('Too many spectators.');
+
+    // One spectator disconnects (no tick/broadcast has pruned `s.spectators` yet):
+    // a new spectator is admitted immediately because only online spectators count.
+    specs[0].conn.close();
+    const admitted = connectPhone(s.link, 'sp-extra-2', SPECTATOR_JOIN_NAME);
+    expect(admitted.types()).toContain('welcome');
+    expect(s.spectators.has('sp-extra-2')).toBe(true);
+    expect(s.spectators.has('sp-0')).toBe(false);
+
+    s.close();
   });
 });
 

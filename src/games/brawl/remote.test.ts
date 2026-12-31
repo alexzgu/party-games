@@ -214,3 +214,17 @@ it('requires fresh TV consent after a roster change while a leader’s pack requ
   host.start(host.asked);
   expect(game()).toMatchObject({ phase: 'draw', lent: [classic.name], settings: { packs: [short.id] } });
 });
+
+it('tracks storage failure reactively and preserves HostHooks.art for handover', () => {
+  room();
+  expect(hooks.hello('bot-spoof', SPECTATOR_JOIN_NAME, host.online)).toHaveProperty('error');
+  expect(host.saveFailed).toBe(false);
+  vi.mocked(store.saveGame).mockReturnValueOnce(false);
+  command('a', 'start');
+  expect(host.saveFailed).toBe(true);
+  vi.mocked(store.saveGame).mockReturnValue(true);
+  drawAssigned();
+  expect(host.saveFailed).toBe(false);
+  expect(hooks.art?.()).toBe(host.art);
+  expect(Object.keys(hooks.art?.() ?? {}).length).toBeGreaterThan(0);
+});

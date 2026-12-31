@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAMES } from '../app.config';
-import { categories, clearFilters, crowdLabel, CROWD_MAX, deleteCategory, EMPTY, freeName, MAX_OWN, markOpened, nameProblem, nextId, pickedLabel, putCategory, randomGame, readState, seats, shownGames, togglePick, type GamesState } from './gamesView';
+import { categories, clearFilters, crowdLabel, CROWD_MAX, deleteCategory, DEVICE_TAGS, EMPTY, freeName, GENRE_TAGS, matchesQuery, MAX_OWN, markOpened, nameProblem, nextId, pickedLabel, putCategory, randomGame, readState, seats, shownGames, togglePick, type GamesState } from './gamesView';
 
 const ids = (s: GamesState) => shownGames(s).map((g) => g.id);
 const put = (s: GamesState, name: string, games: string[] = []) => {
@@ -24,10 +24,30 @@ describe('shownGames', () => {
   it('includes the solo modes of both trivia games alongside Snake', () => {
     expect(ids(togglePick(EMPTY, 'tag:Solo'))).toEqual(['quiz', 'copycat', 'trivia', 'who', 'raid', 'snake', 'cross', 'sweet', 'pong', 'solitaire']);
   });
-  it('needs a game to be in every picked category', () => {
-    const s = togglePick(togglePick(EMPTY, 'tag:Words'), 'tag:Teams');
-    expect(ids(s)).toEqual(['taboo']);
-    expect(ids(togglePick(s, 'tag:Teams'))).toEqual(['forehead', 'gibberish', 'taboo', 'quick', 'salad', 'odd']);
+  it('separates device-topology tags from genre tags on every default category', () => {
+    const cats = categories([]);
+    expect(cats.filter((c) => c.kind === 'device').map((c) => c.name)).toEqual([...DEVICE_TAGS]);
+    expect(cats.filter((c) => c.kind === 'genre').map((c) => c.name)).toEqual([...GENRE_TAGS]);
+  });
+  it('unions multiple genre tags (OR) while intersecting across device tags, crowd, and search (AND)', () => {
+    // Two genre chips: Drawing OR Trivia (never a 0-result dead end!)
+    const drawOrTrivia = togglePick(togglePick(EMPTY, 'tag:Drawing'), 'tag:Trivia');
+    expect(ids(drawOrTrivia)).toEqual(['quiz', 'brawl', 'sketch', 'trivia', 'reveal']);
+    // Device AND (Drawing OR Trivia)
+    const ownPhoneDrawOrTrivia = togglePick(drawOrTrivia, 'tag:Own phones');
+    expect(ids(ownPhoneDrawOrTrivia)).toEqual(['brawl', 'sketch', 'trivia', 'reveal']);
+    // Single genre after toggling the other off
+    expect(ids(togglePick(togglePick(togglePick(EMPTY, 'tag:Words'), 'tag:Teams'), 'tag:Teams'))).toEqual([
+      'forehead', 'gibberish', 'taboo', 'quick', 'salad', 'odd',
+    ]);
+  });
+  it('filters by text search across game name, description, and tags', () => {
+    expect(shownGames(EMPTY, GAMES, {}, 0, 'forehead').map((g) => g.id)).toEqual(['forehead']);
+    expect(shownGames(EMPTY, GAMES, {}, 0, 'bluff').map((g) => g.id)).toEqual(['odd', 'holdem']);
+    expect(shownGames(EMPTY, GAMES, {}, 0, 'cards solo').map((g) => g.id)).toEqual(['solitaire']);
+    expect(matchesQuery(GAMES[0], '  HEADS  ')).toBe(true);
+    // Combines search (AND) with category and crowd filters
+    expect(shownGames(togglePick(EMPTY, 'tag:Own phones'), GAMES, {}, 4, 'bluff').map((g) => g.id)).toEqual(['holdem']);
   });
   it('sorts A–Z and by last opened, never-opened games after in default order', () => {
     expect(ids({ ...EMPTY, order: 'az' }).slice(0, 3)).toEqual(['hand', 'big2', 'quiz']);
@@ -75,6 +95,19 @@ describe('randomGame', () => {
     for (const r of [0, 0.5, 0.99]) expect(randomGame(two, opened, () => r)?.id).toBe(two[1].id);
     expect(randomGame(two.slice(0, 1), opened, () => 0.5)?.id).toBe(two[0].id);
     expect(randomGame([], opened)).toBeUndefined();
+  });
+  it('excludes 1 and 1–2 solo/duet toys when crowd size is unspecified (0), unless only those are shown', () => {
+    const soloIds = new Set(['who', 'snake', 'cross', 'sweet', 'pong', 'solitaire']);
+    for (let i = 0; i < 100; i++) {
+      const pick = randomGame(GAMES, {}, () => i / 100, 0);
+      expect(pick).toBeDefined();
+      expect(soloIds.has(pick!.id), pick!.id).toBe(false);
+    }
+    // When crowd is explicitly 1 or 2, solo/duet toys are eligible again
+    const soloOnly = GAMES.filter((g) => soloIds.has(g.id));
+    expect(randomGame(soloOnly, {}, () => 0, 1)?.id).toBe(soloOnly[0].id);
+    // When filtered exclusively to solo/duet toys even with crowd 0, falls back gracefully instead of returning undefined
+    expect(randomGame(soloOnly, {}, () => 0, 0)?.id).toBe(soloOnly[0].id);
   });
 });
 

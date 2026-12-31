@@ -200,3 +200,15 @@ it('keeps the same lending approval for rematches, forgetting it after the picks
   expect(host.asked).toBe(key);
   expect(host.agreed).toBe('');
 });
+
+it('tracks storage failure reactively and blocks bot-ID spectator collisions', () => {
+  connect('a'); connect('b');
+  expect(hooks.hello('bot-spoof', SPECTATOR_JOIN_NAME, host.online)).toHaveProperty('error');
+  expect(host.saveFailed).toBe(false);
+  vi.mocked(store.saveGame).mockReturnValueOnce(false);
+  command('a', 'start');
+  expect(host.saveFailed).toBe(true);
+  vi.mocked(store.saveGame).mockReturnValue(true);
+  command('a', 'pause');
+  expect(host.saveFailed).toBe(false);
+});

@@ -59,7 +59,7 @@
         {@const on = selectedIndex === entry.idx}
         <li
           class:on
-          use:spot={`card:${entry.card}`}
+          use:spot={`card:${entry.key}`}
           use:comeFrom={{ from: [origin?.(entry.card) ?? ''] }}
           style:--i={i}
           style:left="{(i % fan.perRow) * fan.strip}px"

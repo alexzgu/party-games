@@ -7,7 +7,7 @@
   // player in line, for a host who has to go. New phone: lets a player back in from a phone that
   // cannot prove their seat (a new phone, cleared storage, an old page). The host picks them from the room's players after checking who
   // it is; their seat then opens to one phone for a minute (SeatAsk shows it).
-  let { link, players }: { link: HostLink; players: readonly { pid: string; name: string }[] } = $props();
+  let { link, players, onpass }: { link: HostLink; players: readonly { pid: string; name: string }[]; onpass?: () => void } = $props();
   let picking = $state(false);
   let passing = $state(false);
   const next = $derived(players.find((p) => p.pid === link.heir)?.name ?? '');
@@ -27,7 +27,7 @@
   <Popup title="Make {next} the host?" onclose={() => (passing = false)}>
     <p>The game moves to their phone and goes on. You stay in as a player.</p>
     <div class="answers">
-      <Button onclick={() => { passing = false; link.passOn(); }}>Make {next} the host</Button>
+      <Button onclick={() => { passing = false; if (onpass) onpass(); else link.passOn(); }}>Make {next} the host</Button>
       <Button variant="secondary" onclick={() => (passing = false)}>Cancel</Button>
     </div>
   </Popup>

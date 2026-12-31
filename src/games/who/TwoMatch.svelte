@@ -20,19 +20,21 @@
   import Portrait from './Portrait.svelte';
   import Rules from './Rules.svelte';
   import {
-    buildVerdict,
     builtinFaces,
     isEligibleAlbum,
+    isSyncedDeckReady,
     MIN_ALBUM_PHOTOS,
     parseDuetMsg,
     popUndo,
     pushUndo,
     remainingFaces,
+    resolveGuess,
     selectAlbumFaceIds,
     toggleFlip,
     type BoardFace,
     type DuetWhoMsg,
     type StrikeRule,
+    type VerdictMsg,
   } from './logic';
   import { shrinkPhotoForSync } from './photoSync';
 
@@ -64,6 +66,7 @@
   let accuseId = $state('');
   let waitingVerdict = $state(false);
   let pendingGuessId = $state('');
+  let pendingGuessSeq = $state(0);
   let myMisses = $state(0);
   let friendMisses = $state(0);
   let statusBanner = $state('');
@@ -72,6 +75,12 @@
   let friendSecretId = $state('');
   let wantRematch = $state(false);
   let friendRematch = $state(false);
+  let dropPulse = $state(0);
+  let friendCountPulse = $state(0);
+
+  // Monotonic outgoing guess command id & per-round deduplication cache for incoming guesses
+  let guessSeq = 0;
+  const seenGuesses = new Map<number, VerdictMsg>();
 
   // Incoming album tiles buffer on guest
   let incomingPhotos: (BoardFace | undefined)[] = [];
@@ -106,14 +115,20 @@
     };
   });
 
-  // Re-send in-flight handshake or guess messages if the peer link briefly flickers and recovers.
+  // Re-send in-flight handshake or guess messages on recovery, and cue immediately on mid-match disconnect.
   let wasLive = false;
   $effect(() => {
     const live = duet.live;
     if (live && !wasLive) {
       if (stage === 'pick' && myReady) sendMsg({ t: 'ready' });
-      else if (stage === 'play' && waitingVerdict && pendingGuessId) sendMsg({ t: 'guess', id: pendingGuessId });
+      else if (stage === 'play' && waitingVerdict && pendingGuessId && pendingGuessSeq) {
+        sendMsg({ t: 'guess', id: pendingGuessId, seq: pendingGuessSeq });
+      }
       else if (stage === 'over' && mySecretId && !friendSecretId) sendMsg({ t: 'reveal', secretId: mySecretId });
+    } else if (!live && wasLive) {
+      dropPulse += 1;
+      sfx.warn();
+      haptic.pass();
     }
     wasLive = live;
   });
@@ -136,6 +151,8 @@
     accuseId = '';
     waitingVerdict = false;
     pendingGuessId = '';
+    pendingGuessSeq = 0;
+    seenGuesses.clear();
     myMisses = 0;
     friendMisses = 0;
     statusBanner = '';
@@ -156,6 +173,7 @@
     accuseId = '';
     waitingVerdict = false;
     pendingGuessId = '';
+    pendingGuessSeq = 0;
     if (revealedFriendSecret) friendSecretId = revealedFriendSecret;
     if (mySecretId) sendMsg({ t: 'reveal', secretId: mySecretId });
 
@@ -192,7 +210,7 @@
           deckName = msg.albumName;
           syncTotal = msg.total;
           syncDoneCount = 0;
-          incomingPhotos = new Array(msg.total);
+          incomingPhotos = new Array<BoardFace | undefined>(msg.total).fill(undefined);
           stage = 'syncing';
         }
         break;
@@ -207,9 +225,8 @@
       }
       case 'sync-done': {
         if (isHost || stage !== 'syncing') return;
-        const readyFaces = incomingPhotos.filter((f): f is BoardFace => !!f);
-        if (readyFaces.length >= MIN_ALBUM_PHOTOS) {
-          resetRoundState(readyFaces, deckName);
+        if (isSyncedDeckReady(incomingPhotos, syncTotal)) {
+          resetRoundState(incomingPhotos as BoardFace[], deckName);
           sfx.go();
         } else {
           syncError = 'Not all photos arrived. Ask the host to try dealing again.';
@@ -227,19 +244,37 @@
         break;
       }
       case 'left': {
+        if (stage === 'play' && msg.n !== friendLeft) {
+          friendCountPulse += 1;
+          sfx.tick();
+        }
         friendLeft = msg.n;
         break;
       }
       case 'guess': {
-        if (stage !== 'play' || !mySecretId) return;
+        if (!mySecretId) return;
+        // Re-sending an already processed guess seq returns the cached verdict without charging another strike.
+        if (msg.seq !== undefined && seenGuesses.has(msg.seq)) {
+          sendMsg(seenGuesses.get(msg.seq)!);
+          return;
+        }
+        if (stage !== 'play') return;
         // Deterministic tie-breaker for simultaneous guesses: host's in-flight guess resolves first.
         if (waitingVerdict) {
           if (isHost) return;
           waitingVerdict = false;
           pendingGuessId = '';
+          pendingGuessSeq = 0;
         }
         const guessedName = faceById.get(msg.id)?.name ?? 'someone';
-        const { msg: verdict, nextMisses } = buildVerdict(mySecretId, msg.id, friendMisses, strikes);
+        const { msg: verdict, nextMisses } = resolveGuess(
+          mySecretId,
+          msg.id,
+          msg.seq,
+          friendMisses,
+          strikes,
+          seenGuesses,
+        );
         friendMisses = nextMisses;
         sendMsg(verdict);
         if (verdict.over) {
@@ -256,8 +291,10 @@
       }
       case 'verdict': {
         if (stage !== 'play' || !waitingVerdict) return;
+        if (msg.seq !== undefined && msg.seq !== pendingGuessSeq) return;
         waitingVerdict = false;
         pendingGuessId = '';
+        pendingGuessSeq = 0;
         const guessedName = faceById.get(msg.guessId)?.name ?? 'someone';
         if (msg.over) {
           finishRound(
@@ -436,25 +473,28 @@
   function submitGuess() {
     if (!accuseId || waitingVerdict || !duet.live) return;
     unlockAudio();
+    const seq = ++guessSeq;
     waitingVerdict = true;
     pendingGuessId = accuseId;
+    pendingGuessSeq = seq;
     accusing = false;
-    sendMsg({ t: 'guess', id: accuseId });
+    sendMsg({ t: 'guess', id: accuseId, seq });
     accuseId = '';
     sfx.tick();
     haptic.light();
   }
 
   function retryGuess() {
-    if (!waitingVerdict || !pendingGuessId || !duet.live) return;
+    if (!waitingVerdict || !pendingGuessId || !pendingGuessSeq || !duet.live) return;
     unlockAudio();
-    sendMsg({ t: 'guess', id: pendingGuessId });
+    sendMsg({ t: 'guess', id: pendingGuessId, seq: pendingGuessSeq });
     sfx.tick();
   }
 
   function cancelWaitingGuess() {
     waitingVerdict = false;
     pendingGuessId = '';
+    pendingGuessSeq = 0;
     sfx.tap();
   }
 
@@ -475,7 +515,9 @@
   {#snippet trailing()}<Rules />{/snippet}
 
   {#if !duet.live}
-    <div class="banner warn" role="status">Reconnecting to {friendName}…</div>
+    {#key dropPulse}
+      <div class="banner warn drop-pulse" role="status">Reconnecting to {friendName}…</div>
+    {/key}
   {/if}
 
   {#if stage === 'setup'}
@@ -516,6 +558,10 @@
         {#if activeAlbum}
           <p class="privacy-note">
             🔒 Compact thumbnails of <b>{activeAlbum.name}</b> will be sent directly to {friendName}’s phone only — never uploaded to any server.
+          </p>
+        {:else if !eligibleAlbums.length}
+          <p class="hint">
+            Want to play with your own photos? Add at least {MIN_ALBUM_PHOTOS} photos to a <b>My Photos</b> album in Picture Reveal first.
           </p>
         {/if}
 
@@ -605,7 +651,9 @@
           {/if}
           <div class="counters">
             <span class="count-pill">You: <b>{standing}</b></span>
-            <span class="count-pill friend">{friendName}: <b>{friendLeft}</b> left</span>
+            {#key friendCountPulse}
+              <span class="count-pill friend" class:count-pulse={friendCountPulse > 0}>{friendName}: <b>{friendLeft}</b> left</span>
+            {/key}
           </div>
           <button
             type="button"
@@ -800,6 +848,21 @@
   }
   .count-pill b { color: var(--text); font-family: var(--font-display); }
   .count-pill.friend { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .count-pill.count-pulse { animation: pulse-pop 0.45s var(--ease-out); }
+  .drop-pulse { animation: pulse-warn 0.65s var(--ease-out); }
+  @keyframes pulse-pop {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.1); border-color: var(--accent); }
+    100% { transform: scale(1); }
+  }
+  @keyframes pulse-warn {
+    0% { transform: scale(0.98); box-shadow: 0 0 0 0 color-mix(in srgb, var(--c-gold) 60%, transparent); }
+    45% { transform: scale(1.02); box-shadow: 0 0 0 8px color-mix(in srgb, var(--c-gold) 0%, transparent); }
+    100% { transform: scale(1); box-shadow: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .count-pill.count-pulse, .drop-pulse { animation: none; }
+  }
 
   .undo-btn {
     min-height: 44px;

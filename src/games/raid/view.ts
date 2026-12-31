@@ -63,6 +63,7 @@ export interface ParryView {
 }
 
 export interface ArenaView {
+  id: string;
   code: string;
   phase: GamePhase;
   at: number;
@@ -187,6 +188,7 @@ function buildArena(g: Game, now: number, online: ReadonlySet<string>, spectator
     : players;
 
   return {
+    id: g.id,
     code: g.code,
     phase: g.phase,
     at: g.at,

@@ -9,6 +9,7 @@
   import HostTools from '../../components/room/HostTools.svelte';
   import PausedCard from '../../components/room/PausedCard.svelte';
   import NewPhone from '../../components/room/NewPhone.svelte';
+  import SwitchGame from '../../components/room/SwitchGame.svelte';
   import Moments from '../../components/room/Moments.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import { back, route } from '../../lib/router.svelte';
@@ -68,7 +69,19 @@
   hearTable(() => (fixed ? null : localShown ?? shown), cues, () => host.localPid || undefined);
 
   function shortcuts(e: KeyboardEvent) {
-    if (fixed || e.code !== 'Space' || e.repeat || e.target !== document.body || confirm || connection || kicking || showPlayers || !playing) return;
+    if (
+      fixed ||
+      e.code !== 'Space' ||
+      e.repeat ||
+      e.target !== document.body ||
+      confirm ||
+      leavingSeat ||
+      connection ||
+      kicking ||
+      showPlayers ||
+      !!document.querySelector('[role="dialog"]') ||
+      !playing
+    ) return;
     e.preventDefault();
     host.pause();
   }
@@ -83,7 +96,7 @@
       {#if v && v.phase !== 'lobby'}<span>Room {code}</span>{/if}
     </div>
     <div class="help"><HowTo><Rules /></HowTo></div>
-    <HostTools folds>
+    <HostTools folds onresume={v?.paused ? () => { if (!fixed) host.pause(); } : undefined}>
       {#if playing}
         <Button size="sm" variant="secondary" onclick={() => { if (!fixed) host.pause(); }} tip={v?.paused ? 'Starts the clock again on every phone' : 'Stops the clock on every phone'}>
           {v?.paused ? 'Resume' : 'Pause'}
@@ -92,13 +105,14 @@
           {v?.phase === 'turn' ? 'Play for them' : 'Next'}
         </Button>
         {#if !fixed && host.localPid}
-          <Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Step out of the game and hand host to the oldest remaining player; this screen stays open as a spectator">
+          <Button size="sm" variant="ghost" onclick={() => (leavingSeat = true)} tip="Step out of your seat and watch the table while keeping this room open">
             Leave seat
           </Button>
         {/if}
         <Button size="sm" variant="ghost" onclick={() => (showPlayers = true)} tip="Remove a player from the room">Players</Button>
       {/if}
       {#if !fixed && game}<NewPhone link={host.link} players={game.players} />{/if}
+      {#if !fixed && game}<SwitchGame game="eights" link={host.link} onclose={() => host.close()} />{/if}
       {#if v}
         <Button size="sm" variant="ghost" onclick={() => (confirm = true)} tip={playing ? 'Ends the game and sends every phone back, after asking' : 'Sends every phone back to the start, after asking'}>
           Close
@@ -160,7 +174,7 @@
 
 {#if leavingSeat}
   <Popup title="Leave your seat?" onclose={() => (leavingSeat = false)}>
-    <p>Your cards are set aside and the oldest remaining player becomes the new host. This screen stays open as a spectator so everyone else can keep playing.</p>
+    <p>Your cards are set aside and still count for whoever wins this deal. This device stays open watching the table while the next remaining player gets host controls on their phone.</p>
     <Button variant="danger" onclick={() => { host.leaveLocal(); leavingSeat = false; }} tip="Confirm stepping out of your seat">Leave seat</Button>
     <Button variant="secondary" onclick={() => (leavingSeat = false)} tip="Stay in your seat">Keep playing</Button>
   </Popup>
@@ -173,6 +187,8 @@
     <p>A removed player’s cards are set aside and their turn passes on. They can’t rejoin this room.</p>
     {#each v.players.filter((x) => !x.out && x.pid !== host.localPid) as p (p.pid)}
       <Button size="sm" variant="secondary" onclick={() => { showPlayers = false; askKick(p.pid); }} tip="Remove {p.name} from the room">Remove {p.name}</Button>
+    {:else}
+      <p class="empty-players">No other players to remove.</p>
     {/each}
   </Popup>
 {/if}
@@ -202,4 +218,5 @@
   .where { flex: 1; }
   .help { display: contents; }
   .connection { justify-content: space-between; padding: var(--s-2) var(--s-3); background: var(--surface); border-radius: var(--r-md); }
+  .empty-players { color: var(--text-dim); margin: 0; }
 </style>

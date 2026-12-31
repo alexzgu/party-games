@@ -14,6 +14,7 @@ import {
   evaluateGuess,
   guessInPass,
   isEligibleAlbum,
+  isSyncedDeckReady,
   MAX_BOARD_FACES,
   MIN_ALBUM_PHOTOS,
   parseDuetMsg,
@@ -22,9 +23,12 @@ import {
   pushUndo,
   remainingCandidates,
   remainingFaces,
+  resolveGuess,
   selectAlbumFaceIds,
   shouldBotGuess,
   toggleFlip,
+  type BoardFace,
+  type VerdictMsg,
 } from './logic';
 import { isSyncPhotoUrl, parseSyncPhotoTile, SYNC_PHOTO_MAX_CHARS } from './photoSync';
 import { QUESTION_BY_ID, QUESTIONS, ROSTER, ROSTER_BY_ID, traitSignature } from './roster';
@@ -251,6 +255,13 @@ describe('2-phone Duet protocol & secret privacy', () => {
     expect(parseDuetMsg({ t: 'left', n: 99 })).toBeNull();
     expect(parseDuetMsg({ t: 'ready' })).toEqual({ t: 'ready' });
     expect(parseDuetMsg({ t: 'guess', id: 'maya' })).toEqual({ t: 'guess', id: 'maya' });
+    expect(parseDuetMsg({ t: 'guess', id: 'maya', seq: 3 })).toEqual({ t: 'guess', id: 'maya', seq: 3 });
+    expect(parseDuetMsg({ t: 'guess', id: 'maya', seq: 0 })).toBeNull();
+    expect(parseDuetMsg({ t: 'guess', id: 'maya', seq: -1 })).toBeNull();
+    expect(parseDuetMsg({ t: 'verdict', guessId: 'maya', hit: true, over: true, secretId: 'maya', seq: 3 })).toEqual({
+      t: 'verdict', guessId: 'maya', hit: true, over: true, secretId: 'maya', seq: 3,
+    });
+    expect(parseDuetMsg({ t: 'verdict', guessId: 'maya', hit: true, over: true, seq: 0 })).toBeNull();
     expect(parseDuetMsg({ t: 'photo', i: 0, id: 'p1', name: 'Alex', dataUrl: SAMPLE_IMG })).not.toBeNull();
     expect(parseDuetMsg({ t: 'photo', i: 0, id: 'p1', name: 'Alex', dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' })).toBeNull();
     expect(isSyncPhotoUrl(SAMPLE_IMG)).toBe(true);
@@ -270,5 +281,60 @@ describe('2-phone Duet protocol & secret privacy', () => {
 
     const hit = buildVerdict('maya', 'maya', 0, 1);
     expect(hit.msg).toEqual({ t: 'verdict', guessId: 'maya', hit: true, over: true, secretId: 'maya' });
+  });
+
+  it('deduplicates resent guesses by seq so reconnect/Resend never charges 2 strikes', () => {
+    const seen = new Map<number, VerdictMsg>();
+    const first = resolveGuess('maya', 'leo', 1, 0, 2, seen);
+    expect(first.duplicate).toBe(false);
+    expect(first.nextMisses).toBe(1);
+    expect(first.msg).toEqual({ t: 'verdict', guessId: 'leo', hit: false, over: false, seq: 1 });
+
+    // Resending the same seq returns the exact cached verdict and does not increment misses.
+    const dup = resolveGuess('maya', 'leo', 1, first.nextMisses, 2, seen);
+    expect(dup.duplicate).toBe(true);
+    expect(dup.nextMisses).toBe(1);
+    expect(dup.msg).toEqual(first.msg);
+
+    // A new seq charges the second strike and ends the round.
+    const second = resolveGuess('maya', 'nora', 2, dup.nextMisses, 2, seen);
+    expect(second.duplicate).toBe(false);
+    expect(second.nextMisses).toBe(2);
+    expect(second.msg).toEqual({ t: 'verdict', guessId: 'nora', hit: false, over: true, secretId: 'maya', seq: 2 });
+
+    // Resending the game-ending seq still replays the cached verdict safely.
+    const dupEnd = resolveGuess('maya', 'nora', 2, second.nextMisses, 2, seen);
+    expect(dupEnd.duplicate).toBe(true);
+    expect(dupEnd.nextMisses).toBe(2);
+    expect(dupEnd.msg).toEqual(second.msg);
+  });
+
+  it('requires every expected synced photo tile before transitioning to pick', () => {
+    const tile = (i: number): BoardFace => ({ id: `p${i}`, name: `Friend ${i}`, photoUrl: SAMPLE_IMG });
+    const full16 = Array.from({ length: 16 }, (_, i) => tile(i));
+    expect(isSyncedDeckReady(full16, 16)).toBe(true);
+
+    // Missing even 1 tile out of 16 (even though 15 >= MIN_ALBUM_PHOTOS) must NOT be ready.
+    const partial15: (BoardFace | undefined)[] = [...full16];
+    partial15[7] = undefined;
+    expect(isSyncedDeckReady(partial15, 16)).toBe(false);
+
+    // Short array or invalid expected totals are rejected.
+    expect(isSyncedDeckReady(full16.slice(0, 12), 16)).toBe(false);
+    expect(isSyncedDeckReady(full16.slice(0, 11), 11)).toBe(false);
+    expect(isSyncedDeckReady(full16, 0)).toBe(false);
+
+    // Sparse arrays (holes created by `new Array(16)`) must never pass `.every()` vacuously.
+    const emptySparse = new Array<BoardFace | undefined>(16);
+    expect(isSyncedDeckReady(emptySparse, 16)).toBe(false);
+
+    const partialSparse = new Array<BoardFace | undefined>(16);
+    partialSparse[0] = tile(0);
+    partialSparse[5] = tile(5);
+    partialSparse[15] = tile(15);
+    expect(isSyncedDeckReady(partialSparse, 16)).toBe(false);
+
+    for (let i = 0; i < 16; i++) partialSparse[i] = tile(i);
+    expect(isSyncedDeckReady(partialSparse, 16)).toBe(true);
   });
 });

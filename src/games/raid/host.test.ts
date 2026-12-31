@@ -283,4 +283,172 @@ describe('Raid Night host room session', () => {
 
     host.close();
   });
+
+  it('throttles localStorage writes and coalesces broadcasts during rapid combat strikes', async () => {
+    const { host } = await freshHost();
+    await host.open({ watchOnly: true });
+    const p1 = await tryConnect('p1', 'Nova');
+    const p2 = await tryConnect('p2', 'Rex');
+    expect(p1.welcomed).toBe(true);
+    expect(p2.welcomed).toBe(true);
+
+    host.settings({ boss: 'wyrm', difficulty: 'normal' });
+    host.start();
+    expect(host.game!.phase).toBe('battle');
+
+    const setItemSpy = vi.spyOn(localStorage, 'setItem');
+    setItemSpy.mockClear();
+    const p1ViewsBefore = p1.messages.filter((m) => m.t === 'view').length;
+    const p2ViewsBefore = p2.messages.filter((m) => m.t === 'view').length;
+
+    // Rapid actions from both players in the same tick
+    p1.send({ t: 'act', act: 'strike', count: 2, at: host.game!.at });
+    p2.send({ t: 'act', act: 'strike', count: 2, at: host.game!.at });
+    p1.send({ t: 'act', act: 'shield', at: host.game!.at });
+    p2.send({ t: 'act', act: 'shield', at: host.game!.at });
+
+    // Game state updated immediately, but 0 synchronous localStorage writes and 0 immediate fan-out broadcasts!
+    expect(host.game!.boss!.hp).toBeLessThan(host.game!.boss!.maxHp);
+    expect(setItemSpy).toHaveBeenCalledTimes(0);
+    expect(p1.messages.filter((m) => m.t === 'view').length).toBe(p1ViewsBefore);
+    expect(p2.messages.filter((m) => m.t === 'view').length).toBe(p2ViewsBefore);
+
+    // One 200ms tick coalesces all 4 actions into exactly 1 broadcast per phone (still 0 localStorage saves)
+    vi.advanceTimersByTime(200);
+    expect(p1.messages.filter((m) => m.t === 'view').length).toBe(p1ViewsBefore + 1);
+    expect(p2.messages.filter((m) => m.t === 'view').length).toBe(p2ViewsBefore + 1);
+    expect(setItemSpy).toHaveBeenCalledTimes(0);
+
+    // After 1000ms save throttle elapses, exactly 1 localStorage write occurs
+    vi.advanceTimersByTime(800);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+
+    // Phase change (pause) flushes save and broadcast immediately
+    setItemSpy.mockClear();
+    const p1ViewsPrePause = p1.messages.filter((m) => m.t === 'view').length;
+    host.pause();
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    expect(p1.messages.filter((m) => m.t === 'view').length).toBe(p1ViewsPrePause + 1);
+    expect(p1.view()?.paused).toBe(true);
+
+    host.close();
+  });
+
+  it('fences stale phone-leader skip commands across boss callouts while allowing strikes during the same callout', async () => {
+    const { host } = await freshHost();
+    await host.open({ watchOnly: true });
+    const leader = await tryConnect('lead-1', 'Aria');
+    const ally = await tryConnect('ally-2', 'Kai');
+    expect(leader.welcomed).toBe(true);
+    expect(ally.welcomed).toBe(true);
+
+    leader.send({ t: 'host', cmd: 'start', id: host.game!.id, phase: 'lobby', at: host.game!.at });
+    expect(host.game!.phase).toBe('battle');
+
+    const firstCallId = host.game!.callout!.id;
+    const firstCallAt = host.game!.at;
+
+    // Unfenced skip (no at/calloutId/phase/id) is rejected
+    leader.send({ t: 'host', cmd: 'skip' });
+    expect(host.game!.callout!.id).toBe(firstCallId);
+
+    // Ally strikes during the same callout, bumping g.at
+    ally.send({ t: 'act', act: 'strike', count: 1, at: host.game!.at });
+    expect(host.game!.at).toBeGreaterThan(firstCallAt);
+
+    // Leader's skip captured before the strike STILL succeeds for the SAME callout!
+    leader.send({
+      t: 'host',
+      cmd: 'skip',
+      id: host.game!.id,
+      phase: 'battle',
+      at: firstCallAt,
+      calloutId: firstCallId,
+    });
+    const secondCallId = host.game!.callout!.id;
+    expect(secondCallId).toBeGreaterThan(firstCallId);
+
+    // Wait past skip debounce; replaying the stale skip from firstCallId is rejected!
+    vi.advanceTimersByTime(1000);
+    leader.send({
+      t: 'host',
+      cmd: 'skip',
+      id: host.game!.id,
+      phase: 'battle',
+      at: firstCallAt,
+      calloutId: firstCallId,
+    });
+    expect(host.game!.callout!.id).toBe(secondCallId);
+
+    // Even an older phone sending only stale `at` (no calloutId) is rejected!
+    leader.send({ t: 'host', cmd: 'skip', at: firstCallAt });
+    expect(host.game!.callout!.id).toBe(secondCallId);
+
+    // Wrong phase is rejected
+    leader.send({ t: 'host', cmd: 'skip', phase: 'lobby', at: host.game!.at, calloutId: secondCallId });
+    expect(host.game!.callout!.id).toBe(secondCallId);
+
+    host.close();
+  });
+
+  it('supports Watch-only hosting without spawning a ghost raider or inflating boss HP', async () => {
+    const { host } = await freshHost();
+    await host.open({ watchOnly: true });
+
+    expect(host.localPid).toBeNull();
+    expect(host.watchOnly).toBe(true);
+    expect(host.game!.players).toHaveLength(0);
+
+    const p1 = await tryConnect('solo-1', 'Zoe');
+    expect(p1.welcomed).toBe(true);
+    expect(host.game!.players.map((p) => p.pid)).toEqual(['solo-1']);
+
+    host.settings({ boss: 'wyrm', difficulty: 'normal' });
+    host.start();
+    expect(host.game!.phase).toBe('battle');
+    // Only 1 active raider (Zoe), so boss HP scales to partySize=1, NOT 2!
+    expect(host.game!.players).toHaveLength(1);
+    expect(host.game!.boss!.maxHp).toBe(L.bossMaxHp(1, 'normal'));
+
+    host.close();
+  });
+
+  it('flushes throttled state on passOn() and restores cleanly after handover settleIn', async () => {
+    const { host, store } = await freshHost();
+    await host.open();
+    const guest = await tryConnect('heir-1', 'Sam');
+    expect(guest.welcomed).toBe(true);
+
+    host.settings({ boss: 'wyrm', difficulty: 'normal' });
+    host.start();
+    const initialHp = host.game!.boss!.hp;
+
+    // Land a throttled strike (not yet written to localStorage)
+    guest.send({ t: 'act', act: 'strike', count: 2, at: host.game!.at });
+    const damagedHp = host.game!.boss!.hp;
+    expect(damagedHp).toBeLessThan(initialHp);
+
+    // passOn() flushes throttled state to storage immediately before handover
+    host.passOn();
+    const saved = store.loadRoom();
+    expect(saved.game?.boss?.hp).toBe(damagedHp);
+
+    // Simulate reload on the new host device from the saved room
+    const { settleIn, savedRoom } = await import('../../lib/room/handover');
+    const spare = savedRoom('raid');
+    expect(spare).not.toBeNull();
+    host.link.passed = true;
+    host.close();
+
+    // Re-settle as heir-1 on a fresh host instance
+    expect(await settleIn('raid', 'heir-1', { rank: 0, ...spare!, art: {} })).toBe(true);
+    const next = await freshHost();
+    await next.host.open();
+    expect(next.host.game!.phase).toBe('battle');
+    expect(next.host.game!.boss!.hp).toBe(damagedHp);
+    expect(next.host.game!.paused).not.toBeNull();
+    expect(next.host.localPid).toBe('heir-1');
+
+    next.host.close();
+  });
 });

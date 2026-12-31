@@ -6,6 +6,9 @@
   import { haptic } from '../lib/haptics';
   import { forgetListings } from '../lib/communityCache';
   import { communityGames } from '../lib/communityView';
+  import { cleanCode, isCode } from '../lib/room/code';
+  import { fetchTurnServers, lookupRoom } from '../lib/room/directory';
+  import Button from '../components/Button.svelte';
   import GameCard from '../components/GameCard.svelte';
   import Popup from '../components/Popup.svelte';
   import CategoryEditor from '../components/CategoryEditor.svelte';
@@ -50,6 +53,46 @@
   const rooms = sortGames(GAMES.filter(g => g.tags.includes('Own phones')), 'az', {});
   const recent = $derived(sortGames(GAMES.filter(g => gamesPage.opened[g.id]), 'recent', gamesPage.opened));
   let picker = $state<'join' | 'recent' | null>(null);
+  let joinCode = $state('');
+  let looking = $state(false);
+  let lookupMiss = $state(false);
+  let manualPicker = $state(false);
+  let joinGen = 0;
+
+  function openJoin() {
+    joinGen++;
+    joinCode = '';
+    looking = false;
+    lookupMiss = false;
+    manualPicker = false;
+    picker = 'join';
+    void fetchTurnServers();
+  }
+
+  function closePicker() {
+    joinGen++;
+    picker = null;
+    looking = false;
+  }
+
+  async function submitJoin() {
+    const code = cleanCode(joinCode);
+    if (!isCode(code) || looking) return;
+    const gen = ++joinGen;
+    unlockAudio();
+    looking = true;
+    lookupMiss = false;
+    const game = await lookupRoom(code);
+    if (gen !== joinGen || picker !== 'join') return;
+    looking = false;
+    if (game) {
+      picker = null;
+      open(`${game}/join?code=${code}`);
+    } else {
+      lookupMiss = true;
+      manualPicker = true;
+    }
+  }
 
   function open(path: string) {
     sfx.tap();
@@ -60,9 +103,9 @@
   // The picture beside the app's name is the button: it tumbles, then opens a random game.
   let rolling = $state(false);
   let roll: ReturnType<typeof setTimeout> | undefined;
-  onDestroy(() => clearTimeout(roll));
+  onDestroy(() => { clearTimeout(roll); joinGen++; });
   function openRandom() {
-    const game = randomGame(fit, gamesPage.opened);
+    const game = randomGame(fit, gamesPage.opened, Math.random, crowd.n);
     if (!game || rolling) return;
     unlockAudio();
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { open(game.id); return; }
@@ -120,12 +163,12 @@
   {/if}
 
   <div class="shortcuts">
-    <button class="join" aria-haspopup="dialog" onclick={() => picker = 'join'}>
+    <button class="join" aria-haspopup="dialog" onclick={openJoin} data-tip="Enter a 4-letter room code to join a friend’s game">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5"/></svg>
       Join room
     </button>
     {#if recent.length}
-      <button aria-haspopup="dialog" onclick={() => picker = 'recent'}>Recent</button>
+      <button aria-haspopup="dialog" onclick={() => { joinGen++; picker = 'recent'; }}>Recent</button>
     {/if}
     <button onclick={openAllGames} data-tip="Every game in one list, sorted as you like">All games</button>
   </div>
@@ -178,17 +221,69 @@
 
 {#if picker}
   {@const joining = picker === 'join'}
-  <Popup title={joining ? 'Join a room' : 'Recent games'} onclose={() => picker = null}>
+  <Popup title={joining ? 'Join a room' : 'Recent games'} onclose={closePicker}>
     {#if joining}
-      <p class="instructions">Scan the host’s QR code with your camera, or pick the game below to enter its code.</p>
-    {/if}
-    <div class="choices">
-      {#each joining ? rooms : recent as game (game.id)}
-        <button onclick={() => { unlockAudio(); open(game.id + (joining ? '/join' : '')); }}>
-          <span aria-hidden="true">{game.emoji}</span>{game.name}
+      <p class="instructions">Enter the 4-letter code from the host, or scan their QR code with your camera.</p>
+      <form class="join-form" onsubmit={(e) => { e.preventDefault(); void submitJoin(); }}>
+        <label class="code-field">
+          <span>Room code</span>
+          <input
+            class="code-input"
+            type="text"
+            value={joinCode}
+            maxlength={6}
+            oninput={(e) => {
+              joinCode = cleanCode(e.currentTarget.value);
+              e.currentTarget.value = joinCode;
+              lookupMiss = false;
+            }}
+            placeholder="BCDF"
+            autocapitalize="characters"
+            autocomplete="off"
+            spellcheck="false"
+            enterkeyhint="go"
+            disabled={looking}
+          />
+        </label>
+        <Button type="submit" size="lg" disabled={!isCode(joinCode) || looking} tip="Finds the room for this 4-letter code and joins it">
+          {looking ? 'Finding room…' : 'Join'}
+        </Button>
+      </form>
+      {#if lookupMiss}
+        <p class="miss" role="status">Couldn’t find that room automatically — pick the game below.</p>
+      {/if}
+      {#if manualPicker}
+        <div class="choices">
+          {#each rooms as game (game.id)}
+            <button
+              type="button"
+              onclick={() => {
+                joinGen++;
+                unlockAudio();
+                const code = cleanCode(joinCode);
+                picker = null;
+                open(isCode(code) ? `${game.id}/join?code=${code}` : `${game.id}/join`);
+              }}
+              data-tip="Join a {game.name} room"
+            >
+              <span aria-hidden="true">{game.emoji}</span>{game.name}
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <button type="button" class="manual-link" onclick={() => (manualPicker = true)} data-tip="Pick the game yourself instead of automatic room lookup">
+          Or pick a game manually
         </button>
-      {/each}
-    </div>
+      {/if}
+    {:else}
+      <div class="choices">
+        {#each recent as game (game.id)}
+          <button type="button" onclick={() => { unlockAudio(); picker = null; open(game.id); }} data-tip="Open {game.name}">
+            <span aria-hidden="true">{game.emoji}</span>{game.name}
+          </button>
+        {/each}
+      </div>
+    {/if}
   </Popup>
 {/if}
 
@@ -254,8 +349,24 @@
   .shortcuts .join { background: var(--accent); color: var(--on-accent); }
   .shortcuts svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
   .shortcuts button:active, .choices button:active { transform: scale(.97); }
-  .instructions { color: var(--text-dim); margin-bottom: var(--s-4); }
-  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--s-2); }
+  .instructions { color: var(--text-dim); margin: 0 0 var(--s-3); }
+  .join-form { display: flex; flex-direction: column; gap: var(--s-3); }
+  .code-field { display: flex; flex-direction: column; gap: var(--s-2); font-weight: 700; color: var(--text-dim); }
+  .code-input {
+    min-height: 56px; font-family: var(--font-display); font-weight: 800; font-size: 2.2rem;
+    letter-spacing: 0.28em; text-transform: uppercase; text-align: center; padding: var(--s-3); color: var(--text);
+  }
+  .code-input::placeholder { color: var(--text-faint); opacity: 0.5; }
+  .miss {
+    margin: var(--s-3) 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-weight: 600; font-size: 0.92rem;
+    background: color-mix(in srgb, var(--c-pass) 14%, var(--surface));
+    border: 1.5px solid color-mix(in srgb, var(--c-pass) 45%, transparent);
+  }
+  .manual-link {
+    display: block; width: 100%; margin-top: var(--s-3); min-height: 44px; border: 0; background: transparent;
+    color: var(--text-dim); font-weight: 600; font-size: 0.92rem; text-decoration: underline; text-underline-offset: 3px;
+  }
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--s-2); margin-top: var(--s-2); }
   .choices button { text-align: left; padding-inline: var(--s-3); }
   .choices span { font-size: 1.2rem; }
   @media (max-width: 359.98px) {

@@ -1,3 +1,12 @@
+<script module lang="ts">
+  const NO_HOLD = '[data-no-hold]:not([data-no-hold="false"]), [data-live]:not([data-live="false"])';
+
+  /** Whether touch-hold tooltip interception is opted out on this element or an ancestor (e.g. live gameplay controls). */
+  export function isHoldBlocked(el: Element | null | undefined): boolean {
+    return !!el?.closest(NO_HOLD);
+  }
+</script>
+
 <script lang="ts">
   import { tick } from 'svelte';
   import { haptic } from '../lib/haptics';
@@ -30,6 +39,7 @@
   function hide() {
     clearTimeout(timer);
     press = null;
+    held = false;
     if (target?.getAttribute('aria-describedby') === 'tooltip') target.removeAttribute('aria-describedby');
     target = null;
     text = '';
@@ -54,10 +64,12 @@
     timer = setTimeout(() => { shown?.(); void show(b); }, wait);
   }
 
-  /** The button a finger may hold for its tip: fields keep their own long press (select, paste). */
+  /** The button a finger may hold for its tip: fields keep their own long press (select, paste),
+   *  and live/opted-out controls (`data-no-hold` or `data-live`) never intercept touch holds. */
   const holdable = (e: Event): HTMLElement | null => {
+    if (e.target instanceof Element && isHoldBlocked(e.target)) return null;
     const b = buttonOf(e);
-    return b?.dataset.tip && !b.matches('input, textarea, select') ? b : null;
+    return b?.dataset.tip && !b.matches('input, textarea, select') && !isHoldBlocked(b) ? b : null;
   };
 
   function down(e: PointerEvent) {

@@ -7,12 +7,14 @@ import { clientOf } from './address';
 import { deriveKeys, type Keys } from './crypto';
 import { sessionSecretOf, type Env, type ExecutionContextLike } from './env';
 import { corsHeaders, errorResponse, limitResponse, originAllowed, parseOrigins, preflight } from './http';
+import { ice } from './iceRoutes';
 import { library } from './libraryRoutes';
 import { LIMITS, type TokenReservation } from './limits';
 import { limit, type LimitReply } from './limitsObject';
 import { checkPass, REASON } from './pass';
 import { ANTHROPIC_MESSAGES, callProvider, extraTokens, failedStatus, normalizeStream, providerTargets } from './providers';
 import { guessesFrom, matchGuesses, MAX_PHRASE_LENGTH } from './phrase';
+import { room } from './roomRoutes';
 import { newSession, signToken } from './token';
 import { apiVersion, checkBetas, checkGenerateBody, checkMessageBody, MAX_BODY_BYTES, readLimited, readLimitedBody } from './validate';
 
@@ -47,6 +49,8 @@ async function handle(request: Request, env: Env, ctx: ExecutionContextLike, cor
   const origin = request.headers.get('origin');
   const path = new URL(request.url).pathname;
   if (path === '/library' || path.startsWith('/library/')) return library(request, env, path, cors, ctx);
+  if (path === '/room' || path.startsWith('/room/')) return room(request, env, path, cors);
+  if (path === '/ice') return ice(request, env, cors);
   if (path !== '/redeem' && path !== '/v1/messages' && path !== '/v1/generate') return errorResponse(404, 'not_found_error', 'Nothing here.', cors);
   if (request.method === 'OPTIONS') return preflight(request, allowed);
   // A browser on another site gets nothing; tools without an Origin still meet every other check.
