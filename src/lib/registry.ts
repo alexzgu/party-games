@@ -1,4 +1,4 @@
-// Single typed registry for all 29 games: topology, pack model, and lazy component/guide loaders.
+// Single typed registry for all 30 games: topology, pack model, and lazy component/guide loaders.
 // CRITICAL: keep every game and guide behind dynamic `() => import(...)`, and keep metadata,
 // game loaders, and guide loaders independently tree-shakeable so the startup entry bundle
 // never pulls in visual guide preload manifests, game code, or built-in content packs.
@@ -46,6 +46,7 @@ export const GAME_META: Readonly<Record<GameId, GameMeta>> = {
   reveal: { topology: 'room', packs: 'none' },
   who: { topology: 'duet', packs: 'none' },
   raid: { topology: 'room', packs: 'none' },
+  mahjong: { topology: 'room', packs: 'none' },
   snake: { topology: 'duet', packs: 'none' },
   cross: { topology: 'duet', packs: 'none' },
   sweet: { topology: 'arcade', packs: 'none' },
@@ -79,6 +80,7 @@ export const GAME_LOADERS: Readonly<Record<GameId, LazyComponent>> = {
   reveal: () => import('../games/reveal/Game.svelte'),
   who: () => import('../games/who/Game.svelte'),
   raid: () => import('../games/raid/Game.svelte'),
+  mahjong: () => import('../games/mahjong/Game.svelte'),
   snake: () => import('../games/snake/Game.svelte'),
   cross: () => import('../games/cross/Game.svelte'),
   sweet: () => import('../games/sweet/Game.svelte'),
@@ -112,6 +114,7 @@ export const GUIDE_LOADERS: Readonly<Record<GameId, LazyComponent>> = {
   reveal: () => import('../components/guide/reveal.svelte'),
   who: () => import('../components/guide/who.svelte'),
   raid: () => import('../components/guide/raid.svelte'),
+  mahjong: () => import('../components/guide/mahjong.svelte'),
   snake: () => import('../components/guide/snake.svelte'),
   cross: () => import('../components/guide/cross.svelte'),
   sweet: () => import('../components/guide/sweet.svelte'),
@@ -144,7 +147,7 @@ export const PACK_BORROWS: Readonly<Partial<Record<GameId, PackGameId>>> = /* @_
 export const PACK_GAME_IDS: readonly PackGameId[] = /* @__PURE__ */ (() =>
   ALL_IDS.filter((id): id is PackGameId => GAME_META[id].packs === 'own' && GAME_META[id].customPacks !== false))();
 
-/** All 15 full room games (remote spectators, phone-leader controls, and mid-game host handover). */
+/** All 16 full room games (remote spectators, phone-leader controls, and mid-game host handover). */
 export const FULL_ROOM_GAMES: readonly GameId[] = /* @__PURE__ */ (() =>
   ALL_IDS.filter((id) => GAME_META[id].topology === 'room' || GAME_META[id].topology === 'card-room'))();
 

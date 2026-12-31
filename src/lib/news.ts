@@ -18,6 +18,21 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2026-12-31',
+    title: 'Hong Kong Mahjong',
+    lines: [
+      ['🀄', `New: ${g('mahjong')} — draw, meld, and call Mahjong first.`],
+      ['🗣️', 'Switch on Cantonese (廣東話) or English voice callouts anytime.'],
+      ['🤖', 'Play with 1 to 4 phones — empty seats auto-fill with bots.'],
+    ],
+    play: ['mahjong', 'big2', 'holdem'],
+    nerdy: [
+      `${g('mahjong')} plays Hong Kong Old Style with 136 tiles, Chow/Pong/Kong claims, and full Fan scoring from 0-Fan Chicken Hand up to 13-Fan Limit hands.`,
+      'Toggle tile corner labels and Tenpai (叫糊) hints in Settings, and pick 1, 4 or 8 hands with 0, 1 or 3 minimum Fan.',
+      'Every player can customize their own phone’s voice callouts (Off, English, Cantonese, or Both) with speed, pitch and instant test buttons.',
+    ],
+  },
+  {
     id: '2026-12-30-2',
     title: 'Faster rooms, lighter app',
     lines: [

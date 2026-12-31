@@ -46,6 +46,7 @@
   --c-sweet: #ff8fb8;
   --c-pong: #5fd3ff;
   --c-solitaire: #a9b8ff;
+  --c-mahjong: #1fd19a;
   /* Paddle Battle's table and its two sides, and Solitaire's cloth: the same in both schemes. */
   --pong-table: #14304a; --pong-line: #f4f8ff; --pong-ball: #fff4c2; --pong-1: #ffb03b; --pong-2: #4fc3ff; --felt-solitaire: #2c3a72;
   /* Copycat's four pads and Sweet Tooth's six sweets, the same in both schemes; each also has its own shape. */
@@ -74,6 +75,16 @@
   /* The card tables (components/cards/Felt): a cloth per game, the same in both schemes, with light text on it (7:1 or more). */
   --felt-big2: #6a2136; --felt-fish: #12536b; --felt-holdem: #125c3c; --felt-spoons: #653d1c; --felt-eights: #2b276b;
   --felt-text: #f8f5ff; --felt-dim: #ddd4e8; --felt-rim: #3b2517; --felt-rim-2: #6d4629; --felt-chip: rgb(0 0 0 / 0.42); --felt-seat: #1d1628; --felt-turn: #ffe08a;
+  /* Mahjong table and tiles (games/mahjong): jade felt and warm ivory tiles, the same in both schemes. */
+  --felt-mahjong: #124d3b;
+  --tile-face: #fbf7ee;
+  --tile-edge: #e2d8c3;
+  --tile-back: #1c7c54;
+  --tile-back-hi: #2ca574;
+  --tile-red: #c62828;
+  --tile-green: #167a44;
+  --tile-blue: #1d4e89;
+  --tile-ink: #1a1a24;
 
   /* Spectrum's two rival teams: warm sunrise vs cool moonlight, apart for red-green colour blindness too. */
   --c-team-a: #ff8547;
@@ -225,6 +236,7 @@
   --c-sweet: #b3245f;
   --c-pong: #0b6a94;
   --c-solitaire: #3b4bb0;
+  --c-mahjong: #097c5b;
   --c-good: #15803d;
   --c-pass: #a85207;
   --c-bad: #d1193f;

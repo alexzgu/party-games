@@ -28,7 +28,7 @@ describe('game registry contracts', () => {
     const configIds = GAMES.map((g) => g.id).sort();
     const registryIds = (Object.keys(REGISTRY) as GameId[]).sort();
     expect(registryIds).toEqual(configIds);
-    expect(registryIds.length).toBe(29);
+    expect(registryIds.length).toBe(30);
   });
 
   it('gives every game valid topology, pack mode, and lazy loadGame/loadGuide loaders backed by files on disk', () => {
@@ -44,7 +44,7 @@ describe('game registry contracts', () => {
   });
 
   it('derives consistent room, card-room, duet, and pack subsets', () => {
-    expect(FULL_ROOM_GAMES).toHaveLength(15);
+    expect(FULL_ROOM_GAMES).toHaveLength(16);
     expect(CARD_ROOM_GAMES).toHaveLength(5);
     expect(DUET_GAMES).toHaveLength(3);
     for (const id of CARD_ROOM_GAMES) expect(FULL_ROOM_GAMES).toContain(id);

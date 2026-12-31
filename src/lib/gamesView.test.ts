@@ -22,7 +22,7 @@ describe('categories', () => {
 
 describe('shownGames', () => {
   it('includes the solo modes of both trivia games alongside Snake', () => {
-    expect(ids(togglePick(EMPTY, 'tag:Solo'))).toEqual(['quiz', 'copycat', 'trivia', 'who', 'raid', 'snake', 'cross', 'sweet', 'pong', 'solitaire']);
+    expect(ids(togglePick(EMPTY, 'tag:Solo'))).toEqual(['quiz', 'copycat', 'trivia', 'who', 'raid', 'mahjong', 'snake', 'cross', 'sweet', 'pong', 'solitaire']);
   });
   it('separates device-topology tags from genre tags on every default category', () => {
     const cats = categories([]);
@@ -44,7 +44,7 @@ describe('shownGames', () => {
   it('filters by text search across game name, description, and tags', () => {
     expect(shownGames(EMPTY, GAMES, {}, 0, 'forehead').map((g) => g.id)).toEqual(['forehead']);
     expect(shownGames(EMPTY, GAMES, {}, 0, 'bluff').map((g) => g.id)).toEqual(['odd', 'holdem']);
-    expect(shownGames(EMPTY, GAMES, {}, 0, 'cards solo').map((g) => g.id)).toEqual(['solitaire']);
+    expect(shownGames(EMPTY, GAMES, {}, 0, 'cards solo').map((g) => g.id)).toEqual(['mahjong', 'solitaire']);
     expect(matchesQuery(GAMES[0], '  HEADS  ')).toBe(true);
     // Combines search (AND) with category and crowd filters
     expect(shownGames(togglePick(EMPTY, 'tag:Own phones'), GAMES, {}, 4, 'bluff').map((g) => g.id)).toEqual(['holdem']);

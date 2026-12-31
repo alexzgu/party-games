@@ -103,6 +103,7 @@ const TABLES: Record<string, Table> = {
   spoons: table(8, () => import('../../games/spoons/host.svelte'), plain(() => import('../../games/spoons/bot'), 'spoonsBrain')),
   eights: table(8, () => import('../../games/eights/host.svelte'), plain(() => import('../../games/eights/bot'), 'eightsBrain')),
   raid: { ...table(10, () => import('../../games/raid/host.svelte'), plain(() => import('../../games/raid/bot'), 'raidBrain')), midMs: 15_000 },
+  mahjong: { ...table(4, () => import('../../games/mahjong/host.svelte'), plain(() => import('../../games/mahjong/bot'), 'mahjongBrain')), midMs: 20_000 },
 };
 
 it('enrolls every full room game from the registry', () => {

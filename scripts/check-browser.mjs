@@ -217,13 +217,13 @@ try {
     await entranceDone();
   };
   await home();
-  assert.equal(await page.locator('.card .sticker').count(), 29);
+  assert.equal(await page.locator('.card .sticker').count(), 30);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await button('Join room').click();
   const join = page.getByRole('dialog', { name: 'Join a room' });
   await join.getByLabel('Room code', { exact: true }).waitFor();
   await join.getByRole('button', { name: 'Or pick a game manually' }).click();
-  assert.equal(await join.locator('.choices button').count(), 18);
+  assert.equal(await join.locator('.choices button').count(), 19);
   await join.getByRole('button', { name: 'Bad Hand' }).click();
   await page.getByLabel('Room code', { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => location.hash), '#/hand/join');
