@@ -1,9 +1,10 @@
 // When a room moves to another device: a phone takes it over only once its host is really gone, and
 // a host whose room went on elsewhere steps down instead of running a second one (handover.ts).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NEXT_MS, QUIET_MS, SILENT_MS, savedRoom } from './handover';
+import { NEXT_MS, QUIET_MS, SILENT_MS, readSpare, savedRoom, settleIn } from './handover';
 import { HostLink } from './host-link.svelte';
 import { PhoneLink, type BaseView, type Sent } from './phone-link.svelte';
+import { clearRoomTokens, roomTokenFor } from './directory';
 import { newKey } from './seats';
 import { load, save } from '../storage';
 
@@ -64,7 +65,7 @@ beforeEach(() => {
   net.ids.clear();
   net.dead.clear();
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { clearRoomTokens(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const ID = 'toy';
@@ -75,12 +76,12 @@ function hosting(room = ''): HostLink {
   const link: HostLink = new HostLink(ID, {
     hello: (pid, name) => ({ pid, name, fresh: !players.some((p) => p.pid === pid), then: () => {
       if (!players.some((p) => p.pid === pid)) players.push({ pid, name });
-      save(`${ID}:host`, { code: 'ABCD', phase: 'play', players, room: link.room });
+      save(`${ID}:host`, { code: 'BCDF', phase: 'play', players, room: link.room });
       link.send(pid, { t: 'view', v: { left: null, paused: false } });
     } }),
     message: () => {}, left: () => {}, known: (pid) => players.some((p) => p.pid === pid), vacant: () => false, move: () => {},
   });
-  link.open('ABCD', room);
+  link.open('BCDF', room);
   return link;
 }
 const phoneHere = () => new PhoneLink<{ t: string }, BaseView, Sent>(ID, { keep: () => false });
@@ -90,7 +91,7 @@ async function room() {
   const host = hosting();
   await wait(50);
   const phone = phoneHere();
-  phone.join('ABCD', 'Ann');
+  phone.join('BCDF', 'Ann');
   await wait(3000);
   await vi.waitFor(() => expect(phone.link).toBe('live'));
   await wait(1500);
@@ -118,7 +119,7 @@ describe('the next in line', () => {
     expect(phone.takeOver).toBe(true);
     expect(await phone.inherit()).toBe(true);
     expect([phone.link, phone.me!.code]).toEqual(['idle', '']);
-    expect(savedRoom(ID)).toMatchObject({ game: { code: 'ABCD', players: [{ pid: phone.me!.pid }] } });
+    expect(savedRoom(ID)).toMatchObject({ game: { code: 'BCDF', players: [{ pid: phone.me!.pid }] } });
     expect(load(`${ID}:here`, null)).toEqual({ pid: phone.me!.pid, name: 'Ann', on: true });
   });
 
@@ -219,6 +220,405 @@ describe('the old host', () => {
     const other = hosting();
     await wait(5000);
     expect([other.passed, back.passed]).toEqual([false, false]);
+  });
+});
+
+describe('ownership token replication across host handover', () => {
+  function fakeStorage() {
+    const map = new Map<string, string>();
+    return {
+      map,
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => { map.set(k, v); },
+      removeItem: (k: string) => { map.delete(k); },
+    };
+  }
+
+  /**
+   * Simulates a separate device's browser storage and in-memory token cache so tests prove the
+   * ownership token actually travels over the wire in `spare.token` rather than leaking through
+   * shared test globals.
+   */
+  interface Device { local: ReturnType<typeof fakeStorage>; session: ReturnType<typeof fakeStorage> }
+  const makeDevice = (): Device => ({ local: fakeStorage(), session: fakeStorage() });
+  function useDevice(dev: Device): void {
+    clearRoomTokens();
+    vi.stubGlobal('localStorage', dev.local);
+    vi.stubGlobal('sessionStorage', dev.session);
+    // Re-save raw session data if this device already had tokens before switching away.
+    const saved = dev.session.map.get('partybox:room-tokens');
+    if (saved) dev.session.setItem('partybox:room-tokens', saved);
+  }
+  function withDevice<T>(dev: Device, fn: () => T): T {
+    const prevLocal = globalThis.localStorage;
+    const prevSession = globalThis.sessionStorage;
+    const prevTokens = prevSession?.getItem?.('partybox:room-tokens') ?? null;
+    clearRoomTokens();
+    if (prevTokens && prevSession) prevSession.setItem('partybox:room-tokens', prevTokens);
+    vi.stubGlobal('localStorage', dev.local);
+    vi.stubGlobal('sessionStorage', dev.session);
+    try {
+      return fn();
+    } finally {
+      clearRoomTokens();
+      const devTokens = dev.session.map.get('partybox:room-tokens');
+      if (devTokens) dev.session.map.set('partybox:room-tokens', devTokens);
+      vi.stubGlobal('localStorage', prevLocal);
+      vi.stubGlobal('sessionStorage', prevSession);
+      if (prevTokens && prevSession) prevSession.setItem('partybox:room-tokens', prevTokens);
+    }
+  }
+
+  function makeMockRoomServer() {
+    const entries = new Map<string, { game: string; token: string }>();
+    const log: { method: string; path: string; status: number; token?: string; game?: string }[] = [];
+    const fetchMock = vi.fn(async (rawUrl: string, init: RequestInit = {}) => {
+      const url = new URL(String(rawUrl));
+      const method = (init.method ?? 'GET').toUpperCase();
+      if (url.pathname === '/room' && method === 'POST') {
+        const body = JSON.parse(String(init.body ?? '{}')) as { code: string; game: string; token: string };
+        const existing = entries.get(body.code);
+        if (existing && existing.token !== body.token) {
+          log.push({ method, path: url.pathname, status: 409, token: body.token, game: body.game });
+          return new Response('conflict', { status: 409 });
+        }
+        entries.set(body.code, { game: body.game, token: body.token });
+        log.push({ method, path: url.pathname, status: 200, token: body.token, game: body.game });
+        return Response.json({ ok: true });
+      }
+      const match = /^\/room\/([A-Z]{4})$/.exec(url.pathname);
+      if (match && method === 'DELETE') {
+        const code = match[1];
+        const token = new Headers(init.headers).get('x-room-token') ?? '';
+        const existing = entries.get(code);
+        if (!existing || existing.token !== token) {
+          log.push({ method, path: url.pathname, status: 403, token });
+          return new Response('forbidden', { status: 403 });
+        }
+        entries.delete(code);
+        log.push({ method, path: url.pathname, status: 200, token });
+        return Response.json({ ok: true });
+      }
+      if (match && method === 'GET') {
+        const existing = entries.get(match[1]);
+        if (!existing) return new Response('not found', { status: 404 });
+        return Response.json({ code: match[1], game: existing.game });
+      }
+      return new Response('not found', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return { entries, log, fetchMock };
+  }
+
+  function hostGame(game: string, code: string, saved = ''): HostLink {
+    const players: { pid: string; name: string }[] = [];
+    const link: HostLink = new HostLink(game, {
+      hello: (pid, name) => ({
+        pid, name, fresh: !players.some((p) => p.pid === pid),
+        then: () => {
+          if (!players.some((p) => p.pid === pid)) players.push({ pid, name });
+          save(`${game}:host`, { code, phase: 'play', players, room: link.room });
+          link.send(pid, { t: 'view', v: { left: null, paused: false } });
+        },
+      }),
+      message: () => {}, left: () => {}, known: (pid) => players.some((p) => p.pid === pid), vacant: () => false, move: () => {},
+    });
+    link.open(code, saved);
+    return link;
+  }
+
+  it('readSpare validates game.code with isCode, preserves valid token, and strips malformed tokens', () => {
+    const base = { rank: 0, game: { code: 'BCDF', room: 'r1' }, seats: { room: 'r1' } };
+    expect(readSpare({ ...base, token: 'tok_valid_12345' })).toEqual({ ...base, token: 'tok_valid_12345' });
+    expect(readSpare(base)).toEqual(base);
+    expect('token' in readSpare(base)!).toBe(false);
+    expect('token' in readSpare({ ...base, token: '' })!).toBe(false);
+    expect('token' in readSpare({ ...base, token: 12345 })!).toBe(false);
+    expect('token' in readSpare({ ...base, token: 'short' })!).toBe(false);
+    expect('token' in readSpare({ ...base, token: 'bad token!' })!).toBe(false);
+    expect('token' in readSpare({ ...base, token: 'x'.repeat(65) })!).toBe(false);
+
+    for (const badCode of ['ABCD', 'bcdf', '1234', '']) {
+      expect(readSpare({ rank: 0, game: { code: badCode, room: 'r1' }, seats: { room: 'r1' }, token: 'tok_valid_12345' })).toBeNull();
+    }
+  });
+
+  it('PhoneLink rejects a spare whose game.code does not match phone.me.code without clobbering an existing spare', () => {
+    const phone = new PhoneLink<{ t: string }, BaseView, Sent>('snark', { keep: () => false });
+    phone.me = { pid: 'p1', name: 'Ann', code: 'BCDF', of: 'BCDF', joined: true };
+    const receive = (phone as unknown as { receive(msg: unknown): void }).receive.bind(phone);
+    const getSpare = () => (phone as unknown as { spare: { game: { code: string; room: string }; token?: string } | null }).spare;
+
+    // Rejected when spare is empty.
+    receive({ t: 'spare', rank: 0, game: { code: 'GHJK', room: 'r1' }, seats: { room: 'r1' }, token: 'tok_wrong_1234' });
+    expect(getSpare()).toBeNull();
+
+    // Valid matching spare is accepted.
+    receive({ t: 'spare', rank: 0, game: { code: 'BCDF', room: 'r1' }, seats: { room: 'r1' }, token: 'tok_valid_1234' });
+    expect(getSpare()).toEqual({ rank: 0, game: { code: 'BCDF', room: 'r1' }, seats: { room: 'r1' }, token: 'tok_valid_1234' });
+
+    // Subsequent mismatched spare does not overwrite existing valid spare.
+    receive({ t: 'spare', rank: 0, game: { code: 'MNPQ', room: 'r2' }, seats: { room: 'r2' }, token: 'tok_other_1234' });
+    expect(getSpare()).toEqual({ rank: 0, game: { code: 'BCDF', room: 'r1' }, seats: { room: 'r1' }, token: 'tok_valid_1234' });
+  });
+
+  it('HostLink.close() during the leaving window does not send ended to phones or DELETE /room', async () => {
+    const server = makeMockRoomServer();
+    const devA = makeDevice();
+    const code = 'RSTV';
+
+    useDevice(devA);
+    const host = hostGame('snark', code);
+    await wait(50);
+    const origToken = roomTokenFor(code);
+    expect(server.entries.get(code)).toEqual({ game: 'snark', token: origToken });
+
+    // Seat heir (Ann) and non-heir guest (Bob).
+    const ann = new PhoneLink<{ t: string }, BaseView, Sent>('snark', { keep: () => false });
+    const bob = new PhoneLink<{ t: string }, BaseView, Sent>('snark', { keep: () => false });
+    ann.join(code, 'Ann');
+    bob.join(code, 'Bob');
+    await wait(3000);
+    await vi.waitFor(() => {
+      expect(ann.link).toBe('live');
+      expect(bob.link).toBe('live');
+    });
+    await wait(1500);
+    expect(host.heir).toBe(ann.me!.pid);
+
+    // Start voluntary handover and close host before PASS_TIMEOUT_MS or `{ t: 'took' }`.
+    host.passOn();
+    expect(host.passed).toBe(false);
+    const deletesBefore = server.log.filter((e) => e.method === 'DELETE').length;
+    host.close();
+    await wait(200);
+
+    // Neither heir nor non-heir guest received `{ t: 'ended' }`.
+    expect(ann.stopped).not.toContain('ended');
+    expect(bob.stopped).not.toContain('ended');
+    // Directory entry was NOT deleted.
+    expect(server.log.filter((e) => e.method === 'DELETE')).toHaveLength(deletesBefore);
+    expect(server.entries.get(code)).toEqual({ game: 'snark', token: origToken });
+  });
+
+  it('settleIn adopts token only when trySave succeeds', async () => {
+    const sess = fakeStorage();
+    vi.stubGlobal('sessionStorage', sess);
+    const spare = {
+      rank: 0,
+      game: { code: 'BCDF', room: 'r1', phase: 'play', players: [{ pid: 'p1', name: 'Ann' }] },
+      seats: { room: 'r1' },
+      art: {},
+      token: 'handover_tok_001',
+    };
+
+    // Failing trySave (quota exceeded) must NOT adopt token.
+    const failingLocal = {
+      ...fakeStorage(),
+      setItem: () => { throw new Error('QuotaExceededError'); },
+    };
+    vi.stubGlobal('localStorage', failingLocal);
+    expect(await settleIn('snark', 'p1', spare)).toBe(false);
+    expect(roomTokenFor('BCDF')).toBe('');
+    expect(sess.getItem('partybox:room-tokens')).toBeNull();
+
+    // Succeeding trySave adopts the token.
+    vi.stubGlobal('localStorage', fakeStorage());
+    expect(await settleIn('snark', 'p1', spare)).toBe(true);
+    expect(roomTokenFor('BCDF')).toBe('handover_tok_001');
+  });
+
+  it('voluntary pass replicates token so new host can re-register, switchGame, and close against enforcing /room', async () => {
+    const server = makeMockRoomServer();
+    const devA = makeDevice();
+    const devB = makeDevice();
+    const code = 'BCDF';
+
+    useDevice(devA);
+    const hostA = hostGame('snark', code);
+    await wait(50);
+    const origToken = roomTokenFor(code);
+    expect(origToken).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(server.entries.get(code)).toEqual({ game: 'snark', token: origToken });
+
+    // Join Ann on Device B and receive spare carrying Host A's token.
+    const phoneB = new PhoneLink<{ t: string }, BaseView, Sent>('snark', { keep: () => false });
+    phoneB.join(code, 'Ann');
+    await wait(3000);
+    await vi.waitFor(() => expect(phoneB.link).toBe('live'));
+    await wait(1500);
+    expect(hostA.heir).toBe(phoneB.me!.pid);
+
+    hostA.passOn();
+    await wait(100);
+    expect(phoneB.takeOver).toBe(true);
+
+    // Inherit on Device B with its own isolated storage and empty in-memory token cache.
+    const inherited = await (async () => {
+      clearRoomTokens();
+      vi.stubGlobal('localStorage', devB.local);
+      vi.stubGlobal('sessionStorage', devB.session);
+      return phoneB.inherit();
+    })();
+    expect(inherited).toBe(true);
+    expect(roomTokenFor(code)).toBe(origToken);
+    await wait(1000);
+    // Host A stepped down without deleting the /room entry.
+    expect(hostA.passed).toBe(true);
+    hostA.close();
+    await wait(50);
+    expect(server.entries.get(code)).toEqual({ game: 'snark', token: origToken });
+
+    // A rogue host with a different token is rejected with 409 / 403.
+    const rogue = await fetch(`https://example.com/room`, {
+      method: 'POST',
+      body: JSON.stringify({ code, game: 'trivia', token: 'wrong_token_1234' }),
+    });
+    expect(rogue.status).toBe(409);
+    const rogueDel = await fetch(`https://example.com/room/${code}`, {
+      method: 'DELETE',
+      headers: { 'x-room-token': 'wrong_token_1234' },
+    });
+    expect(rogueDel.status).toBe(403);
+
+    // Host B re-registers, switches game, and closes cleanly with the replicated token.
+    const hostB = hostGame('snark', code, load<{ room: string }>('snark:host', { room: '' }).room);
+    await wait(100);
+    expect(server.log.at(-1)).toMatchObject({ method: 'POST', status: 200, game: 'snark', token: origToken });
+
+    hostB.switchGame('trivia');
+    await wait(50);
+    expect(server.entries.get(code)).toEqual({ game: 'trivia', token: origToken });
+    hostB.close();
+    await wait(50);
+    // switchGame skips DELETE on close.
+    expect(server.entries.get(code)).toEqual({ game: 'trivia', token: origToken });
+
+    const triviaHost = hostGame('trivia', code);
+    await wait(100);
+    expect(server.log.at(-1)).toMatchObject({ method: 'POST', status: 200, game: 'trivia', token: origToken });
+    triviaHost.close();
+    await wait(50);
+    expect(server.entries.has(code)).toBe(false);
+    expect(server.log.at(-1)).toMatchObject({ method: 'DELETE', status: 200, token: origToken });
+  });
+
+  it('crash takeover replicates token so successor can update, switchGame, and close room', async () => {
+    const server = makeMockRoomServer();
+    const devA = makeDevice();
+    const devB = makeDevice();
+    const code = 'GHJK';
+
+    useDevice(devA);
+    const hostA = hostGame('snark', code);
+    await wait(50);
+    const hostId = [...net.ids.keys()][0];
+    const origToken = roomTokenFor(code);
+    expect(server.entries.get(code)).toEqual({ game: 'snark', token: origToken });
+
+    const phoneB = new PhoneLink<{ t: string }, BaseView, Sent>('snark', { keep: () => false });
+    phoneB.join(code, 'Ann');
+    await wait(3000);
+    await vi.waitFor(() => expect(phoneB.link).toBe('live'));
+    await wait(1500);
+    expect(hostA.heir).toBe(phoneB.me!.pid);
+
+    die(hostA, hostId);
+    await wait(QUIET_MS + 5000);
+    expect(phoneB.takeOver).toBe(true);
+
+    clearRoomTokens();
+    vi.stubGlobal('localStorage', devB.local);
+    vi.stubGlobal('sessionStorage', devB.session);
+    expect(await phoneB.inherit()).toBe(true);
+    expect(roomTokenFor(code)).toBe(origToken);
+
+    const hostB = hostGame('snark', code, load<{ room: string }>('snark:host', { room: '' }).room);
+    await wait(100);
+    expect(server.entries.get(code)).toEqual({ game: 'snark', token: origToken });
+    hostB.switchGame('trivia');
+    await wait(50);
+    expect(server.entries.get(code)).toEqual({ game: 'trivia', token: origToken });
+    hostB.close();
+    await wait(50);
+    const hostB2 = hostGame('trivia', code);
+    await wait(100);
+    hostB2.close();
+    await wait(50);
+    expect(server.entries.has(code)).toBe(false);
+    expect(server.log.at(-1)).toMatchObject({ method: 'DELETE', status: 200, token: origToken });
+  });
+
+  it('chained handover (A -> B -> C) keeps replicating the original ownership token', async () => {
+    const server = makeMockRoomServer();
+    const devA = makeDevice();
+    const devB = makeDevice();
+    const devC = makeDevice();
+    const code = 'MNPQ';
+
+    // Host A starts room and seats Ann (Device B).
+    useDevice(devA);
+    const hostA = hostGame('snark', code);
+    await wait(50);
+    const origToken = roomTokenFor(code);
+    expect(origToken).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    const phoneB = new PhoneLink<{ t: string }, BaseView, Sent>('snark', { keep: () => false });
+    phoneB.join(code, 'Ann');
+    await wait(3000);
+    await vi.waitFor(() => expect(phoneB.link).toBe('live'));
+    await wait(1500);
+    hostA.passOn();
+    await wait(100);
+    expect(phoneB.takeOver).toBe(true);
+
+    // Host B inherits and takes over room.
+    clearRoomTokens();
+    vi.stubGlobal('localStorage', devB.local);
+    vi.stubGlobal('sessionStorage', devB.session);
+    expect(await phoneB.inherit()).toBe(true);
+    expect(roomTokenFor(code)).toBe(origToken);
+    const roomId = load<{ room: string }>('snark:host', { room: '' }).room;
+    const hostB = hostGame('snark', code, roomId);
+    await wait(100);
+    hostA.close();
+    expect(server.entries.get(code)).toEqual({ game: 'snark', token: origToken });
+
+    // Bob (Device C) joins Host B and receives spare with the SAME original token.
+    const phoneC = new PhoneLink<{ t: string }, BaseView, Sent>('snark', { keep: () => false });
+    withDevice(devC, () => phoneC.join(code, 'Bob'));
+    await wait(3000);
+    await vi.waitFor(() => expect(phoneC.link).toBe('live'));
+    await wait(1500);
+    expect(hostB.heir).toBe(phoneC.me!.pid);
+
+    // Host B passes to Host C (chained voluntary handover).
+    hostB.passOn();
+    await wait(100);
+    expect(phoneC.takeOver).toBe(true);
+
+    clearRoomTokens();
+    vi.stubGlobal('localStorage', devC.local);
+    vi.stubGlobal('sessionStorage', devC.session);
+    expect(await phoneC.inherit()).toBe(true);
+    expect(roomTokenFor(code)).toBe(origToken);
+
+    const hostC = hostGame('snark', code, roomId);
+    await wait(100);
+    hostB.close();
+    expect(server.log.at(-1)).toMatchObject({ method: 'POST', status: 200, game: 'snark', token: origToken });
+
+    // Host C switches game and closes room cleanly using Host A's original token.
+    hostC.switchGame('trivia');
+    await wait(50);
+    expect(server.entries.get(code)).toEqual({ game: 'trivia', token: origToken });
+    hostC.close();
+    await wait(50);
+    const hostC2 = hostGame('trivia', code);
+    await wait(100);
+    hostC2.close();
+    await wait(50);
+    expect(server.entries.has(code)).toBe(false);
+    expect(server.log.at(-1)).toMatchObject({ method: 'DELETE', status: 200, token: origToken });
   });
 });
 

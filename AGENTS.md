@@ -290,7 +290,7 @@ never does web checks and always sends `store: false` (`src/lib/gemini.ts`). Pre
 search limits, the workers.dev isolate read cache and the daily library-backup workflow.
 
 Keep `web_verify` behind the Worker's `WEB_VERIFY=on` switch. Keep multi-format transfer
-(`packTransfer`, `packExport`) free of per-game built-in pack imports. All 15 full room games
+(`packTransfer`, `packExport`) free of per-game built-in pack imports. All 16 full room games
 (not two-phone Snake, Jaywalkers and Who's That? via `DuetRoom`) support read-only remote spectators and
 phone-leader controls. In a room there are only players and
 spectators: the host is a player with extra buttons, on any device (never write "TV" or "shared
@@ -313,9 +313,10 @@ for Brawl and Sketch drawings. Keep IndexedDB opens retryable and preserve the q
 `SeatBook` and history.
 
 Big 2, Go Fish, Hold'em, Spoons and Last Card share `TableSession`, one card table (`src/components/cards/`), its sounds (`src/lib/cards/sounds.ts`,
-a `cues.ts` per game) and its movement (`src/lib/cards/fly.ts`). All 10 other full room games share
-`RoomSession` (`src/lib/room/room-session.svelte.ts`) and `<RoomHostShell>` (`src/components/room/RoomHostShell.svelte`),
-and call `hostCues` (`src/lib/room/hostCues.svelte.ts`) for host sounds. Room games join through
+a `cues.ts` per game) and its movement (`src/lib/cards/fly.ts`). All 11 other full room games share
+`RoomSession` (`src/lib/room/room-session.svelte.ts`) and `<RoomHostShell>` (`src/components/room/RoomHostShell.svelte`);
+the other 10 call `hostCues` (`src/lib/room/hostCues.svelte.ts`) for host sounds, while Mahjong uses its own voice
+callouts and ambient BGM (no button/chime SFX). Room games join through
 `components/room/JoinRoom.svelte` (and universal 4-letter lookup + cross-game `<SwitchGame>` via
 Worker `/room` and optional `/ice` TURN routes), wizard forms are `components/WizardForm.svelte`,
 Fizzwick's bubble and what he understands are `components/fizz/` and `lib/fizz/` (give every new

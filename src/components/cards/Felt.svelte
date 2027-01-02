@@ -3,7 +3,7 @@
 
   // A card table's cloth, in the game's own colour, with a wooden rim. `glow`: it is this player's
   // turn. `oval`: the big screen's table, for seats around it.
-  let { game, glow = false, oval = false, label = 'The table', children }: { game: 'big2' | 'fish' | 'holdem' | 'spoons' | 'eights'; glow?: boolean; oval?: boolean; label?: string; children?: Snippet } = $props();
+  let { game, glow = false, oval = false, label = 'The table', children }: { game: 'big2' | 'fish' | 'holdem' | 'spoons' | 'eights' | 'mahjong'; glow?: boolean; oval?: boolean; label?: string; children?: Snippet } = $props();
 </script>
 
 <section class="felt" class:glow class:oval style:--cloth="var(--felt-{game})" aria-label={label}>{@render children?.()}</section>

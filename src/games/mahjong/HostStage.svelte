@@ -6,17 +6,19 @@
 
   let {
     v,
-    left,
+    left = null,
+    isController = true,
     onnext,
     onagain,
     onclose,
     local,
   }: {
     v: View;
-    left: number | null;
+    left?: number | null;
+    isController?: boolean;
     onnext?: () => void;
     onagain?: () => void;
-    onclose: () => void;
+    onclose?: () => void;
     local?: Snippet;
   } = $props();
 </script>
@@ -26,7 +28,13 @@
     <TableView {v} {left} />
     {@render local?.()}
   {:else if v.phase === 'handOver' || v.phase === 'over'}
-    <WinBreakdown {v} {left} {onnext} {onagain} {onclose} />
+    <WinBreakdown
+      {v}
+      {left}
+      onnext={isController ? onnext : undefined}
+      onagain={isController ? onagain : undefined}
+      onclose={isController ? onclose : undefined}
+    />
   {/if}
 </main>
 
@@ -35,10 +43,10 @@
     flex: 1;
     display: grid;
     align-content: start;
-    gap: var(--s-3);
+    gap: var(--s-2);
     width: min(100%, 1040px);
     margin-inline: auto;
-    padding-bottom: var(--s-3);
+    padding-bottom: var(--s-2);
     min-width: 0;
   }
 </style>

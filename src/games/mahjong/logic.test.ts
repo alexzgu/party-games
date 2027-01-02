@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../../lib/room/bots';
+import { audioContext } from '../../lib/sound';
 import * as L from './logic';
 import { readToHost } from './protocol';
 import { validGame } from './store';
 import { TOTAL_TILES, kindOf, sortTiles, type TileId, type TileKind } from './tiles';
+import { view } from './view';
 
 const tid = (kind: TileKind, copy = 0): TileId => kind * 4 + copy;
 
@@ -554,5 +556,360 @@ describe('Hong Kong Mahjong logic engine', () => {
         expect(kindOf(s.hand[i])).toBeGreaterThanOrEqual(kindOf(s.hand[i - 1]));
       }
     }
+  });
+
+  it('returns null safely from audioContext() in Node without throwing', () => {
+    expect(() => audioContext()).not.toThrow();
+    expect(audioContext()).toBeNull();
+  });
+
+  it('emits chow, pong, kong, ckong (no tile), akong, robKong, win, tsumo, and draw events with monotonic IDs', () => {
+    const base = makeStartedGame({ minFan: 0 });
+    expect(base.events).toEqual([]);
+    expect(base.nextEventId).toBe(1);
+
+    const used = new Set<TileId>();
+    const take = (k: TileKind, c = 0) => {
+      const t = tid(k, c);
+      used.add(t);
+      return t;
+    };
+
+    // 1. Discard that nobody claims does NOT emit 'discard' into events (hand is NOT tenpai)
+    const d0 = take(29, 0);
+    const quietH0 = sortTiles([
+      take(0, 0), take(2, 0), take(4, 0), take(6, 0), take(8, 0),
+      take(9, 0), take(11, 0), take(13, 0), take(15, 0),
+      take(18, 0), take(20, 0), take(22, 0), take(27, 0), d0,
+    ]);
+    const quietH1 = sortTiles([
+      take(0, 1), take(2, 1), take(4, 1), take(6, 1), take(8, 1),
+      take(9, 1), take(11, 1), take(13, 1), take(15, 1),
+      take(18, 1), take(20, 1), take(22, 1), take(27, 1),
+    ]);
+    const quietH2 = sortTiles([
+      take(0, 2), take(2, 2), take(4, 2), take(6, 2), take(8, 2),
+      take(9, 2), take(11, 2), take(13, 2), take(15, 2),
+      take(18, 2), take(20, 2), take(22, 2), take(27, 2),
+    ]);
+    const quietH3 = sortTiles([
+      take(0, 3), take(2, 3), take(4, 3), take(6, 3), take(8, 3),
+      take(9, 3), take(11, 3), take(13, 3), take(15, 3),
+      take(18, 3), take(20, 3), take(22, 3), take(27, 3),
+    ]);
+    const quietRest = Array.from({ length: 136 }, (_, i) => i).filter((t) => !used.has(t));
+    const quietGame: L.Game = {
+      ...base,
+      turn: 0,
+      seats: [
+        { pid: 'p1', hand: quietH0, melds: [], discards: [], drawn: d0, tenpai: false },
+        { pid: 'p2', hand: quietH1, melds: [], discards: [], drawn: null, tenpai: false },
+        { pid: 'p3', hand: quietH2, melds: [], discards: [], drawn: null, tenpai: false },
+        { pid: 'p4', hand: quietH3, melds: [], discards: [], drawn: null, tenpai: false },
+      ],
+      wall: quietRest.slice(0, quietRest.length - 14),
+      deadWall: quietRest.slice(quietRest.length - 14),
+    };
+    const afterQuiet = L.discard(quietGame, 'p1', quietGame.at, d0, 2000).game;
+    expect(afterQuiet.events).toEqual([]);
+    expect(afterQuiet.lastAction?.kind).toBe('discard');
+
+    // 2. Claim setup for chow, pong, kong, win (back-to-back with tenpai)
+    used.clear();
+    const discardTile = take(4, 0); // 5m
+    const h0 = sortTiles([
+      discardTile,
+      take(0, 0), take(1, 0), take(2, 0),
+      take(9, 0), take(10, 0), take(11, 0),
+      take(18, 0), take(19, 0), take(20, 0),
+      take(27, 0), take(28, 0), take(29, 0), take(30, 0),
+    ]);
+    // p2 can chow (3m-4m + 5m)
+    const h1 = sortTiles([
+      take(2, 1), take(3, 1),
+      take(9, 1), take(10, 1), take(11, 1),
+      take(18, 1), take(19, 1), take(20, 1),
+      take(27, 1), take(28, 1), take(29, 1), take(30, 1), take(32, 0),
+    ]);
+    // p3 can pong AND kong (three 5m)
+    const h2 = sortTiles([
+      take(4, 1), take(4, 2), take(4, 3),
+      take(9, 2), take(10, 2), take(11, 2),
+      take(18, 2), take(19, 2), take(20, 2),
+      take(27, 2), take(28, 2), take(29, 2), take(30, 2),
+    ]);
+    // p4 can win on 5m
+    const h3 = sortTiles([
+      take(2, 2), take(3, 2),
+      take(5, 0), take(6, 0), take(7, 0),
+      take(9, 3), take(10, 3), take(11, 3),
+      take(21, 0), take(22, 0), take(23, 0),
+      take(33, 0), take(33, 1),
+    ]);
+    const rest = Array.from({ length: 136 }, (_, i) => i).filter((t) => !used.has(t));
+    const claimBase: L.Game = {
+      ...base,
+      turn: 0,
+      seats: [
+        { pid: 'p1', hand: h0, melds: [], discards: [], drawn: discardTile, tenpai: false },
+        { pid: 'p2', hand: h1, melds: [], discards: [], drawn: null, tenpai: false },
+        { pid: 'p3', hand: h2, melds: [], discards: [], drawn: null, tenpai: false },
+        { pid: 'p4', hand: h3, melds: [], discards: [], drawn: null, tenpai: false },
+      ],
+      wall: rest.slice(0, rest.length - 14),
+      deadWall: rest.slice(rest.length - 14),
+    };
+    const claimWin = L.discard(claimBase, 'p1', claimBase.at, discardTile, 2000).game;
+
+    const afterWin = L.claim(claimWin, 'p4', claimWin.at, 'win', 2100).game;
+    expect(afterWin.events).toEqual([{ id: 1, kind: 'win', seat: 3, tile: discardTile }]);
+
+    const pass4 = L.claim(claimWin, 'p4', claimWin.at, 'pass', 2100).game;
+    const afterKong = L.claim(pass4, 'p3', pass4.at, 'kong', 2200).game;
+    expect(afterKong.events).toEqual([{ id: 1, kind: 'kong', seat: 2, tile: discardTile }]);
+
+    const afterPong = L.claim(pass4, 'p3', pass4.at, 'pong', 2200).game;
+    expect(afterPong.events).toEqual([{ id: 1, kind: 'pong', seat: 2, tile: discardTile }]);
+
+    const pass3 = L.claim(pass4, 'p3', pass4.at, 'pass', 2200).game;
+    const afterChow = L.claim(pass3, 'p2', pass3.at, { t: 'chow', pair: claimWin.pending!.options.p2.chows[0] }, 2300).game;
+    expect(afterChow.events).toEqual([{ id: 1, kind: 'chow', seat: 1, tile: discardTile }]);
+
+    // 3. Concealed Kong (no tile), Added Kong (direct & after robKong pass), Robbing the Kong
+    used.clear();
+    const pong5m = { kind: 'pong' as const, tiles: [take(4, 0), take(4, 1), take(4, 2)], from: 2 };
+    const kH0 = sortTiles([
+      take(31, 0), take(31, 1), take(31, 2), take(31, 3),
+      take(4, 3),
+      take(0, 0), take(1, 0), take(2, 0),
+      take(9, 0), take(10, 0), take(11, 0),
+    ]);
+    const kH1 = sortTiles([
+      take(2, 1), take(3, 1),
+      take(18, 0), take(19, 0), take(20, 0),
+      take(21, 0), take(22, 0), take(23, 0),
+      take(24, 0), take(25, 0), take(26, 0),
+      take(12, 0), take(12, 1),
+    ]);
+    const kH2 = sortTiles([
+      take(0, 2), take(1, 2), take(2, 2), take(5, 0), take(6, 0), take(7, 0),
+      take(13, 0), take(14, 0), take(15, 0), take(27, 0), take(28, 0), take(29, 0), take(30, 0),
+    ]);
+    const kH3 = sortTiles([
+      take(0, 3), take(1, 3), take(2, 3), take(5, 1), take(6, 1), take(7, 1),
+      take(13, 1), take(14, 1), take(15, 1), take(27, 1), take(28, 1), take(29, 1), take(30, 1),
+    ]);
+    const kRest = Array.from({ length: 136 }, (_, i) => i).filter((t) => !used.has(t));
+    const kongGame: L.Game = {
+      ...base,
+      turn: 0,
+      seats: [
+        { pid: 'p1', hand: kH0, melds: [pong5m], discards: [], drawn: tid(4, 3), tenpai: false },
+        { pid: 'p2', hand: kH1, melds: [], discards: [], drawn: null, tenpai: true },
+        { pid: 'p3', hand: kH2, melds: [], discards: [], drawn: null, tenpai: false },
+        { pid: 'p4', hand: kH3, melds: [], discards: [], drawn: null, tenpai: false },
+      ],
+      wall: kRest.slice(0, kRest.length - 14),
+      deadWall: kRest.slice(kRest.length - 14),
+    };
+
+    const ck = L.selfKong(kongGame, 'p1', kongGame.at, 31, 2000).game;
+    expect(ck.events).toEqual([{ id: 1, kind: 'ckong', seat: 0 }]);
+    expect('tile' in ck.events![0]).toBe(false);
+
+    // Privacy: even if a ckong event somehow carries a tile in state, view() strips it
+    const leakyState: L.Game = {
+      ...ck,
+      events: [{ id: 9, kind: 'ckong', seat: 0, tile: tid(31, 0) }],
+    };
+    const otherView = view(leakyState, 2000, 'p2');
+    expect(otherView.events).toEqual([{ id: 9, kind: 'ckong', seat: 0 }]);
+    expect('tile' in otherView.events![0]).toBe(false);
+    const specView = view(leakyState, 2000, undefined, { spectator: true });
+    expect(specView.events).toEqual([{ id: 9, kind: 'ckong', seat: 0 }]);
+    expect('tile' in specView.events![0]).toBe(false);
+    // And own view strips it too
+    expect(view(leakyState, 2000, 'p1').events).toEqual([{ id: 9, kind: 'ckong', seat: 0 }]);
+
+    // Added kong with robKong window -> robbed emits 'robKong'
+    const akRob = L.selfKong(kongGame, 'p1', kongGame.at, 4, 2000).game;
+    expect(akRob.events).toEqual([]); // not emitted until claim resolves
+    const robbed = L.claim(akRob, 'p2', akRob.at, 'win', 2100).game;
+    expect(robbed.events).toEqual([{ id: 1, kind: 'robKong', seat: 1, tile: tid(4, 3) }]);
+
+    // Added kong with robKong window -> passed emits 'akong', keeps lastAction.kind === 'kong'
+    const passed = L.claim(akRob, 'p2', akRob.at, 'pass', 2100).game;
+    expect(passed.events).toEqual([{ id: 1, kind: 'akong', seat: 0, tile: tid(4, 3) }]);
+    expect(passed.lastAction?.kind).toBe('kong');
+
+    // Direct added kong (nobody can rob) emits 'akong'
+    const noRobGame: L.Game = {
+      ...kongGame,
+      seats: kongGame.seats.map((s, i) => (i === 1 ? { ...s, hand: kH2.map((t) => t + 0), tenpai: false } : s)),
+    };
+    // Swap kH1's winning wait away using unique unused tiles
+    const altH1 = kRest.slice(0, 13);
+    const directAkGame: L.Game = {
+      ...noRobGame,
+      seats: kongGame.seats.map((s, i) => (i === 1 ? { ...s, hand: sortTiles(altH1), tenpai: false } : s)),
+      wall: kRest.slice(13, kRest.length - 14),
+    };
+    const directAk = L.selfKong(directAkGame, 'p1', directAkGame.at, 4, 2000).game;
+    expect(directAk.events).toEqual([{ id: 1, kind: 'akong', seat: 0, tile: tid(4, 3) }]);
+    expect(directAk.lastAction?.kind).toBe('kong');
+
+    // 4. Self-draw win emits 'tsumo'
+    const tsumoHand = sortTiles([
+      tid(0, 0), tid(1, 0), tid(2, 0),
+      tid(3, 0), tid(4, 0), tid(5, 0),
+      tid(9, 0), tid(10, 0), tid(11, 0),
+      tid(18, 0), tid(19, 0), tid(20, 0),
+      tid(13, 0), tid(13, 1),
+    ]);
+    const tsumoGame: L.Game = {
+      ...base,
+      turn: 0,
+      seats: base.seats.map((s, i) =>
+        i === 0 ? { ...s, hand: tsumoHand, melds: [], drawn: tid(13, 1) } : s,
+      ),
+    };
+    const tsumoRes = L.selfWin(tsumoGame, 'p1', tsumoGame.at, 3000).game;
+    expect(tsumoRes.events).toEqual([{ id: 1, kind: 'tsumo', seat: 0, tile: tid(13, 1) }]);
+
+    // 5. Exhaustive draw emits 'draw'
+    const drawGame: L.Game = { ...quietGame, wall: [] };
+    const drawRes = L.discard(drawGame, 'p1', drawGame.at, d0, 4000).game;
+    expect(drawRes.phase).toBe('handOver');
+    expect(drawRes.events).toEqual([{ id: 1, kind: 'draw', seat: 0 }]);
+  });
+
+  it('tracks public SeatView.tenpai transitions, preserves back-to-back events, and caps ring buffer at MAX_EVENTS', () => {
+    const base = makeStartedGame({ minFan: 0 });
+    const used = new Set<TileId>();
+    const take = (k: TileKind, c = 0) => {
+      const t = tid(k, c);
+      used.add(t);
+      return t;
+    };
+
+    // Seat 0 holds a 13-tile tenpai hand (waiting on 5m via 3m-4m) + a spare West Wind (29) to discard
+    const spareTile = take(29, 0);
+    const keepForBreak = take(2, 0); // discarding 2m breaks the wait
+    const h0 = sortTiles([
+      spareTile,
+      keepForBreak, take(3, 0),
+      take(5, 0), take(6, 0), take(7, 0),
+      take(9, 0), take(10, 0), take(11, 0),
+      take(21, 0), take(22, 0), take(23, 0),
+      take(33, 0), take(33, 1),
+    ]);
+    // Seat 1 holds two West Winds (29) so p1's discard triggers a claim window!
+    const h1 = sortTiles([
+      take(29, 1), take(29, 2),
+      take(9, 1), take(10, 1), take(11, 1),
+      take(18, 1), take(19, 1), take(20, 1),
+      take(27, 1), take(28, 1), take(30, 1), take(31, 1), take(32, 1),
+    ]);
+    const h2 = sortTiles([
+      take(0, 2), take(1, 2), take(2, 2), take(5, 2), take(6, 2), take(7, 2),
+      take(13, 2), take(14, 2), take(15, 2), take(27, 2), take(28, 2), take(30, 2), take(31, 2),
+    ]);
+    const h3 = sortTiles([
+      take(0, 3), take(1, 3), take(2, 3), take(5, 3), take(6, 3), take(7, 3),
+      take(13, 3), take(14, 3), take(15, 3), take(27, 3), take(28, 3), take(30, 3), take(31, 3),
+    ]);
+    const rest = Array.from({ length: 136 }, (_, i) => i).filter((t) => !used.has(t));
+    const g0: L.Game = {
+      ...base,
+      turn: 0,
+      seats: [
+        { pid: 'p1', hand: h0, melds: [], discards: [], drawn: spareTile, tenpai: false },
+        { pid: 'p2', hand: h1, melds: [], discards: [], drawn: null, tenpai: false },
+        { pid: 'p3', hand: h2, melds: [], discards: [], drawn: null, tenpai: false },
+        { pid: 'p4', hand: h3, melds: [], discards: [], drawn: null, tenpai: false },
+      ],
+      wall: rest.slice(0, rest.length - 14),
+      deadWall: rest.slice(rest.length - 14),
+    };
+
+    // 1. Discarding spareTile puts p1 into tenpai AND opens p2's pong claim window
+    const afterEnterTenpai = L.discard(g0, 'p1', g0.at, spareTile, 2000).game;
+    expect(afterEnterTenpai.seats[0].tenpai).toBe(true);
+    expect(afterEnterTenpai.events).toEqual([{ id: 1, kind: 'tenpai', seat: 0 }]);
+
+    // Opponent & spectator views publicly expose SeatView.tenpai
+    expect(view(afterEnterTenpai, 2000, 'p2').seats[0].tenpai).toBe(true);
+    expect(view(afterEnterTenpai, 2000, undefined, { spectator: true }).seats[0].tenpai).toBe(true);
+
+    // 2. p2 calls pong -> BOTH 'tenpai' and 'pong' are preserved back-to-back in view().events!
+    const afterPong = L.claim(afterEnterTenpai, 'p2', afterEnterTenpai.at, 'pong', 2100).game;
+    expect(view(afterPong, 2100, 'p3').events).toEqual([
+      { id: 1, kind: 'tenpai', seat: 0 },
+      { id: 2, kind: 'pong', seat: 1, tile: spareTile },
+    ]);
+
+    // 3. Staying tenpai does NOT emit a duplicate 'tenpai' event
+    const redrawn = take(32, 0);
+    const stayTenpaiGame: L.Game = {
+      ...afterEnterTenpai,
+      phase: 'discard',
+      turn: 0,
+      pending: null,
+      seats: afterEnterTenpai.seats.map((s, i) =>
+        i === 0 ? { ...s, hand: sortTiles([...s.hand, redrawn]), drawn: redrawn } : s,
+      ),
+      wall: afterEnterTenpai.wall.filter((t) => t !== redrawn),
+    };
+    const stillTenpai = L.discard(stayTenpaiGame, 'p1', stayTenpaiGame.at, redrawn, 2200).game;
+    expect(stillTenpai.seats[0].tenpai).toBe(true);
+    expect(stillTenpai.events).toEqual([{ id: 1, kind: 'tenpai', seat: 0 }]);
+
+    // 4. Leaving tenpai clears SeatState.tenpai / SeatView.tenpai
+    const breakGame: L.Game = {
+      ...stayTenpaiGame,
+      seats: stayTenpaiGame.seats.map((s, i) => (i === 0 ? { ...s, tenpai: true } : s)),
+    };
+    const leftTenpai = L.discard(breakGame, 'p1', breakGame.at, keepForBreak, 2300).game;
+    expect(leftTenpai.seats[0].tenpai).toBe(false);
+    expect(view(leftTenpai, 2300, 'p2').seats[0].tenpai).toBe(false);
+
+    // 5. Ring buffer caps at MAX_EVENTS (6) with strictly monotonic IDs
+    let cur: L.Game = {
+      ...g0,
+      events: [
+        { id: 1, kind: 'pong', seat: 1, tile: tid(0, 0) },
+        { id: 2, kind: 'chow', seat: 2, tile: tid(1, 0) },
+        { id: 3, kind: 'kong', seat: 3, tile: tid(2, 0) },
+        { id: 4, kind: 'ckong', seat: 0 },
+        { id: 5, kind: 'akong', seat: 1, tile: tid(3, 0) },
+      ],
+      nextEventId: 6,
+    };
+    cur = L.discard(cur, 'p1', cur.at, spareTile, 3000).game; // id 6: tenpai
+    expect(cur.events).toHaveLength(L.MAX_EVENTS);
+    expect(cur.events?.map((e) => e.id)).toEqual([1, 2, 3, 4, 5, 6]);
+    cur = L.claim(cur, 'p2', cur.at, 'pong', 3100).game; // id 7: pong -> drops id 1
+    expect(cur.events).toHaveLength(L.MAX_EVENTS);
+    expect(cur.events?.map((e) => e.id)).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(cur.nextEventId).toBe(8);
+  });
+
+  it('keeps V99 saved games without events, nextEventId, or seat.tenpai valid and playable', () => {
+    const modern = makeStartedGame();
+    const { events: _e, nextEventId: _n, ...rest } = modern;
+    const legacy: L.Game = {
+      ...rest,
+      seats: modern.seats.map(({ tenpai: _t, ...seatRest }) => seatRest),
+    };
+
+    expect(validGame(legacy)).not.toBeNull();
+    const v = view(legacy, 2000, 'p2');
+    expect(v.events).toEqual([]);
+    expect(v.seats.every((s) => s.tenpai === false)).toBe(true);
+
+    const active = legacy.seats[legacy.turn];
+    const next = L.discard(legacy, active.pid, legacy.at, active.hand[0], 2500);
+    expect(next.refused).toBe(false);
+    expect(view(next.game, 2500, 'p1').events).toBeDefined();
   });
 });

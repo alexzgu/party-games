@@ -7,13 +7,15 @@
 // `?peer=<name>.trycloudflare.com:443`). Plain ws:// is for an http page only (local dev).
 import { load, remove, save } from '../storage';
 import { SITE } from '../../site.config';
-import { cachedTurnServers, fetchTurnServers } from './directory';
+import { cachedTurnServers, fetchTurnServers, hasFreshTurnCache } from './directory';
 
 export interface BrokerAddress { host: string; port: number; path: string; secure: boolean }
 export type Broker = BrokerAddress | (Partial<BrokerAddress> & { config?: { iceServers: RTCIceServer[] } });
 
 // Stored under Snark Tank's old key so a choice made before the other own-phones games carries over.
 const KEY = 'snark:broker';
+/** Max time (ms) a peer waits for ephemeral TURN credentials before connecting with STUN first. */
+export const TURN_WAIT_MS = 800;
 
 const httpsPage = () => typeof location !== 'undefined' && location.protocol === 'https:';
 
@@ -23,7 +25,7 @@ const httpsPage = () => typeof location !== 'undefined' && location.protocol ===
  * scheme-less one is secure only on port 443.
  */
 export function parseBroker(raw: string, pageIsHttps = httpsPage()): BrokerAddress | null {
-  const m = /^(?:(wss?|https?):\/\/)?([a-z0-9.-]+|\[[0-9a-f:]+\]):(\d{1,5})(\/[^\s?#]*)?$/i.exec(raw.trim());
+  const m = /^(?:(wss?|https?):\/\/)?([a-z0-9.-]+|\[[0-9a-f:.]+\]):(\d{1,5})(\/[^\s?#]*)?$/i.exec(raw.trim());
   if (!m) return null;
   const port = Number(m[3]);
   if (port < 1 || port > 65535) return null;
@@ -38,6 +40,44 @@ const chosen = (): BrokerAddress | null => parseBroker(load<string>(KEY, ''));
 /** The broker this device uses: its own choice, else the site's; null means PeerJS's cloud broker. */
 export function currentBroker(): BrokerAddress | null {
   return chosen() ?? parseBroker(SITE.roomServer);
+}
+
+/** Whether the active broker points at a local or LAN host where TURN relay warm-up is unneeded. */
+export function isLocalBroker(): boolean {
+  const b = currentBroker();
+  if (!b) return false;
+  const h = b.host.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '');
+  if (h === 'localhost' || h === '::1' || h === '0.0.0.0' || h.endsWith('.local')) return true;
+  const ipv4 = h.startsWith('::ffff:') ? h.slice(7) : h;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ipv4);
+  if (!m) return false;
+  const [a, c, d, e] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+  if (a > 255 || c > 255 || d > 255 || e > 255) return false;
+  return a === 127 || a === 10 || (a === 192 && c === 168) || (a === 172 && c >= 16 && c <= 31);
+}
+
+/** Whether opening a PeerJS connection should briefly wait for ephemeral TURN credentials first. */
+export function shouldWaitForTurn(): boolean {
+  return typeof window !== 'undefined' && Boolean(SITE.wizardServer) && !isLocalBroker() && !hasFreshTurnCache();
+}
+
+/**
+ * Starts or reuses the TURN credential fetch and resolves when credentials arrive or after
+ * `maxWaitMs`, whichever comes first. Never rejects.
+ */
+export function awaitTurnServers(maxWaitMs = TURN_WAIT_MS): Promise<void> {
+  if (!shouldWaitForTurn()) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, Math.max(0, maxWaitMs));
+    void fetchTurnServers().then(finish, finish);
+  });
 }
 
 /** Merged ICE servers: site STUN/TURN defaults plus any cached ephemeral TURN relay servers. */
@@ -87,7 +127,7 @@ export function patchPeerIce(peer: IceConfigurablePeer | null | undefined): bool
  * Peer can patch its `options.config.iceServers` for subsequent WebRTC connections.
  */
 export function warmTurnServers(onReady?: () => void): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isLocalBroker()) return;
   void fetchTurnServers().then((servers) => {
     if (servers.length) onReady?.();
   });

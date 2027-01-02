@@ -53,18 +53,38 @@ function list(value = ''): unknown {
   }
   return split(value, ',').filter(Boolean);
 }
+function findClosingQuote(s: string, start: number): number {
+  for (let i = start + 1; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '\\') { i++; continue; }
+    if (ch === '"') return i;
+  }
+  return -1;
+}
 function parseGibberishTail(rawTail: string): [string, string] {
   const tail = rawTail.trim();
   if (tail.endsWith(')')) {
-    let quoted = false;
+    const parens: number[] = [];
     let openAt = -1;
-    for (let i = 0; i < tail.length - 1; i++) {
+    let lastNonSpace = '';
+    for (let i = 0; i < tail.length; i++) {
       const ch = tail[i];
-      if (quoted && ch === '\\' && i + 1 < tail.length - 1) { i++; continue; }
-      if (ch === '"') { quoted = !quoted; continue; }
-      if (!quoted && ch === '(') openAt = i;
+      if (ch === '"' && (i === 0 || lastNonSpace === '(')) {
+        const end = findClosingQuote(tail, i);
+        if (end !== -1) {
+          i = end;
+          lastNonSpace = '"';
+          continue;
+        }
+      }
+      if (ch === '(') parens.push(i);
+      else if (ch === ')') {
+        const matched = parens.pop() ?? -1;
+        if (i === tail.length - 1) openAt = parens.length === 0 ? matched : -1;
+      }
+      if (!/\s/.test(ch)) lastNonSpace = ch;
     }
-    if (openAt > 0 && /\s/.test(tail[openAt - 1])) {
+    if (openAt > 0) {
       return [decodeMdValue(tail.slice(0, openAt)), decodeMdValue(tail.slice(openAt + 1, -1))];
     }
   }

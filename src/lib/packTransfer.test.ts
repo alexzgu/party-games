@@ -239,6 +239,82 @@ describe('rejected imports', () => {
     expect((parsed.drafts[0].pack as GibberishPack).cards).toEqual(gib.cards);
   });
 
+  it('parses handwritten gibberish tails with nested, sibling, missing-space, quoted, and stray-quote parens', () => {
+    const cases: [string, { phrase: string; answer: string; hint: string }][] = [
+      // Nested parens in hint (with and without spaces)
+      ['P1 = Answer (Movie (2001))', { phrase: 'P1', answer: 'Answer', hint: 'Movie (2001)' }],
+      ['P2 = Answer (Movie(2001))', { phrase: 'P2', answer: 'Answer', hint: 'Movie(2001)' }],
+      ['P3 = Answer (A (B (C)))', { phrase: 'P3', answer: 'Answer', hint: 'A (B (C))' }],
+      // Sibling parens in hint or answer
+      ['P4 = Answer (TV (US) (90s))', { phrase: 'P4', answer: 'Answer', hint: 'TV (US) (90s)' }],
+      ['P5 = Foo (Bar) (Hint)', { phrase: 'P5', answer: 'Foo (Bar)', hint: 'Hint' }],
+      // Parens in both answer and hint
+      ['P6 = Star Wars (1977) (Movie)', { phrase: 'P6', answer: 'Star Wars (1977)', hint: 'Movie' }],
+      ['P7 = Spider-Man (2002) (Movie (Action))', { phrase: 'P7', answer: 'Spider-Man (2002)', hint: 'Movie (Action)' }],
+      // Stray inch/double quotes in unquoted text
+      ['P8 = 12" Sub (Food)', { phrase: 'P8', answer: '12" Sub', hint: 'Food' }],
+      ['P9 = 6" Sub (Fast Food (US))', { phrase: 'P9', answer: '6" Sub', hint: 'Fast Food (US)' }],
+      ['P10 = Answer (12" Pizza)', { phrase: 'P10', answer: 'Answer', hint: '12" Pizza' }],
+      ['P11 = Answer (12" Pizza (NY))', { phrase: 'P11', answer: 'Answer', hint: '12" Pizza (NY)' }],
+      ['P12 = Say "hi" (Phrase)', { phrase: 'P12', answer: 'Say "hi"', hint: 'Phrase' }],
+      ['P13 = Say "a (b)" (Phrase)', { phrase: 'P13', answer: 'Say "a (b)"', hint: 'Phrase' }],
+      // Missing space before outer '('
+      ['P14 = Answer(Hint)', { phrase: 'P14', answer: 'Answer', hint: 'Hint' }],
+      ['P15 = Answer(Movie (2001))', { phrase: 'P15', answer: 'Answer', hint: 'Movie (2001)' }],
+      ['P16 = 12"Sub(Food)', { phrase: 'P16', answer: '12"Sub', hint: 'Food' }],
+      // Quoted forms, escaped quotes, backslashes, parens inside quotes, spaces after '('
+      ['P17 = "A (B" ("C)D")', { phrase: 'P17', answer: 'A (B', hint: 'C)D' }],
+      ['P18 = "Say \\"hi\\" (1)" ( "Hint \\\\ (2)" )', { phrase: 'P18', answer: 'Say "hi" (1)', hint: 'Hint \\ (2)' }],
+      ['P19 = "Foo (Bar)" ()', { phrase: 'P19', answer: 'Foo (Bar)', hint: '' }],
+      ['P20 = "Foo (Bar)"', { phrase: 'P20', answer: 'Foo (Bar)', hint: '' }],
+      ['P21 = Answer ("")', { phrase: 'P21', answer: 'Answer', hint: '' }],
+      ['P22 = Answer ("Quote" (2000))', { phrase: 'P22', answer: 'Answer', hint: '"Quote" (2000)' }],
+      ['P23 = "Lead" Word (Hint)', { phrase: 'P23', answer: '"Lead" Word', hint: 'Hint' }],
+      // Unclosed quotes (graceful handling, no hang or crash)
+      ['P24 = "Unclosed (Hint)', { phrase: 'P24', answer: '"Unclosed', hint: 'Hint' }],
+      ['P25 = Answer ("Unclosed)', { phrase: 'P25', answer: 'Answer', hint: '"Unclosed' }],
+      ['P26 = Answer ("Unclosed"', { phrase: 'P26', answer: 'Answer ("Unclosed"', hint: '' }],
+      ['P27 = "Trailing\\', { phrase: 'P27', answer: '"Trailing\\', hint: '' }],
+      // Unbalanced parens (graceful fallback)
+      ['P28 = Answer (Hint))', { phrase: 'P28', answer: 'Answer (Hint))', hint: '' }],
+      ['P29 = Answer ((Hint)', { phrase: 'P29', answer: 'Answer ((Hint)', hint: '' }],
+      ['P30 = Answer (Movie (2001)', { phrase: 'P30', answer: 'Answer (Movie (2001)', hint: '' }],
+      ['P31 = Answer (Hint', { phrase: 'P31', answer: 'Answer (Hint', hint: '' }],
+      ['P32 = Answer )', { phrase: 'P32', answer: 'Answer )', hint: '' }],
+      ['P33 = (Hint)', { phrase: 'P33', answer: '(Hint)', hint: '' }],
+      ['P34 = (A (B))', { phrase: 'P34', answer: '(A (B))', hint: '' }],
+      // Literal ')' in answer with valid hint (matches packExport output)
+      ['P35 = Smiley :) (Emoji)', { phrase: 'P35', answer: 'Smiley :)', hint: 'Emoji' }],
+    ];
+    for (const [line, expected] of cases) {
+      const parsed = parsePackImport('gibberish', line);
+      expect(parsed.errors, line).toEqual([]);
+      expect((parsed.drafts[0].pack as GibberishPack).cards, line).toEqual([expected]);
+    }
+  });
+
+  it('round-trips gibberish Markdown exports with nested parens, quotes, escapes, and inch marks', () => {
+    const gib: GibberishPack = {
+      id: 'gib-nested', name: 'Nested Gib', blurb: 'Export round-trip',
+      cards: [
+        { phrase: 'P1', answer: 'Star Wars (1977)', hint: 'Movie (Sci-Fi (Classic))' },
+        { phrase: 'P2', answer: '12" Sub', hint: 'Fast Food (US)' },
+        { phrase: 'P3', answer: 'Say "hi" (1)', hint: '12" Pizza (NY)' },
+        { phrase: 'P4', answer: '"Quoted" \\ (A)', hint: '"Hint" \\ (B)' },
+        { phrase: 'P5', answer: 'Only (Parens)', hint: '' },
+        { phrase: 'P6', answer: 'Smiley :)', hint: 'Emoji (Text)' },
+        { phrase: 'P7', answer: 'Trail\\', hint: 'Backslash' },
+        { phrase: 'P8', answer: 'Ends"', hint: 'Inches"' },
+        { phrase: 'P9', answer: 'Alpha = (Beta)', hint: '((Unbalanced' },
+      ],
+    };
+    const md = formatPackExport('gibberish', [gib], 'text');
+    const parsed = parsePackImport('gibberish', md.text, { filename: 'nested.md' });
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect((parsed.drafts[0].pack as GibberishPack).cards).toEqual(gib.cards);
+  });
+
   it('skips malformed bracket/JSON cells instead of crashing import and rejects empty-array packs', () => {
     const saladCsv = [
       'answer,category,level,also,words',

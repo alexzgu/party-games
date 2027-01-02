@@ -2,12 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   SWITCH_TTL_MS,
   TURN_CACHE_TTL_MS,
+  adoptRoomToken,
   cachedTurnServers,
   clearRoomTokens,
   clearTurnCache,
   fetchTurnServers,
+  hasFreshTurnCache,
+  isRoomToken,
   lookupRoom,
   registerRoom,
+  roomTokenFor,
   saveAutoJoin,
   saveSwitchCode,
   takeAutoJoin,
@@ -100,6 +104,94 @@ describe('room directory client helpers', () => {
     expect(await lookupRoom('BCDF')).toBeNull();
     expect(await unregisterRoom('BCDF')).toBe(false);
   });
+
+  it('roomTokenFor and adoptRoomToken validate format, normalize codes, hydrate sessionStorage, and refresh LRU order', () => {
+    const valid8 = 'Ab12_-xy';
+    const valid64 = 'a'.repeat(64);
+    expect(roomTokenFor('BCDF')).toBe('');
+    expect(roomTokenFor('AEIO')).toBe('');
+
+    // Rejects invalid codes and invalid tokens without writing storage.
+    expect(adoptRoomToken('AEIO', 'valid_token_1234')).toBe(false);
+    expect(adoptRoomToken('BC', 'valid_token_1234')).toBe(false);
+    expect(adoptRoomToken('BCDF', 'short7_')).toBe(false);
+    expect(adoptRoomToken('BCDF', 'x'.repeat(65))).toBe(false);
+    expect(adoptRoomToken('BCDF', 'has space 123')).toBe(false);
+    expect(adoptRoomToken('BCDF', 'bad!char#1234')).toBe(false);
+    expect(sessionStorage.getItem('partybox:room-tokens')).toBeNull();
+
+    // Accepts boundary lengths 8 and 64 and normalizes lowercase code.
+    expect(adoptRoomToken('bcdf', valid8)).toBe(true);
+    expect(roomTokenFor('BCDF')).toBe(valid8);
+    expect(roomTokenFor('bcdf')).toBe(valid8);
+    expect(adoptRoomToken('ghjk', valid64)).toBe(true);
+    expect(roomTokenFor('GHJK')).toBe(valid64);
+
+    // Persists to sessionStorage['partybox:room-tokens'] and rehydrates after in-memory reset.
+    const raw = sessionStorage.getItem('partybox:room-tokens');
+    expect(raw).not.toBeNull();
+    clearRoomTokens();
+    expect(roomTokenFor('BCDF')).toBe('');
+    sessionStorage.setItem('partybox:room-tokens', raw!);
+    expect(roomTokenFor('BCDF')).toBe(valid8);
+    expect(roomTokenFor('GHJK')).toBe(valid64);
+
+    // Fill to MAX_STORED_TOKENS (8), refresh oldest (BCDF), then add a 9th: GHJK (now oldest) is evicted.
+    clearRoomTokens();
+    const codes = ['BCDF', 'GHJK', 'MNPQ', 'RSTV', 'WXZB', 'CFGH', 'JKMN', 'PQRS'];
+    for (const [i, c] of codes.entries()) expect(adoptRoomToken(c, `token_${i}_0000`)).toBe(true);
+    expect(adoptRoomToken('BCDF', 'token_refreshed')).toBe(true);
+    expect(adoptRoomToken('TVWX', 'token_ninth_000')).toBe(true);
+
+    expect(roomTokenFor('BCDF')).toBe('token_refreshed');
+    expect(roomTokenFor('GHJK')).toBe('');
+    expect(roomTokenFor('TVWX')).toBe('token_ninth_000');
+    const persisted = JSON.parse(sessionStorage.getItem('partybox:room-tokens')!) as Record<string, string>;
+    expect(Object.keys(persisted)).toHaveLength(8);
+    expect(persisted.GHJK).toBeUndefined();
+    expect(persisted.BCDF).toBe('token_refreshed');
+    expect(persisted.TVWX).toBe('token_ninth_000');
+
+    // Rehydrating from sessionStorage before adopting also refreshes LRU order.
+    const snap = sessionStorage.getItem('partybox:room-tokens')!;
+    clearRoomTokens();
+    sessionStorage.setItem('partybox:room-tokens', snap);
+    expect(adoptRoomToken('MNPQ', 'token_mnpq_new')).toBe(true);
+    expect(adoptRoomToken('ZBCD', 'token_tenth_000')).toBe(true);
+    expect(roomTokenFor('MNPQ')).toBe('token_mnpq_new');
+    expect(roomTokenFor('RSTV')).toBe('');
+  });
+
+  it('isRoomToken validates boundary lengths, character set, and type', () => {
+    expect(isRoomToken('Ab12_-xy')).toBe(true);
+    expect(isRoomToken('z'.repeat(64))).toBe(true);
+    expect(isRoomToken('short7_')).toBe(false);
+    expect(isRoomToken('z'.repeat(65))).toBe(false);
+    expect(isRoomToken('has space 123')).toBe(false);
+    expect(isRoomToken('bad!char#1234')).toBe(false);
+    expect(isRoomToken('')).toBe(false);
+    expect(isRoomToken(12345678)).toBe(false);
+    expect(isRoomToken(null)).toBe(false);
+    expect(isRoomToken(undefined)).toBe(false);
+  });
+
+  it('hydrateRoomTokens skips malformed tokens in sessionStorage while keeping valid ones', () => {
+    sessionStorage.setItem('partybox:room-tokens', JSON.stringify({
+      BCDF: 'valid_tok_1234',
+      GHJK: 'short',
+      MNPQ: 'bad token!',
+      RSTV: 'x'.repeat(65),
+      WXZB: 99999999,
+      CFGH: 'also_valid_890',
+    }));
+
+    expect(roomTokenFor('BCDF')).toBe('valid_tok_1234');
+    expect(roomTokenFor('GHJK')).toBe('');
+    expect(roomTokenFor('MNPQ')).toBe('');
+    expect(roomTokenFor('RSTV')).toBe('');
+    expect(roomTokenFor('WXZB')).toBe('');
+    expect(roomTokenFor('CFGH')).toBe('also_valid_890');
+  });
 });
 
 describe('TURN relay credential fetch & cache', () => {
@@ -143,6 +235,21 @@ describe('TURN relay credential fetch & cache', () => {
     expect(await fetchTurnServers()).toEqual([]);
     expect(await fetchTurnServers()).toEqual([server]);
   });
+
+  it('hasFreshTurnCache reflects settled empty responses, TTL expiry, and clearTurnCache', async () => {
+    const t0 = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockReturnValue(t0);
+    expect(hasFreshTurnCache(t0)).toBe(false);
+
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ iceServers: [] })));
+    expect(await fetchTurnServers(t0)).toEqual([]);
+    expect(hasFreshTurnCache(t0)).toBe(true);
+    expect(hasFreshTurnCache(t0 + TURN_CACHE_TTL_MS - 1)).toBe(true);
+    expect(hasFreshTurnCache(t0 + TURN_CACHE_TTL_MS)).toBe(false);
+
+    clearTurnCache();
+    expect(hasFreshTurnCache(t0)).toBe(false);
+  });
 });
 
 describe('cross-game room switch session tickets', () => {
@@ -158,6 +265,30 @@ describe('cross-game room switch session tickets', () => {
     // Expired ticket returns null.
     saveSwitchCode('hand', 'GHJK', t0);
     expect(takeSwitchCode('hand', t0 + SWITCH_TTL_MS + 1)).toBeNull();
+  });
+
+  it('takeSwitchCode preserves existing sessionStorage tokens in a fresh tab and rejects malformed tokens', () => {
+    const t0 = 1_700_000_000_000;
+    // Simulate a fresh tab where in-memory map is empty, while sessionStorage already holds another room's token.
+    sessionStorage.setItem('partybox:room-tokens', JSON.stringify({ GHJK: 'existing_tok_1' }));
+    sessionStorage.setItem('partybox:switch-code', JSON.stringify({
+      game: 'trivia', code: 'BCDF', token: 'switched_tok_2', at: t0,
+    }));
+
+    expect(takeSwitchCode('trivia', t0 + 1000)).toBe('BCDF');
+    expect(roomTokenFor('GHJK')).toBe('existing_tok_1');
+    expect(roomTokenFor('BCDF')).toBe('switched_tok_2');
+
+    // Malformed token in a switch ticket is ignored without overwriting existing valid tokens.
+    clearRoomTokens();
+    sessionStorage.setItem('partybox:room-tokens', JSON.stringify({ GHJK: 'existing_tok_1', MNPQ: 'keep_valid_tok' }));
+    sessionStorage.setItem('partybox:switch-code', JSON.stringify({
+      game: 'snark', code: 'MNPQ', token: 'bad token!', at: t0,
+    }));
+
+    expect(takeSwitchCode('snark', t0 + 1000)).toBe('MNPQ');
+    expect(roomTokenFor('GHJK')).toBe('existing_tok_1');
+    expect(roomTokenFor('MNPQ')).toBe('keep_valid_tok');
   });
 
   it('stores and consumes an auto-join ticket once within 30s for matching (game, code)', () => {

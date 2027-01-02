@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BROKER_TROUBLE, LINK_TIMEOUT } from './net';
+import { TURN_WAIT_MS, setBroker } from './broker';
 import { clearTurnCache, takeAutoJoin } from './directory';
 import { PhoneLink, type BaseView } from './phone-link.svelte';
 import { SPECTATOR_JOIN_NAME } from './roles';
@@ -415,7 +416,7 @@ describe('PhoneLink cross-game room switching', () => {
     phone.leave();
   });
 
-  it('patches live peer ICE servers when TURN credentials resolve after start()', async () => {
+  it('includes fast TURN on the first makePeer call', async () => {
     const turn: RTCIceServer = { urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u', credential: 'p' };
     let resolveTurn!: (r: Response) => void;
     vi.stubGlobal('window', { addEventListener: () => {} });
@@ -423,12 +424,113 @@ describe('PhoneLink cross-game room switching', () => {
 
     const phone = new PhoneLink<{ t: string }, BaseView>('trivia', { keep: () => false });
     phone.join('BCDF', 'Sam');
+    expect(net.peers).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(net.peers).toHaveLength(0);
+    resolveTurn(Response.json({ iceServers: [turn] }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(net.peers).toHaveLength(1);
+    const peer = net.peers[0] as FakePeer;
+    expect(peer.options.config.iceServers).toEqual([...SITE.iceServers, turn]);
+    phone.leave();
+  });
+
+  it('falls back at TURN_WAIT_MS and patches live peer ICE servers when late TURN credentials resolve', async () => {
+    const turn: RTCIceServer = { urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u', credential: 'p' };
+    let resolveTurn!: (r: Response) => void;
+    vi.stubGlobal('window', { addEventListener: () => {} });
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { resolveTurn = r; })));
+
+    const phone = new PhoneLink<{ t: string }, BaseView>('trivia', { keep: () => false });
+    phone.join('BCDF', 'Sam');
+    expect(net.peers).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(TURN_WAIT_MS);
     const peer = net.peers.at(-1) as FakePeer;
     expect(peer.options.config.iceServers).toEqual(SITE.iceServers);
 
     resolveTurn(Response.json({ iceServers: [turn] }));
     await vi.advanceTimersByTimeAsync(0);
     expect(peer.options.config.iceServers).toEqual([...SITE.iceServers, turn]);
+    phone.leave();
+  });
+
+  it('cancels pending start when leave() is called before TURN resolves', async () => {
+    let resolveTurn!: (r: Response) => void;
+    vi.stubGlobal('window', { addEventListener: () => {} });
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { resolveTurn = r; })));
+
+    const phone = new PhoneLink<{ t: string }, BaseView>('trivia', { keep: () => false });
+    phone.join('BCDF', 'Sam');
+    phone.leave();
+    resolveTurn(Response.json({ iceServers: [{ urls: 'turn:turn.example.com:3478' }] }));
+    await vi.advanceTimersByTimeAsync(TURN_WAIT_MS);
+    expect(net.peers).toHaveLength(0);
+    expect(phone.link).toBe('idle');
+  });
+
+  it('bypasses TURN wait synchronously on a local broker with zero /ice fetches', () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('window', { addEventListener: () => {} });
+    vi.stubGlobal('location', { protocol: 'http:' });
+    vi.stubGlobal('fetch', fetchSpy);
+    setBroker('127.0.0.1:9000');
+
+    const phone = new PhoneLink<{ t: string }, BaseView>('trivia', { keep: () => false });
+    phone.join('BCDF', 'Sam');
+    expect(net.peers).toHaveLength(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    phone.leave();
+  });
+
+  it('watchdog does not trigger while waiting for TURN', async () => {
+    let resolveTurn!: (r: Response) => void;
+    vi.stubGlobal('window', { addEventListener: () => {} });
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { resolveTurn = r; })));
+
+    const phone = new PhoneLink<{ t: string }, BaseView>('trivia', { keep: () => false });
+    phone.join('BCDF', 'Sam');
+    const succeedSpy = vi.spyOn(phone as unknown as { succeed(): void }, 'succeed');
+    const loseSpy = vi.spyOn(phone as unknown as { lose(): void }, 'lose');
+
+    (phone as unknown as { check(): void }).check();
+    expect(succeedSpy).not.toHaveBeenCalled();
+    expect(loseSpy).not.toHaveBeenCalled();
+    expect(phone.link).toBe('joining');
+
+    resolveTurn(Response.json({ iceServers: [] }));
+    await vi.advanceTimersByTimeAsync(0);
+    (phone as unknown as { check(): void }).check();
+    expect(succeedSpy).toHaveBeenCalledTimes(1);
+    phone.leave();
+  });
+
+  it('online and visibilitychange events during waitingTurn do not prematurely call makePeer', async () => {
+    const turn: RTCIceServer = { urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u', credential: 'p' };
+    let resolveTurn!: (r: Response) => void;
+    let onOnline: (() => void) | undefined;
+    vi.stubGlobal('window', {
+      addEventListener: (event: string, listener: () => void) => {
+        if (event === 'online') onOnline = listener;
+      },
+    });
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { resolveTurn = r; })));
+
+    const phone = new PhoneLink<{ t: string }, BaseView>('trivia', { keep: () => false });
+    phone.join('BCDF', 'Sam');
+    expect(net.peers).toHaveLength(0);
+
+    onOnline?.();
+    (document as { visibilityState: string }).visibilityState = 'visible';
+    visibilityChanged();
+    expect(net.peers).toHaveLength(0);
+
+    resolveTurn(Response.json({ iceServers: [turn] }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(net.peers).toHaveLength(1);
+    expect((net.peers[0] as FakePeer).options.config.iceServers).toEqual([...SITE.iceServers, turn]);
     phone.leave();
   });
 });

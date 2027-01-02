@@ -13,6 +13,11 @@ describe('a request in plain words', () => {
   it('knows other names, and joins a room', () => {
     expect(on('lets play heads up!')).toEqual({ do: 'go', path: '/forehead' });
     expect(on('join big 2')).toEqual({ do: 'go', path: '/big2/join' });
+    expect(on('lets play mah-jong!')).toEqual({ do: 'go', path: '/mahjong' });
+    expect(on('start hk mahjong')).toEqual({ do: 'go', path: '/mahjong' });
+    expect(on('join mahjongg')).toEqual({ do: 'go', path: '/mahjong/join' });
+    expect(on('how do you play mj')).toEqual({ do: 'rules', game: 'mahjong' });
+    expect(on('make a trivia pack about mj')).toEqual({ do: 'make', game: 'trivia', about: 'mj', count: null });
   });
   it.each([
     ['make a Heads Down. pack about 90s cartoons, 60 words', { game: 'forehead', about: '90s cartoons', count: 60 }],

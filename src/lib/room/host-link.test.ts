@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PASS_TIMEOUT_MS } from './handover';
 import { HostLink, ROOM_PROTO, SLEEP_GAP, VERSION_MISMATCH, type HostHooks } from './host-link.svelte';
 import { PhoneLink, type BaseView, type Sent } from './phone-link.svelte';
+import { TURN_WAIT_MS, setBroker } from './broker';
 import { clearRoomTokens, clearTurnCache } from './directory';
 import { SITE } from '../../site.config';
 import { LINK_TIMEOUT, PING_MS } from './net';
@@ -453,7 +454,7 @@ describe('HostLink room directory registration & cross-game room switching', () 
     nextLink.close();
   });
 
-  it('destroys a prior peer on re-open and patches live peer ICE servers once TURN resolves', async () => {
+  it('includes fast TURN on the first makePeer call', async () => {
     const turn: RTCIceServer = { urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u', credential: 'p' };
     let resolveTurn!: (r: Response) => void;
     vi.stubGlobal('window', {});
@@ -464,20 +465,93 @@ describe('HostLink room directory registration & cross-game room switching', () 
 
     const link = makeLink();
     link.open('BCDF', '');
+    expect(netPeers).toHaveLength(0);
+    expect(link.status).toBe('connecting');
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(netPeers).toHaveLength(0);
+    resolveTurn(Response.json({ iceServers: [turn] }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(netPeers).toHaveLength(1);
+    expect(netPeers[0].options.config.iceServers).toEqual([...SITE.iceServers, turn]);
+    link.close();
+  });
+
+  it('destroys a prior peer on re-open, falls back at TURN_WAIT_MS, and patches live peer ICE servers when late TURN resolves', async () => {
+    const turn: RTCIceServer = { urls: ['turn:turn.cloudflare.com:3478?transport=udp'], username: 'u', credential: 'p' };
+    let resolveTurn!: (r: Response) => void;
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (String(url).endsWith('/ice')) return new Promise<Response>((r) => { resolveTurn = r; });
+      return Promise.resolve(Response.json({ ok: true }));
+    }));
+
+    const link = makeLink();
+    link.open('BCDF', '');
+    await vi.advanceTimersByTimeAsync(TURN_WAIT_MS);
     const firstPeer = netPeers.at(-1)!;
     expect(firstPeer.destroyed).toBe(false);
+    expect(firstPeer.options.config.iceServers).toEqual(SITE.iceServers);
 
     // Re-opening destroys the prior peer instance so it never leaks.
     link.open('GHJK', '');
-    const secondPeer = netPeers.at(-1)!;
     expect(firstPeer.destroyed).toBe(true);
+    await vi.advanceTimersByTimeAsync(TURN_WAIT_MS);
+    const secondPeer = netPeers.at(-1)!;
+    expect(secondPeer).not.toBe(firstPeer);
     expect(secondPeer.destroyed).toBe(false);
     expect(secondPeer.options.config.iceServers).toEqual(SITE.iceServers);
 
-    // Resolving TURN asynchronously patches the live peer's ICE config.
+    // Late TURN arrival still patches the live peer's ICE config.
     resolveTurn(Response.json({ iceServers: [turn] }));
     await vi.advanceTimersByTimeAsync(0);
     expect(secondPeer.options.config.iceServers).toEqual([...SITE.iceServers, turn]);
+    link.close();
+  });
+
+  it('cancels pending open when close() or re-open happens before TURN resolves', async () => {
+    let resolveTurn!: (r: Response) => void;
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (String(url).endsWith('/ice')) return new Promise<Response>((r) => { resolveTurn = r; });
+      return Promise.resolve(Response.json({ ok: true }));
+    }));
+
+    const link = makeLink();
+    link.open('BCDF', '');
+    link.close();
+    resolveTurn(Response.json({ iceServers: [{ urls: 'turn:turn.example.com:3478' }] }));
+    await vi.advanceTimersByTimeAsync(TURN_WAIT_MS);
+    expect(netPeers).toHaveLength(0);
+
+    // Re-open cancels first attempt and only connects once.
+    clearTurnCache();
+    let resolveSecond!: (r: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (String(url).endsWith('/ice')) return new Promise<Response>((r) => { resolveSecond = r; });
+      return Promise.resolve(Response.json({ ok: true }));
+    }));
+    link.open('BCDF', '');
+    link.open('GHJK', '');
+    resolveSecond(Response.json({ iceServers: [] }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(netPeers).toHaveLength(1);
+    expect(link.at).toBe('GHJK');
+    link.close();
+  });
+
+  it('bypasses TURN wait synchronously on a local broker with zero /ice fetches', () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('location', { protocol: 'http:' });
+    vi.stubGlobal('fetch', fetchSpy);
+    setBroker('127.0.0.1:9000');
+
+    const link = makeLink();
+    link.open('BCDF', '');
+    expect(netPeers).toHaveLength(1);
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).endsWith('/ice'))).toBe(false);
     link.close();
   });
 });

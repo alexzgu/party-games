@@ -3,7 +3,7 @@ import { botName, isBot } from '../../lib/room/bots';
 import { BOT_PID } from '../../lib/room/host-link.svelte';
 import * as seat from '../../lib/room/seating';
 import type { Joined } from '../../lib/room/seating';
-import { basePoints, scoreHand, selfDrawShare, type HandScore, type Meld } from './scoring';
+import { basePoints, scoreHand, selfDrawShare, waitingTiles, type HandScore, type Meld } from './scoring';
 import {
   fullDeck,
   kindOf,
@@ -14,6 +14,8 @@ import {
 } from './tiles';
 
 export const SEAT_COUNT = 4;
+export const MAX_EVENTS = 6;
+export type Seat = number;
 export const MIN_PLAYERS = 1;
 export const MAX_PLAYERS = 4;
 export const MAX_SPECTATORS = 16;
@@ -63,6 +65,7 @@ export interface SeatState {
   melds: Meld[];
   discards: TileId[];
   drawn: TileId | null;
+  tenpai?: boolean;
 }
 
 export interface ClaimOptions {
@@ -105,7 +108,25 @@ export interface HandOutcome {
   hands: Record<string, TileId[]>;
 }
 
-export type ActionKind = 'discard' | 'chow' | 'pong' | 'kong' | 'ckong' | 'win' | 'tsumo' | 'robKong' | 'draw';
+export type ActionKind =
+  | 'discard'
+  | 'chow'
+  | 'pong'
+  | 'kong'
+  | 'ckong'
+  | 'akong'
+  | 'tenpai'
+  | 'win'
+  | 'tsumo'
+  | 'robKong'
+  | 'draw';
+
+export interface ActionEvent {
+  id: number;
+  kind: ActionKind;
+  seat: Seat;
+  tile?: TileId;
+}
 
 export interface LastAction {
   id: number;
@@ -142,6 +163,8 @@ export interface Game {
   pending: PendingClaim | null;
   discardPool?: DiscardEntry[];
   lastAction?: LastAction | null;
+  events?: ActionEvent[];
+  nextEventId?: number;
   lastOutcome: HandOutcome | null;
   history: HandOutcome[];
   recorded?: boolean;
@@ -171,6 +194,35 @@ function shuffle(deck: TileId[], rng: () => number): TileId[] {
   return a;
 }
 
+function appendEvent(
+  g: Pick<Game, 'events' | 'nextEventId'>,
+  ev: Omit<ActionEvent, 'id'>,
+): { events: ActionEvent[]; nextEventId: number } {
+  const id = g.nextEventId ?? 1;
+  const events = [...(g.events ?? []), { id, ...ev }].slice(-MAX_EVENTS);
+  return { events, nextEventId: id + 1 };
+}
+
+function computeSeatTenpai(
+  s: SeatState,
+  seatIdx: number,
+  dealer: number,
+  roundWind: Wind,
+  minFan: MinFan,
+): boolean {
+  if (s.hand.length % 3 !== 1) return false;
+  return (
+    waitingTiles(
+      s.hand,
+      s.melds,
+      { seatWind: seatWindOf(seatIdx, dealer), roundWind, selfDraw: false },
+      minFan,
+      MAX_FAN,
+      true,
+    ).length > 0
+  );
+}
+
 export function newGame(id: string, code: string, settings: Settings): Game {
   return {
     id,
@@ -195,6 +247,8 @@ export function newGame(id: string, code: string, settings: Settings): Game {
     pending: null,
     discardPool: [],
     lastAction: null,
+    events: [],
+    nextEventId: 1,
     lastOutcome: null,
     history: [],
   };
@@ -299,7 +353,7 @@ function dealHand(
   const seats: SeatState[] = g.players.slice(0, SEAT_COUNT).map((p) => {
     const hand = sortTiles(live.slice(cursor, cursor + 13));
     cursor += 13;
-    return { pid: p.pid, hand, melds: [], discards: [], drawn: null };
+    return { pid: p.pid, hand, melds: [], discards: [], drawn: null, tenpai: false };
   });
 
   // Dealer draws the 14th tile to open the hand
@@ -329,6 +383,8 @@ function dealHand(
     pending: null,
     discardPool: [],
     lastAction: null,
+    events: [],
+    nextEventId: 1,
     lastOutcome: null,
   };
 }
@@ -549,6 +605,7 @@ function finishHandDraw(g: Game, now: number): Game {
     deadline: now + HAND_OVER_MS,
     paused: null,
     lastAction: { id: g.at + 1, kind: 'draw', seat: g.turn },
+    ...appendEvent(g, { kind: 'draw', seat: g.turn }),
     lastOutcome: outcome,
     history: [...g.history, outcome],
   };
@@ -605,6 +662,7 @@ function finishHandWin(
     hands,
   };
 
+  const kind: ActionKind = robKong ? 'robKong' : selfDraw ? 'tsumo' : 'win';
   return {
     ...g,
     phase: 'handOver',
@@ -615,10 +673,11 @@ function finishHandWin(
     paused: null,
     lastAction: {
       id: g.at + 1,
-      kind: robKong ? 'robKong' : selfDraw ? 'tsumo' : 'win',
+      kind,
       seat: winnerSeat,
       tile: winTile,
     },
+    ...appendEvent(g, { kind, seat: winnerSeat, tile: winTile }),
     lastOutcome: outcome,
     history: [...g.history, outcome],
   };
@@ -667,6 +726,7 @@ function completeAddedKong(g: Game, seatIdx: number, tile: TileId, now: number):
       hand: sortTiles([...s.hand, rep]),
       melds,
       drawn: rep,
+      tenpai: false,
     };
   });
 
@@ -683,6 +743,7 @@ function completeAddedKong(g: Game, seatIdx: number, tile: TileId, now: number):
     deadWall,
     pending: null,
     lastAction: { id: g.at + 1, kind: 'kong', seat: seatIdx, tile },
+    ...appendEvent(g, { kind: 'akong', seat: seatIdx, tile }),
   };
 }
 
@@ -767,6 +828,7 @@ function resolveClaims(g: Game, now: number): Game {
             hand: sortTiles([...s.hand.filter((t) => !used.has(t)), rep]),
             melds: [...s.melds, meld],
             drawn: rep,
+            tenpai: false,
           }
         : { ...s, drawn: null },
     );
@@ -783,6 +845,7 @@ function resolveClaims(g: Game, now: number): Game {
       deadWall,
       pending: null,
       lastAction: { id: g.at + 1, kind: 'kong', seat: bestSeat, tile: pending.tile },
+      ...appendEvent(g, { kind: 'kong', seat: bestSeat, tile: pending.tile }),
     };
   }
 
@@ -798,6 +861,7 @@ function resolveClaims(g: Game, now: number): Game {
             hand: sortTiles(s.hand.filter((t) => !used.has(t))),
             melds: [...s.melds, meld],
             drawn: null,
+            tenpai: false,
           }
         : { ...s, drawn: null },
     );
@@ -813,6 +877,7 @@ function resolveClaims(g: Game, now: number): Game {
       seats,
       pending: null,
       lastAction: { id: g.at + 1, kind: 'pong', seat: bestSeat, tile: pending.tile },
+      ...appendEvent(g, { kind: 'pong', seat: bestSeat, tile: pending.tile }),
     };
   }
 
@@ -827,6 +892,7 @@ function resolveClaims(g: Game, now: number): Game {
           hand: sortTiles(s.hand.filter((t) => !used.has(t))),
           melds: [...s.melds, meld],
           drawn: null,
+          tenpai: false,
         }
       : { ...s, drawn: null },
   );
@@ -842,6 +908,7 @@ function resolveClaims(g: Game, now: number): Game {
     seats,
     pending: null,
     lastAction: { id: g.at + 1, kind: 'chow', seat: bestSeat, tile: pending.tile },
+    ...appendEvent(g, { kind: 'chow', seat: bestSeat, tile: pending.tile }),
   };
 }
 
@@ -852,15 +919,23 @@ export function discard(g: Game, pid: string, at: number, tileId: TileId, now: n
   if (!active || active.pid !== pid || !active.hand.includes(tileId)) return { game: g, refused: true };
 
   const from = g.turn;
-  const seatsWithoutTile = g.seats.map((s, i) =>
-    i === from ? { ...s, hand: s.hand.filter((t) => t !== tileId), drawn: null } : { ...s, drawn: null },
-  );
+  const wasTenpai = Boolean(active.tenpai);
+  const discardedSeat: SeatState = {
+    ...active,
+    hand: active.hand.filter((t) => t !== tileId),
+    drawn: null,
+  };
+  const nowTenpai = computeSeatTenpai(discardedSeat, from, g.dealer, g.roundWind, g.settings.minFan);
+  const updatedActive: SeatState = { ...discardedSeat, tenpai: nowTenpai };
+
+  const seatsWithoutTile = g.seats.map((s, i) => (i === from ? updatedActive : { ...s, drawn: null }));
 
   const mid: Game = {
     ...g,
     seats: seatsWithoutTile,
     turnCount: g.turnCount + 1,
     afterKong: false,
+    ...(!wasTenpai && nowTenpai ? appendEvent(g, { kind: 'tenpai', seat: from }) : {}),
   };
 
   const options = computeClaimOptions(mid, tileId, from, false);
@@ -997,6 +1072,7 @@ export function selfKong(g: Game, pid: string, at: number, kind: TileKind, now: 
             hand: sortTiles([...s.hand.filter((t) => !used.has(t)), rep]),
             melds: [...s.melds, meld],
             drawn: rep,
+            tenpai: false,
           }
         : { ...s, drawn: null },
     );
@@ -1011,6 +1087,7 @@ export function selfKong(g: Game, pid: string, at: number, kind: TileKind, now: 
         seats,
         deadWall,
         lastAction: { id: g.at + 1, kind: 'ckong', seat: seatIdx },
+        ...appendEvent(g, { kind: 'ckong', seat: seatIdx }),
       },
       refused: false,
     };

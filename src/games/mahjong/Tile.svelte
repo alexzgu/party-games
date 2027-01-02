@@ -13,11 +13,14 @@
     byKind = false,
     size = 'md',
     labeled = true,
+    hideBadge = false,
     back = false,
     selected = false,
     fresh = false,
+    highlighted = false,
     dim = false,
     disabled = false,
+    pose = 'hand',
     onclick,
     tip,
   }: {
@@ -25,11 +28,14 @@
     byKind?: boolean;
     size?: 'xs' | 'sm' | 'md' | 'lg';
     labeled?: boolean;
+    hideBadge?: boolean;
     back?: boolean;
     selected?: boolean;
     fresh?: boolean;
+    highlighted?: boolean;
     dim?: boolean;
     disabled?: boolean;
+    pose?: 'hand' | 'flat' | 'upright';
     onclick?: () => void;
     tip?: string;
   } = $props();
@@ -235,9 +241,11 @@
       </svg>
     </span>
   {:else}
-    <span class="jade-rim" aria-hidden="true"></span>
+    {#if pose !== 'flat'}
+      <span class="jade-rim" aria-hidden="true"></span>
+    {/if}
     <span class="face" aria-hidden="true">
-      {#if labeled}
+      {#if labeled && size !== 'xs' && !hideBadge}
         <span class="badge" style:color={badge.color}>{badge.text}</span>
       {/if}
       <svg class="art" viewBox="0 0 44 60" fill="none">
@@ -356,11 +364,11 @@
         {:else}
           <!-- White Dragon (白板): ornate indigo double rectangle frame -->
           <g stroke={B} fill="none">
-            <rect x="9.5" y="15" width="25" height="36" rx="2.5" stroke-width="2.1" />
-            <rect x="13" y="18.5" width="18" height="29" rx="1.2" stroke-width="1.15" />
+            <rect x="9.5" y="15" width="25" height="36" rx="2.5" stroke-width="2.7" />
+            <rect x="13" y="18.5" width="18" height="29" rx="1.2" stroke-width="1.5" />
             <!-- Traditional corner key-fret accents -->
-            <path d="M13 23.5 H17.5 V18.5 M31 23.5 H26.5 V18.5 M13 42.5 H17.5 V47.5 M31 42.5 H26.5 V47.5" stroke-width="1.25" />
-            <path d="M9.5 33 H13 M31 33 H34.5 M22 15 V18.5 M22 47.5 V51" stroke-width="1.25" />
+            <path d="M13 23.5 H17.5 V18.5 M31 23.5 H26.5 V18.5 M13 42.5 H17.5 V47.5 M31 42.5 H26.5 V47.5" stroke-width="1.6" />
+            <path d="M9.5 33 H13 M31 33 H34.5 M22 15 V18.5 M22 47.5 V51" stroke-width="1.6" />
           </g>
         {/if}
       </svg>
@@ -371,10 +379,11 @@
 {#if onclick}
   <button
     type="button"
-    class="tile {size}"
+    class="tile {size} pose-{pose}"
     class:back
     class:selected
     class:fresh
+    class:highlighted
     class:dim
     {disabled}
     data-no-hold=""
@@ -387,10 +396,11 @@
   </button>
 {:else}
   <span
-    class="tile {size}"
+    class="tile {size} pose-{pose}"
     class:back
     class:selected
     class:fresh
+    class:highlighted
     class:dim
     role="img"
     aria-label={label}
@@ -404,7 +414,7 @@
   .tile {
     --tw: 44px;
     --r: calc(var(--tile-w, var(--tw)) * 0.14);
-    --depth: max(2px, calc(var(--tile-w, var(--tw)) * 0.08));
+    --depth: 3px;
     position: relative;
     display: inline-flex;
     flex-direction: column;
@@ -428,14 +438,22 @@
       filter var(--dur-fast) var(--ease-out);
     box-shadow:
       0 var(--depth) 0 var(--tile-edge),
-      0 calc(var(--depth) + 1.5px) 0 color-mix(in srgb, var(--tile-back) 78%, #000),
-      0 calc(var(--depth) + 5px) 10px rgb(0 0 0 / 0.34);
+      0 6px 12px rgb(0 0 0 / 0.3);
+  }
+
+  .tile.pose-flat {
+    --depth: 2px;
+    box-shadow:
+      0 var(--depth) 0 var(--tile-edge),
+      0 3px 6px rgb(0 0 0 / 0.26);
   }
 
   .xs { --tw: 26px; }
   .sm { --tw: 34px; }
   .md { --tw: 44px; }
   .lg { --tw: 62px; }
+
+  .tile.xs .badge { display: none; }
 
   button.tile {
     cursor: pointer;
@@ -481,6 +499,12 @@
     display: block;
   }
 
+  .tile.pose-flat .face {
+    height: 100%;
+    margin-top: 0;
+    border-radius: var(--r);
+  }
+
   .back-face {
     position: relative;
     width: 100%;
@@ -498,8 +522,12 @@
   .tile.back {
     box-shadow:
       0 var(--depth) 0 #125237,
-      0 calc(var(--depth) + 1.5px) 0 color-mix(in srgb, var(--tile-edge) 85%, #b8ac94),
-      0 calc(var(--depth) + 5px) 10px rgb(0 0 0 / 0.34);
+      0 6px 12px rgb(0 0 0 / 0.3);
+  }
+  .tile.pose-flat.back {
+    box-shadow:
+      0 var(--depth) 0 #125237,
+      0 3px 6px rgb(0 0 0 / 0.26);
   }
 
   .art {
@@ -533,13 +561,22 @@
   .glyph.honor { font-size: 28px; }
 
   /* Visual states */
+  .tile.highlighted:not(.selected) {
+    transform: translateY(-3px);
+    box-shadow:
+      0 0 0 2px var(--c-gold),
+      0 0 12px color-mix(in srgb, var(--c-gold) calc(45% * var(--glow)), transparent),
+      0 var(--depth) 0 var(--tile-edge),
+      0 6px 12px rgb(0 0 0 / 0.3);
+    z-index: 1;
+  }
+
   .tile.selected {
     transform: translateY(-8px);
     box-shadow:
       0 0 0 2.5px var(--c-gold),
       0 var(--depth) 0 var(--tile-edge),
-      0 calc(var(--depth) + 1.5px) 0 color-mix(in srgb, var(--tile-back) 78%, #000),
-      0 calc(var(--depth) + 12px) 18px rgb(0 0 0 / 0.42);
+      0 10px 18px rgb(0 0 0 / 0.38);
     z-index: 2;
   }
 
@@ -548,9 +585,16 @@
       0 0 0 2px color-mix(in srgb, var(--c-gold) 88%, transparent),
       0 0 14px color-mix(in srgb, var(--c-gold) calc(52% * var(--glow)), transparent),
       0 var(--depth) 0 var(--tile-edge),
-      0 calc(var(--depth) + 1.5px) 0 color-mix(in srgb, var(--tile-back) 78%, #000),
-      0 calc(var(--depth) + 5px) 10px rgb(0 0 0 / 0.34);
+      0 6px 12px rgb(0 0 0 / 0.3);
     animation: tileGlow 2s ease-in-out infinite;
+  }
+
+  .tile.pose-flat.fresh {
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--c-gold) 90%, transparent),
+      0 0 12px color-mix(in srgb, var(--c-gold) calc(48% * var(--glow)), transparent),
+      0 var(--depth) 0 var(--tile-edge),
+      0 3px 6px rgb(0 0 0 / 0.26);
   }
 
   .tile.fresh.selected {
@@ -558,8 +602,7 @@
       0 0 0 2.5px var(--c-gold),
       0 0 16px color-mix(in srgb, var(--c-gold) calc(58% * var(--glow)), transparent),
       0 var(--depth) 0 var(--tile-edge),
-      0 calc(var(--depth) + 1.5px) 0 color-mix(in srgb, var(--tile-back) 78%, #000),
-      0 calc(var(--depth) + 12px) 18px rgb(0 0 0 / 0.42);
+      0 10px 18px rgb(0 0 0 / 0.38);
   }
 
   .tile.dim {
@@ -574,5 +617,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     .tile.fresh { animation: none; }
+    .tile.highlighted:not(.selected) { transition: none; }
   }
 </style>

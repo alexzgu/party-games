@@ -10,9 +10,9 @@
 | One device or a room | Would You Rather, Most Likely To, Picture Reveal, Who's That? |
 | Solo or a room | Smarty Pants |
 | Party games with player phones | Snark Tank, Word Salad, Doodle Brawl, Sketchy, Bad Hand, Raid Night |
-| Card games with player phones | Go Fish, Big 2, Texas Hold'em, Spoons, Last Card |
+| Card games with player phones | Go Fish, Big 2, Texas Hold'em, Spoons, Last Card, Mahjong |
 
-Solo also includes Big Board, Copycat, Solitaire, Sweet Tooth and Paddle Battle (both also for two on one phone), Snake, Jaywalkers and Who's That? (each also for two, on one phone or a phone each), plus Raid Night with bots. For the 15 full room games, one player hosts and plays along; the others scan the QR code or enter the room code on their phones. Spectators can watch. If the host leaves or passes the room on, the next player's phone takes over and the game goes on.
+Solo also includes Big Board, Copycat, Solitaire, Sweet Tooth and Paddle Battle (both also for two on one phone), Snake, Jaywalkers and Who's That? (each also for two, on one phone or a phone each), plus Raid Night and Mahjong with bots. For the 16 full room games, one player hosts and plays along; the others scan the QR code or enter the room code on their phones. Spectators can watch. If the host leaves or passes the room on, the next player's phone takes over and the game goes on.
 
 ## Packs and privacy
 

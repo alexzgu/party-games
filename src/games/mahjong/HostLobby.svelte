@@ -17,7 +17,7 @@
   import { host } from './host.svelte';
   import { MAX_PLAYERS, MIN_PLAYERS } from './logic';
   import type { View } from './view';
-  import { loadVoice, saveVoice, speakCallout, subscribeVoice, type VoiceMode } from './voice';
+  import { loadVoice, playCallout, saveVoice, subscribeVoice, unlockMahjongSpeech, type VoiceMode } from './voice';
 
   let {
     v,
@@ -48,7 +48,7 @@
   });
 
   const VOICE_MODES: { value: VoiceMode; label: string; tip: string }[] = [
-    { value: 'off', label: 'Off', tip: 'Chimes only on this device' },
+    { value: 'off', label: 'Off', tip: 'Silence spoken callouts on this device' },
     { value: 'en', label: 'EN', tip: 'English voice callouts on this device' },
     { value: 'yue', label: '廣東話', tip: 'Cantonese voice callouts on this device' },
     { value: 'both', label: 'Both', tip: 'Cantonese + English voice callouts on this device' },
@@ -58,7 +58,8 @@
     voiceMode = saveVoice({ mode }).mode;
     if (mode !== 'off') {
       unlockAudio();
-      speakCallout('pong');
+      unlockMahjongSpeech();
+      void playCallout('pong');
     }
   }
 

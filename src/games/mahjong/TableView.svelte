@@ -1,15 +1,24 @@
 <script lang="ts">
-  import Face from '../../components/Face.svelte';
+  import Felt from '../../components/cards/Felt.svelte';
+  import Avatar from '../../components/room/Avatar.svelte';
   import Timer from '../../components/room/Timer.svelte';
+  import { comeFrom, spot } from '../../lib/cards/fly';
+  import { keepPlaces } from '../../lib/cards/places.svelte';
   import Tile from './Tile.svelte';
-  import { WIND_HANZI, WIND_NAMES, kindOf, tileHanzi, tileName } from './tiles';
+  import { WIND_HANZI, WIND_NAMES, kindOf, tileName, type TileId } from './tiles';
   import type { SeatView, View } from './view';
-  import { calloutBanner, calloutForAction } from './voice';
 
   let { v, left }: { v: View; left: number | null } = $props();
 
+  keepPlaces(() => v);
+
   const base = $derived(v.mySeat ?? 0);
-  // Rotate table so `base` sits at bottom; opponents go counter-clockwise: right, top, left.
+  const seated = $derived(!v.spectator && v.mySeat !== null);
+  const myActiveTurn = $derived(
+    v.myTurn || (v.phase === 'claim' && v.claimOptions !== null && v.myClaim === null),
+  );
+
+  // Rotate table so `base` sits at bottom; counter-clockwise: right, top, left.
   const seatAt = (offset: number): SeatView | null =>
     v.seats.length === 4 ? v.seats[(base + offset) % 4] : null;
 
@@ -20,79 +29,166 @@
 
   const activeSeat = $derived(v.seats[v.turn] ?? null);
 
-  const spotlight = $derived.by(() => {
-    if (v.pending) {
-      const from = v.seats[v.pending.from];
-      return {
-        tile: v.pending.tile,
-        by: from?.name ?? 'Player',
-        tag: v.pending.robKong ? 'Added Kong' : 'Discard',
-        live: true,
-      };
+  const turnDir = $derived.by((): 'bottom' | 'right' | 'top' | 'left' | null => {
+    if (v.phase !== 'discard' || v.seats.length !== 4) return null;
+    const offset = (v.turn - base + 4) % 4;
+    if (offset === 0) return 'bottom';
+    if (offset === 1) return 'right';
+    if (offset === 2) return 'top';
+    return 'left';
+  });
+
+  // Single latest discard across the whole table.
+  // Note: during 'claim' phase, logic.ts holds the pending discard in v.pending
+  // before pushing it to s.discards / v.discardPool.
+  const latestDiscard = $derived.by((): { seat: number; tile: TileId } | null => {
+    if (v.pending && !v.pending.robKong) {
+      return { seat: v.pending.from, tile: v.pending.tile };
     }
     const last = v.discardPool.at(-1);
-    if (!last) return null;
-    return {
-      tile: last.tile,
-      by: v.seats[last.seat]?.name ?? 'Player',
-      tag: 'Last discard',
-      live: false,
-    };
+    return last ? { seat: last.seat, tile: last.tile } : null;
   });
 
-  const banner = $derived.by(() => {
-    const act = v.lastAction;
-    if (!act) return null;
-    const call = calloutForAction(act.kind);
-    if (!call) return null;
-    return {
-      id: act.id,
-      who: act.name,
-      text: calloutBanner(call),
-      win: call === 'win' || call === 'tsumo' || call === 'robKong',
-    };
-  });
+  function riverOf(s: SeatView): TileId[] {
+    if (
+      v.pending &&
+      !v.pending.robKong &&
+      v.pending.from === s.seat &&
+      !s.discards.includes(v.pending.tile)
+    ) {
+      return [...s.discards, v.pending.tile];
+    }
+    return s.discards;
+  }
+
+  function isLatest(s: SeatView, tile: TileId, idx: number, len: number): boolean {
+    return (
+      latestDiscard !== null &&
+      latestDiscard.seat === s.seat &&
+      latestDiscard.tile === tile &&
+      idx === len - 1
+    );
+  }
+
+  const anyDiscards = $derived(
+    (v.pending !== null && !v.pending.robKong) || v.discardPool.length > 0,
+  );
 </script>
 
-{#snippet seatBox(s: SeatView | null, pos: 'top' | 'left' | 'right' | 'bottom')}
+{#snippet meldRow(s: SeatView, compact = false)}
+  {#if s.melds.length > 0}
+    <div class="melds" class:compact aria-label="{s.name}'s melds">
+      {#each s.melds as m, mi (`${s.seat}-m${mi}`)}
+        <div class="meld" class:ckong={m.kind === 'ckong'}>
+          {#each m.tiles as t, ti (`${s.seat}-m${mi}-t${ti}`)}
+            {@const faceDown = t < 0 || (m.kind === 'ckong' && (ti === 0 || ti === 3))}
+            <span
+              class="meld-tile"
+              use:comeFrom={{ from: [`tile:${t}`, `seat:${m.from ?? s.seat}`, `seat:${s.seat}`], i: ti }}
+            >
+              <Tile
+                tile={faceDown ? 0 : t}
+                size="xs"
+                pose="flat"
+                back={faceDown}
+                labeled={v.settings.labels}
+              />
+            </span>
+          {/each}
+        </div>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet seatCard(s: SeatView | null, pos: 'top' | 'left' | 'right' | 'bottom')}
   {#if s}
     {@const active = v.phase === 'discard' && v.turn === s.seat}
     {@const me = v.mySeat === s.seat}
-    <div class="seat {pos}" class:active class:me class:offline={!s.online}>
-      <div class="seat-head">
-        <span class="wind" class:dealer={s.isDealer} title="{WIND_NAMES[s.seatWind]} Wind{s.isDealer ? ' (Dealer)' : ''}">
-          {WIND_HANZI[s.seatWind]}{#if s.isDealer}<span class="crown" aria-label="Dealer">👑</span>{/if}
-        </span>
-        <span class="sname">
-          <Face name={s.name} />{s.name}{#if me} <em class="you-tag">You</em>{/if}
-        </span>
-      </div>
-
-      <div class="seat-meta">
-        <span class="tile-count" title="{s.handCount} concealed tiles">
-          <span class="mini-back" aria-hidden="true"></span>
-          <span>{s.handCount}</span>
-        </span>
-        {#if s.isBot}
-          <span class="pill">Bot</span>
-        {:else if !s.online}
-          <span class="pill off">Away</span>
-        {/if}
-        {#if active}
-          <span class="pill turn">Turn</span>
-        {/if}
-        <span class="sscore">{s.score}</span>
-      </div>
-
-      {#if s.melds.length > 0}
-        <div class="melds" aria-label="{s.name}'s melds">
-          {#each s.melds as m, mi (`${s.seat}-m${mi}`)}
-            <div class="meld" class:ckong={m.kind === 'ckong'}>
-              {#each m.tiles as t, ti (`${s.seat}-m${mi}-t${ti}`)}
-                {@const faceDown = t < 0 || (m.kind === 'ckong' && (ti === 0 || ti === 3))}
-                <Tile tile={faceDown ? 0 : t} size="xs" back={faceDown} labeled={v.settings.labels} />
-              {/each}
+    {@const upwind = pos === 'left' && v.mySeat !== null}
+    <div
+      class="seat {pos}"
+      class:active
+      class:me
+      class:offline={!s.online}
+      class:seated-bottom={pos === 'bottom' && seated}
+      class:no-melds={s.melds.length === 0}
+      use:spot={`seat:${s.seat}`}
+    >
+      <div class="seat-main">
+        <div class="seat-head">
+          <Avatar name={s.name} color={s.seat} size={32} dim={!s.online} />
+          <div class="seat-id">
+            <div class="name-row">
+              <span class="sname">{s.name}</span>
+              {#if me}<em class="you-tag">You</em>{/if}
             </div>
+            <div class="badge-row">
+              <span
+                class="wind"
+                class:dealer={s.isDealer}
+                title="{WIND_NAMES[s.seatWind]} Wind{s.isDealer ? ' (Dealer)' : ''}"
+              >
+                {WIND_HANZI[s.seatWind]}{#if s.isDealer}<span class="dealer-mark" aria-label="Dealer">莊</span>{/if}
+              </span>
+              <span class="sscore">{s.score}</span>
+              <span class="tile-count" title="{s.handCount} concealed tiles">
+                <span class="mini-back" aria-hidden="true"></span>{s.handCount}
+              </span>
+              {#if s.tenpai}
+                <span class="pill tenpai" title="Ready (Tenpai) — one tile away from Mahjong">叫糊</span>
+              {/if}
+              {#if upwind}
+                <span class="pill upwind" title="Upwind — Chow source">上家</span>
+              {/if}
+              {#if s.isBot}
+                <span class="pill subtle">Bot</span>
+              {:else if !s.online}
+                <span class="pill off">Away</span>
+              {/if}
+            </div>
+          </div>
+        </div>
+
+        {@render meldRow(s)}
+      </div>
+
+      {#if pos === 'bottom' && seated && s.melds.length > 0}
+        <div class="self-melds-mobile">
+          <span class="sm-label">Your melds</span>
+          {@render meldRow(s, true)}
+        </div>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet river(s: SeatView | null, pos: 'top' | 'left' | 'right' | 'bottom')}
+  {#if s}
+    {@const tiles = riverOf(s)}
+    <div class="river r-{pos}" class:empty={tiles.length === 0} aria-label="{s.name}'s discards">
+      <div class="river-tag">
+        <span class="rt-wind" class:dealer={s.isDealer}>{WIND_HANZI[s.seatWind]}</span>
+        <span class="rt-name">{v.mySeat === s.seat ? 'You' : s.name}</span>
+      </div>
+      {#if tiles.length > 0}
+        <div class="river-tiles">
+          {#each tiles as t, i (`${s.seat}-d-${i}-${t}`)}
+            {@const latest = isLatest(s, t, i, tiles.length)}
+            <span
+              class="discard-item"
+              class:latest
+              use:spot={`tile:${t}`}
+              use:comeFrom={{ from: [`tile:${t}`, `seat:${s.seat}`] }}
+            >
+              <Tile
+                tile={t}
+                size="xs"
+                pose="flat"
+                labeled={v.settings.labels}
+                tip={latest ? `Latest discard: ${tileName(kindOf(t))} by ${s.name}` : `${tileName(kindOf(t))} by ${s.name}`}
+              />
+            </span>
           {/each}
         </div>
       {/if}
@@ -100,413 +196,765 @@
   {/if}
 {/snippet}
 
-<section class="felt" aria-label="Mahjong table">
-  <div class="status-bar">
-    <div class="status-pills">
-      <span class="stat wind-pill">
-        <b>{WIND_HANZI[v.roundWind]}</b> {WIND_NAMES[v.roundWind]} Round
-      </span>
-      <span class="stat">Hand <b>{v.handIndex + 1}/{v.totalHands}</b></span>
-      <span class="stat">Wall <b>{v.wallLeft}</b></span>
-      {#if v.settings.minFan > 0}
-        <span class="stat">{v.settings.minFan}+ Fan</span>
-      {/if}
-    </div>
+<div class="mj-felt" class:has-self-melds={seated && (bottomSeat?.melds.length ?? 0) > 0}>
+  <Felt game="mahjong" glow={myActiveTurn} label="Mahjong table">
+    <div class="mj-board">
+      {@render seatCard(leftSeat, 'left')}
+      {@render seatCard(topSeat, 'top')}
+      {@render seatCard(rightSeat, 'right')}
 
-    <div class="status-right">
-      {#if activeSeat && v.phase === 'discard'}
-        <span class="turn-pill">{activeSeat.seat === v.mySeat ? 'Your turn' : `${activeSeat.name}’s turn`}</span>
-      {:else if v.phase === 'claim'}
-        <span class="turn-pill claim">Claim window</span>
-      {/if}
-      {#if v.total !== null && left !== null}
-        <Timer {left} total={v.total} paused={v.paused} size={46} />
-      {/if}
-    </div>
-  </div>
+      <div class="well">
+        <div class="compass" data-turn={turnDir ?? undefined} class:claim={v.phase === 'claim'}>
+          {#if turnDir}
+            <span class="dir-pip dir-{turnDir}" aria-hidden="true"></span>
+          {/if}
 
-  <div class="board">
-    <div class="opponents">
-      {@render seatBox(leftSeat, 'left')}
-      {@render seatBox(topSeat, 'top')}
-      {@render seatBox(rightSeat, 'right')}
-    </div>
-
-    <div class="center">
-      {#if banner}
-        {#key banner.id}
-          <div class="callout-banner" class:win={banner.win} role="status" aria-live="polite">
-            <span class="cb-who">{banner.who}</span>
-            <strong>{banner.text}</strong>
-          </div>
-        {/key}
-      {/if}
-
-      <div class="center-row">
-        <div class="spotlight">
-          {#if spotlight}
-            <Tile tile={spotlight.tile} size="lg" fresh={true} labeled={v.settings.labels} />
-            <div class="spot-info">
-              <span class="spot-tag" class:live={spotlight.live}>{spotlight.tag}</span>
-              <strong class="spot-tile">{tileName(kindOf(spotlight.tile))} · {tileHanzi(kindOf(spotlight.tile))}</strong>
-              <span class="spot-by">by {spotlight.by}</span>
+          <div class="compass-core">
+            <div class="round-line">
+              <span class="round-wind" title="{WIND_NAMES[v.roundWind]} Round">
+                <b>{WIND_HANZI[v.roundWind]}</b>
+                <span class="rw-text">{WIND_NAMES[v.roundWind]}</span>
+              </span>
+              <span class="round-hand">Hand <b>{v.handIndex + 1}/{v.totalHands}</b></span>
+              {#if v.settings.minFan > 0}
+                <span class="min-fan">{v.settings.minFan}+ Fan</span>
+              {/if}
             </div>
-          {:else}
-            <div class="spot-empty">
-              <span class="spot-tile">Opening deal</span>
-              <span class="spot-by">Waiting for first discard…</span>
+
+            <div class="meta-line">
+              <span class="wall-chip" use:spot={'wall'} title="{v.wallLeft} tiles left in the wall">
+                <span class="mini-back" aria-hidden="true"></span>
+                <span>Wall <b>{v.wallLeft}</b></span>
+              </span>
+
+              {#if v.phase === 'claim'}
+                <span class="status-tag claim">
+                  {v.pending?.robKong ? '搶槓? Kong' : 'Claim'}
+                </span>
+              {:else if activeSeat}
+                <span class="status-tag turn">
+                  {activeSeat.seat === v.mySeat ? 'Your turn' : activeSeat.name}
+                </span>
+              {/if}
+            </div>
+          </div>
+
+          {#if v.total !== null && left !== null}
+            <div class="compass-timer">
+              <Timer {left} total={v.total} paused={v.paused} size={42} />
+            </div>
+          {/if}
+
+          {#if v.pending?.robKong}
+            <div class="rob-chip" title="Added Kong tile — can be robbed">
+              <Tile tile={v.pending.tile} size="xs" pose="flat" labeled={v.settings.labels} />
             </div>
           {/if}
         </div>
 
-        <div class="pool-wrap">
-          <div class="pool-head">
-            <span>Discards ({v.discardPool.length})</span>
-          </div>
-          <div class="pool" aria-label="Discard pool">
-            {#each v.discardPool as d, i (`dp-${i}-${d.tile}`)}
-              <Tile
-                tile={d.tile}
-                size="xs"
-                labeled={v.settings.labels}
-                fresh={!v.pending && i === v.discardPool.length - 1}
-              />
-            {:else}
-              <span class="pool-none">No discards yet</span>
-            {/each}
-          </div>
+        <div class="rivers" class:no-discards={!anyDiscards}>
+          {@render river(topSeat, 'top')}
+          {@render river(leftSeat, 'left')}
+          {@render river(rightSeat, 'right')}
+          {@render river(bottomSeat, 'bottom')}
+          {#if !anyDiscards}
+            <span class="empty-discards">Waiting for first discard…</span>
+          {/if}
         </div>
       </div>
-    </div>
 
-    <div class="bottom-row">
-      {@render seatBox(bottomSeat, 'bottom')}
+      {@render seatCard(bottomSeat, 'bottom')}
     </div>
-  </div>
-</section>
+  </Felt>
+</div>
 
 <style>
-  .felt {
+  .mj-felt {
     display: grid;
-    gap: var(--s-2);
-    padding: var(--s-3);
-    border-radius: var(--r-lg);
-    background:
-      radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--felt-mahjong) 84%, #2ca574), var(--felt-mahjong) 68%, #0a2d22 100%);
-    border: 3px solid var(--felt-rim-2);
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.12),
-      inset 0 10px 28px rgb(0 0 0 / 0.28),
-      var(--shadow);
-    color: var(--felt-text);
     min-width: 0;
     max-width: 100%;
-    overflow: hidden;
+  }
+  .mj-felt > :global(.felt) {
+    min-width: 0;
+    min-height: 0;
   }
 
-  .status-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s-2);
-    flex-wrap: wrap;
-  }
-  .status-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-1);
-    align-items: center;
-  }
-  .stat {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 9px;
-    border-radius: var(--r-pill);
-    background: var(--felt-chip);
-    color: var(--felt-dim);
-    font-size: 0.82rem;
-    font-weight: 600;
-  }
-  .stat b { color: var(--felt-text); font-family: var(--font-display); }
-  .wind-pill b { color: var(--felt-turn); font-size: 0.95rem; }
-
-  .status-right {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-  }
-  .turn-pill {
-    padding: 4px 10px;
-    border-radius: var(--r-pill);
-    background: color-mix(in srgb, var(--felt-turn) 20%, var(--felt-chip));
-    border: 1px solid color-mix(in srgb, var(--felt-turn) 55%, transparent);
-    color: var(--felt-turn);
-    font-family: var(--font-display);
-    font-weight: 800;
-    font-size: 0.84rem;
-    white-space: nowrap;
-  }
-  .turn-pill.claim {
-    background: color-mix(in srgb, var(--c-pass) 28%, var(--felt-chip));
-    border-color: var(--c-pass);
-    color: #fff3d1;
-  }
-
-  .board {
+  .mj-board {
     display: grid;
     gap: var(--s-2);
     min-width: 0;
+    min-height: 0;
   }
 
-  .opponents {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--s-2);
-    min-width: 0;
-  }
-
+  /* ── Seat Badges ─────────────────────────────────────────────── */
   .seat {
     display: grid;
     gap: 4px;
-    padding: var(--s-2);
+    padding: 8px 10px;
     border-radius: var(--r-md);
-    background: rgb(11 22 18 / 0.56);
+    background: rgb(8 24 18 / 0.58);
     border: 1.5px solid rgb(255 255 255 / 0.12);
     min-width: 0;
     transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
   }
   .seat.active {
     border-color: var(--felt-turn);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--felt-turn) 50%, transparent);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--felt-turn) 55%, transparent),
+      0 0 16px color-mix(in srgb, var(--felt-turn) calc(28% * var(--glow)), transparent);
   }
   .seat.me {
-    background: rgb(14 34 27 / 0.72);
+    background: rgb(10 34 26 / 0.72);
   }
-  .seat.offline { opacity: 0.72; }
+  .seat.offline { opacity: 0.68; }
 
-  .seat-head {
-    display: flex;
-    align-items: center;
+  .seat-main {
+    display: grid;
     gap: 6px;
     min-width: 0;
   }
-  .wind {
-    flex: none;
-    display: inline-flex;
+  .seat-head {
+    display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 1px 6px;
-    border-radius: var(--r-sm);
-    background: rgb(255 255 255 / 0.12);
-    font-family: var(--font-display);
-    font-weight: 800;
-    font-size: 0.85rem;
-    color: var(--felt-text);
+    gap: 8px;
+    min-width: 0;
   }
-  .wind.dealer {
-    background: color-mix(in srgb, var(--felt-turn) 28%, rgb(0 0 0 / 0.35));
-    color: var(--felt-turn);
-  }
-  .crown { font-size: 0.8rem; }
-
-  .sname {
+  .seat-id {
     flex: 1;
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .name-row {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+  }
+  .sname {
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-weight: 700;
-    font-size: 0.86rem;
+    font-size: 0.88rem;
+    color: var(--felt-text);
   }
   .you-tag {
-    font-style: normal;
-    color: var(--felt-turn);
-    font-size: 0.8rem;
-  }
-  .sscore {
     flex: none;
-    margin-left: auto;
+    font-style: normal;
+    font-size: max(min(var(--text-floor), calc(0.74rem / var(--text-scale))), 0.74rem);
+    font-weight: 800;
+    color: var(--felt-turn);
+  }
+  .badge-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    font-size: max(min(var(--text-floor), calc(0.78rem / var(--text-scale))), 0.78rem);
+    color: var(--felt-dim);
+  }
+
+  .wind {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 5px;
+    border-radius: 6px;
+    background: rgb(255 255 255 / 0.12);
+    color: var(--felt-text);
     font-family: var(--font-display);
     font-weight: 800;
-    font-size: 0.88rem;
+    font-size: 0.8rem;
+    line-height: 1.25;
+  }
+  .wind.dealer {
+    background: color-mix(in srgb, var(--c-gold) 26%, rgb(0 0 0 / 0.35));
+    color: var(--felt-turn);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-gold) 55%, transparent);
+  }
+  .dealer-mark {
+    font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem);
+    opacity: 0.92;
+  }
+
+  .sscore {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 0.84rem;
     color: var(--felt-turn);
     font-variant-numeric: tabular-nums;
   }
 
-  .seat-meta {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    font-size: 0.8rem;
-    color: var(--felt-dim);
-  }
   .tile-count {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--felt-dim);
   }
   .mini-back {
-    width: 11px;
-    height: 15px;
+    width: 10px;
+    height: 14px;
     border-radius: 2px;
     background: linear-gradient(160deg, var(--tile-back-hi), var(--tile-back));
-    border: 1px solid rgb(255 255 255 / 0.25);
+    border: 1px solid rgb(255 255 255 / 0.28);
     display: inline-block;
+    flex: none;
   }
+
   .pill {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
     padding: 1px 6px;
     border-radius: var(--r-pill);
-    background: rgb(255 255 255 / 0.12);
-    font-size: 0.8rem;
-    font-weight: 700;
-    line-height: 1.2;
+    font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem);
+    font-weight: 800;
+    line-height: 1.25;
+    white-space: nowrap;
   }
-  .pill.turn {
-    background: var(--felt-turn);
-    color: #17141f;
+  .pill.tenpai {
+    background: color-mix(in srgb, var(--c-gold) 28%, rgb(0 0 0 / 0.4));
+    border: 1px solid color-mix(in srgb, var(--c-gold) 70%, transparent);
+    color: var(--felt-turn);
+  }
+  .pill.upwind {
+    background: color-mix(in srgb, var(--c-mahjong) 24%, rgb(0 0 0 / 0.36));
+    border: 1px solid color-mix(in srgb, var(--c-mahjong) 60%, transparent);
+    color: #c9ffe9;
+  }
+  .pill.subtle {
+    background: rgb(255 255 255 / 0.1);
+    color: var(--felt-dim);
   }
   .pill.off {
-    background: color-mix(in srgb, var(--c-bad) 35%, rgb(0 0 0 / 0.4));
+    background: color-mix(in srgb, var(--c-bad) 32%, rgb(0 0 0 / 0.4));
     color: #ffd8df;
   }
 
+  /* ── Open Melds ──────────────────────────────────────────────── */
   .melds {
+    --tile-w: 26px;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    padding-top: 2px;
+    gap: 5px;
+    align-items: center;
+    min-width: 0;
   }
   .meld {
     display: inline-flex;
     gap: 2px;
-    padding: 2px 4px;
+    padding: 2px 3px;
     border-radius: 6px;
-    background: rgb(0 0 0 / 0.24);
+    background: rgb(0 0 0 / 0.28);
+  }
+  .meld-tile {
+    display: inline-flex;
+    flex: none;
+  }
+  .self-melds-mobile {
+    display: none;
   }
 
-  .center {
+  /* ── Central Well & Compass ──────────────────────────────────── */
+  .well {
     display: grid;
     gap: var(--s-2);
-    padding: var(--s-2) var(--s-3);
-    border-radius: var(--r-md);
-    background: rgb(6 24 18 / 0.48);
-    border: 1px solid rgb(255 255 255 / 0.1);
     min-width: 0;
+    min-height: 0;
+    align-content: center;
   }
 
-  .callout-banner {
+  .compass {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: var(--s-2);
-    padding: var(--s-1) var(--s-3);
-    border-radius: var(--r-pill);
-    background: linear-gradient(90deg, color-mix(in srgb, var(--c-mahjong) 32%, #0c261d), color-mix(in srgb, var(--c-gold) 28%, #0c261d));
-    border: 1.5px solid color-mix(in srgb, var(--felt-turn) 75%, transparent);
-    animation: callPop 280ms var(--ease-spring);
+    padding: 8px 12px;
+    border-radius: var(--r-md);
+    background: rgb(7 22 17 / 0.78);
+    border: 2px solid color-mix(in srgb, var(--felt-rim-2) 85%, transparent);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 4px 14px rgb(0 0 0 / 0.28);
+    min-width: 0;
+    transition: border-color var(--dur-fast) ease;
   }
-  .callout-banner.win {
-    background: linear-gradient(90deg, color-mix(in srgb, var(--c-gold) 45%, #3d2406), color-mix(in srgb, var(--c-mahjong) 40%, #093022));
-    border-color: var(--c-gold);
+  .compass.claim {
+    border-color: color-mix(in srgb, var(--c-pass) 80%, var(--felt-rim-2));
   }
-  .cb-who {
-    font-size: 0.86rem;
-    font-weight: 700;
-    color: var(--felt-dim);
-  }
-  .callout-banner strong {
-    font-family: var(--font-display);
-    font-size: 1.15rem;
-    color: var(--felt-turn);
-    letter-spacing: 0.02em;
+  .compass[data-turn='top'] { border-top-color: var(--felt-turn); }
+  .compass[data-turn='right'] { border-right-color: var(--felt-turn); }
+  .compass[data-turn='bottom'] { border-bottom-color: var(--felt-turn); }
+  .compass[data-turn='left'] { border-left-color: var(--felt-turn); }
+
+  .dir-pip {
+    display: none;
+    position: absolute;
+    width: 0;
+    height: 0;
+    pointer-events: none;
   }
 
-  .center-row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--s-3);
-    align-items: center;
-    min-width: 0;
-  }
-
-  .spotlight {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    min-width: 0;
-  }
-  .spot-info, .spot-empty {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
-  }
-  .spot-tag {
-    font-size: 0.8rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--felt-dim);
-  }
-  .spot-tag.live { color: var(--felt-turn); }
-  .spot-tile {
-    font-family: var(--font-display);
-    font-size: 0.96rem;
-    color: var(--felt-text);
-  }
-  .spot-by {
-    font-size: 0.82rem;
-    color: var(--felt-dim);
-  }
-
-  .pool-wrap {
+  .compass-core {
     display: grid;
     gap: 4px;
     min-width: 0;
+    justify-items: center;
+    text-align: center;
   }
-  .pool-head {
+  .round-line, .meta-line {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
     font-size: 0.8rem;
+    color: var(--felt-dim);
+  }
+  .round-wind b {
+    font-family: var(--font-display);
+    font-size: 0.96rem;
+    color: var(--felt-turn);
+    margin-right: 2px;
+  }
+  .round-hand b {
+    color: var(--felt-text);
+    font-family: var(--font-display);
+  }
+  .min-fan {
+    padding: 1px 6px;
+    border-radius: var(--r-pill);
+    background: rgb(255 255 255 / 0.1);
+    color: var(--felt-dim);
+    font-weight: 700;
+    font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem);
+  }
+  .wall-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--r-pill);
+    background: var(--felt-chip);
+    color: var(--felt-dim);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .wall-chip b {
+    color: var(--felt-text);
+    font-family: var(--font-display);
+  }
+  .status-tag {
+    padding: 2px 8px;
+    border-radius: var(--r-pill);
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: max(min(var(--text-floor), calc(0.76rem / var(--text-scale))), 0.76rem);
+    white-space: nowrap;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .status-tag.turn {
+    background: color-mix(in srgb, var(--felt-turn) 20%, rgb(0 0 0 / 0.35));
+    color: var(--felt-turn);
+  }
+  .status-tag.claim {
+    background: color-mix(in srgb, var(--c-pass) 28%, rgb(0 0 0 / 0.35));
+    color: #fff3d1;
+  }
+  .compass-timer {
+    flex: none;
+    display: grid;
+    place-items: center;
+  }
+  .rob-chip {
+    --tile-w: 24px;
+    flex: none;
+    display: inline-flex;
+  }
+
+  /* ── Discard Rivers ──────────────────────────────────────────── */
+  .rivers {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .river {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+  }
+  .river-tag {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem);
     font-weight: 700;
     color: var(--felt-dim);
+    min-width: 0;
   }
-  .pool {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 3px;
-    align-items: center;
-    max-height: 112px;
-    overflow-y: auto;
-    padding: 2px 0;
+  .rt-wind {
+    font-family: var(--font-display);
+    font-weight: 800;
+    color: var(--felt-text);
   }
-  .pool-none {
+  .rt-wind.dealer { color: var(--felt-turn); }
+  .rt-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .river-tiles {
+    --tile-w: var(--river-tw, 26px);
+    display: grid;
+    grid-template-columns: repeat(6, var(--river-tw, 26px));
+    gap: 2px;
+    align-content: start;
+  }
+  .discard-item {
+    position: relative;
+    display: inline-flex;
+    border-radius: calc(var(--river-tw, 26px) * 0.16);
+    flex: none;
+  }
+  .discard-item.latest {
+    z-index: 2;
+  }
+  .discard-item.latest::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: calc(var(--river-tw, 26px) * 0.22);
+    border: 2px solid var(--c-gold);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--c-gold) calc(65% * var(--glow)), transparent);
+    pointer-events: none;
+    animation: latestPulse 1.5s ease-in-out infinite;
+  }
+  .empty-discards {
+    display: none;
+    text-align: center;
     font-size: 0.84rem;
     color: var(--felt-dim);
-    opacity: 0.8;
+    opacity: 0.82;
+    padding: var(--s-2) 0;
   }
 
-  .bottom-row { min-width: 0; }
-
-  @keyframes callPop {
-    0% { transform: scale(0.86); opacity: 0.3; }
-    100% { transform: scale(1); opacity: 1; }
+  @keyframes latestPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.55; transform: scale(1.06); }
   }
 
-  @media (max-width: 600px) {
-    .felt { padding: var(--s-2); }
-    .opponents { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-    .opponents .seat { overflow: hidden; }
-    .opponents .melds { --tile-w: 18px; gap: 4px; max-width: 100%; }
-    .opponents .meld { gap: 1.5px; padding: 2px 3px; }
-    .seat { padding: 6px; }
-    .seat-head { gap: 4px; }
-    .seat-meta { gap: 4px; }
-    .center-row { grid-template-columns: 1fr; gap: var(--s-2); }
-    .pool { max-height: 82px; }
+  /* ── Desktop & Tablet: 4-Seat Compass Table (>= 760px) ───────── */
+  @media (min-width: 760px) {
+    .mj-felt {
+      height: clamp(380px, calc(100dvh - 260px), 760px);
+    }
+    .mj-felt > :global(.felt) {
+      height: 100%;
+      align-content: stretch;
+    }
+
+    .mj-board {
+      height: 100%;
+      grid-template-columns: minmax(136px, 186px) minmax(0, 1fr) minmax(136px, 186px);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        'top    top    top'
+        'left   well   right'
+        'bottom bottom bottom';
+      align-items: center;
+      gap: var(--s-2);
+    }
+
+    .seat.top {
+      grid-area: top;
+      justify-self: center;
+      width: min(100%, 620px);
+    }
+    .seat.bottom {
+      grid-area: bottom;
+      justify-self: center;
+      width: min(100%, 620px);
+    }
+    .seat.top .seat-main,
+    .seat.bottom .seat-main {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--s-3);
+      flex-wrap: wrap;
+    }
+    .seat.top .melds,
+    .seat.bottom .melds {
+      justify-content: flex-end;
+    }
+
+    .seat.left {
+      grid-area: left;
+      align-self: center;
+    }
+    .seat.right {
+      grid-area: right;
+      align-self: center;
+    }
+    .seat.left .melds,
+    .seat.right .melds {
+      --tile-w: clamp(22px, 2.3vw, 26px);
+    }
+
+    .well {
+      grid-area: well;
+      --river-tw: clamp(19px, min(2.7dvh, 2.25vw), 26px);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+      grid-template-areas:
+        '.      r-top    .'
+        'r-left compass  r-right'
+        '.      r-bottom .';
+      align-items: center;
+      justify-items: center;
+      gap: 6px 8px;
+      height: 100%;
+      width: 100%;
+      padding: 6px;
+      border-radius: var(--r-md);
+      background: rgb(5 22 16 / 0.34);
+      border: 1px solid rgb(255 255 255 / 0.08);
+      overflow: hidden;
+    }
+
+    /* Flatten .rivers so its 4 children join the .well grid areas directly */
+    .rivers {
+      display: contents;
+    }
+    .river-tag {
+      display: none;
+    }
+    .r-top,
+    .r-bottom,
+    .r-left,
+    .r-right {
+      min-width: 0;
+      min-height: 0;
+      max-height: 100%;
+      max-width: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: thin;
+      scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+      padding: 3px;
+    }
+    .r-top {
+      grid-area: r-top;
+      align-self: end;
+      justify-self: center;
+    }
+    .r-top .river-tiles {
+      align-content: end;
+    }
+    .r-bottom {
+      grid-area: r-bottom;
+      align-self: start;
+      justify-self: center;
+    }
+    .r-left {
+      grid-area: r-left;
+      justify-self: end;
+      align-self: center;
+    }
+    .r-right {
+      grid-area: r-right;
+      justify-self: start;
+      align-self: center;
+    }
+
+    .compass {
+      grid-area: compass;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      min-width: clamp(114px, 14vw, 152px);
+      max-width: 170px;
+    }
+    .rw-text { display: none; }
+    .dir-pip { display: block; }
+    .dir-top {
+      top: -8px; left: 50%; transform: translateX(-50%);
+      border-left: 6px solid transparent; border-right: 6px solid transparent;
+      border-bottom: 6px solid var(--felt-turn);
+    }
+    .dir-bottom {
+      bottom: -8px; left: 50%; transform: translateX(-50%);
+      border-left: 6px solid transparent; border-right: 6px solid transparent;
+      border-top: 6px solid var(--felt-turn);
+    }
+    .dir-left {
+      left: -8px; top: 50%; transform: translateY(-50%);
+      border-top: 6px solid transparent; border-bottom: 6px solid transparent;
+      border-right: 6px solid var(--felt-turn);
+    }
+    .dir-right {
+      right: -8px; top: 50%; transform: translateY(-50%);
+      border-top: 6px solid transparent; border-bottom: 6px solid transparent;
+      border-left: 6px solid var(--felt-turn);
+    }
+    .empty-discards { display: none; }
+  }
+
+  /* ── Mobile Portrait (< 760px) ───────────────────────────────── */
+  @media (max-width: 759px) {
+    .mj-felt > :global(.felt) {
+      padding: var(--s-2);
+      gap: 6px;
+      border-radius: 20px;
+      border-width: 4px;
+    }
+    .mj-board {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-areas:
+        'left   top    right'
+        'well   well   well'
+        'bottom bottom bottom';
+      gap: 6px;
+    }
+
+    .seat.left { grid-area: left; }
+    .seat.top { grid-area: top; }
+    .seat.right { grid-area: right; }
+    .seat.bottom { grid-area: bottom; }
+
+    /* Compact 3-column opponent strip */
+    .seat.left,
+    .seat.top,
+    .seat.right {
+      padding: 6px;
+    }
+    .seat.left .seat-head,
+    .seat.top .seat-head,
+    .seat.right .seat-head {
+      gap: 5px;
+      align-items: flex-start;
+    }
+    .seat.left :global(.avatar),
+    .seat.top :global(.avatar),
+    .seat.right :global(.avatar) {
+      --size: 26px !important;
+    }
+    .seat.left .sname,
+    .seat.top .sname,
+    .seat.right .sname {
+      font-size: 0.8rem;
+    }
+    .seat.left .badge-row,
+    .seat.top .badge-row,
+    .seat.right .badge-row {
+      gap: 2px 4px;
+      font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem);
+    }
+    .seat.left .pill.subtle,
+    .seat.top .pill.subtle,
+    .seat.right .pill.subtle,
+    .seat.left .pill.upwind {
+      display: none;
+    }
+    .seat.left .melds,
+    .seat.top .melds,
+    .seat.right .melds {
+      --tile-w: 22px;
+      gap: 3px;
+    }
+    .seat.left .meld,
+    .seat.top .meld,
+    .seat.right .meld {
+      gap: 1px;
+      padding: 2px;
+    }
+
+    /* Hide duplicate bottom seat card for seated players on mobile;
+       show only a slim "Your melds" row if they have exposed melds. */
+    .seat.seated-bottom .seat-main {
+      display: none;
+    }
+    .seat.seated-bottom.no-melds {
+      display: none;
+    }
+    .seat.seated-bottom {
+      padding: 5px 8px;
+      background: rgb(6 22 16 / 0.52);
+    }
+    .self-melds-mobile {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .sm-label {
+      font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem);
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--felt-dim);
+      white-space: nowrap;
+    }
+    .self-melds-mobile .melds.compact {
+      --tile-w: 24px;
+    }
+
+    /* Compact central strip + clean open discard zone */
+    .well {
+      grid-area: well;
+      gap: 6px;
+    }
+    .compass {
+      justify-content: space-between;
+      padding: 6px 10px;
+    }
+    .compass-core {
+      justify-items: start;
+      text-align: left;
+      gap: 2px;
+    }
+    .round-line,
+    .meta-line {
+      justify-content: flex-start;
+      gap: 4px 7px;
+      font-size: max(min(var(--text-floor), calc(0.76rem / var(--text-scale))), 0.76rem);
+    }
+    .compass-timer :global(.timer) {
+      --size: 38px !important;
+    }
+
+    .rivers {
+      --river-tw: 22px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: var(--r-md);
+      background: rgb(5 22 16 / 0.36);
+      border: 1px solid rgb(255 255 255 / 0.08);
+    }
+    .river-tiles {
+      grid-template-columns: repeat(auto-fill, var(--river-tw, 22px));
+    }
+    .river.empty {
+      display: none;
+    }
+    .rivers.no-discards .empty-discards {
+      display: block;
+      grid-column: 1 / -1;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .callout-banner { animation: none; }
+    .discard-item.latest::after {
+      animation: none;
+    }
   }
 </style>

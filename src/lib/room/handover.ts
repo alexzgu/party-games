@@ -6,10 +6,11 @@
 import { bigStore } from '../bigStore';
 import { load, remove, save, trySave } from '../storage';
 import { isBot } from './bots';
-import { newPid } from './code';
+import { isCode, newPid } from './code';
+import { adoptRoomToken, isRoomToken } from './directory';
 
 type Dict = Record<string, unknown>;
-export interface Spare { rank: number; game: Dict; seats: Dict; art: Dict }
+export interface Spare { rank: number; game: Dict; seats: Dict; art: Dict; token?: string }
 export interface Me { pid: string; name: string }
 
 /**
@@ -39,8 +40,10 @@ export function savedRoom(game: string): Pick<Spare, 'game' | 'seats'> | null {
 
 /** A spare off the link, or null for anything else. */
 export function readSpare(m: Dict): Omit<Spare, 'art'> | null {
-  return isDict(m.game) && isDict(m.seats) && typeof m.game.code === 'string' && typeof m.game.room === 'string' && m.game.room === m.seats.room
-    && Number.isInteger(m.rank) ? { rank: m.rank as number, game: m.game, seats: m.seats } : null;
+  if (!(isDict(m.game) && isDict(m.seats) && typeof m.game.code === 'string' && isCode(m.game.code) && typeof m.game.room === 'string' && m.game.room === m.seats.room
+    && Number.isInteger(m.rank))) return null;
+  const token = isRoomToken(m.token) ? m.token : undefined;
+  return { rank: m.rank as number, game: m.game, seats: m.seats, ...(token ? { token } : {}) };
 }
 
 /** The room last settled in here, and the mark its phones are welcomed with, so they know its host is another one now. */
@@ -70,6 +73,7 @@ export async function settleIn(game: string, pid: string, spare: Spare): Promise
     return false;
   }
   if (!own) save(`${game}:here`, { pid, name, on: true });
+  if (spare.token && typeof spare.game.code === 'string') adoptRoomToken(spare.game.code, spare.token);
   const art = ART[game];
   if (art) await bigStore.set(art.key, art.as(spare.art, spare.game.room as string));
   settled.room = spare.game.room as string;

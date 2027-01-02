@@ -1,11 +1,33 @@
 // The backup broker's address: an https page must use wss://, an http page (local dev) may use ws://.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SITE } from '../../site.config';
-import { clearTurnCache } from './directory';
-import { iceServers, parseBroker, patchPeerIce, peerOptions, resolvePeerOptions, warmTurnServers } from './broker';
+import { TURN_CACHE_TTL_MS, clearTurnCache } from './directory';
+import {
+  TURN_WAIT_MS,
+  awaitTurnServers,
+  iceServers,
+  isLocalBroker,
+  parseBroker,
+  patchPeerIce,
+  peerOptions,
+  resolvePeerOptions,
+  setBroker,
+  shouldWaitForTurn,
+  warmTurnServers,
+} from './broker';
+
+function fakeLocalStorage() {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => { map.set(k, v); },
+    removeItem: (k: string) => { map.delete(k); },
+  };
+}
 
 afterEach(() => {
   clearTurnCache();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -75,5 +97,147 @@ describe('peerOptions with optional TURN relay', () => {
     });
     expect(livePeer.options.config.iceServers).toContainEqual(turn);
     expect(deadPeer.options.config.iceServers).toEqual(SITE.iceServers);
+  });
+
+  it('isLocalBroker detects local/LAN hostnames and rejects public ones', () => {
+    vi.stubGlobal('localStorage', fakeLocalStorage());
+    vi.stubGlobal('location', { protocol: 'http:' });
+
+    setBroker('cloud');
+    expect(isLocalBroker()).toBe(false);
+
+    for (const addr of [
+      'localhost:9000',
+      'LOCALHOST:9000',
+      'localhost.:9000',
+      '[::1]:9000',
+      '[::ffff:127.0.0.1]:9000',
+      '[::ffff:127.4.5.6]:9000',
+      '0.0.0.0:9000',
+      'laptop.local:9000',
+      'laptop.local.:9000',
+      '127.0.0.1:9000',
+      '127.4.5.6:9000',
+      '10.0.0.1:9000',
+      '192.168.1.5:9000',
+      '172.16.0.1:9000',
+      '172.31.255.255:9000',
+    ]) {
+      expect(setBroker(addr), addr).toBe(true);
+      expect(isLocalBroker(), addr).toBe(true);
+    }
+
+    for (const addr of [
+      '172.15.0.1:9000',
+      '172.32.0.1:9000',
+      '192.169.1.1:9000',
+      '[::ffff:8.8.8.8]:9000',
+      '[::ffff:127.999.0.1]:9000',
+      '0.peerjs.com:443',
+      'example.com:9000',
+      'local:9000',
+    ]) {
+      expect(setBroker(addr), addr).toBe(true);
+      expect(isLocalBroker(), addr).toBe(false);
+    }
+  });
+
+  it('shouldWaitForTurn and warmTurnServers skip fetch on local broker', () => {
+    vi.stubGlobal('localStorage', fakeLocalStorage());
+    vi.stubGlobal('location', { protocol: 'http:' });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    // No window -> false
+    expect(shouldWaitForTurn()).toBe(false);
+
+    // Browser with cloud broker -> true
+    vi.stubGlobal('window', {});
+    setBroker('cloud');
+    expect(shouldWaitForTurn()).toBe(true);
+
+    // Local broker -> false and warmTurnServers does not fetch
+    setBroker('127.0.0.1:9000');
+    expect(shouldWaitForTurn()).toBe(false);
+    warmTurnServers(vi.fn());
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('awaitTurnServers resolves fast, falls back at timeout without rejecting, and resolves instantly when cached', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('localStorage', fakeLocalStorage());
+    vi.stubGlobal('window', {});
+    setBroker('cloud');
+
+    // 1. Fast resolve
+    const turn: RTCIceServer = { urls: ['turn:turn.example.com:3478'], username: 'u', credential: 'p' };
+    let resolveFast!: (r: Response) => void;
+    const fastFetch = vi.fn(() => new Promise<Response>((r) => { resolveFast = r; }));
+    vi.stubGlobal('fetch', fastFetch);
+
+    let done = false;
+    const p1 = awaitTurnServers().then(() => { done = true; });
+    expect(done).toBe(false);
+    resolveFast(Response.json({ iceServers: [turn] }));
+    await p1;
+    expect(done).toBe(true);
+    expect(shouldWaitForTurn()).toBe(false);
+
+    // 2. Cached instant resolve (no additional fetch)
+    await awaitTurnServers();
+    expect(fastFetch).toHaveBeenCalledTimes(1);
+
+    // 3. Slow fetch times out at TURN_WAIT_MS without rejecting, and late arrival still caches
+    clearTurnCache();
+    let resolveSlow!: (r: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { resolveSlow = r; })));
+    let timedOut = false;
+    const p2 = awaitTurnServers().then(() => { timedOut = true; });
+    await vi.advanceTimersByTimeAsync(TURN_WAIT_MS - 1);
+    expect(timedOut).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await p2;
+    expect(timedOut).toBe(true);
+
+    resolveSlow(Response.json({ iceServers: [turn] }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(iceServers()).toContainEqual(turn);
+
+    // 4. Rejecting fetch resolves cleanly without rejecting
+    clearTurnCache();
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('offline'))));
+    await expect(awaitTurnServers()).resolves.toBeUndefined();
+  });
+
+  it('treats a fresh empty /ice response as cached until clearTurnCache or TTL expiry', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('localStorage', fakeLocalStorage());
+    vi.stubGlobal('window', {});
+    setBroker('cloud');
+
+    const fetchSpy = vi.fn(async () => Response.json({ iceServers: [] }));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    expect(shouldWaitForTurn()).toBe(true);
+    await awaitTurnServers();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(shouldWaitForTurn()).toBe(false);
+
+    // Subsequent awaitTurnServers resolves immediately without re-fetching.
+    await awaitTurnServers();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // After TTL expiry, shouldWaitForTurn turns true again and re-fetches.
+    await vi.advanceTimersByTimeAsync(TURN_CACHE_TTL_MS);
+    expect(shouldWaitForTurn()).toBe(true);
+    await awaitTurnServers();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(shouldWaitForTurn()).toBe(false);
+
+    // clearTurnCache resets it immediately.
+    clearTurnCache();
+    expect(shouldWaitForTurn()).toBe(true);
+    await awaitTurnServers();
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 });

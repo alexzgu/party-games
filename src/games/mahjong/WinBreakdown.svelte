@@ -1,6 +1,6 @@
 <script lang="ts">
   import Button from '../../components/Button.svelte';
-  import Face from '../../components/Face.svelte';
+  import Avatar from '../../components/room/Avatar.svelte';
   import FinalStandings from '../../components/room/FinalStandings.svelte';
   import { secs } from '../../lib/room/look';
   import Tile from './Tile.svelte';
@@ -42,6 +42,10 @@
   });
 
   const deltaText = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+  const seatColorOf = (pid: string): number => {
+    const idx = v.seats.findIndex((s) => s.pid === pid);
+    return idx >= 0 ? idx : Math.max(0, v.players.findIndex((p) => p.pid === pid));
+  };
 </script>
 
 {#if v.phase === 'over'}
@@ -106,7 +110,10 @@
       <div class="banner win">
         <h2>{winHeading}</h2>
         <p class="sub">
-          <b><Face name={winnerSeat.name} />{winnerSeat.name}</b>
+          <span class="winner-inline">
+            <Avatar name={winnerSeat.name} color={winnerSeat.seat} size={28} />
+            <b>{winnerSeat.name}</b>
+          </span>
           ({WIND_HANZI[winnerSeat.seatWind]} {WIND_NAMES[winnerSeat.seatWind]})
           {#if outcome.selfDraw}
             wins by self-draw!
@@ -122,7 +129,7 @@
             {#each winnerSeat.melds as m, mi (`wm-${mi}`)}
               <div class="meld-box">
                 {#each m.tiles as t (`wm-${mi}-${t}`)}
-                  <Tile tile={t} size="sm" labeled={v.settings.labels} />
+                  <Tile tile={t} size="sm" pose="flat" labeled={v.settings.labels} />
                 {/each}
               </div>
             {/each}
@@ -133,6 +140,7 @@
             <Tile
               tile={t}
               size="sm"
+              pose="upright"
               labeled={v.settings.labels}
               fresh={t === outcome.winTile}
             />
@@ -167,11 +175,13 @@
         {#each v.seats as s (s.pid)}
           <div class="rev-row">
             <span class="rev-who">
-              <b>{WIND_HANZI[s.seatWind]}</b> <Face name={s.name} />{s.name}
+              <b>{WIND_HANZI[s.seatWind]}</b>
+              <Avatar name={s.name} color={s.seat} size={22} />
+              <span>{s.name}</span>
             </span>
             <div class="rev-tiles">
               {#each outcome.hands[s.pid] ?? s.revealedHand ?? [] as t (t)}
-                <Tile tile={t} size="xs" labeled={v.settings.labels} />
+                <Tile tile={t} size="xs" pose="upright" labeled={v.settings.labels} />
               {/each}
             </div>
           </div>
@@ -185,7 +195,10 @@
         {#each sortedPlayers as p (p.pid)}
           {@const d = outcome.deltas[p.pid] ?? 0}
           <li class:me={p.pid === v.me}>
-            <span class="p-name"><Face name={p.name} />{p.name}</span>
+            <span class="p-name">
+              <Avatar name={p.name} color={seatColorOf(p.pid)} size={26} />
+              <span>{p.name}</span>
+            </span>
             <span class="p-delta" class:pos={d > 0} class:neg={d < 0}>
               {d === 0 ? '—' : deltaText(d)}
             </span>
@@ -229,8 +242,26 @@
     border: 2px solid var(--line);
   }
   .banner.win {
-    background: linear-gradient(155deg, color-mix(in srgb, var(--c-mahjong) 24%, var(--surface)), color-mix(in srgb, var(--c-gold) 18%, var(--surface)));
-    border-color: var(--c-gold);
+    background:
+      radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--c-gold) 18%, transparent), transparent 68%),
+      var(--felt-mahjong);
+    border: 3px solid var(--felt-rim);
+    box-shadow:
+      0 0 0 1.5px var(--c-gold),
+      inset 0 0 0 1.5px var(--felt-rim-2),
+      inset 0 8px 24px rgb(0 0 0 / 0.34),
+      var(--shadow);
+  }
+  .banner.win h2 {
+    margin: 0;
+    color: var(--felt-turn);
+    font-size: clamp(1.35rem, 4.5vw, 2rem);
+  }
+  .banner.win .sub {
+    color: var(--felt-dim);
+  }
+  .banner.win .sub b {
+    color: var(--felt-text);
   }
   .banner h2 {
     margin: 0;
@@ -241,8 +272,18 @@
     margin: var(--s-1) 0 0;
     color: var(--text-dim);
     font-size: 0.95rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
   }
   .sub b { color: var(--text); }
+  .winner-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
 
   .winning-tiles {
     display: flex;
@@ -251,8 +292,10 @@
     gap: var(--s-2);
     padding: var(--s-3);
     border-radius: var(--r-md);
-    background: color-mix(in srgb, var(--felt-mahjong) 75%, var(--bg-sunk));
-    border: 1.5px solid var(--felt-rim-2);
+    background:
+      radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--felt-mahjong) 92%, white), var(--felt-mahjong) 65%, color-mix(in srgb, var(--felt-mahjong) 72%, black));
+    border: 3px solid var(--felt-rim);
+    box-shadow: inset 0 0 0 1.5px var(--felt-rim-2), inset 0 6px 18px rgb(0 0 0 / 0.34);
   }
   .tile-group {
     display: flex;
@@ -333,7 +376,15 @@
     background: var(--bg-sunk);
   }
   .score-list li.me { outline: 2px solid var(--accent); }
-  .p-name { flex: 1; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+  .p-name {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .p-delta { font-family: var(--font-display); font-weight: 800; font-size: 0.92rem; color: var(--text-dim); }
   .p-delta.pos { color: var(--c-good); }
   .p-delta.neg { color: var(--bad-ink); }
@@ -341,7 +392,13 @@
 
   .revealed-all { gap: var(--s-2); }
   .rev-row { display: grid; gap: 4px; }
-  .rev-who { font-size: 0.88rem; font-weight: 700; }
+  .rev-who {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.88rem;
+    font-weight: 700;
+  }
   .rev-tiles { display: flex; flex-wrap: wrap; gap: 2px; }
 
   .hist-list li {

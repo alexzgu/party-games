@@ -6,7 +6,7 @@
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { BROKER_TROUBLE, LINK_TIMEOUT, PING_MS, backoff, classify, makePeer } from './net';
-import { patchPeerIce, peerOptions, warmTurnServers } from './broker';
+import { awaitTurnServers, patchPeerIce, peerOptions, shouldWaitForTurn, warmTurnServers } from './broker';
 import { hostPeerId, isCode, newPid } from './code';
 import { saveAutoJoin } from './directory';
 import { Assembler, toWire } from './parts';
@@ -133,6 +133,8 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
   private ticket = '';
   /** When auto-joining after a host game switch, retry `no-host` until this timestamp while the new host opens. */
   private waitHostUntil = 0;
+  private startSeq = 0;
+  private waitingTurn = false;
 
   constructor(readonly game: string, private hooks: PhoneHooks<Out, V>) {
     this.keys = new KeyRing(game);
@@ -281,12 +283,26 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
     this.outbox = [];
     this.link = 'joining';
     this.watchdog ??= setInterval(() => this.check(), 2000);
-    this.connect();
-    warmTurnServers(() => patchPeerIce(this.peer));
+    const seq = ++this.startSeq;
+    if (shouldWaitForTurn()) {
+      this.waitingTurn = true;
+      void awaitTurnServers().then(() => {
+        if (this.startSeq !== seq || this.link === 'stopped' || this.link === 'idle') return;
+        this.waitingTurn = false;
+        this.connect();
+        warmTurnServers(() => patchPeerIce(this.peer));
+      });
+    } else {
+      this.waitingTurn = false;
+      this.connect();
+      warmTurnServers(() => patchPeerIce(this.peer));
+    }
   }
 
   /** Stops trying; the old link and peer close now, or after `grace` ms so a last message gets out. */
   private halt(why: string, grace = 0): void {
+    this.startSeq++;
+    this.waitingTurn = false;
     this.stopped = why;
     this.trouble = '';
     this.sign = null;
@@ -431,6 +447,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
 
   /** The phone is back, `slept` ms after it went to the background: a dropped link is redialled at once, and one that seems up has to show it soon. */
   private awake(slept: number): void {
+    if (this.waitingTurn) return;
     if ((this.link === 'lost' || this.link === 'joining') && !this.conn?.open) {
       if (slept > STALE_SLEEP) { this.peer?.destroy(); this.peer = null; }
       this.now();
@@ -463,6 +480,7 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
    * Before `open` the dial's own DIAL_TIMEOUT watches it.
    */
   private check(): void {
+    if (this.waitingTurn) return;
     this.succeed();
     const conn = this.conn;
     if (!conn) return;
@@ -535,7 +553,12 @@ export class PhoneLink<Out extends { t: string }, V extends BaseView, S extends 
         }
         break;
       }
-      case 'spare': if (!this.local) this.spare = readSpare(msg as Record<string, unknown>); break;
+      case 'spare': {
+        if (this.local || !this.me) break;
+        const spare = readSpare(msg as Record<string, unknown>);
+        if (spare && spare.game.code === this.me.code) this.spare = spare;
+        break;
+      }
       case 'spareArt': if (!this.local && typeof msg.id === 'string') this.spareArt[msg.id] = msg.d; break;
       case 'yours': if (this.spare) this.takeOver = true; break;
       case 'faces': showRoomFaces(msg.faces); break;

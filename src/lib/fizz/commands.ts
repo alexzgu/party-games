@@ -25,6 +25,7 @@ const ALSO: Partial<Record<GameId, string[]>> = {
   who: ['guess who', 'whos that', 'who is that', 'face off', 'faces'],
   raid: ['boss fight', 'boss rush', 'co-op boss', 'party raid', 'boss'],
   eights: ['crazy eights', 'crazy 8s', 'uno', 'last card'],
+  mahjong: ['hong kong mahjong', 'hk mahjong', 'mah jong', 'mah jongg', 'mahjongg', 'mj'],
 };
 const PACK_SET = new Set<GameId>(PACK_GAME_IDS);
 export const PACK_GAMES = GAMES.filter((g): g is (typeof GAMES)[number] & { id: PackGameId } => PACK_SET.has(g.id));

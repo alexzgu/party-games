@@ -7,6 +7,17 @@ export function isAudioRunning(): boolean {
   return ctx?.state === 'running';
 }
 
+/** Returns the already-created AudioContext without initializing one or touching audioSession. */
+export function existingAudioContext(): AudioContext | null {
+  return ctx;
+}
+
+/** Returns the shared AudioContext, initializing it lazily when available (null in SSR/Node). */
+export function audioContext(): AudioContext | null {
+  if (!ctx && typeof AudioContext !== 'undefined') unlockAudio();
+  return ctx;
+}
+
 /** Call from a tap handler: iOS only lets audio start inside a user gesture. */
 export function unlockAudio(): void {
   try {

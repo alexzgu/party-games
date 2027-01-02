@@ -4,11 +4,13 @@
   import Popup from '../../components/Popup.svelte';
   import Moments from '../../components/room/Moments.svelte';
   import RoomHostShell from '../../components/room/RoomHostShell.svelte';
-  import type { StepKind } from '../../lib/room/hostCues';
-  import { hostCues } from '../../lib/room/hostCues.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import { route } from '../../lib/router.svelte';
+  import { unlockAudio } from '../../lib/sound';
   import { holdAwake } from '../../lib/wakelock';
+  import { loadBgmPrefs, mahjongBgm, subscribeBgm } from './bgm';
+  import { createCutInTracker } from './cutin.svelte';
+  import CutInBanner from './CutInBanner.svelte';
   import { demo } from './demo';
   import { host } from './host.svelte';
   import HostLobby from './HostLobby.svelte';
@@ -16,7 +18,7 @@
   import LocalPlay from './LocalPlay.svelte';
   import Rules from './Rules.svelte';
   import { view } from './view';
-  import { calloutForAction, playMahjongCue } from './voice';
+  import { unlockMahjongSpeech } from './voice';
   import VoiceSettings from './VoiceSettings.svelte';
 
   const fixed = $derived(route.params.get('demo'));
@@ -64,15 +66,22 @@
         : 'Auto-discards for the active seat to keep the table moving',
   );
 
+  const tracker = createCutInTracker();
+
   let brokerChanged = $state(0);
   let showVoice = $state(false);
-  let spokenGameId: string | null = null;
-  let lastSpokenId = 0;
+  let bgmOn = $state(loadBgmPrefs().enabled);
 
   function rebroker() {
     brokerChanged++;
     if (!fixed) host.rebroker();
   }
+
+  $effect(() => {
+    return subscribeBgm((next) => {
+      bgmOn = next.enabled;
+    });
+  });
 
   $effect(() => {
     if (fixed) return;
@@ -82,45 +91,26 @@
     return holdAwake();
   });
 
-  // Reactive English & Cantonese voice callout playback when a new table action occurs.
   $effect(() => {
-    if (fixed) return;
-    const id = v?.id ?? null;
-    const act = v?.lastAction ?? null;
-    untrack(() => {
-      if (!id) {
-        spokenGameId = null;
-        lastSpokenId = 0;
-        return;
-      }
-      if (id !== spokenGameId) {
-        spokenGameId = id;
-        lastSpokenId = act?.id ?? 0;
-        return;
-      }
-      if (act && act.id > lastSpokenId) {
-        lastSpokenId = act.id;
-        const call = calloutForAction(act.kind);
-        playMahjongCue(call ?? 'discard');
-      }
-    });
+    if (!fixed) tracker.update(v);
   });
 
-  const KIND: Partial<Record<string, StepKind>> = {
-    claim: 'vote',
-    handOver: 'reveal',
-    over: 'over',
-  };
-  hostCues(() =>
-    !v || fixed
-      ? null
-      : {
-          step: `${v.phase}:${v.at}`,
-          kind: KIND[v.phase] ?? 'quiet',
-          left: liveLeft,
-          paused: v.paused,
-        },
-  );
+  $effect(() => () => {
+    tracker.destroy();
+    mahjongBgm.stop();
+  });
+
+  $effect(() => {
+    const active = !fixed && !!v && (v.phase === 'discard' || v.phase === 'claim') && !v.paused;
+    const tension = !!v && (v.wallLeft <= 20 || v.seats.some((s) => s.tenpai));
+    mahjongBgm.sync(active, tension);
+  });
+
+  function toggleBgm() {
+    unlockAudio();
+    unlockMahjongSpeech();
+    bgmOn = mahjongBgm.setEnabled(!bgmOn).enabled;
+  }
 </script>
 
 <RoomHostShell
@@ -162,11 +152,19 @@
   {#snippet tools()}
     <Button
       size="sm"
+      variant={bgmOn ? 'primary' : 'secondary'}
+      onclick={toggleBgm}
+      tip="Toggle ambient Mahjong music"
+    >
+      {bgmOn ? '🎵 Music On' : '🎵 Music Off'}
+    </Button>
+    <Button
+      size="sm"
       variant="secondary"
       onclick={() => (showVoice = true)}
-      tip="Configure English and Cantonese voice callouts on this device"
+      tip="Configure voice callouts, custom recordings, and music on this device"
     >
-      🗣️ Voice
+      🗣️ Audio
     </Button>
   {/snippet}
 
@@ -187,6 +185,7 @@
         <HostStage
           {v}
           left={liveLeft}
+          isController={canControl}
           onnext={canControl
             ? () => {
                 if (!fixed) host.controlHere('skip');
@@ -228,8 +227,10 @@
   {/snippet}
 
   {#snippet overlays()}
+    <CutInBanner cutIn={tracker.active} />
+
     {#if showVoice}
-      <Popup title="Voice callouts" onclose={() => (showVoice = false)}>
+      <Popup title="Audio & Voice" onclose={() => (showVoice = false)}>
         <VoiceSettings />
       </Popup>
     {/if}

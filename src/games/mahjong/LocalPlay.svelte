@@ -20,21 +20,33 @@
     onselfwin: () => void;
     onselfkong: (kind: TileKind) => void;
   } = $props();
+
+  let highlightKinds = $state<number[]>([]);
+
+  $effect(() => {
+    if (v.phase !== 'claim') highlightKinds = [];
+  });
 </script>
 
 {#if !v.spectator && v.mySeat !== null && (v.phase === 'discard' || v.phase === 'claim')}
   <div class="local-play">
     {#if v.phase === 'claim'}
-      <ClaimBar {v} {left} {onclaim} />
+      <ClaimBar
+        {v}
+        {left}
+        {onclaim}
+        onhighlight={(kinds) => (highlightKinds = kinds)}
+      />
     {/if}
-    <HandRack {v} {ondiscard} {onselfwin} {onselfkong} />
+    <HandRack {v} {highlightKinds} {ondiscard} {onselfwin} {onselfkong} />
   </div>
 {/if}
 
 <style>
   .local-play {
+    position: relative;
     display: grid;
-    gap: var(--s-2);
+    gap: 0;
     min-width: 0;
   }
 </style>

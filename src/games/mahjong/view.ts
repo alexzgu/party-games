@@ -10,6 +10,7 @@ import {
   checkSelfWin,
   legalSelfKongs,
   seatWindOf,
+  type ActionEvent,
   type ActionKind,
   type ClaimChoice,
   type ClaimOptions,
@@ -21,6 +22,8 @@ import {
 } from './logic';
 import { tenpaiDiscards, waitingTiles, type Meld } from './scoring';
 import { sortTiles, type TileId, type TileKind, type Wind } from './tiles';
+
+export type { ActionEvent };
 
 export interface SeatView {
   seat: number;
@@ -35,6 +38,7 @@ export interface SeatView {
   handCount: number;
   melds: Meld[];
   discards: TileId[];
+  tenpai?: boolean;
   /** Populated only at `'handOver'` and `'over'`; strictly omitted during active play. */
   revealedHand?: TileId[];
 }
@@ -83,6 +87,7 @@ export interface View {
   pending: PendingView | null;
   discardPool: DiscardEntry[];
   lastAction: LastActionView | null;
+  events?: ActionEvent[];
   lastOutcome: HandOutcome | null;
   history: HandOutcome[];
 
@@ -184,6 +189,7 @@ export function view(g: Game, now: number, pid?: string, opts: ViewOpts = {}): V
       handCount: s.hand.length,
       melds: projectMelds(s.melds, isOwner, revealAll),
       discards: [...s.discards],
+      tenpai: Boolean(s.tenpai),
       ...(revealAll ? { revealedHand: sortTiles(s.hand) } : {}),
     };
   });
@@ -251,6 +257,14 @@ export function view(g: Game, now: number, pid?: string, opts: ViewOpts = {}): V
       }
     : null;
 
+  const events: ActionEvent[] = (g.events ?? []).map((ev) =>
+    ev.kind === 'ckong'
+      ? { id: ev.id, kind: ev.kind, seat: ev.seat }
+      : ev.tile !== undefined
+        ? { id: ev.id, kind: ev.kind, seat: ev.seat, tile: ev.tile }
+        : { id: ev.id, kind: ev.kind, seat: ev.seat },
+  );
+
   return {
     id: g.id,
     code: g.code,
@@ -272,6 +286,7 @@ export function view(g: Game, now: number, pid?: string, opts: ViewOpts = {}): V
     pending,
     discardPool,
     lastAction,
+    events,
     lastOutcome: g.lastOutcome,
     history: g.history,
     me,

@@ -87,6 +87,7 @@ function makeSeats(phase: Phase, p1Hand: TileId[], reveal: boolean): SeatView[] 
       handCount: p1Hand.length,
       melds: PLAY_MELDS_P1,
       discards: [tid(0, 1), tid(17, 0), tid(28, 1), tid(30, 1)],
+      tenpai: phase === 'claim',
       ...(reveal ? { revealedHand: WIN_HAND_P1 } : {}),
     },
     {
@@ -117,6 +118,7 @@ function makeSeats(phase: Phase, p1Hand: TileId[], reveal: boolean): SeatView[] 
       handCount: 13,
       melds: [],
       discards: [tid(0, 2), tid(29, 1), tid(31, 3), tid(16, 1)],
+      tenpai: phase === 'discard',
       ...(reveal ? { revealedHand: SAMPLE_OUTCOME.hands['bot-1'] } : {}),
     },
     {
@@ -182,6 +184,7 @@ export function demo(key: string, _phone = true): View {
       pending: null,
       discardPool: [],
       lastAction: null,
+      events: [],
       lastOutcome: null,
       history: [],
       me: 'p1',
@@ -226,6 +229,11 @@ export function demo(key: string, _phone = true): View {
       pending: null,
       discardPool: DEMO_DISCARDS,
       lastAction: { id: 17, kind: 'pong', seat: 3, name: '🤖 Bix', tile: tid(29, 3) },
+      events: [
+        { id: 15, kind: 'discard', seat: 1, tile: tid(2, 1) },
+        { id: 16, kind: 'discard', seat: 2, tile: tid(16, 1) },
+        { id: 17, kind: 'pong', seat: 3, tile: tid(29, 3) },
+      ],
       lastOutcome: null,
       history: [],
       me: 'p1',
@@ -271,6 +279,11 @@ export function demo(key: string, _phone = true): View {
       pending: { tile: discardTile, from: 3 },
       discardPool: DEMO_DISCARDS,
       lastAction: { id: 21, kind: 'discard', seat: 3, name: '🤖 Bix', tile: discardTile },
+      events: [
+        { id: 19, kind: 'chow', seat: 1, tile: tid(11, 2) },
+        { id: 20, kind: 'tenpai', seat: 0 },
+        { id: 21, kind: 'discard', seat: 3, tile: discardTile },
+      ],
       lastOutcome: null,
       history: [],
       me: 'p1',
@@ -320,6 +333,11 @@ export function demo(key: string, _phone = true): View {
       pending: null,
       discardPool: DEMO_DISCARDS,
       lastAction: { id: 28, kind: 'tsumo', seat: 0, name: 'Mei', tile: tid(26, 0) },
+      events: [
+        { id: 26, kind: 'pong', seat: 3, tile: tid(29, 3) },
+        { id: 27, kind: 'tenpai', seat: 0 },
+        { id: 28, kind: 'tsumo', seat: 0, tile: tid(26, 0) },
+      ],
       lastOutcome: SAMPLE_OUTCOME,
       history: [SAMPLE_OUTCOME],
       me: 'p1',
@@ -363,6 +381,11 @@ export function demo(key: string, _phone = true): View {
     pending: null,
     discardPool: DEMO_DISCARDS,
     lastAction: { id: 84, kind: 'tsumo', seat: 0, name: 'Mei', tile: tid(26, 0) },
+    events: [
+      { id: 82, kind: 'discard', seat: 3, tile: tid(32, 2) },
+      { id: 83, kind: 'tenpai', seat: 0 },
+      { id: 84, kind: 'tsumo', seat: 0, tile: tid(26, 0) },
+    ],
     lastOutcome: SAMPLE_OUTCOME,
     history: [
       { ...SAMPLE_OUTCOME, handIndex: 0 },

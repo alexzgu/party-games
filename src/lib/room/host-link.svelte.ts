@@ -7,9 +7,9 @@ import type { GameId } from '../../app.config';
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { BROKER_TROUBLE, LINK_TIMEOUT, PING_MS, backoff, classify, makePeer } from './net';
-import { patchPeerIce, peerOptions, warmTurnServers } from './broker';
+import { awaitTurnServers, patchPeerIce, peerOptions, shouldWaitForTurn, warmTurnServers } from './broker';
 import { hostPeerId, newCode, newPid } from './code';
-import { registerRoom, saveSwitchCode, takeSwitchCode, unregisterRoom } from './directory';
+import { registerRoom, roomTokenFor, saveSwitchCode, takeSwitchCode, unregisterRoom } from './directory';
 import { Assembler, toWire } from './parts';
 import { PASS_TIMEOUT_MS, inLine, savedRoom, settled } from './handover';
 import { ASK_HOST, Desk, KeyRing, REMOVED, SeatBook, ends, type Hello, type Recovery, type Seat } from './seats';
@@ -129,6 +129,7 @@ export class HostLink {
   private onVisible: (() => void) | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private attempts = 0;
+  private openSeq = 0;
   /** The code is taken and the room is leaving it: nobody is let in until the new peer is up. */
   private moving = false;
   /** This tab alone has the saved room (owner.ts). */
@@ -187,8 +188,18 @@ export class HostLink {
     this.book.open(saved, this.sure);
     if (switched && switched !== code) this.hooks.move(switched);
     this.stopPeer();
-    this.connect();
-    warmTurnServers(() => patchPeerIce(this.peer));
+    if (shouldWaitForTurn()) {
+      const seq = ++this.openSeq;
+      this.status = 'connecting';
+      void awaitTurnServers().then(() => {
+        if (this.openSeq !== seq) return;
+        this.connect();
+        warmTurnServers(() => patchPeerIce(this.peer));
+      });
+    } else {
+      this.connect();
+      warmTurnServers(() => patchPeerIce(this.peer));
+    }
     if (!this.pinger) {
       this.lastTick = Date.now();
       this.pinger = setInterval(() => this.ping(), PING_MS);
@@ -286,13 +297,14 @@ export class HostLink {
   /** Tells every phone the game ended and closes the room. */
   close(): void {
     const wasSwitching = this.switching;
+    const wasLeaving = this.leaving;
     const reg = this.registeredCode;
     this.switching = false;
     this.registeredCode = '';
-    // Passed on or switching games, the room goes on elsewhere: never tell phones the game ended.
+    // Passed on, handing over, or switching games, the room goes on elsewhere: never tell phones the game ended.
     for (const conn of this.links.values()) {
       if (this.passed) conn.close();
-      else if (!wasSwitching) this.write(conn, { t: 'ended' });
+      else if (!wasSwitching && !wasLeaving) this.write(conn, { t: 'ended' });
     }
     for (const pid of this.locals.keys()) this.deliver(pid, { t: 'ended' });
     this.locals.clear();
@@ -313,7 +325,7 @@ export class HostLink {
     this.stopPeer();
     this.book.close();
     release(this.game);
-    if (!wasSwitching && !this.passed && reg) void unregisterRoom(reg);
+    if (!wasSwitching && !this.passed && !wasLeaving && reg) void unregisterRoom(reg);
     if (this.pinger) clearInterval(this.pinger);
     this.pinger = null;
     if (this.onVisible && typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
@@ -358,7 +370,10 @@ export class HostLink {
       this.book.bind(this.self.pid, this.ring.make(this.room));
       now = savedRoom(this.game);
     }
-    const was = JSON.stringify(now);
+    const spareCode = typeof now?.game.code === 'string' ? now.game.code : this.code;
+    const token = roomTokenFor(spareCode);
+    const extra = token ? { token } : {};
+    const was = JSON.stringify({ ...now, ...extra });
     line.forEach((pid, rank) => {
       const conn = this.links.get(pid)!;
       const had = this.spared.get(conn) ?? { was: '', art: new Map<string, unknown>() };
@@ -370,7 +385,7 @@ export class HostLink {
       }
       if (had.was === rank + was) return;
       had.was = rank + was;
-      this.write(conn, { t: 'spare', rank, ...now });
+      this.write(conn, { t: 'spare', rank, ...now, ...extra });
     });
   }
 
@@ -403,6 +418,7 @@ export class HostLink {
   }
 
   private stopPeer(): void {
+    this.openSeq++;
     const peer = this.peer;
     this.peer = null;
     if (this.retry) clearTimeout(this.retry);

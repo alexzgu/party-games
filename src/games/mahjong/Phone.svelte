@@ -17,16 +17,20 @@
   import { back, route } from '../../lib/router.svelte';
   import { unlockAudio } from '../../lib/sound';
   import { holdAwake } from '../../lib/wakelock';
+  import { loadBgmPrefs, mahjongBgm, subscribeBgm } from './bgm';
   import ClaimBar from './ClaimBar.svelte';
+  import { createCutInTracker } from './cutin.svelte';
+  import CutInBanner from './CutInBanner.svelte';
   import { demo } from './demo';
   import HandRack from './HandRack.svelte';
+  import HostStage from './HostStage.svelte';
   import { MIN_PLAYERS, NAME_MAX, type ClaimChoice } from './logic';
   import { claim, discard, hostCmd, phone, refusals, selfKong, selfWin } from './player.svelte';
   import Rules from './Rules.svelte';
   import TableView from './TableView.svelte';
   import type { TileId, TileKind } from './tiles';
   import type { View } from './view';
-  import { calloutForAction, loadVoice, playMahjongCue, saveVoice, speakCallout, subscribeVoice, type VoiceMode } from './voice';
+  import { loadVoice, playCallout, saveVoice, subscribeVoice, unlockMahjongSpeech, type VoiceMode } from './voice';
   import VoiceSettings from './VoiceSettings.svelte';
   import WinBreakdown from './WinBreakdown.svelte';
 
@@ -37,16 +41,18 @@
   const isLeader = $derived(!!v && !v.spectator && v.hostPid === pid);
   const mySeatObj = $derived(v && v.mySeat !== null ? v.seats[v.mySeat] ?? null : null);
 
+  const tracker = createCutInTracker();
+
   let now = $state(Date.now());
   let leaving = $state(false);
   let showVoice = $state(false);
   let voiceMode = $state<VoiceMode>(loadVoice().mode);
+  let bgmOn = $state(loadBgmPrefs().enabled);
   let refusedBanner = $state(false);
-  let spokenGameId: string | null = null;
-  let lastSpokenId = 0;
+  let highlightKinds = $state<number[]>([]);
 
   const VOICE_MODES: { value: VoiceMode; label: string; tip: string }[] = [
-    { value: 'off', label: 'Off', tip: 'Chimes only on this phone' },
+    { value: 'off', label: 'Off', tip: 'Silence spoken callouts on this phone' },
     { value: 'en', label: 'EN', tip: 'English callouts on this phone' },
     { value: 'yue', label: '廣東話', tip: 'Cantonese callouts on this phone' },
     { value: 'both', label: 'Both', tip: 'Cantonese + English callouts on this phone' },
@@ -55,6 +61,12 @@
   $effect(() => {
     return subscribeVoice((next) => {
       voiceMode = next.mode;
+    });
+  });
+
+  $effect(() => {
+    return subscribeBgm((next) => {
+      bgmOn = next.enabled;
     });
   });
 
@@ -94,37 +106,39 @@
     return () => clearTimeout(timer);
   });
 
-  // Reactive English & Cantonese voice callout playback when a new table action occurs.
   $effect(() => {
-    if (fixed) return;
-    const id = v?.id ?? null;
-    const act = v?.lastAction ?? null;
-    untrack(() => {
-      if (!id) {
-        spokenGameId = null;
-        lastSpokenId = 0;
-        return;
-      }
-      if (id !== spokenGameId) {
-        spokenGameId = id;
-        lastSpokenId = act?.id ?? 0;
-        return;
-      }
-      if (act && act.id > lastSpokenId) {
-        lastSpokenId = act.id;
-        const call = calloutForAction(act.kind);
-        playMahjongCue(call ?? 'discard');
-      }
-    });
+    if (!fixed) tracker.update(v);
+  });
+
+  $effect(() => () => {
+    tracker.destroy();
+    mahjongBgm.stop();
+  });
+
+  $effect(() => {
+    const active = !fixed && !!v && (v.phase === 'discard' || v.phase === 'claim') && !v.paused;
+    const tension = !!v && (v.wallLeft <= 20 || v.seats.some((s) => s.tenpai));
+    mahjongBgm.sync(active, tension);
+  });
+
+  $effect(() => {
+    if (v?.phase !== 'claim') highlightKinds = [];
   });
 
   const liveLeft = $derived(fixed ? (v?.left ?? null) : v ? phone.left(now) : null);
+
+  function toggleBgm() {
+    unlockAudio();
+    unlockMahjongSpeech();
+    bgmOn = mahjongBgm.setEnabled(!bgmOn).enabled;
+  }
 
   function setVoiceMode(mode: VoiceMode) {
     voiceMode = saveVoice({ mode }).mode;
     if (mode !== 'off') {
       unlockAudio();
-      speakCallout('pong');
+      unlockMahjongSpeech();
+      void playCallout('pong');
     }
   }
 
@@ -162,6 +176,7 @@
 </script>
 
 <Moments {mine} said="Call sent!" />
+<CutInBanner cutIn={tracker.active} />
 {#if !fixed}
   <SeatWait link={phone} />
 {/if}
@@ -187,9 +202,18 @@
       <div class="trail">
         <Button
           size="sm"
+          variant={bgmOn ? 'secondary' : 'ghost'}
+          label={bgmOn ? 'Turn ambient Mahjong music off' : 'Turn ambient Mahjong music on'}
+          tip="Toggle ambient Mahjong music"
+          onclick={toggleBgm}
+        >
+          {bgmOn ? '🎵' : '🔇'}
+        </Button>
+        <Button
+          size="sm"
           variant="ghost"
-          label="Voice callout settings"
-          tip="Choose English or Cantonese voice callouts on this device"
+          label="Audio and voice settings"
+          tip="Configure voice callouts, custom recordings, and music on this device"
           onclick={() => (showVoice = true)}
         >
           🗣️
@@ -230,22 +254,22 @@
         <p class="lost" role="status">Move already passed — synced to latest table.</p>
       {/if}
 
-      <div class="me-bar">
-        <p>
-          {#if v.spectator}
-            <b>👀 Spectating</b> · Room {v.code}
-          {:else if mySeatObj}
-            <b><Face name={mySeatObj.name} />{mySeatObj.name}</b> · Room {v.code}
-          {:else}
-            <b>Room {v.code}</b>
-          {/if}
-        </p>
-        {#if mySeatObj}
-          <span class="my-score">{mySeatObj.score} pts</span>
-        {/if}
-      </div>
-
       {#if v.phase === 'lobby'}
+        <div class="me-bar" class:spectator-bar={v.spectator}>
+          <p>
+            {#if v.spectator}
+              <b>👀 Spectating</b> · Room {v.code}
+            {:else if mySeatObj}
+              <b><Face name={mySeatObj.name} />{mySeatObj.name}</b> · Room {v.code}
+            {:else}
+              <b>Room {v.code}</b>
+            {/if}
+          </p>
+          {#if mySeatObj}
+            <span class="my-score">{mySeatObj.score} pts</span>
+          {/if}
+        </div>
+
         <section class="lobby-phone">
           <h2>{v.spectator ? 'Watching the Mahjong Table' : 'Waiting for table to deal'}</h2>
           <LobbySeats players={v.players} />
@@ -271,18 +295,28 @@
             <p class="muted">The host will start the match shortly. Empty seats auto-fill with bots.</p>
           {/if}
         </section>
+      {:else if v.spectator}
+        <HostStage {v} left={liveLeft} isController={false} />
       {:else if v.phase === 'discard' || v.phase === 'claim'}
         <TableView {v} left={liveLeft} />
-        {#if !v.spectator && v.mySeat !== null}
-          {#if v.phase === 'claim'}
-            <ClaimBar {v} left={liveLeft} onclaim={onClaim} />
-          {/if}
-          <HandRack
-            {v}
-            ondiscard={onDiscard}
-            onselfwin={onSelfWin}
-            onselfkong={onSelfKong}
-          />
+        {#if v.mySeat !== null}
+          <div class="hand-area">
+            {#if v.phase === 'claim'}
+              <ClaimBar
+                {v}
+                left={liveLeft}
+                onclaim={onClaim}
+                onhighlight={(kinds) => (highlightKinds = kinds)}
+              />
+            {/if}
+            <HandRack
+              {v}
+              {highlightKinds}
+              ondiscard={onDiscard}
+              onselfwin={onSelfWin}
+              onselfkong={onSelfKong}
+            />
+          </div>
         {/if}
       {:else if v.phase === 'handOver' || v.phase === 'over'}
         <WinBreakdown
@@ -311,7 +345,7 @@
 {/if}
 
 {#if showVoice}
-  <Popup title="Voice callouts" onclose={() => (showVoice = false)}>
+  <Popup title="Audio & Voice" onclose={() => (showVoice = false)}>
     <VoiceSettings />
   </Popup>
 {/if}
@@ -369,6 +403,8 @@
     font-size: 0.88rem;
     color: var(--c-gold);
   }
+  .me-bar.spectator-bar { font-size: 0.85rem; }
+  .hand-area { position: relative; display: grid; gap: 0; min-width: 0; }
   .leader-row { display: flex; flex-wrap: wrap; gap: var(--s-2); }
   .lobby-phone { display: grid; gap: var(--s-3); }
   .lobby-phone h2 { margin: 0; }

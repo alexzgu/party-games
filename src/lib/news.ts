@@ -18,6 +18,21 @@ export interface NewsEntry {
 
 export const NEWS_LIST: NewsEntry[] = [
   {
+    id: '2027-01-02',
+    title: 'Mahjong glow-up & cut-ins',
+    lines: [
+      ['🀄', `${g('mahjong')} gets a felt table, flying tiles, and drag-to-sort.`],
+      ['💥', 'Dramatic speed-line cut-ins flash your emoji on Pong, Gong & wins.'],
+      ['🎙️', 'Record your own voice callouts — or chill to ambient teahouse music.'],
+    ],
+    play: ['mahjong'],
+    nerdy: [
+      `${g('mahjong')} now sits on the shared felt table with per-seat discard rivers, a floating claim bar, and an Auto-sort toggle (drag tiles anywhere when off, newest tile on the right).`,
+      'Voice callouts dropped the button beeps in favor of cleaner voices, optional custom recordings (or uploaded clips), and toggleable teahouse background music that ducks while someone calls.',
+      'Rooms now keep their 4-letter join listing working smoothly after a host handover, warm up relay connections earlier, and Fizzwick understands more Mahjong nicknames.',
+    ],
+  },
+  {
     id: '2026-12-31',
     title: 'Hong Kong Mahjong',
     lines: [

@@ -18,6 +18,7 @@ const SWITCH_CODE_KEY = 'partybox:switch-code';
 const AUTO_JOIN_KEY = 'partybox:auto-join';
 const ROOM_TOKENS_KEY = 'partybox:room-tokens';
 const MAX_STORED_TOKENS = 8;
+const ROOM_TOKEN_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** Per-code ownership tokens so only the originating host can update/switch/delete a directory entry. */
 const roomTokens = new Map<string, string>();
@@ -31,11 +32,16 @@ function makeRoomToken(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/** Returns whether `token` matches the allowed room ownership token format. */
+export function isRoomToken(token: unknown): token is string {
+  return typeof token === 'string' && ROOM_TOKEN_RE.test(token);
+}
+
 function hydrateRoomTokens(): void {
   const stored = readSession(ROOM_TOKENS_KEY);
   if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return;
   for (const [k, v] of Object.entries(stored as Record<string, unknown>)) {
-    if (isCode(k) && typeof v === 'string' && v && !roomTokens.has(k)) roomTokens.set(k, v);
+    if (isCode(k) && isRoomToken(v) && !roomTokens.has(k)) roomTokens.set(k, v);
   }
 }
 
@@ -62,6 +68,32 @@ function tokenFor(code: string): string {
   roomTokens.set(code, created);
   persistRoomTokens();
   return created;
+}
+
+/** Returns the stored ownership token for `code` (hydrating from sessionStorage if needed), or ''. */
+export function roomTokenFor(code: string): string {
+  const clean = cleanCode(code);
+  if (!isCode(clean)) return '';
+  return existingTokenFor(clean);
+}
+
+/**
+ * Adopts an ownership token received during host handover. Validates format, refreshes LRU order
+ * within `MAX_STORED_TOKENS`, and persists to sessionStorage. Returns true when adopted.
+ */
+export function adoptRoomToken(code: string, token: string): boolean {
+  const clean = cleanCode(code);
+  if (!isCode(clean) || !isRoomToken(token)) return false;
+  hydrateRoomTokens();
+  roomTokens.delete(clean);
+  roomTokens.set(clean, token);
+  while (roomTokens.size > MAX_STORED_TOKENS) {
+    const oldest = roomTokens.keys().next().value;
+    if (oldest === undefined) break;
+    roomTokens.delete(oldest);
+  }
+  persistRoomTokens();
+  return true;
 }
 
 /** Clears cached room ownership tokens (for tests). */
@@ -173,6 +205,11 @@ function validIceServers(raw: unknown): RTCIceServer[] {
   return out;
 }
 
+/** Returns true when a TURN credential fetch has settled with a fresh cache (even if empty). */
+export function hasFreshTurnCache(now = Date.now()): boolean {
+  return Boolean(turnCache && now < turnCache.expiresAt);
+}
+
 /** Returns currently cached TURN servers if fresh, else `[]`. Never triggers network I/O. */
 export function cachedTurnServers(now = Date.now()): RTCIceServer[] {
   if (turnCache && now < turnCache.expiresAt) return turnCache.servers;
@@ -263,10 +300,7 @@ export function takeSwitchCode(game: string, now = Date.now()): string | null {
   }
   if (raw.game !== game || typeof raw.code !== 'string' || !isCode(raw.code)) return null;
   dropSession(SWITCH_CODE_KEY);
-  if (typeof raw.token === 'string' && raw.token) {
-    roomTokens.set(raw.code, raw.token);
-    persistRoomTokens();
-  }
+  if (isRoomToken(raw.token)) adoptRoomToken(raw.code, raw.token);
   return raw.code;
 }
 

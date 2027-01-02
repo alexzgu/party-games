@@ -46,9 +46,9 @@
     <div class="meld-box">
       <span class="pong-pill">Pong!</span>
       <div class="meld-row">
-        <Tile tile={31} byKind size="sm" />
-        <Tile tile={31} byKind size="sm" />
-        <span class="claim-fly"><Tile tile={31} byKind size="sm" fresh /></span>
+        <Tile tile={31} byKind size="sm" pose="flat" />
+        <Tile tile={31} byKind size="sm" pose="flat" />
+        <span class="claim-fly"><Tile tile={31} byKind size="sm" pose="flat" fresh /></span>
       </div>
     </div>
     <div class="priority-note">
