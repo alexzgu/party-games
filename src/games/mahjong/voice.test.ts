@@ -9,10 +9,14 @@ const mocks = vi.hoisted(() => ({
   sfxPass: vi.fn(),
   sfxWin: vi.fn(),
   duck: vi.fn(),
+  duckTile: vi.fn(),
   unduck: vi.fn(),
   hasClip: vi.fn(async () => false),
   playClip: vi.fn(async () => false),
   stopActiveClip: vi.fn(),
+  playSpriteCue: vi.fn(async () => false),
+  stopActiveSprite: vi.fn(),
+  preloadVoiceSprite: vi.fn(async () => true),
   audioCtx: null as unknown as AudioContext | null,
 }));
 
@@ -32,6 +36,7 @@ vi.mock('../../lib/sound', () => ({
 vi.mock('./bgm', () => ({
   mahjongBgm: {
     duck: mocks.duck,
+    duckTile: mocks.duckTile,
     unduck: mocks.unduck,
   },
 }));
@@ -46,16 +51,25 @@ vi.mock('./voiceClips', async () => {
   };
 });
 
+vi.mock('./voiceSprites', () => ({
+  playSpriteCue: mocks.playSpriteCue,
+  stopActiveSprite: mocks.stopActiveSprite,
+  preloadVoiceSprite: mocks.preloadVoiceSprite,
+}));
+
 import {
   CALLOUTS,
   DEFAULT_VOICE,
   calloutForAction,
   calloutText,
+  isCantoneseVoice,
   listVoices,
   loadVoice,
   pickVoice,
   playCallout,
   playMahjongCue,
+  playTileCallout,
+  preloadMahjongVoices,
   saveVoice,
   speakCallout,
   unlockMahjongSpeech,
@@ -102,10 +116,14 @@ beforeEach(() => {
   mocks.sfxPass.mockClear();
   mocks.sfxWin.mockClear();
   mocks.duck.mockClear();
+  mocks.duckTile.mockClear();
   mocks.unduck.mockClear();
   mocks.hasClip.mockReset().mockResolvedValue(false);
   mocks.playClip.mockReset().mockResolvedValue(false);
   mocks.stopActiveClip.mockReset();
+  mocks.playSpriteCue.mockReset().mockResolvedValue(false);
+  mocks.stopActiveSprite.mockReset();
+  mocks.preloadVoiceSprite.mockReset().mockResolvedValue(true);
   mocks.audioCtx = null;
 
   vi.stubGlobal('localStorage', {
@@ -121,13 +139,17 @@ afterEach(() => {
 });
 
 describe('mahjong voice settings & persistence', () => {
-  it('loads defaults and persists sanitized settings including custom clip & packSource fields', () => {
+  it('loads defaults (vocaloid + announceTiles) and persists sanitized settings', () => {
     expect(loadVoice()).toEqual(DEFAULT_VOICE);
+    expect(DEFAULT_VOICE.persona).toBe('vocaloid');
+    expect(DEFAULT_VOICE.announceTiles).toBe(true);
     expect(DEFAULT_VOICE.useCustomClips).toBe(true);
     expect(DEFAULT_VOICE.packSource).toBe('auto');
 
     const saved = saveVoice({
       mode: 'yue',
+      persona: 'arcade',
+      announceTiles: false,
       rate: 1.25,
       pitch: 0.9,
       yueVoice: 'zh-HK:Sin-ji',
@@ -136,6 +158,8 @@ describe('mahjong voice settings & persistence', () => {
     });
     expect(saved).toEqual({
       mode: 'yue',
+      persona: 'arcade',
+      announceTiles: false,
       enVoice: '',
       yueVoice: 'zh-HK:Sin-ji',
       rate: 1.25,
@@ -145,10 +169,12 @@ describe('mahjong voice settings & persistence', () => {
     });
     expect(loadVoice()).toEqual(saved);
 
-    // Backwards-compatible migration from older stored prefs + clamping
-    store.set('hr:mahjong:voice', JSON.stringify({ mode: 'klingon', rate: 9.9, pitch: 0.1 }));
+    // Invalid mode/persona + clamping
+    store.set('hr:mahjong:voice', JSON.stringify({ mode: 'klingon', persona: 'robot', rate: 9.9, pitch: 0.1 }));
     expect(loadVoice()).toEqual({
       mode: DEFAULT_VOICE.mode,
+      persona: 'vocaloid',
+      announceTiles: true,
       enVoice: '',
       yueVoice: '',
       rate: 1.4,
@@ -156,6 +182,21 @@ describe('mahjong voice settings & persistence', () => {
       useCustomClips: true,
       packSource: 'auto',
     });
+  });
+
+  it('migrates legacy saved voice URIs to os persona and defaults others to vocaloid', () => {
+    store.set('hr:mahjong:voice', JSON.stringify({ enVoice: 'en-US:Samantha' }));
+    expect(loadVoice().persona).toBe('os');
+    expect(loadVoice().enVoice).toBe('en-US:Samantha');
+    expect(loadVoice().announceTiles).toBe(true);
+
+    store.set('hr:mahjong:voice', JSON.stringify({ yueVoice: 'zh-HK:Sin-ji' }));
+    expect(loadVoice().persona).toBe('os');
+    expect(loadVoice().yueVoice).toBe('zh-HK:Sin-ji');
+
+    store.set('hr:mahjong:voice', JSON.stringify({ mode: 'yue', enVoice: '   ', yueVoice: '' }));
+    expect(loadVoice().persona).toBe('vocaloid');
+    expect(loadVoice().mode).toBe('yue');
   });
 
   it('maps all 8 clean callouts including tenpai and akong without exclamation padding', () => {
@@ -187,7 +228,7 @@ describe('mahjong voice settings & persistence', () => {
   });
 });
 
-describe('smart OS voice ranking & selection', () => {
+describe('smart OS voice ranking, deduplication & grouping', () => {
   const voices: SpeechSynthesisVoice[] = [
     fakeVoice({ name: 'Ting-Ting', lang: 'zh-CN' }),
     fakeVoice({ name: 'Mei-Jia (Enhanced)', lang: 'zh-TW' }),
@@ -197,14 +238,62 @@ describe('smart OS voice ranking & selection', () => {
     fakeVoice({ name: 'French', lang: 'fr-FR' }),
   ];
 
-  it('ranks zh-HK / yue ahead of even Enhanced Mandarin voices', () => {
-    const cat = listVoices(voices);
+  it('ranks zh-HK / yue ahead of even Enhanced Mandarin voices and populates groups', () => {
+    const cat = listVoices([...voices, fakeVoice({ name: 'Moira', lang: 'en-IE' })]);
     expect(cat.hasCantonese).toBe(true);
+    expect(cat.totalRawCount).toBe(6);
     expect(cat.yue.map((v) => v.lang)).toEqual(['zh-HK', 'zh-TW', 'zh-CN']);
-    expect(cat.en.map((v) => v.lang)).toEqual(['en-US', 'en-GB']);
+    expect(cat.en.map((v) => v.lang)).toEqual(['en-US', 'en-GB', 'en-IE']);
+    expect(cat.enGroups.map((g) => g.label)).toEqual(['Recommended', 'More English']);
+    expect(cat.enGroups[0].voices.map((v) => v.name)).toEqual(['Samantha', 'Daniel']);
+    expect(cat.enGroups[1].voices.map((v) => v.name)).toEqual(['Moira']);
+    expect(cat.yueGroups.map((g) => g.label)).toEqual(['Cantonese (HK/MO)', 'Mandarin fallback']);
+    expect(cat.yueGroups[0].voices.map((v) => v.name)).toEqual(['Sin-ji']);
+    expect(cat.yueGroups[1].voices.map((v) => v.name)).toEqual(['Mei-Jia (Enhanced)', 'Ting-Ting']);
 
     expect(pickVoice(voices, 'yue')?.lang).toBe('zh-HK');
     expect(pickVoice(voices, 'en')?.lang).toBe('en-US');
+  });
+
+  it('deduplicates quality twins, hides novelty voices, preserves saved URIs, and supports includeAll', () => {
+    const messy: SpeechSynthesisVoice[] = [
+      fakeVoice({ name: 'Samantha (Compact)', lang: 'en-US', uri: 'sam-compact' }),
+      fakeVoice({ name: 'Samantha (Enhanced)', lang: 'en-US', uri: 'sam-enhanced' }),
+      fakeVoice({ name: 'Samantha (Premium)', lang: 'en-US', uri: 'sam-premium' }),
+      fakeVoice({ name: 'Microsoft Aria Online (Natural) - English (United States)', lang: 'en-US', uri: 'aria-nat' }),
+      fakeVoice({ name: 'Microsoft Aria Desktop - English (United States)', lang: 'en-US', uri: 'aria-desk' }),
+      fakeVoice({ name: 'Bubbles', lang: 'en-US', uri: 'nov-bubbles' }),
+      fakeVoice({ name: 'Zarvox', lang: 'en-US', uri: 'nov-zarvox' }),
+      fakeVoice({ name: 'Eddy (English (US))', lang: 'en-US', uri: 'nov-eddy' }),
+      fakeVoice({ name: 'Sin-ji (Compact)', lang: 'zh-HK', uri: 'sinji-compact' }),
+      fakeVoice({ name: 'Sin-ji (Enhanced)', lang: 'zh-HK', uri: 'sinji-enhanced' }),
+    ];
+
+    const curated = listVoices(messy);
+    expect(curated.totalRawCount).toBe(10);
+    expect(curated.en.map((v) => v.voiceURI)).toEqual(['sam-premium', 'aria-nat']);
+    expect(curated.yue.map((v) => v.voiceURI)).toEqual(['sinji-enhanced']);
+    expect(curated.yueGroups.map((g) => g.label)).toEqual(['Cantonese (HK/MO)']);
+    expect(curated.enGroups.map((g) => g.label)).toEqual(['Recommended']);
+
+    // Saved compact / novelty URIs are preserved even when not includeAll
+    saveVoice({ enVoice: 'nov-bubbles', yueVoice: 'sinji-compact', persona: 'os' });
+    const withSaved = listVoices(messy);
+    expect(withSaved.en.map((v) => v.voiceURI)).toContain('nov-bubbles');
+    expect(withSaved.en.map((v) => v.voiceURI)).not.toContain('nov-zarvox');
+    expect(withSaved.yue.map((v) => v.voiceURI)).toEqual(['sinji-enhanced', 'sinji-compact']);
+
+    // Explicit preserveUris overrides saved prefs
+    const explicit = listVoices(messy, { preserveUris: ['sam-compact'] });
+    expect(explicit.en.map((v) => v.voiceURI)).toContain('sam-compact');
+    expect(explicit.en.map((v) => v.voiceURI)).toContain('sam-premium');
+    expect(explicit.en.map((v) => v.voiceURI)).not.toContain('nov-bubbles');
+
+    // includeAll returns every voice unfiltered
+    const all = listVoices(messy, { includeAll: true });
+    expect(all.en.length + all.yue.length).toBe(10);
+    expect(all.en.map((v) => v.voiceURI)).toContain('nov-zarvox');
+    expect(all.en.map((v) => v.voiceURI)).toContain('nov-eddy');
   });
 
   it('boosts neural/enhanced/natural/siri/google voices and penalizes compact/espeak/festival', () => {
@@ -227,7 +316,22 @@ describe('smart OS voice ranking & selection', () => {
     const noYue = voices.filter((v) => v.lang !== 'zh-HK');
     const cat = listVoices(noYue);
     expect(cat.hasCantonese).toBe(false);
+    expect(cat.yueGroups.map((g) => g.label)).toEqual(['Mandarin fallback']);
     expect(pickVoice(noYue, 'yue')?.lang).toBe('zh-TW');
+  });
+
+  it('classifies zh-mo (Macau Cantonese) under Cantonese (HK/MO) rather than Mandarin fallback', () => {
+    const macau = fakeVoice({ name: 'Macau Voice', lang: 'zh-MO', uri: 'zh-MO:macau' });
+    const mandarin = fakeVoice({ name: 'Ting-Ting', lang: 'zh-CN', uri: 'zh-CN:ting' });
+    expect(isCantoneseVoice(macau)).toBe(true);
+    expect(isCantoneseVoice(fakeVoice({ name: 'Macau Subtag', lang: 'zh-mo-hant' }))).toBe(true);
+    expect(isCantoneseVoice(mandarin)).toBe(false);
+
+    const cat = listVoices([macau, mandarin]);
+    expect(cat.hasCantonese).toBe(true);
+    expect(cat.yueGroups.map((g) => g.label)).toEqual(['Cantonese (HK/MO)', 'Mandarin fallback']);
+    expect(cat.yueGroups[0].voices.map((v) => v.voiceURI)).toEqual(['zh-MO:macau']);
+    expect(cat.yueGroups[1].voices.map((v) => v.voiceURI)).toEqual(['zh-CN:ting']);
   });
 
   it('honors an exact preferred voiceURI and deduplicates duplicate/empty URIs', () => {
@@ -244,7 +348,7 @@ describe('smart OS voice ranking & selection', () => {
   });
 });
 
-describe('speech playback, BGM ducking & zero sfx chimes', () => {
+describe('speech playback, sprite persona tier, BGM ducking & zero sfx chimes', () => {
   it('uses crisp default rates (1.02 en / 1.05 yue), chains both mode, and ducks/unducks BGM', () => {
     const spoken: FakeUtterance[] = [];
     const cancel = vi.fn();
@@ -270,7 +374,10 @@ describe('speech playback, BGM ducking & zero sfx chimes', () => {
     });
 
     // Default rate uses 1.05 for yue and 1.02 for en
-    saveVoice({ mode: 'both' });
+    saveVoice({ mode: 'both', persona: 'os' });
+    cancel.mockClear();
+    mocks.duck.mockClear();
+    mocks.unduck.mockClear();
     expect(speakCallout('tsumo')).toBe(true);
     expect(mocks.duck).toHaveBeenCalledTimes(1);
     expect(mocks.unduck).not.toHaveBeenCalled();
@@ -287,7 +394,7 @@ describe('speech playback, BGM ducking & zero sfx chimes', () => {
     expect(mocks.unduck).toHaveBeenCalledTimes(1);
 
     // Custom rate is honored verbatim
-    saveVoice({ mode: 'en', rate: 1.2 });
+    saveVoice({ mode: 'en', persona: 'os', rate: 1.2 });
     expect(speakCallout('pong')).toBe(true);
     expect(spoken[2].rate).toBe(1.2);
     expect(spoken[2].text).toBe('Pong');
@@ -303,18 +410,8 @@ describe('speech playback, BGM ducking & zero sfx chimes', () => {
   });
 
   it('never calls any sfx chimes for discard or callouts', async () => {
-    const spoken: FakeUtterance[] = [];
-    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
-    vi.stubGlobal('speechSynthesis', {
-      speaking: false,
-      pending: false,
-      paused: false,
-      getVoices: () => [fakeVoice({ name: 'Samantha', lang: 'en-US' })],
-      cancel: vi.fn(),
-      speak: (u: FakeUtterance) => spoken.push(u),
-    });
-
-    saveVoice({ mode: 'en' });
+    mocks.playSpriteCue.mockResolvedValue(true);
+    saveVoice({ mode: 'en', persona: 'vocaloid' });
     playMahjongCue('discard');
     playMahjongCue('chow');
     playMahjongCue('pong');
@@ -330,7 +427,7 @@ describe('speech playback, BGM ducking & zero sfx chimes', () => {
     expect(mocks.sfxWin).not.toHaveBeenCalled();
   });
 
-  it('prioritizes custom clips over OS speech and falls back when disabled or missing', async () => {
+  it('plays 3-tier order: custom clip -> built-in sprite -> pack/OS fallback', async () => {
     const speak = vi.fn();
     vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
     vi.stubGlobal('speechSynthesis', {
@@ -342,24 +439,65 @@ describe('speech playback, BGM ducking & zero sfx chimes', () => {
       speak,
     });
 
-    saveVoice({ mode: 'en', useCustomClips: true });
+    // Tier 1: custom clip wins over sprite and OS speech
+    saveVoice({ mode: 'en', persona: 'vocaloid', useCustomClips: true });
     mocks.hasClip.mockResolvedValueOnce(true);
     mocks.playClip.mockResolvedValueOnce(true);
-
     expect(await playCallout('pong')).toBe(true);
     expect(mocks.playClip).toHaveBeenCalledWith('pong');
+    expect(mocks.playSpriteCue).not.toHaveBeenCalled();
+    expect(speak).not.toHaveBeenCalled();
     expect(mocks.duck).toHaveBeenCalledTimes(1);
     expect(mocks.unduck).toHaveBeenCalledTimes(1);
-    expect(speak).not.toHaveBeenCalled();
 
-    // When useCustomClips is false, skips clip check and uses OS speech
-    saveVoice({ useCustomClips: false });
+    // Tier 2: built-in sprite wins over OS speech when custom clip is disabled/absent
+    mocks.playSpriteCue.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+    saveVoice({ mode: 'both', persona: 'arcade', useCustomClips: false });
+    mocks.duck.mockClear();
+    mocks.unduck.mockClear();
+    expect(await playCallout('tsumo')).toBe(true);
+    expect(mocks.playSpriteCue.mock.calls).toEqual([
+      ['arcade', 'yue', 'tsumo', 1],
+      ['arcade', 'en', 'tsumo', 1],
+    ]);
+    expect(speak).not.toHaveBeenCalled();
+    expect(mocks.duck).toHaveBeenCalledTimes(1);
+    expect(mocks.unduck).toHaveBeenCalledTimes(1);
+
+    // Tier 2 -> Tier 3 fallback when sprite returns false
+    mocks.playSpriteCue.mockResolvedValueOnce(false);
+    saveVoice({ mode: 'en', persona: 'pa', useCustomClips: false });
     expect(await playCallout('kong')).toBe(true);
-    expect(mocks.hasClip).toHaveBeenCalledTimes(1);
+    expect(mocks.playSpriteCue).toHaveBeenCalledWith('pa', 'en', 'kong', 1);
     expect(speak).toHaveBeenCalledTimes(1);
+
+    // Tier 3 direct when persona is 'os'
+    mocks.playSpriteCue.mockClear();
+    saveVoice({ mode: 'en', persona: 'os', useCustomClips: false });
+    expect(await playCallout('chow')).toBe(true);
+    expect(mocks.playSpriteCue).not.toHaveBeenCalled();
+    expect(speak).toHaveBeenCalledTimes(2);
   });
 
-  it('fetches static pack manifest at most once when packSource is pack (no 404 spam)', async () => {
+  it('preloads built-in voice sprite(s) only when persona !== os and mode !== off', async () => {
+    saveVoice({ mode: 'both', persona: 'vocaloid' });
+    await preloadMahjongVoices();
+    expect(mocks.preloadVoiceSprite.mock.calls).toEqual([
+      ['vocaloid', 'yue'],
+      ['vocaloid', 'en'],
+    ]);
+
+    mocks.preloadVoiceSprite.mockClear();
+    saveVoice({ mode: 'en', persona: 'os' });
+    await preloadMahjongVoices();
+    expect(mocks.preloadVoiceSprite).not.toHaveBeenCalled();
+
+    saveVoice({ mode: 'off', persona: 'arcade' });
+    await preloadMahjongVoices();
+    expect(mocks.preloadVoiceSprite).not.toHaveBeenCalled();
+  });
+
+  it('fetches static pack manifest at most once when packSource is pack and persona is os', async () => {
     const fetchSpy = vi.fn(async () => ({ ok: false, status: 404 }));
     vi.stubGlobal('fetch', fetchSpy);
     const speak = vi.fn();
@@ -373,7 +511,7 @@ describe('speech playback, BGM ducking & zero sfx chimes', () => {
       speak,
     });
 
-    saveVoice({ mode: 'en', useCustomClips: false, packSource: 'pack' });
+    saveVoice({ mode: 'en', persona: 'os', useCustomClips: false, packSource: 'pack' });
     expect(await playCallout('pong')).toBe(true);
     expect(await playCallout('kong')).toBe(true);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -401,12 +539,12 @@ describe('speech playback, BGM ducking & zero sfx chimes', () => {
 
     spoken.length = 0;
     settings.sound = false;
-    saveVoice({ mode: 'en' });
+    saveVoice({ mode: 'en', persona: 'os' });
     expect(speakCallout('pong')).toBe(false);
     expect(spoken).toHaveLength(0);
 
     settings.sound = true;
-    saveVoice({ mode: 'off' });
+    saveVoice({ mode: 'off', persona: 'os' });
     expect(speakCallout('pong')).toBe(false);
     expect(spoken).toHaveLength(0);
   });
@@ -416,6 +554,118 @@ describe('speech playback, BGM ducking & zero sfx chimes', () => {
     expect(() => speakCallout('win')).not.toThrow();
     expect(speakCallout('win')).toBe(false);
     expect(() => playMahjongCue('pong')).not.toThrow();
+  });
+});
+
+describe('playTileCallout & shared playSeq preemption', () => {
+  it('respects announceTiles=false, mode=off, settings.sound=false, and invalid tile kinds', async () => {
+    saveVoice({ mode: 'en', persona: 'vocaloid', announceTiles: false });
+    expect(await playTileCallout(22)).toBe(false);
+    expect(mocks.playSpriteCue).not.toHaveBeenCalled();
+
+    saveVoice({ mode: 'off', announceTiles: true });
+    expect(await playTileCallout(22)).toBe(false);
+
+    settings.sound = false;
+    saveVoice({ mode: 'en', announceTiles: true });
+    expect(await playTileCallout(22)).toBe(false);
+
+    settings.sound = true;
+    expect(await playTileCallout(-1)).toBe(false);
+    expect(await playTileCallout(34)).toBe(false);
+    expect(await playTileCallout(2.5)).toBe(false);
+    expect(mocks.playSpriteCue).not.toHaveBeenCalled();
+  });
+
+  it('uses duckTile() and plays yue only in both mode', async () => {
+    mocks.playSpriteCue.mockResolvedValue(true);
+    saveVoice({ mode: 'both', persona: 'vocaloid', announceTiles: true });
+    mocks.duckTile.mockClear();
+    mocks.duck.mockClear();
+    mocks.unduck.mockClear();
+
+    expect(await playTileCallout(22)).toBe(true);
+    expect(mocks.playSpriteCue).toHaveBeenCalledTimes(1);
+    expect(mocks.playSpriteCue).toHaveBeenCalledWith('vocaloid', 'yue', 't22', 1);
+    expect(mocks.duckTile).toHaveBeenCalledTimes(1);
+    expect(mocks.duck).not.toHaveBeenCalled();
+    expect(mocks.unduck).toHaveBeenCalledTimes(1);
+
+    saveVoice({ mode: 'en', persona: 'pa', announceTiles: true, rate: 1.2 });
+    mocks.playSpriteCue.mockClear();
+    mocks.duckTile.mockClear();
+    mocks.unduck.mockClear();
+    expect(await playTileCallout(0)).toBe(true);
+    expect(mocks.playSpriteCue).toHaveBeenCalledWith('pa', 'en', 't0', 1.14);
+    expect(mocks.duckTile).toHaveBeenCalledTimes(1);
+    expect(mocks.duck).not.toHaveBeenCalled();
+    expect(mocks.unduck).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to OS speech with duckTile() when sprite fails or persona is os', async () => {
+    const spoken: FakeUtterance[] = [];
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
+    vi.stubGlobal('speechSynthesis', {
+      speaking: false,
+      pending: false,
+      paused: false,
+      getVoices: () => [
+        fakeVoice({ name: 'Sin-ji', lang: 'zh-HK' }),
+        fakeVoice({ name: 'Samantha', lang: 'en-US' }),
+      ],
+      cancel: vi.fn(),
+      speak: (u: FakeUtterance) => spoken.push(u),
+    });
+
+    mocks.playSpriteCue.mockResolvedValueOnce(false);
+    saveVoice({ mode: 'both', persona: 'vocaloid', announceTiles: true });
+    mocks.duckTile.mockClear();
+    mocks.duck.mockClear();
+    mocks.unduck.mockClear();
+    expect(await playTileCallout(22)).toBe(true);
+    expect(spoken).toHaveLength(1);
+    expect(spoken[0].text).toBe('五索');
+    expect(mocks.duckTile).toHaveBeenCalledTimes(1);
+    expect(mocks.duck).not.toHaveBeenCalled();
+    spoken[0].onend?.();
+    expect(mocks.unduck).toHaveBeenCalledTimes(1);
+
+    saveVoice({ mode: 'en', persona: 'os', announceTiles: true });
+    mocks.duckTile.mockClear();
+    mocks.unduck.mockClear();
+    expect(await playTileCallout(31)).toBe(true);
+    expect(spoken[1].text).toBe('Red Dragon');
+    expect(mocks.duckTile).toHaveBeenCalledTimes(1);
+    spoken[1].onend?.();
+    expect(mocks.unduck).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets playCallout("pong") immediately preempt an in-flight playTileCallout() via shared playSeq', async () => {
+    let resolveTile!: (ok: boolean) => void;
+    let resolveClaim!: (ok: boolean) => void;
+
+    mocks.playSpriteCue
+      .mockImplementationOnce(() => new Promise<boolean>((r) => { resolveTile = r; }))
+      .mockImplementationOnce(() => new Promise<boolean>((r) => { resolveClaim = r; }));
+
+    saveVoice({ mode: 'en', persona: 'vocaloid', announceTiles: true, useCustomClips: false });
+
+    const tilePromise = playTileCallout(22);
+    expect(mocks.duckTile).toHaveBeenCalledTimes(1);
+
+    const claimPromise = playCallout('pong');
+    expect(mocks.stopActiveSprite).toHaveBeenCalled();
+    expect(mocks.duck).toHaveBeenCalledTimes(1);
+
+    // Stale tile finishes late -> must NOT unduck active Pong claim!
+    resolveTile(true);
+    expect(await tilePromise).toBe(false);
+    expect(mocks.unduck).not.toHaveBeenCalled();
+
+    // Claim finishes -> unducks cleanly
+    resolveClaim(true);
+    expect(await claimPromise).toBe(true);
+    expect(mocks.unduck).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -448,14 +698,12 @@ describe('trimAndNormalizeBuffer DSP helper', () => {
 
   it('trims leading/trailing silence with a ~4ms pad and normalizes peak toward targetPeak', () => {
     const ctx = makeFakeCtx();
-    // sampleRate=1000 => 4ms pad = 4 samples
     const samples = [
-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 10 silent
-      0.2, -0.46, 0.1,              // signal (peak 0.46 => scale = 0.92/0.46 = 2.0)
-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 10 silent
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0.2, -0.46, 0.1,
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ];
     const trimmed = trimAndNormalizeBuffer(ctx, makeBuf(samples, 1000), 0.015, 0.92);
-    // first=10, last=12, pad=4 => start=6, end=16 => length=11
     expect(trimmed.length).toBe(11);
     const data = trimmed.getChannelData(0);
     let peak = 0;
@@ -472,7 +720,7 @@ describe('trimAndNormalizeBuffer DSP helper', () => {
 });
 
 describe('playCallout race safety, mute/cancel, and BASE_URL', () => {
-  it('cancels active speech & clip and unducks BGM even when called while muted or off', async () => {
+  it('cancels active speech, clip & sprite and unducks BGM even when called while muted or off', async () => {
     const cancel = vi.fn();
     vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
     vi.stubGlobal('speechSynthesis', {
@@ -489,17 +737,24 @@ describe('playCallout race safety, mute/cancel, and BASE_URL', () => {
     expect(await playCallout('pong')).toBe(false);
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(mocks.stopActiveClip).toHaveBeenCalledTimes(1);
+    expect(mocks.stopActiveSprite).toHaveBeenCalledTimes(1);
     expect(mocks.unduck).toHaveBeenCalledTimes(1);
 
     cancel.mockClear();
     mocks.stopActiveClip.mockClear();
+    mocks.stopActiveSprite.mockClear();
     mocks.unduck.mockClear();
 
     settings.sound = true;
     saveVoice({ mode: 'off' });
+    cancel.mockClear();
+    mocks.stopActiveClip.mockClear();
+    mocks.stopActiveSprite.mockClear();
+    mocks.unduck.mockClear();
     expect(await playCallout('win')).toBe(false);
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(mocks.stopActiveClip).toHaveBeenCalledTimes(1);
+    expect(mocks.stopActiveSprite).toHaveBeenCalledTimes(1);
     expect(mocks.unduck).toHaveBeenCalledTimes(1);
   });
 
@@ -521,17 +776,15 @@ describe('playCallout race safety, mute/cancel, and BASE_URL', () => {
       .mockImplementationOnce(() => new Promise<boolean>((r) => { resolveFirst = r; }))
       .mockImplementationOnce(() => new Promise<boolean>((r) => { resolveSecond = r; }));
 
-    saveVoice({ mode: 'en', useCustomClips: true });
+    saveVoice({ mode: 'en', persona: 'os', useCustomClips: true });
     const p1 = playCallout('chow');
     const p2 = playCallout('pong');
 
-    // Second finishes first and starts speaking
     resolveSecond(false);
     expect(await p2).toBe(true);
     expect(speak).toHaveBeenCalledTimes(1);
     expect(mocks.duck).toHaveBeenCalledTimes(1);
 
-    // First resolves late: must NOT speak or unduck the second callout
     resolveFirst(true);
     expect(await p1).toBe(false);
     expect(mocks.playClip).not.toHaveBeenCalled();
@@ -552,6 +805,78 @@ describe('playCallout race safety, mute/cancel, and BASE_URL', () => {
     expect(mocks.unduck).toHaveBeenCalledTimes(1);
   });
 
+  it('saveVoice({ mode: "off" }) immediately cancels in-flight playCallout, unducks BGM, and blocks second language or Tier 3 fallback', async () => {
+    const speak = vi.fn();
+    const cancel = vi.fn();
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
+    vi.stubGlobal('speechSynthesis', {
+      speaking: true,
+      pending: false,
+      paused: false,
+      getVoices: () => [fakeVoice({ name: 'Samantha', lang: 'en-US' })],
+      cancel,
+      speak,
+    });
+
+    let resolveYue!: (ok: boolean) => void;
+    mocks.playSpriteCue.mockImplementationOnce(
+      () => new Promise<boolean>((r) => { resolveYue = r; }),
+    );
+
+    saveVoice({ mode: 'both', persona: 'vocaloid', useCustomClips: false });
+    const calloutPromise = playCallout('pong');
+    expect(mocks.duck).toHaveBeenCalledTimes(1);
+
+    cancel.mockClear();
+    mocks.stopActiveClip.mockClear();
+    mocks.stopActiveSprite.mockClear();
+    mocks.unduck.mockClear();
+
+    saveVoice({ mode: 'off' });
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(mocks.stopActiveClip).toHaveBeenCalledTimes(1);
+    expect(mocks.stopActiveSprite).toHaveBeenCalledTimes(1);
+    expect(mocks.unduck).toHaveBeenCalledTimes(1);
+
+    // Resolving the first language after mode became 'off' must NOT launch English or OS fallback.
+    resolveYue(false);
+    expect(await calloutPromise).toBe(false);
+    expect(mocks.playSpriteCue).toHaveBeenCalledTimes(1);
+    expect(speak).not.toHaveBeenCalled();
+  });
+
+  it('saveVoice({ announceTiles: false }) mid-flight during playTileCallout prevents fallback to OS speech and resolves false', async () => {
+    const speak = vi.fn();
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
+    vi.stubGlobal('speechSynthesis', {
+      speaking: false,
+      pending: false,
+      paused: false,
+      getVoices: () => [fakeVoice({ name: 'Samantha', lang: 'en-US' })],
+      cancel: vi.fn(),
+      speak,
+    });
+
+    let resolveTileSprite!: (ok: boolean) => void;
+    mocks.playSpriteCue.mockImplementationOnce(
+      () => new Promise<boolean>((r) => { resolveTileSprite = r; }),
+    );
+
+    saveVoice({ mode: 'en', persona: 'vocaloid', announceTiles: true });
+    mocks.duckTile.mockClear();
+    mocks.unduck.mockClear();
+
+    const tilePromise = playTileCallout(22);
+    expect(mocks.duckTile).toHaveBeenCalledTimes(1);
+
+    saveVoice({ announceTiles: false });
+    resolveTileSprite(false);
+
+    expect(await tilePromise).toBe(false);
+    expect(speak).not.toHaveBeenCalled();
+    expect(mocks.unduck).toHaveBeenCalledTimes(1);
+  });
+
   it('uses import.meta.env.BASE_URL when loading static pack manifest', async () => {
     vi.stubEnv('BASE_URL', '/party-games/');
     vi.resetModules();
@@ -568,7 +893,7 @@ describe('playCallout race safety, mute/cancel, and BASE_URL', () => {
     });
 
     const freshVoice = await import('./voice');
-    freshVoice.saveVoice({ mode: 'en', useCustomClips: false, packSource: 'pack' });
+    freshVoice.saveVoice({ mode: 'en', persona: 'os', useCustomClips: false, packSource: 'pack' });
     await freshVoice.playCallout('pong');
     expect(fetchSpy).toHaveBeenCalledWith('/party-games/audio/mahjong/manifest.json');
     vi.unstubAllEnvs();
@@ -607,16 +932,13 @@ describe('voiceClips concurrent recording & clip playback cancellation', () => {
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
     vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
 
-    // Start two concurrent recordings before getUserMedia resolves
     const r1 = recordClip('chow', { maxMs: 500 });
     const r2 = recordClip('pong', { maxMs: 500 });
 
-    // First permission resolves late -> must immediately stop its tracks without starting a recorder
     resolveGum1(stream1);
     expect(await r1).toEqual({ ok: false });
     expect(track1Stop).toHaveBeenCalledTimes(1);
 
-    // Second resolves and stops cleanly
     resolveGum2(stream2);
     await Promise.resolve();
     stopActiveRecording();
@@ -658,12 +980,57 @@ describe('voiceClips concurrent recording & clip playback cancellation', () => {
       destination: {},
     } as unknown as AudioContext;
 
-    // When muted, playClip immediately returns false without creating a source
     settings.sound = false;
     expect(await actualClips.playClip('pong')).toBe(false);
     expect(startSpy).not.toHaveBeenCalled();
 
-    // Stop active clip safely even when nothing is playing
     expect(() => actualClips.stopActiveClip()).not.toThrow();
+  });
+
+  it('returns false without calling src.start() when AudioContext stays suspended in actual voiceClips.playClip()', async () => {
+    const actualClips = await vi.importActual<typeof import('./voiceClips')>('./voiceClips');
+    const startSpy = vi.fn();
+    const resumeSpy = vi.fn(async () => {
+      // Remains suspended (e.g. blocked autoplay or iOS interruption).
+    });
+    const fakeSrc = {
+      buffer: null,
+      onended: null as (() => void) | null,
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      start: startSpy,
+      stop: vi.fn(),
+    };
+    const fakeBuf = {
+      numberOfChannels: 1,
+      length: 100,
+      sampleRate: 1000,
+      duration: 1,
+      getChannelData: () => new Float32Array(100).fill(0.5),
+    } as unknown as AudioBuffer;
+
+    store.set(
+      'hr:mahjong:voice-clip:pong',
+      JSON.stringify({ mime: 'audio/webm', data: btoa('fake-audio'), updatedAt: 1 }),
+    );
+    mocks.audioCtx = {
+      state: 'suspended',
+      resume: resumeSpy,
+      createBufferSource: () => fakeSrc,
+      createBuffer: (c: number, l: number, sr: number) => ({
+        numberOfChannels: c,
+        length: l,
+        sampleRate: sr,
+        duration: l / sr,
+        getChannelData: () => new Float32Array(l),
+      }),
+      decodeAudioData: async () => fakeBuf,
+      destination: {},
+    } as unknown as AudioContext;
+
+    settings.sound = true;
+    expect(await actualClips.playClip('pong')).toBe(false);
+    expect(resumeSpy).toHaveBeenCalledTimes(1);
+    expect(startSpy).not.toHaveBeenCalled();
   });
 });

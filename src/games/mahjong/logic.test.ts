@@ -912,4 +912,176 @@ describe('Hong Kong Mahjong logic engine', () => {
     expect(next.refused).toBe(false);
     expect(view(next.game, 2500, 'p1').events).toBeDefined();
   });
+
+  it('tracks pace, claimMsFor(), view().total, lastDiscard/discardSeq across 0-claim, claim, exhaustive draw, and nextHand', () => {
+    expect(L.PACES).toEqual(['normal', 'fast']);
+    expect(L.DEFAULT_SETTINGS.pace).toBe('normal');
+    expect(L.claimMsFor({ pace: 'normal' })).toBe(10_000);
+    expect(L.claimMsFor({ pace: 'fast' })).toBe(7_000);
+    expect(L.claimMsFor({})).toBe(10_000);
+
+    // newGame initializes discardSeq/lastDiscard and defaults pace
+    const lobbyNoPace = L.newGame('g0', 'BCDF', {
+      hands: 4,
+      minFan: 0,
+      turnMs: 25_000,
+      labels: true,
+      hints: true,
+    });
+    expect(lobbyNoPace.settings.pace).toBe('normal');
+    expect(lobbyNoPace.discardSeq).toBe(0);
+    expect(lobbyNoPace.lastDiscard).toBeNull();
+
+    // Build deterministic 4-player game with a 0-claim discard (29) and a claimable discard (4)
+    const used = new Set<TileId>();
+    const take = (k: TileKind, c = 0) => {
+      const t = tid(k, c);
+      used.add(t);
+      return t;
+    };
+    const d0 = take(29, 0); // nobody else holds 29 -> 0-claim
+    const dClaim = take(4, 0); // p2 holds 4,1 & 4,2 -> claimable pong
+    const h0 = sortTiles([
+      take(0, 0), take(1, 0), take(2, 0), take(3, 0), dClaim, take(5, 0), take(6, 0),
+      take(9, 0), take(10, 0), take(11, 0), take(18, 0), take(19, 0), take(20, 0), d0,
+    ]);
+    const h1 = sortTiles([
+      take(4, 1), take(4, 2), take(2, 1), take(3, 1), take(5, 1), take(6, 1),
+      take(9, 1), take(10, 1), take(11, 1), take(18, 1), take(19, 1), take(20, 1), take(27, 0),
+    ]);
+    const h2 = sortTiles([
+      take(0, 2), take(1, 2), take(2, 2), take(3, 2), take(5, 2), take(6, 2),
+      take(9, 2), take(10, 2), take(11, 2), take(18, 2), take(19, 2), take(20, 2), take(27, 1),
+    ]);
+    const h3 = sortTiles([
+      take(0, 3), take(1, 3), take(2, 3), take(3, 3), take(5, 3), take(6, 3),
+      take(9, 3), take(10, 3), take(11, 3), take(18, 3), take(19, 3), take(20, 3), take(27, 2),
+    ]);
+    const rest = Array.from({ length: 136 }, (_, i) => i).filter((t) => !used.has(t));
+
+    const baseNormal = makeStartedGame({ pace: 'normal', minFan: 0 });
+    const gNormal: L.Game = {
+      ...baseNormal,
+      turn: 0,
+      seats: [
+        { pid: 'p1', hand: h0, melds: [], discards: [], drawn: d0 },
+        { pid: 'p2', hand: h1, melds: [], discards: [], drawn: null },
+        { pid: 'p3', hand: h2, melds: [], discards: [], drawn: null },
+        { pid: 'p4', hand: h3, melds: [], discards: [], drawn: null },
+      ],
+      wall: rest.slice(0, rest.length - L.DEAD_WALL),
+      deadWall: rest.slice(rest.length - L.DEAD_WALL),
+    };
+    expect(gNormal.discardSeq).toBe(0);
+    expect(gNormal.lastDiscard).toBeNull();
+    expect(view(gNormal, 1000, 'p1').lastDiscard).toBeNull();
+
+    // 1. 0-claim discard updates discardSeq and lastDiscard
+    const afterQuiet = L.discard(gNormal, 'p1', gNormal.at, d0, 2000).game;
+    expect(afterQuiet.phase).toBe('discard');
+    expect(afterQuiet.discardSeq).toBe(1);
+    expect(afterQuiet.lastDiscard).toEqual({ seq: 1, seat: 0, tile: d0 });
+    expect(view(afterQuiet, 2000, 'p2').lastDiscard).toEqual({ seq: 1, seat: 0, tile: d0 });
+
+    // 2. Claim discard uses claimMsFor('normal') = 10_000 and sets lastDiscard
+    const claimNormal = L.discard({ ...gNormal, discardSeq: 1 }, 'p1', gNormal.at, dClaim, 3000).game;
+    expect(claimNormal.phase).toBe('claim');
+    expect(claimNormal.pending?.deadline).toBe(13_000);
+    expect(view(claimNormal, 3000, 'p2').total).toBe(10_000);
+    expect(claimNormal.discardSeq).toBe(2);
+    expect(claimNormal.lastDiscard).toEqual({ seq: 2, seat: 0, tile: dClaim });
+
+    // 3. Fast pace uses claimMsFor('fast') = 7_000
+    const gFast: L.Game = { ...gNormal, settings: { ...gNormal.settings, pace: 'fast' } };
+    const claimFast = L.discard(gFast, 'p1', gFast.at, dClaim, 3000).game;
+    expect(claimFast.phase).toBe('claim');
+    expect(claimFast.pending?.deadline).toBe(10_000);
+    expect(view(claimFast, 3000, 'p2').total).toBe(7_000);
+
+    // 4. Exhaustive draw overwrites lastAction to 'draw' while lastDiscard survives!
+    const drawGame: L.Game = { ...gNormal, wall: [] };
+    const afterDraw = L.discard(drawGame, 'p1', drawGame.at, d0, 4000).game;
+    expect(afterDraw.phase).toBe('handOver');
+    expect(afterDraw.lastAction?.kind).toBe('draw');
+    expect(afterDraw.discardSeq).toBe(1);
+    expect(afterDraw.lastDiscard).toEqual({ seq: 1, seat: 0, tile: d0 });
+    expect(view(afterDraw, 4000, 'p1').lastDiscard).toEqual({ seq: 1, seat: 0, tile: d0 });
+
+    // 5. nextHand resets discardSeq and lastDiscard to 0 / null
+    const afterNext = L.nextHand(afterDraw, 16_000, seeded(55));
+    expect(afterNext.phase).toBe('discard');
+    expect(afterNext.discardSeq).toBe(0);
+    expect(afterNext.lastDiscard).toBeNull();
+    expect(view(afterNext, 16_000, 'p1').lastDiscard).toBeNull();
+
+    // 6. Rob-the-Kong claim window respects pace
+    used.clear();
+    const pong5m = { kind: 'pong' as const, tiles: [take(4, 0), take(4, 1), take(4, 2)], from: 2 };
+    const rkH0 = sortTiles([
+      take(4, 3), take(0, 0), take(1, 0), take(2, 0), take(9, 0), take(10, 0), take(11, 0),
+      take(27, 0), take(28, 0), take(29, 0), take(30, 0),
+    ]);
+    const rkH1 = sortTiles([
+      take(2, 1), take(3, 1), take(18, 0), take(19, 0), take(20, 0), take(21, 0), take(22, 0),
+      take(23, 0), take(24, 0), take(25, 0), take(26, 0), take(12, 0), take(12, 1),
+    ]);
+    const rkH2 = sortTiles([
+      take(0, 2), take(1, 2), take(2, 2), take(5, 0), take(6, 0), take(7, 0),
+      take(13, 0), take(14, 0), take(15, 0), take(27, 1), take(28, 1), take(29, 1), take(30, 1),
+    ]);
+    const rkH3 = sortTiles([
+      take(0, 3), take(1, 3), take(2, 3), take(5, 1), take(6, 1), take(7, 1),
+      take(13, 1), take(14, 1), take(15, 1), take(27, 2), take(28, 2), take(29, 2), take(30, 2),
+    ]);
+    const rkRest = Array.from({ length: 136 }, (_, i) => i).filter((t) => !used.has(t));
+    const rkBase: L.Game = {
+      ...baseNormal,
+      turn: 0,
+      seats: [
+        { pid: 'p1', hand: rkH0, melds: [pong5m], discards: [], drawn: tid(4, 3) },
+        { pid: 'p2', hand: rkH1, melds: [], discards: [], drawn: null },
+        { pid: 'p3', hand: rkH2, melds: [], discards: [], drawn: null },
+        { pid: 'p4', hand: rkH3, melds: [], discards: [], drawn: null },
+      ],
+      wall: rkRest.slice(0, rkRest.length - L.DEAD_WALL),
+      deadWall: rkRest.slice(rkRest.length - L.DEAD_WALL),
+    };
+    const rkNormal = L.selfKong(rkBase, 'p1', rkBase.at, 4, 5000).game;
+    expect(rkNormal.pending?.deadline).toBe(15_000);
+    const rkFast = L.selfKong({ ...rkBase, settings: { ...rkBase.settings, pace: 'fast' } }, 'p1', rkBase.at, 4, 5000).game;
+    expect(rkFast.pending?.deadline).toBe(12_000);
+  });
+
+  it('defaults missing pace on V100 saved games and rejects invalid pace, discardSeq, and lastDiscard', () => {
+    const modern = makeStartedGame({ pace: 'fast' });
+    const { pace: _p, ...legacySettings } = modern.settings;
+    const { discardSeq: _ds, lastDiscard: _ld, ...legacyRest } = modern;
+    const legacyActive = { ...legacyRest, settings: legacySettings };
+
+    const loadedActive = validGame(legacyActive);
+    expect(loadedActive).not.toBeNull();
+    expect(loadedActive?.settings.pace).toBe('normal');
+
+    const lobby = L.newGame('g0', 'BCDF', L.DEFAULT_SETTINGS);
+    const { pace: _lp, ...legacyLobbySettings } = lobby.settings;
+    const loadedLobby = validGame({ ...lobby, settings: legacyLobbySettings });
+    expect(loadedLobby).not.toBeNull();
+    expect(loadedLobby?.settings.pace).toBe('normal');
+
+    // Valid discardSeq & lastDiscard preserved
+    const withDiscard = { ...modern, discardSeq: 3, lastDiscard: { seq: 3, seat: 1, tile: 12 } };
+    const loadedWithDiscard = validGame(withDiscard);
+    expect(loadedWithDiscard?.discardSeq).toBe(3);
+    expect(loadedWithDiscard?.lastDiscard).toEqual({ seq: 3, seat: 1, tile: 12 });
+    expect(loadedWithDiscard?.settings.pace).toBe('fast');
+
+    // Invalid values rejected
+    expect(validGame({ ...modern, settings: { ...modern.settings, pace: 'turbo' } })).toBeNull();
+    expect(validGame({ ...modern, discardSeq: -1 })).toBeNull();
+    expect(validGame({ ...modern, discardSeq: 1.5 })).toBeNull();
+    expect(validGame({ ...modern, lastDiscard: { seq: -1, seat: 0, tile: 0 } })).toBeNull();
+    expect(validGame({ ...modern, lastDiscard: { seq: 1, seat: 4, tile: 0 } })).toBeNull();
+    expect(validGame({ ...modern, lastDiscard: { seq: 1, seat: 0, tile: 136 } })).toBeNull();
+    expect(validGame({ ...modern, lastDiscard: [] })).toBeNull();
+  });
 });

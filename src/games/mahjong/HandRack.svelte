@@ -1,8 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { comeFrom, spot } from '../../lib/cards/fly';
+  import { spot } from '../../lib/cards/fly';
   import { haptic } from '../../lib/haptics';
   import { unlockAudio } from '../../lib/sound';
+  import type { MahjongAdvice } from './advisor';
   import { createHandOrder } from './handOrder.svelte';
   import Tile from './Tile.svelte';
   import {
@@ -21,6 +22,7 @@
     v,
     disabled = false,
     highlightKinds = [],
+    advice = null,
     ondiscard,
     onselfwin,
     onselfkong,
@@ -28,6 +30,7 @@
     v: View;
     disabled?: boolean;
     highlightKinds?: readonly number[];
+    advice?: MahjongAdvice | null;
     ondiscard: (tile: TileId) => void;
     onselfwin: () => void;
     onselfkong: (kind: TileKind) => void;
@@ -49,6 +52,7 @@
     startY: number;
     dx: number;
     dy: number;
+    moved: boolean;
     active: boolean;
     dropIndex: number; // -1 when dragging drawn tile and staying on drawn slot
     dropBarX: number | null;
@@ -97,11 +101,12 @@
     return () => clearTimeout(t);
   });
 
-  // Cancel any in-flight drag if the hand/turn/layout changes or game pauses so slot geometry is never stale.
+  // Cancel any in-flight drag if the hand/turn/layout changes, auto-sort turns on, or game pauses so slot geometry is never stale.
   $effect(() => {
     const d = drag;
     if (!d) return;
     if (
+      handOrder.autoSort ||
       v.paused ||
       v.id !== d.gameId ||
       v.handIndex !== d.handIndex ||
@@ -176,6 +181,31 @@
     return v.tenpaiMap[kindOf(selected)] ?? null;
   });
 
+  const showAdvice = $derived(v.myTurn && v.phase === 'discard' && !v.paused && !disabled && !sending && Boolean(advice));
+  const bestDiscard = $derived(showAdvice ? (advice?.recommendedDiscard ?? null) : null);
+  const bestDiscardTile = $derived(bestDiscard?.tile ?? null);
+  const bestSelf = $derived(showAdvice ? (advice?.selfAction ?? null) : null);
+  const isBestZimo = $derived(bestSelf?.kind === 'zimo');
+  const bestKongKind = $derived(
+    bestSelf && (bestSelf.kind === 'ankong' || bestSelf.kind === 'addkong')
+      ? (bestSelf.tileKind ?? null)
+      : null,
+  );
+  const adviceCaption = $derived.by(() => {
+    if (!showAdvice) return null;
+    if (bestSelf?.kind === 'zimo') {
+      return `Best play: Self-Draw Mahjong — ${bestSelf.reason}`;
+    }
+    if (bestSelf && bestSelf.tileKind !== undefined) {
+      const label = bestSelf.kind === 'ankong' ? 'Concealed Kong' : 'Kong';
+      return `Best play: ${label} (${tileName(bestSelf.tileKind)}) — ${bestSelf.reason}`;
+    }
+    if (bestDiscard) {
+      return `Best play: ${tileName(bestDiscard.kind)} — ${bestDiscard.reason}`;
+    }
+    return null;
+  });
+
   function isTenpaiTile(tile: TileId): boolean {
     if (!v.settings.hints || !canAct || !v.tenpaiMap) return false;
     return Object.prototype.hasOwnProperty.call(v.tenpaiMap, kindOf(tile));
@@ -232,17 +262,14 @@
 
   function toggleAutoSort() {
     unlockMedia();
+    cancelDrag();
     handOrder.toggleAutoSort();
     haptic.light();
   }
 
-  function snapSort() {
-    unlockMedia();
-    handOrder.sortNow();
-    haptic.light();
-  }
-
   function onTilePointerDown(e: PointerEvent, tile: TileId, isDrawn: boolean, fromIndex: number) {
+    // Auto-sort is a strict toggle: never start a drag when auto-sort is enabled.
+    if (handOrder.autoSort) return;
     if (drag || v.paused) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (!stripEl) return;
@@ -288,6 +315,7 @@
       startY: e.clientY,
       dx: 0,
       dy: 0,
+      moved: false,
       active: false,
       dropIndex: isDrawn ? -1 : fromIndex,
       dropBarX: null,
@@ -326,8 +354,9 @@
 
     const dx = e.clientX - d.startX;
     const dy = e.clientY - d.startY;
+    if (Math.hypot(dx, dy) >= 12) d.moved = true;
     if (!d.active) {
-      if (Math.hypot(dx, dy) < 8) return;
+      if (Math.hypot(dx, dy) < 14 || Math.abs(dx) <= Math.abs(dy) * 1.2) return;
       d.active = true;
       selected = null;
     }
@@ -402,7 +431,7 @@
         handOrder.reorder(d.tile, d.dropIndex);
         haptic.light();
       }
-    } else if (canAct) {
+    } else if (!d.moved && canAct) {
       tapTile(d.tile);
     }
   }
@@ -415,6 +444,7 @@
   }
 
   function onTileKeyDown(e: KeyboardEvent, tile: TileId) {
+    if (handOrder.autoSort) return;
     if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       e.stopPropagation();
@@ -449,9 +479,11 @@
     const name = tileName(kindOf(tile));
     const prefix = isDrawn ? `Just drawn: ${name}` : name;
     if (canAct) {
-      return `${prefix} — tap to select, tap again to discard, drag or Alt+Arrows to reorder`;
+      return handOrder.autoSort
+        ? `${prefix} — tap to select, tap again to discard`
+        : `${prefix} — tap to select, tap again to discard, drag or Alt+Arrows to reorder`;
     }
-    return `${prefix} — drag or Alt+Arrows to reorder`;
+    return handOrder.autoSort ? prefix : `${prefix} — drag or Alt+Arrows to reorder`;
   }
 </script>
 
@@ -462,24 +494,37 @@
         <button
           type="button"
           class="sact win"
+          class:recommended={isBestZimo}
           data-no-hold=""
           data-tip="Declare Self-Draw Mahjong (自摸) and win this hand now"
           onclick={doSelfWin}
         >
-          自摸 Self-Draw Mahjong! {#if v.selfWinFan !== null}<span>+{v.selfWinFan}F</span>{/if}
+          <span>自摸 Self-Draw Mahjong!</span>
+          {#if v.selfWinFan !== null}<span>+{v.selfWinFan}F</span>{/if}
+          {#if isBestZimo}<em class="best-tag">★ BEST</em>{/if}
         </button>
       {/if}
       {#each v.selfKongKinds as kind (kind)}
+        {@const isBestKong = bestKongKind === kind}
         <button
           type="button"
           class="sact kong"
+          class:recommended={isBestKong}
           data-no-hold=""
           data-tip="Declare Kong on {tileName(kind)} and draw a replacement tile"
           onclick={() => doSelfKong(kind)}
         >
-          槓 Kong ({tileName(kind)})
+          <span>槓 Kong ({tileName(kind)})</span>
+          {#if isBestKong}<em class="best-tag">★ BEST</em>{/if}
         </button>
       {/each}
+    </div>
+  {/if}
+
+  {#if adviceCaption}
+    <div class="advice-tip" role="note">
+      <span aria-hidden="true">💡</span>
+      <span class="advice-txt">{adviceCaption}</span>
     </div>
   {/if}
 
@@ -548,28 +593,18 @@
     </div>
 
     <div class="sort-controls">
-      {#if !handOrder.autoSort}
-        <button
-          type="button"
-          class="pill-btn sort-snap"
-          data-no-hold=""
-          data-tip="Sort your hand by suit and rank now"
-          onclick={snapSort}
-        >
-          Sort
-        </button>
-      {/if}
       <button
         type="button"
         class="pill-btn sort-toggle"
         class:on={handOrder.autoSort}
         aria-pressed={handOrder.autoSort}
         data-no-hold=""
-        data-tip="Toggle auto-sort for your hand"
+        data-tip={handOrder.autoSort
+          ? 'Auto-sort is on — your hand stays sorted after every play. Tap for manual order.'
+          : 'Manual order — drag tiles to arrange. Tap to turn auto-sort back on.'}
         onclick={toggleAutoSort}
       >
-        <span class="sort-dot" aria-hidden="true"></span>
-        <span>{handOrder.autoSort ? 'Auto-sort' : 'Manual'}</span>
+        <span>{handOrder.autoSort ? '⇅ Sorted' : '✋ Manual'}</span>
       </button>
     </div>
   </div>
@@ -577,13 +612,16 @@
   <div class="tiles-scroll" bind:clientWidth={stripWidth}>
     <div
       class="tiles"
+      class:manual={!handOrder.autoSort}
       class:overflowing={stripOverflowing}
       bind:this={stripEl}
       style:--tile-w="{tileW}px"
       style:--tile-gap="{tileGap}px"
       style:--drawn-gap="{drawnGap}px"
       role="group"
-      aria-label="Concealed hand (drag or press Alt with Arrow keys to reorder)"
+      aria-label={handOrder.autoSort
+        ? 'Concealed hand'
+        : 'Concealed hand (drag or press Alt with Arrow keys to reorder)'}
     >
       {#if drag?.active && drag.dropBarX !== null}
         <span class="drop-bar" style:left="{drag.dropBarX}px" aria-hidden="true"></span>
@@ -591,13 +629,16 @@
 
       {#each handOrder.mainIds as tile, i (tile)}
         {@const tenpai = isTenpaiTile(tile)}
+        {@const isBestPick = bestDiscardTile === tile}
         {@const isDraggingThis = Boolean(drag?.active && drag.tile === tile)}
         {@const shiftX = slotShiftX(i, false)}
         <span
           class="slot"
           class:tenpai
+          class:best-pick={isBestPick}
           class:dragging={isDraggingThis}
           data-slot-index={i}
+          data-hand-tile={tile}
           style:transform={isDraggingThis
             ? `translate3d(${drag?.dx ?? 0}px, -10px, 0) scale(1.06)`
             : shiftX !== 0
@@ -605,12 +646,18 @@
               : undefined}
           use:spot={`tile:${tile}`}
         >
-          {#if tenpai}
-            <span
-              class="tenpai-dot"
-              title="Discarding this leaves you 1 tile from Mahjong"
-              aria-hidden="true"
-            ></span>
+          {#if isBestPick || tenpai}
+            <span class="slot-pips" aria-hidden="true">
+              {#if tenpai}
+                <span
+                  class="tenpai-dot inline"
+                  title="Discarding this leaves you 1 tile from Mahjong"
+                ></span>
+              {/if}
+              {#if isBestPick}
+                <span class="best-pip">BEST</span>
+              {/if}
+            </span>
           {/if}
           <button
             type="button"
@@ -645,25 +692,32 @@
       {#if handOrder.drawnId !== null}
         {@const drawn = handOrder.drawnId}
         {@const tenpai = isTenpaiTile(drawn)}
+        {@const isBestPick = bestDiscardTile === drawn}
         {@const drawnIdx = handOrder.mainIds.length}
         {@const isDraggingThis = Boolean(drag?.active && drag.tile === drawn)}
         {#key drawn}
           <span
             class="slot drawn-slot"
             class:tenpai
+            class:best-pick={isBestPick}
             class:dragging={isDraggingThis}
             data-slot-index={drawnIdx}
+            data-hand-tile={drawn}
+            data-drawn-tile=""
             style:transform={isDraggingThis
               ? `translate3d(${drag?.dx ?? 0}px, -10px, 0) scale(1.06)`
               : undefined}
             use:spot={`tile:${drawn}`}
-            use:comeFrom={{ from: ['wall'] }}
           >
             <span class="drawn-pips" aria-hidden="true">
               {#if tenpai}
                 <span class="tenpai-dot inline"></span>
               {/if}
-              <span class="new-pip">NEW</span>
+              {#if isBestPick}
+                <span class="best-pip">BEST</span>
+              {:else}
+                <span class="new-pip">NEW</span>
+              {/if}
             </span>
             <button
               type="button"
@@ -771,6 +825,46 @@
     background: rgb(0 0 0 / 0.24);
     color: #ffe8a3;
     font-size: 0.84rem;
+  }
+  .sact.recommended {
+    border: 2px solid var(--c-gold);
+    box-shadow:
+      inset 0 1.5px 0 rgb(255 250 230 / 0.4),
+      0 3px 0 var(--edge),
+      0 0 0 2px color-mix(in srgb, var(--c-gold) 48%, transparent),
+      0 0 16px color-mix(in srgb, var(--c-gold) calc(52% * var(--glow)), transparent);
+  }
+  .best-tag {
+    font-style: normal;
+    padding: 1px 6px;
+    border-radius: var(--r-pill);
+    background: var(--c-gold);
+    color: #17141f;
+    font-size: 0.8rem;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+  }
+
+  .advice-tip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px var(--s-3);
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--c-gold) 12%, var(--bg-sunk));
+    border: 1px solid color-mix(in srgb, var(--c-gold) 42%, transparent);
+    color: var(--text);
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.25;
+    min-width: 0;
+  }
+  .advice-txt {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .waits {
@@ -932,10 +1026,10 @@
     align-items: center;
     gap: 5px;
     min-height: 32px;
-    padding: 0 10px;
+    padding: 0 12px;
     border-radius: var(--r-pill);
-    border: 1px solid var(--line-strong);
-    background: var(--bg-sunk);
+    border: 1.5px solid var(--line-strong);
+    background: transparent;
     color: var(--text-dim);
     font-family: var(--font-display);
     font-weight: 700;
@@ -947,29 +1041,20 @@
       background var(--dur-fast) ease,
       border-color var(--dur-fast) ease,
       color var(--dur-fast) ease,
+      box-shadow var(--dur-fast) ease,
       transform var(--dur-fast) var(--ease-out);
   }
   .pill-btn:active {
     transform: scale(0.95);
   }
   .sort-toggle.on {
-    border-color: color-mix(in srgb, var(--c-mahjong) 65%, var(--line));
-    color: var(--text);
-  }
-  .sort-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--text-faint);
-    transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
-  }
-  .sort-toggle.on .sort-dot {
     background: var(--c-mahjong);
-    box-shadow: 0 0 6px color-mix(in srgb, var(--c-mahjong) 75%, transparent);
-  }
-  .sort-snap {
-    border-color: color-mix(in srgb, var(--c-gold) 55%, var(--line));
-    color: var(--c-gold);
+    border-color: color-mix(in srgb, var(--c-mahjong) 72%, white);
+    color: var(--on-accent);
+    font-weight: 800;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.26),
+      0 0 10px color-mix(in srgb, var(--c-mahjong) calc(36% * var(--glow)), transparent);
   }
 
   .tiles-scroll {
@@ -1036,16 +1121,23 @@
     border: 0;
     border-radius: calc(var(--tile-w, 44px) * 0.14);
     background: transparent;
-    cursor: grab;
-    touch-action: none;
+    cursor: pointer;
+    touch-action: pan-x;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
     -webkit-user-select: none;
   }
-  .slot.dragging .tile-btn {
+  .tiles.manual .tile-btn {
+    cursor: grab;
+    touch-action: none;
+  }
+  .tiles.manual .slot.dragging .tile-btn {
     cursor: grabbing;
   }
   .tile-btn.inactive {
+    cursor: default;
+  }
+  .tiles.manual .tile-btn.inactive {
     cursor: grab;
   }
   .tile-btn:focus-visible {
@@ -1053,9 +1145,25 @@
     outline-offset: 2px;
   }
 
-  .tenpai-dot {
+  .slot.best-pick .tile-btn {
+    box-shadow:
+      0 0 0 2px var(--c-gold),
+      0 0 12px color-mix(in srgb, var(--c-gold) calc(62% * var(--glow)), transparent);
+  }
+
+  .slot-pips,
+  .drawn-pips {
     position: absolute;
-    top: -9px;
+    top: -15px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .tenpai-dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
@@ -1067,17 +1175,17 @@
     position: static;
     flex: none;
   }
-
-  .drawn-pips {
-    position: absolute;
-    top: -15px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    pointer-events: none;
-    white-space: nowrap;
+  .best-pip {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: linear-gradient(135deg, var(--c-gold), var(--c-mahjong));
+    color: #17141f;
+    font-family: var(--font-display);
+    font-size: 9px;
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: 0.04em;
+    box-shadow: 0 0 8px color-mix(in srgb, var(--c-gold) 60%, transparent);
   }
   .new-pip {
     padding: 1px 4px;
@@ -1127,8 +1235,7 @@
     .slot,
     .sact,
     .discard-btn,
-    .pill-btn,
-    .sort-dot {
+    .pill-btn {
       transition: none;
     }
   }

@@ -3,11 +3,11 @@
 // concealed tile IDs (hands or concealed kong tiles) to another player or spectator.
 import { isBot } from '../../lib/room/bots';
 import {
-  CLAIM_MS,
   HAND_OVER_MS,
   MAX_FAN,
   canStart,
   checkSelfWin,
+  claimMsFor,
   legalSelfKongs,
   seatWindOf,
   type ActionEvent,
@@ -17,6 +17,7 @@ import {
   type DiscardEntry,
   type Game,
   type HandOutcome,
+  type LastDiscard,
   type Phase,
   type Settings,
 } from './logic';
@@ -86,6 +87,7 @@ export interface View {
   seats: SeatView[];
   pending: PendingView | null;
   discardPool: DiscardEntry[];
+  lastDiscard?: LastDiscard | null;
   lastAction: LastActionView | null;
   events?: ActionEvent[];
   lastOutcome: HandOutcome | null;
@@ -126,7 +128,7 @@ function timerWindow(g: Game, now: number): { left: number | null; total: number
         ? g.settings.turnMs
         : null
       : g.phase === 'claim'
-        ? CLAIM_MS
+        ? claimMsFor(g.settings)
         : g.phase === 'handOver'
           ? HAND_OVER_MS
           : null;
@@ -285,6 +287,7 @@ export function view(g: Game, now: number, pid?: string, opts: ViewOpts = {}): V
     seats,
     pending,
     discardPool,
+    lastDiscard: g.lastDiscard ? { ...g.lastDiscard } : null,
     lastAction,
     events,
     lastOutcome: g.lastOutcome,

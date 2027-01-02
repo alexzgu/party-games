@@ -204,29 +204,44 @@ describe('createHandOrder controller', () => {
     expect(ctrl.mainIds).toEqual([a, b, c, d, e]);
   });
 
-  it('dragging a tile while autoSort is ON turns autoSort OFF, persists it, and applies the move', () => {
+  it('ignores reorder() and nudge() completely while autoSort is ON', () => {
     const a = tid(0);
     const b = tid(9);
     const c = tid(18);
     const d = tid(27);
+    const drawn = tid(31);
 
     const ctrl = createHandOrder();
     expect(ctrl.autoSort).toBe(true);
-    ctrl.sync('game-1', 0, [d, c, b, a], null);
+    ctrl.sync('game-1', 0, [d, c, b, a, drawn], drawn);
     expect(ctrl.mainIds).toEqual([a, b, c, d]);
+    expect(ctrl.drawnId).toBe(drawn);
 
-    // No-op drop back onto same index leaves autoSort ON.
-    ctrl.reorder(b, 1);
-    expect(ctrl.autoSort).toBe(true);
-
-    // Real move switches autoSort OFF and persists.
+    // Reordering a main tile is a strict no-op and never flips autoSort.
     ctrl.reorder(d, 0);
-    expect(ctrl.autoSort).toBe(false);
-    expect(loadHandPrefs().autoSort).toBe(false);
-    expect(ctrl.mainIds).toEqual([d, a, b, c]);
+    expect(ctrl.autoSort).toBe(true);
+    expect(loadHandPrefs().autoSort).toBe(true);
+    expect(ctrl.mainIds).toEqual([a, b, c, d]);
+    expect(ctrl.drawnId).toBe(drawn);
+
+    // Reordering the drawn tile into the hand is also a strict no-op.
+    ctrl.reorder(drawn, 1);
+    expect(ctrl.autoSort).toBe(true);
+    expect(loadHandPrefs().autoSort).toBe(true);
+    expect(ctrl.mainIds).toEqual([a, b, c, d]);
+    expect(ctrl.drawnId).toBe(drawn);
+
+    // Nudging main or drawn tiles is a strict no-op.
+    ctrl.nudge(d, -1);
+    ctrl.nudge(a, 1);
+    ctrl.nudge(drawn, -1);
+    expect(ctrl.autoSort).toBe(true);
+    expect(loadHandPrefs().autoSort).toBe(true);
+    expect(ctrl.mainIds).toEqual([a, b, c, d]);
+    expect(ctrl.drawnId).toBe(drawn);
   });
 
-  it('dragging drawnId into mainIds inserts at exact index and keeps it there across syncs', () => {
+  it('allows dragging drawnId into mainIds when autoSort is OFF and keeps it there across syncs', () => {
     const a = tid(0);
     const b = tid(9);
     const c = tid(18);
@@ -234,10 +249,12 @@ describe('createHandOrder controller', () => {
 
     const ctrl = createHandOrder();
     ctrl.sync('game-1', 0, [a, b, c, drawn], drawn);
+    ctrl.setAutoSort(false);
+    expect(ctrl.autoSort).toBe(false);
     expect(ctrl.mainIds).toEqual([a, b, c]);
     expect(ctrl.drawnId).toBe(drawn);
 
-    // Drag drawn tile into slot 1 (even while autoSort was ON).
+    // Drag drawn tile into slot 1 while in manual mode.
     ctrl.reorder(drawn, 1);
     expect(ctrl.autoSort).toBe(false);
     expect(loadHandPrefs().autoSort).toBe(false);
@@ -256,7 +273,7 @@ describe('createHandOrder controller', () => {
     expect(ctrl.drawnId).toBe(nextDrawn);
   });
 
-  it('sortNow snaps manual order back to sorted order and returns drawnId without enabling autoSort', () => {
+  it('nudge moves tiles left/right, respects bounds, and nudges drawnId left when autoSort is OFF', () => {
     const a = tid(0);
     const b = tid(9);
     const c = tid(18);
@@ -264,38 +281,17 @@ describe('createHandOrder controller', () => {
 
     const ctrl = createHandOrder();
     ctrl.sync('game-1', 0, [a, b, c, drawn], drawn);
-    ctrl.reorder(c, 0);
-    ctrl.reorder(drawn, 1);
-    expect(ctrl.autoSort).toBe(false);
-    expect(ctrl.mainIds).toEqual([c, drawn, a, b]);
-    expect(ctrl.drawnId).toBeNull();
+    ctrl.setAutoSort(false);
 
-    ctrl.sortNow();
-    expect(ctrl.autoSort).toBe(false);
-    expect(ctrl.mainIds).toEqual([a, b, c]);
-    expect(ctrl.drawnId).toBe(drawn);
-  });
-
-  it('nudge moves tiles left/right, respects bounds, and nudges drawnId left into the last main slot', () => {
-    const a = tid(0);
-    const b = tid(9);
-    const c = tid(18);
-    const drawn = tid(31);
-
-    const ctrl = createHandOrder();
-    ctrl.sync('game-1', 0, [a, b, c, drawn], drawn);
-
-    // Nudging left-most tile left is a no-op and does not disable autoSort.
+    // Nudging left-most tile left is a no-op.
     ctrl.nudge(a, -1);
-    expect(ctrl.autoSort).toBe(true);
     expect(ctrl.mainIds).toEqual([a, b, c]);
 
     // Nudging drawnId right is a no-op.
     ctrl.nudge(drawn, 1);
-    expect(ctrl.autoSort).toBe(true);
     expect(ctrl.drawnId).toBe(drawn);
 
-    // Nudging drawnId left moves it into the last main slot and disables autoSort.
+    // Nudging drawnId left moves it into the last main slot.
     ctrl.nudge(drawn, -1);
     expect(ctrl.autoSort).toBe(false);
     expect(ctrl.mainIds).toEqual([a, b, drawn, c]);
@@ -314,23 +310,42 @@ describe('createHandOrder controller', () => {
     expect(ctrl.mainIds).toEqual([a, drawn, c, b]);
   });
 
-  it('switching autoSort OFF -> ON clears placedDrawnId and immediately re-sorts', () => {
-    const a = tid(0);
-    const b = tid(9);
-    const c = tid(18);
-    const drawn = tid(31);
+  it('switching autoSort OFF -> ON clears placedDrawnId, immediately sorts, and stays sorted after discards/draws/melds', () => {
+    const a = tid(0); // 1m
+    const b = tid(9); // 1p
+    const c = tid(18); // 1s
+    const d = tid(27); // East
+    const drawn = tid(31); // Red
+    const nextDrawn = tid(1); // 2m
 
     const ctrl = createHandOrder();
     ctrl.sync('game-1', 0, [a, b, c, drawn], drawn);
+    ctrl.setAutoSort(false);
     ctrl.reorder(drawn, 0);
     expect(ctrl.autoSort).toBe(false);
     expect(ctrl.mainIds).toEqual([drawn, a, b, c]);
     expect(ctrl.drawnId).toBeNull();
 
+    // Toggle back to auto-sort ON: immediately sorts and restores drawnId on the right.
     ctrl.setAutoSort(true);
     expect(ctrl.autoSort).toBe(true);
     expect(loadHandPrefs().autoSort).toBe(true);
     expect(ctrl.mainIds).toEqual([a, b, c]);
     expect(ctrl.drawnId).toBe(drawn);
+
+    // Subsequent discard + keep + new draw stays strictly sorted.
+    ctrl.sync('game-1', 0, [c, drawn, a, d, nextDrawn], nextDrawn);
+    expect(ctrl.mainIds).toEqual([a, c, d, drawn]);
+    expect(ctrl.drawnId).toBe(nextDrawn);
+
+    // Subsequent meld removing tiles stays strictly sorted.
+    ctrl.sync('game-1', 0, [drawn, a, nextDrawn], null);
+    expect(ctrl.mainIds).toEqual([a, nextDrawn, drawn]);
+    expect(ctrl.drawnId).toBeNull();
+
+    // Reorder remains blocked after toggling back to auto-sort.
+    ctrl.reorder(drawn, 0);
+    expect(ctrl.autoSort).toBe(true);
+    expect(ctrl.mainIds).toEqual([a, nextDrawn, drawn]);
   });
 });

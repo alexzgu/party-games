@@ -17,7 +17,15 @@
   import { host } from './host.svelte';
   import { MAX_PLAYERS, MIN_PLAYERS } from './logic';
   import type { View } from './view';
-  import { loadVoice, playCallout, saveVoice, subscribeVoice, unlockMahjongSpeech, type VoiceMode } from './voice';
+  import {
+    loadVoice,
+    playCallout,
+    preloadMahjongVoices,
+    saveVoice,
+    subscribeVoice,
+    unlockMahjongSpeech,
+    type VoiceMode,
+  } from './voice';
 
   let {
     v,
@@ -59,6 +67,7 @@
     if (mode !== 'off') {
       unlockAudio();
       unlockMahjongSpeech();
+      void preloadMahjongVoices();
       void playCallout('pong');
     }
   }
@@ -72,7 +81,7 @@
   const openSeats = $derived(Math.max(0, MAX_PLAYERS - v.players.length));
   const timerLabel = $derived(v.settings.turnMs > 0 ? `${Math.round(v.settings.turnMs / 1000)}s turn` : 'Untimed');
   const summary = $derived(
-    `${v.settings.hands} ${v.settings.hands === 1 ? 'hand' : 'hands'} · ${v.settings.minFan}+ Fan · ${timerLabel}${botCount || openSeats > 0 ? ` · ${botLevel.now === 'hard' ? 'Hard' : 'Easy'} bots` : ''}`,
+    `${v.settings.hands} ${v.settings.hands === 1 ? 'hand' : 'hands'} · ${v.settings.minFan}+ Fan · ${timerLabel}${(v.settings.pace ?? 'normal') === 'fast' ? ' · Fast' : ''}${botCount || openSeats > 0 ? ` · ${botLevel.now === 'hard' ? 'Hard' : 'Easy'} bots` : ''}`,
   );
   const canStartNow = $derived(v.players.length >= MIN_PLAYERS && v.players.length <= MAX_PLAYERS);
 </script>
@@ -161,6 +170,9 @@
       {online}
       disabled={!canStartNow}
       onstart={() => {
+        unlockAudio();
+        unlockMahjongSpeech();
+        void preloadMahjongVoices();
         if (!demo) host.controlHere('start');
       }}
     >

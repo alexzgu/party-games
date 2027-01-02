@@ -1,6 +1,7 @@
 <script lang="ts">
   import { haptic } from '../../lib/haptics';
   import { unlockAudio } from '../../lib/sound';
+  import type { MahjongAdvice } from './advisor';
   import type { ClaimChoice } from './logic';
   import Tile from './Tile.svelte';
   import { kindOf, rankOf, tileName, type TileId } from './tiles';
@@ -10,11 +11,13 @@
   let {
     v,
     left,
+    advice = null,
     onclaim,
     onhighlight,
   }: {
     v: View;
     left: number | null;
+    advice?: MahjongAdvice | null;
     onclaim: (choice: ClaimChoice) => void;
     onhighlight?: (kinds: number[]) => void;
   } = $props();
@@ -54,6 +57,16 @@
     left !== null && v.total && v.total > 0 ? Math.max(0, Math.min(100, (left / v.total) * 100)) : 0,
   );
   const secsLeft = $derived(left !== null ? Math.max(0, Math.ceil(left / 1000)) : null);
+  const recClaim = $derived(
+    !v.paused && hasOptions && advice?.recommendedClaim ? advice.recommendedClaim : null,
+  );
+
+  function isRecChow(pair: [TileId, TileId]): boolean {
+    if (recClaim?.kind !== 'chow' || !recClaim.chowTiles) return false;
+    const [a, b] = pair;
+    const [ra, rb] = recClaim.chowTiles;
+    return (a === ra && b === rb) || (a === rb && b === ra);
+  }
 
   function chowLabel(pair: [TileId, TileId], discardTile: TileId): string {
     const ranks = [
@@ -111,9 +124,11 @@
 
           <div class="claim-acts">
             {#if v.claimOptions.win}
+              {@const best = recClaim?.kind === 'hu'}
               <button
                 type="button"
                 class="cbtn win"
+                class:recommended={best}
                 disabled={locked}
                 data-no-hold=""
                 data-tip="Call Mahjong (食糊) and win the hand with {tileName(kindOf(pending.tile))}"
@@ -123,13 +138,18 @@
                 {#if v.claimOptions.winFan !== undefined}
                   <em class="fan-tag">+{v.claimOptions.winFan}F</em>
                 {/if}
+                {#if best}
+                  <em class="best-tag">★ BEST</em>
+                {/if}
               </button>
             {/if}
 
             {#if v.claimOptions.kong}
+              {@const best = recClaim?.kind === 'kong'}
               <button
                 type="button"
                 class="cbtn kong"
+                class:recommended={best}
                 disabled={locked}
                 data-no-hold=""
                 data-tip="Call Kong (槓) to meld 4 matching {tileName(kindOf(pending.tile))} tiles and draw a bonus tile"
@@ -139,14 +159,19 @@
                 onblur={clearHighlight}
                 onclick={() => pick('kong')}
               >
-                槓 Kong
+                <span>槓 Kong</span>
+                {#if best}
+                  <em class="best-tag">★ BEST</em>
+                {/if}
               </button>
             {/if}
 
             {#if v.claimOptions.pong}
+              {@const best = recClaim?.kind === 'pong'}
               <button
                 type="button"
                 class="cbtn pong"
+                class:recommended={best}
                 disabled={locked}
                 data-no-hold=""
                 data-tip="Call Pong (碰) to meld 3 identical {tileName(kindOf(pending.tile))} tiles"
@@ -156,16 +181,21 @@
                 onblur={clearHighlight}
                 onclick={() => pick('pong')}
               >
-                碰 Pong
+                <span>碰 Pong</span>
+                {#if best}
+                  <em class="best-tag">★ BEST</em>
+                {/if}
               </button>
             {/if}
 
             {#each v.claimOptions.chows as pair, i (`chow-${i}`)}
               {@const seq = chowLabel(pair, pending.tile)}
               {@const pairKinds = [kindOf(pair[0]), kindOf(pair[1])]}
+              {@const best = isRecChow(pair)}
               <button
                 type="button"
                 class="cbtn chow"
+                class:recommended={best}
                 disabled={locked}
                 data-no-hold=""
                 data-tip="Call Chow (上) to complete the {seq} sequence"
@@ -175,21 +205,35 @@
                 onblur={clearHighlight}
                 onclick={() => pick({ t: 'chow', pair })}
               >
-                上 Chow {seq}
+                <span>上 Chow {seq}</span>
+                {#if best}
+                  <em class="best-tag">★ BEST</em>
+                {/if}
               </button>
             {/each}
 
             <button
               type="button"
               class="cbtn pass"
+              class:recommended={recClaim?.kind === 'pass'}
               disabled={locked}
               data-no-hold=""
               data-tip="Pass on claiming {tileName(kindOf(pending.tile))}"
               onclick={() => pick('pass')}
             >
-              Pass
+              <span>Pass</span>
+              {#if recClaim?.kind === 'pass'}
+                <em class="best-tag">★ BEST</em>
+              {/if}
             </button>
           </div>
+
+          {#if recClaim}
+            <div class="claim-advice" role="note">
+              <span aria-hidden="true">💡</span>
+              <span class="adv-txt">{recClaim.reason}</span>
+            </div>
+          {/if}
         {:else if v.claimOptions && v.myClaim !== null}
           <div class="waiting-note" role="status" aria-label="Choice sent, waiting for other players">
             <span class="wait-inline">✓ Sent — waiting…</span>
@@ -432,6 +476,50 @@
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.08),
       0 3px 0 var(--edge);
+  }
+
+  .cbtn.recommended {
+    border: 2px solid var(--c-gold);
+    box-shadow:
+      inset 0 1.5px 0 rgb(255 255 255 / 0.34),
+      0 3px 0 var(--edge),
+      0 0 0 2px color-mix(in srgb, var(--c-gold) 45%, transparent),
+      0 0 14px color-mix(in srgb, var(--c-gold) calc(48% * var(--glow)), transparent);
+  }
+  .cbtn.pass.recommended {
+    --ink: var(--text);
+  }
+  .best-tag {
+    font-style: normal;
+    padding: 1px 6px;
+    border-radius: var(--r-pill);
+    background: var(--c-gold);
+    color: #17141f;
+    font-size: 0.8rem;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+  }
+
+  .claim-advice {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--c-gold) 12%, var(--bg-sunk));
+    border: 1px solid color-mix(in srgb, var(--c-gold) 38%, transparent);
+    color: var(--text);
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.25;
+    min-width: 0;
+  }
+  .adv-txt {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .waiting-note {

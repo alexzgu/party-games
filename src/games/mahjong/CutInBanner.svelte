@@ -11,6 +11,8 @@
       class="cutin-layer"
       class:is-win={cutIn.theme === 'win'}
       data-theme={cutIn.theme}
+      style:--ci-out-delay="{cutIn.outDelayMs}ms"
+      style:--ci-out-dur="{cutIn.outDurMs}ms"
       role="status"
       aria-live="polite"
       aria-atomic="true"
@@ -101,7 +103,8 @@
     --ci-text-top: #ffffff;
     --ci-text-bot: #a7f3d0;
     --ci-stroke: #011e17;
-    --ci-out-delay: 940ms;
+    --ci-out-delay: 1090ms;
+    --ci-out-dur: 260ms;
 
     position: fixed;
     inset: 0;
@@ -165,7 +168,6 @@
     --ci-text-top: #fffbeb;
     --ci-text-bot: #fde047;
     --ci-stroke: #2b0404;
-    --ci-out-delay: 1550ms;
   }
 
   .flash-scrim {
@@ -178,7 +180,7 @@
       rgb(4 3 12 / 0.34) 100%
     );
     animation: scrim-flash 260ms var(--ease-out) both,
-      layer-out 260ms ease-in var(--ci-out-delay) forwards;
+      layer-out var(--ci-out-dur, 260ms) ease-in var(--ci-out-delay) forwards;
   }
 
   .is-win .flash-scrim {
@@ -211,7 +213,7 @@
       inset 0 0 56px color-mix(in srgb, var(--ci-hi) 18%, transparent);
     animation:
       ribbon-in 240ms var(--ease-out) both,
-      ribbon-out 260ms ease-in var(--ci-out-delay) forwards;
+      ribbon-out var(--ci-out-dur, 260ms) ease-in var(--ci-out-delay) forwards;
     will-change: transform, opacity;
   }
 

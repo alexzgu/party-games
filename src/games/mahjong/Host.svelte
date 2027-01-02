@@ -2,13 +2,18 @@
   import { untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
   import Popup from '../../components/Popup.svelte';
+  import Toggle from '../../components/Toggle.svelte';
   import Moments from '../../components/room/Moments.svelte';
   import RoomHostShell from '../../components/room/RoomHostShell.svelte';
+  import { matchCoach } from '../../lib/fizz/matchHelp.svelte';
   import { ELSEWHERE } from '../../lib/room/owner';
   import { route } from '../../lib/router.svelte';
   import { unlockAudio } from '../../lib/sound';
   import { holdAwake } from '../../lib/wakelock';
+  import { advise } from './advisor';
+  import { loadAdvisorPrefs, saveAdvisorPrefs, subscribeAdvisor } from './advisorPrefs';
   import { loadBgmPrefs, mahjongBgm, subscribeBgm } from './bgm';
+  import { createMahjongCoach } from './coach';
   import { createCutInTracker } from './cutin.svelte';
   import CutInBanner from './CutInBanner.svelte';
   import { demo } from './demo';
@@ -18,7 +23,7 @@
   import LocalPlay from './LocalPlay.svelte';
   import Rules from './Rules.svelte';
   import { view } from './view';
-  import { unlockMahjongSpeech } from './voice';
+  import { preloadMahjongVoices, unlockMahjongSpeech } from './voice';
   import VoiceSettings from './VoiceSettings.svelte';
 
   const fixed = $derived(route.params.get('demo'));
@@ -71,16 +76,32 @@
   let brokerChanged = $state(0);
   let showVoice = $state(false);
   let bgmOn = $state(loadBgmPrefs().enabled);
+  let advisorOn = $state<boolean>(loadAdvisorPrefs().enabled);
+
+  const localSource = $derived(fixed ? v : host.localView);
+  const advice = $derived(advisorOn && localSource ? advise(localSource) : null);
 
   function rebroker() {
     brokerChanged++;
     if (!fixed) host.rebroker();
   }
 
+  $effect(() => matchCoach.register(createMahjongCoach(() => v)));
+
+  $effect(() =>
+    subscribeAdvisor((next) => {
+      advisorOn = next.enabled;
+    }),
+  );
+
   $effect(() => {
     return subscribeBgm((next) => {
       bgmOn = next.enabled;
     });
+  });
+
+  $effect(() => {
+    if (playing && !fixed) void preloadMahjongVoices();
   });
 
   $effect(() => {
@@ -109,6 +130,7 @@
   function toggleBgm() {
     unlockAudio();
     unlockMahjongSpeech();
+    void preloadMahjongVoices();
     bgmOn = mahjongBgm.setEnabled(!bgmOn).enabled;
   }
 </script>
@@ -161,8 +183,13 @@
     <Button
       size="sm"
       variant="secondary"
-      onclick={() => (showVoice = true)}
-      tip="Configure voice callouts, custom recordings, and music on this device"
+      onclick={() => {
+        unlockAudio();
+        unlockMahjongSpeech();
+        void preloadMahjongVoices();
+        showVoice = true;
+      }}
+      tip="Configure voice callouts, custom recordings, music, and beginner hints on this device"
     >
       🗣️ Audio
     </Button>
@@ -185,6 +212,7 @@
         <HostStage
           {v}
           left={liveLeft}
+          cutInActive={!!tracker.active}
           isController={canControl}
           onnext={canControl
             ? () => {
@@ -203,6 +231,7 @@
               <LocalPlay
                 {v}
                 left={liveLeft}
+                {advice}
                 ondiscard={() => {}}
                 onclaim={() => {}}
                 onselfwin={() => {}}
@@ -212,6 +241,7 @@
               <LocalPlay
                 v={host.localView}
                 left={liveLeft}
+                {advice}
                 ondiscard={(tile) => host.localDiscard(tile)}
                 onclaim={(choice) => host.localClaim(choice)}
                 onselfwin={() => host.localSelfWin()}
@@ -230,8 +260,20 @@
     <CutInBanner cutIn={tracker.active} />
 
     {#if showVoice}
-      <Popup title="Audio & Voice" onclose={() => (showVoice = false)}>
-        <VoiceSettings />
+      <Popup title="Audio & Helpers" onclose={() => (showVoice = false)}>
+        <div class="audio-pop">
+          <div class="helper-box" data-tip="Highlight the best tile to play from what you can see on the table">
+            <Toggle
+              label="Beginner best-play hints"
+              hint="Highlight the best tile to play from what you can see on the table"
+              bind:checked={advisorOn}
+              onchange={() => {
+                advisorOn = saveAdvisorPrefs({ enabled: advisorOn }).enabled;
+              }}
+            />
+          </div>
+          <VoiceSettings />
+        </div>
       </Popup>
     {/if}
 
@@ -258,4 +300,10 @@
 
 <style>
   .meta { color: var(--text-dim); font-size: 0.9rem; }
+  .audio-pop { display: grid; gap: var(--s-3); }
+  .helper-box {
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
 </style>

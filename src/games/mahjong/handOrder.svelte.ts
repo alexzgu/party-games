@@ -192,15 +192,9 @@ export function createHandOrder() {
     setAutoSort(!autoSort);
   }
 
-  function sortNow(): void {
-    placedDrawnId = null;
-    const validDrawn = lastRawDrawn !== null && lastHand.includes(lastRawDrawn) ? lastRawDrawn : null;
-    const base = validDrawn !== null ? lastHand.filter((id) => id !== validDrawn) : lastHand;
-    customOrder = sortTiles(base);
-    apply();
-  }
-
   function reorder(tile: TileId, targetIndex: number): void {
+    // Auto-sort is a strict toggle: reorder gestures never flip it off.
+    if (autoSort) return;
     const isDrawnSlot = drawnId !== null && tile === drawnId;
     const fromMainIdx = mainIds.indexOf(tile);
     if (!isDrawnSlot && fromMainIdx < 0) return;
@@ -208,25 +202,19 @@ export function createHandOrder() {
     if (!isDrawnSlot) {
       const clampedTarget = Math.max(0, Math.min(mainIds.length - 1, Math.trunc(targetIndex)));
       if (clampedTarget === fromMainIdx) return;
-      if (autoSort) {
-        customOrder = [...mainIds];
-        autoSort = saveHandPrefs({ autoSort: false }).autoSort;
-      }
       customOrder = moveTileInOrder(mainIds, fromMainIdx, clampedTarget);
       apply();
       return;
     }
 
-    if (autoSort) {
-      customOrder = [...mainIds];
-      autoSort = saveHandPrefs({ autoSort: false }).autoSort;
-    }
     customOrder = insertDrawnIntoOrder(mainIds, tile, targetIndex);
     placedDrawnId = tile;
     apply();
   }
 
   function nudge(tile: TileId, delta: -1 | 1): void {
+    // Auto-sort is a strict toggle: keyboard nudges never flip it off.
+    if (autoSort) return;
     if (drawnId !== null && tile === drawnId) {
       if (delta === -1) {
         reorder(tile, Math.max(0, mainIds.length - 1));
@@ -253,7 +241,6 @@ export function createHandOrder() {
     sync,
     setAutoSort,
     toggleAutoSort,
-    sortNow,
     reorder,
     nudge,
   };

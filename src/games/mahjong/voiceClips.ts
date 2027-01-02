@@ -369,6 +369,26 @@ export async function listClips(): Promise<ClipSlot[]> {
   return results.filter((s): s is ClipSlot => s !== null);
 }
 
+async function ensureRunningContext(ctx: AudioContext): Promise<boolean> {
+  if (ctx.state === 'running') return true;
+  if (typeof ctx.resume === 'function') {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        Promise.resolve(ctx.resume()).catch(() => {}),
+        new Promise<void>((r) => {
+          timer = setTimeout(r, 150);
+        }),
+      ]);
+    } catch {
+      /* ignore */
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+  return (ctx.state as AudioContextState) === 'running';
+}
+
 export async function playClip(slot: ClipSlot): Promise<boolean> {
   stopActiveClip();
   if (!settings.sound) return false;
@@ -377,10 +397,6 @@ export async function playClip(slot: ClipSlot): Promise<boolean> {
   const mySeq = clipPlaySeq;
 
   try {
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-      void ctx.resume();
-    }
-
     let buf = bufferCache.get(slot) ?? null;
     if (!buf) {
       const raw = await bigStore.get<StoredClip>(clipKey(slot));
@@ -397,7 +413,7 @@ export async function playClip(slot: ClipSlot): Promise<boolean> {
       bufferCache.set(slot, buf);
     }
 
-    if (mySeq !== clipPlaySeq || !settings.sound) return false;
+    if (!(await ensureRunningContext(ctx)) || mySeq !== clipPlaySeq || !settings.sound) return false;
 
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -422,7 +438,7 @@ export async function playClip(slot: ClipSlot): Promise<boolean> {
       };
       activeClipDone = done;
       const safetyMs = Math.max(400, Math.ceil((buf?.duration ?? 1) * 1000) + 500);
-      const safety = setTimeout(() => done(true), safetyMs);
+      const safety = setTimeout(() => done(ctx.state === 'running'), safetyMs);
       src.onended = () => done(true);
       try {
         src.start(0);

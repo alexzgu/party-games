@@ -1,16 +1,711 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Felt from '../../components/cards/Felt.svelte';
   import Avatar from '../../components/room/Avatar.svelte';
   import Timer from '../../components/room/Timer.svelte';
-  import { comeFrom, spot } from '../../lib/cards/fly';
+  import { spot } from '../../lib/cards/fly';
   import { keepPlaces } from '../../lib/cards/places.svelte';
   import Tile from './Tile.svelte';
-  import { WIND_HANZI, WIND_NAMES, kindOf, tileName, type TileId } from './tiles';
+  import { WIND_HANZI, WIND_NAMES, kindOf, tileHanzi, tileName, type TileId } from './tiles';
   import type { SeatView, View } from './view';
 
-  let { v, left }: { v: View; left: number | null } = $props();
+  let { v, left, cutInActive = false }: { v: View; left: number | null; cutInActive?: boolean } = $props();
 
   keepPlaces(() => v);
+
+  const MAX_CONCURRENT_FLIGHTS = 6;
+
+  interface Rect {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  }
+
+  interface FlightItem {
+    id: number;
+    kind: 'discard' | 'meld' | 'draw';
+    tile: TileId;
+    back: boolean;
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    keyframes: Keyframe[];
+    duration: number;
+    delay: number;
+    easing: string;
+  }
+
+  interface FlightCtrl {
+    anim: Animation | null;
+    done: boolean;
+    onEnd: (completed: boolean) => void;
+    cancel: () => void;
+  }
+
+  interface RippleItem {
+    id: number;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }
+
+  interface CalloutPill {
+    id: number;
+    hanzi: string;
+    name: string;
+  }
+
+  const fast = $derived((v.settings.pace ?? 'normal') === 'fast');
+
+  let feltWrap: HTMLDivElement | undefined = $state();
+  let flights = $state<FlightItem[]>([]);
+  let ripples = $state<RippleItem[]>([]);
+  let inFlightDiscards = $state<ReadonlySet<number>>(new Set());
+  let inFlightMelds = $state<ReadonlySet<string>>(new Set());
+  let pulsingMelds = $state<ReadonlySet<string>>(new Set());
+  let calloutPill = $state<CalloutPill | null>(null);
+
+  let flightSeq = 0;
+  let rippleSeq = 0;
+  let pillSeq = 0;
+  let seeded = false;
+  let lastGameId = '';
+  let lastHandIndex = -1;
+  let lastDiscardSeq = 0;
+  let lastWallLeft = 0;
+  let lastMeldCounts: number[] = [];
+  let lastMeldTileLens: number[][] = [];
+  let prevRects = new Map<string, Rect>();
+
+  const flightCtrls = new Map<number, FlightCtrl>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const rafs = new Set<number>();
+  let pillHideTimer: ReturnType<typeof setTimeout> | null = null;
+  let pillSafetyTimer: ReturnType<typeof setTimeout> | null = null;
+  let alive = true;
+
+  const isReducedMotion = (): boolean =>
+    typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const rectOf = (el: Element | null): Rect | null => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0
+      ? { left: r.left, top: r.top, width: r.width, height: r.height }
+      : null;
+  };
+
+  function visibleEl(selector: string): HTMLElement | null {
+    if (typeof document === 'undefined') return null;
+    for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+      if (rectOf(el)) return el;
+    }
+    return null;
+  }
+
+  function scheduleTimer(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
+    const id = setTimeout(() => {
+      timers.delete(id);
+      if (alive) fn();
+    }, ms);
+    timers.add(id);
+    return id;
+  }
+
+  function afterPaint(fn: () => void): void {
+    if (typeof requestAnimationFrame === 'function') {
+      const id = requestAnimationFrame(() => {
+        rafs.delete(id);
+        if (alive) fn();
+      });
+      rafs.add(id);
+    } else {
+      queueMicrotask(() => {
+        if (alive) fn();
+      });
+    }
+  }
+
+  function clearCalloutPill(): void {
+    if (pillHideTimer !== null) {
+      clearTimeout(pillHideTimer);
+      timers.delete(pillHideTimer);
+      pillHideTimer = null;
+    }
+    if (pillSafetyTimer !== null) {
+      clearTimeout(pillSafetyTimer);
+      timers.delete(pillSafetyTimer);
+      pillSafetyTimer = null;
+    }
+    calloutPill = null;
+  }
+
+  function showCalloutPill(tile: TileId, maxMs: number): number | null {
+    clearCalloutPill();
+    if (cutInActive || isReducedMotion()) return null;
+    const kind = kindOf(tile);
+    const id = ++pillSeq;
+    calloutPill = { id, hanzi: tileHanzi(kind), name: tileName(kind) };
+    pillSafetyTimer = scheduleTimer(() => {
+      if (calloutPill?.id === id) clearCalloutPill();
+    }, maxMs);
+    return id;
+  }
+
+  function scheduleHidePill(id: number | null, delayMs: number): void {
+    if (id === null) return;
+    if (pillHideTimer !== null) {
+      clearTimeout(pillHideTimer);
+      timers.delete(pillHideTimer);
+    }
+    pillHideTimer = scheduleTimer(() => {
+      pillHideTimer = null;
+      if (calloutPill?.id === id) clearCalloutPill();
+    }, delayMs);
+  }
+
+  function addInFlightDiscard(tile: TileId): void {
+    const next = new Set(inFlightDiscards);
+    next.add(tile);
+    inFlightDiscards = next;
+  }
+
+  function removeInFlightDiscard(tile: TileId): void {
+    if (!inFlightDiscards.has(tile)) return;
+    const next = new Set(inFlightDiscards);
+    next.delete(tile);
+    inFlightDiscards = next;
+  }
+
+  function addInFlightMeld(key: string): void {
+    const next = new Set(inFlightMelds);
+    next.add(key);
+    inFlightMelds = next;
+  }
+
+  function removeInFlightMeld(key: string): void {
+    if (!inFlightMelds.has(key)) return;
+    const next = new Set(inFlightMelds);
+    next.delete(key);
+    inFlightMelds = next;
+  }
+
+  function triggerMeldPulse(meldKey: string): void {
+    const next = new Set(pulsingMelds);
+    next.add(meldKey);
+    pulsingMelds = next;
+    scheduleTimer(() => {
+      if (!pulsingMelds.has(meldKey)) return;
+      const cur = new Set(pulsingMelds);
+      cur.delete(meldKey);
+      pulsingMelds = cur;
+    }, 480);
+  }
+
+  function spawnRipple(to: Rect): void {
+    const id = ++rippleSeq;
+    ripples = [...ripples, { id, x: to.left, y: to.top, w: to.width, h: to.height }];
+    scheduleTimer(() => {
+      ripples = ripples.filter((r) => r.id !== id);
+    }, 340);
+  }
+
+  function snapshotAnchors(): Map<string, Rect> {
+    const map = new Map<string, Rect>();
+    if (typeof document === 'undefined') return map;
+
+    for (const el of document.querySelectorAll('[data-hand-tile]')) {
+      const k = el.getAttribute('data-hand-tile');
+      const r = rectOf(el);
+      if (k !== null && r) map.set(`hand:${k}`, r);
+    }
+    for (const el of document.querySelectorAll('[data-seat-anchor]')) {
+      const k = el.getAttribute('data-seat-anchor');
+      const r = rectOf(el);
+      if (k !== null && r) map.set(`seat:${k}`, r);
+    }
+    const wallEl = visibleEl('[data-wall-anchor]');
+    const wallRect = rectOf(wallEl);
+    if (wallRect) map.set('wall', wallRect);
+
+    for (const el of document.querySelectorAll('[data-discard-tile]')) {
+      const k = el.getAttribute('data-discard-tile');
+      const r = rectOf(el);
+      if (k !== null && r) map.set(`discard:${k}`, r);
+    }
+    return map;
+  }
+
+  function clearAllFlights(): void {
+    for (const id of rafs) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
+    }
+    rafs.clear();
+
+    for (const id of timers) clearTimeout(id);
+    timers.clear();
+    pillHideTimer = null;
+    pillSafetyTimer = null;
+
+    const ctrls = [...flightCtrls.values()];
+    flightCtrls.clear();
+    flights = [];
+    for (const ctrl of ctrls) {
+      ctrl.done = true;
+      if (ctrl.anim) {
+        ctrl.anim.onfinish = null;
+        ctrl.anim.oncancel = null;
+        try {
+          ctrl.anim.cancel();
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
+    ripples = [];
+    inFlightDiscards = new Set();
+    inFlightMelds = new Set();
+    pulsingMelds = new Set();
+    calloutPill = null;
+  }
+
+  function pushFlight(
+    spec: Omit<FlightItem, 'id'>,
+    onFinish: (completed: boolean) => void,
+  ): void {
+    while (flights.length >= MAX_CONCURRENT_FLIGHTS) {
+      const oldest = flights[0];
+      if (!oldest) break;
+      const ctrl = flightCtrls.get(oldest.id);
+      if (ctrl) ctrl.cancel();
+      else flights = flights.filter((f) => f.id !== oldest.id);
+    }
+
+    const id = ++flightSeq;
+    const ctrl: FlightCtrl = {
+      anim: null,
+      done: false,
+      onEnd: (completed: boolean) => {
+        if (ctrl.done) return;
+        ctrl.done = true;
+        flightCtrls.delete(id);
+        flights = flights.filter((f) => f.id !== id);
+        onFinish(completed);
+      },
+      cancel: () => {
+        if (ctrl.done) return;
+        ctrl.done = true;
+        flightCtrls.delete(id);
+        const a = ctrl.anim;
+        ctrl.anim = null;
+        if (a) {
+          a.onfinish = null;
+          a.oncancel = null;
+          try {
+            a.cancel();
+          } catch {
+            /* ignore */
+          }
+        }
+        flights = flights.filter((f) => f.id !== id);
+        onFinish(false);
+      },
+    };
+    flightCtrls.set(id, ctrl);
+    flights = [...flights, { ...spec, id }];
+  }
+
+  function runFlight(node: HTMLElement, f: FlightItem) {
+    const ctrl = flightCtrls.get(f.id);
+    if (!ctrl || typeof node.animate !== 'function') {
+      ctrl?.onEnd(false);
+      return {};
+    }
+    const anim = node.animate(f.keyframes, {
+      duration: f.duration,
+      delay: f.delay,
+      easing: f.easing,
+      fill: 'both',
+    });
+    ctrl.anim = anim;
+    let safety: ReturnType<typeof setTimeout> | null = null;
+    const clearSafety = () => {
+      if (safety !== null) {
+        clearTimeout(safety);
+        timers.delete(safety);
+        safety = null;
+      }
+    };
+    anim.onfinish = () => {
+      clearSafety();
+      ctrl.onEnd(true);
+    };
+    anim.oncancel = () => {
+      clearSafety();
+      ctrl.onEnd(false);
+    };
+    safety = scheduleTimer(() => {
+      safety = null;
+      ctrl.onEnd(true);
+    }, f.duration + f.delay + 180);
+
+    return {
+      destroy() {
+        clearSafety();
+        if (!ctrl.done) {
+          ctrl.done = true;
+          flightCtrls.delete(f.id);
+          anim.onfinish = null;
+          anim.oncancel = null;
+          try {
+            anim.cancel();
+          } catch {
+            /* ignore */
+          }
+        }
+      },
+    };
+  }
+
+  function tableCenter(): { x: number; y: number } {
+    const r = rectOf(feltWrap ?? null);
+    if (r) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 844;
+    return { x: vw / 2, y: vh / 2 };
+  }
+
+  function seedState(view: View): void {
+    clearAllFlights();
+    lastGameId = view.id;
+    lastHandIndex = view.handIndex;
+    lastDiscardSeq = view.lastDiscard?.seq ?? 0;
+    lastWallLeft = view.wallLeft;
+    lastMeldCounts = view.seats.map((s) => s.melds.length);
+    lastMeldTileLens = view.seats.map((s) => s.melds.map((m) => m.tiles.length));
+    seeded = true;
+  }
+
+  // Immediately hide floating tile-name pill if a Kōkasen cut-in starts.
+  $effect(() => {
+    if (cutInActive) clearCalloutPill();
+  });
+
+  // Unmount cleanup: cancel all WAAPI animations, rAFs, timers, and clear overlay state.
+  $effect(() => {
+    alive = true;
+    return () => {
+      alive = false;
+      clearAllFlights();
+    };
+  });
+
+  // Capture pre-update anchor positions BEFORE Svelte mutates the DOM.
+  $effect.pre(() => {
+    void v.id;
+    void v.handIndex;
+    void v.phase;
+    void v.turn;
+    void v.wallLeft;
+    void v.lastDiscard?.seq;
+    for (const s of v.seats) {
+      void s.melds.length;
+      for (const m of s.melds) void m.tiles.length;
+    }
+    untrack(() => {
+      prevRects = snapshotAnchors();
+    });
+  });
+
+  // Schedule Ghost Flight Overlay animations when game state advances.
+  $effect(() => {
+    const gameId = v.id;
+    const handIdx = v.handIndex;
+    const discard = v.lastDiscard ?? null;
+    const wallLeft = v.wallLeft;
+    const phase = v.phase;
+    const turn = v.turn;
+    const mySeat = v.mySeat;
+    const isFast = fast;
+    const seats = v.seats;
+    const meldSig = seats.map((s) => s.melds.map((m) => m.tiles.length).join(',')).join('|');
+    void meldSig;
+
+    untrack(() => {
+      if (!seeded || gameId !== lastGameId || handIdx !== lastHandIndex) {
+        seedState(v);
+        return;
+      }
+
+      const prev = prevRects;
+      const reduced = isReducedMotion();
+
+      // ── Flight 1: 3D Lifted Discard Flight ──────────────────────────
+      if (discard && discard.seq > lastDiscardSeq) {
+        lastDiscardSeq = discard.seq;
+        if (!reduced) {
+          const tile = discard.tile;
+          const seat = discard.seat;
+          const dur = isFast ? 360 : 620;
+          const linger = isFast ? 60 : 180;
+          const pillId = showCalloutPill(tile, dur + linger + 600);
+          addInFlightDiscard(tile);
+
+          afterPaint(() => {
+            const toRect = rectOf(visibleEl(`[data-discard-tile="${tile}"]`));
+            const fromRect =
+              seat === mySeat
+                ? (prev.get(`hand:${tile}`) ?? prev.get(`seat:${seat}`) ?? null)
+                : (prev.get(`seat:${seat}`) ?? null);
+
+            if (!toRect || !fromRect) {
+              removeInFlightDiscard(tile);
+              scheduleHidePill(pillId, linger);
+              return;
+            }
+
+            const fromCx = fromRect.left + fromRect.width / 2;
+            const fromCy = fromRect.top + fromRect.height / 2;
+            const toCx = toRect.left + toRect.width / 2;
+            const toCy = toRect.top + toRect.height / 2;
+            const center = tableCenter();
+            const midCx = center.x * 0.68 + toCx * 0.32;
+            const midCy = center.y * 0.64 + toCy * 0.36;
+
+            const dx0 = fromCx - toCx;
+            const dy0 = fromCy - toCy;
+            const dxMid = midCx - toCx;
+            const dyMid = midCy - toCy;
+            const startScale = Math.max(0.55, Math.min(1.6, fromRect.width / Math.max(toRect.width, 1)));
+            const peakScale = Math.min(2.2, Math.max(1.5, 76 / Math.max(toRect.height, 1)));
+            const tiltY = fromCx < midCx ? -15 : 15;
+
+            pushFlight(
+              {
+                kind: 'discard',
+                tile,
+                back: false,
+                left: toRect.left,
+                top: toRect.top,
+                width: toRect.width,
+                height: toRect.height,
+                duration: dur,
+                delay: 0,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                keyframes: [
+                  {
+                    transform: `translate3d(${dx0}px, ${dy0}px, 0) perspective(600px) rotateX(8deg) rotateY(${tiltY * 0.5}deg) scale(${startScale})`,
+                    filter: 'drop-shadow(0 6px 10px rgb(0 0 0 / 0.36))',
+                    opacity: 0.92,
+                    offset: 0,
+                  },
+                  {
+                    transform: `translate3d(${dxMid}px, ${dyMid - 18}px, 0) perspective(600px) rotateX(14deg) rotateY(${tiltY}deg) scale(${peakScale})`,
+                    filter: 'drop-shadow(0 22px 28px rgb(0 0 0 / 0.58))',
+                    opacity: 1,
+                    offset: 0.34,
+                  },
+                  {
+                    transform: `translate3d(${dxMid * 0.9}px, ${dyMid - 14}px, 0) perspective(600px) rotateX(6deg) rotateY(${tiltY * 0.25}deg) scale(${peakScale * 0.96})`,
+                    filter: 'drop-shadow(0 18px 24px rgb(0 0 0 / 0.52))',
+                    opacity: 1,
+                    offset: 0.58,
+                  },
+                  {
+                    transform: 'translate3d(0, 0, 0) perspective(600px) rotateX(0deg) rotateY(0deg) scale(1)',
+                    filter: 'drop-shadow(0 2px 4px rgb(0 0 0 / 0.28))',
+                    opacity: 1,
+                    offset: 1,
+                  },
+                ],
+              },
+              (completed) => {
+                removeInFlightDiscard(tile);
+                if (completed) spawnRipple(toRect);
+                scheduleHidePill(pillId, linger);
+              },
+            );
+          });
+        }
+      }
+
+      // ── Flight 2: Visible Meld Sweep (new melds + added kong) ───────
+      interface MeldTarget {
+        seat: number;
+        mi: number;
+        ti: number;
+        tile: TileId;
+        faceDown: boolean;
+        fromSeat: number;
+        stagger: number;
+      }
+      const meldTargets: MeldTarget[] = [];
+
+      for (const s of seats) {
+        const prevCount = lastMeldCounts[s.seat] ?? 0;
+        const prevLens = lastMeldTileLens[s.seat] ?? [];
+
+        for (let mi = 0; mi < s.melds.length; mi++) {
+          const m = s.melds[mi];
+          const isNewMeld = mi >= prevCount;
+          const prevTileLen = prevLens[mi] ?? 0;
+          const startTi = isNewMeld ? 0 : prevTileLen;
+          if (startTi >= m.tiles.length) continue;
+
+          for (let ti = startTi; ti < m.tiles.length; ti++) {
+            const t = m.tiles[ti];
+            const faceDown = t < 0 || (m.kind === 'ckong' && (ti === 0 || ti === 3));
+            meldTargets.push({
+              seat: s.seat,
+              mi,
+              ti,
+              tile: faceDown ? 0 : t,
+              faceDown,
+              fromSeat: m.from ?? s.seat,
+              stagger: ti - startTi,
+            });
+          }
+        }
+      }
+
+      lastMeldCounts = seats.map((s) => s.melds.length);
+      lastMeldTileLens = seats.map((s) => s.melds.map((m) => m.tiles.length));
+
+      if (!reduced && meldTargets.length > 0) {
+        const dur = isFast ? 340 : 560;
+        const step = isFast ? 40 : 70;
+        for (const mt of meldTargets) {
+          addInFlightMeld(`${mt.seat}-${mt.mi}-${mt.ti}`);
+        }
+
+        afterPaint(() => {
+          for (const mt of meldTargets) {
+            const key = `${mt.seat}-${mt.mi}-${mt.ti}`;
+            const meldKey = `${mt.seat}-${mt.mi}`;
+            const toRect = rectOf(visibleEl(`[data-meld-tile="${key}"]`));
+            const fromRect =
+              (!mt.faceDown ? prev.get(`discard:${mt.tile}`) : undefined) ??
+              (!mt.faceDown ? prev.get(`hand:${mt.tile}`) : undefined) ??
+              prev.get(`seat:${mt.fromSeat}`) ??
+              prev.get(`seat:${mt.seat}`) ??
+              null;
+
+            if (!toRect || !fromRect) {
+              removeInFlightMeld(key);
+              continue;
+            }
+
+            const dx = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2);
+            const dy = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2);
+            const startScale = Math.max(0.65, Math.min(1.5, fromRect.width / Math.max(toRect.width, 1)));
+
+            pushFlight(
+              {
+                kind: 'meld',
+                tile: mt.tile,
+                back: mt.faceDown,
+                left: toRect.left,
+                top: toRect.top,
+                width: toRect.width,
+                height: toRect.height,
+                duration: dur,
+                delay: mt.stagger * step,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                keyframes: [
+                  {
+                    transform: `translate3d(${dx}px, ${dy}px, 0) scale(${startScale})`,
+                    filter: 'drop-shadow(0 8px 14px rgb(0 0 0 / 0.4))',
+                    opacity: 0.9,
+                    offset: 0,
+                  },
+                  {
+                    transform: `translate3d(${dx * 0.4}px, ${dy * 0.4 - 22}px, 0) perspective(500px) rotateX(10deg) scale(1.28)`,
+                    filter: 'drop-shadow(0 16px 20px rgb(0 0 0 / 0.5))',
+                    opacity: 1,
+                    offset: 0.5,
+                  },
+                  {
+                    transform: 'translate3d(0, 0, 0) scale(1)',
+                    filter: 'drop-shadow(0 2px 4px rgb(0 0 0 / 0.28))',
+                    opacity: 1,
+                    offset: 1,
+                  },
+                ],
+              },
+              (completed) => {
+                removeInFlightMeld(key);
+                if (completed) triggerMeldPulse(meldKey);
+              },
+            );
+          }
+        });
+      }
+
+      // ── Flight 3: Wall Draw Reveal ──────────────────────────────────
+      const drewFromWall = wallLeft < lastWallLeft && phase === 'discard';
+      lastWallLeft = wallLeft;
+
+      if (drewFromWall && !reduced) {
+        const dur = isFast ? 240 : 420;
+        afterPaint(() => {
+          const fromRect =
+            prev.get('wall') ?? rectOf(visibleEl('[data-wall-anchor]'));
+          const toRect =
+            (turn === mySeat ? rectOf(visibleEl('[data-drawn-tile]')) : null) ??
+            rectOf(visibleEl(`[data-seat-anchor="${turn}"]`));
+
+          if (!fromRect || !toRect) return;
+
+          const dx = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2);
+          const dy = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2);
+          const ghostW = Math.min(34, Math.max(22, fromRect.width));
+          const ghostH = Math.round(ghostW * 1.38);
+          const toCx = toRect.left + toRect.width / 2;
+          const toCy = toRect.top + toRect.height / 2;
+
+          pushFlight(
+            {
+              kind: 'draw',
+              tile: 0,
+              back: true,
+              left: toCx - ghostW / 2,
+              top: toCy - ghostH / 2,
+              width: ghostW,
+              height: ghostH,
+              duration: dur,
+              delay: 0,
+              easing: 'cubic-bezier(0.28, 0.85, 0.32, 1)',
+              keyframes: [
+                {
+                  transform: `translate3d(${dx}px, ${dy}px, 0) perspective(500px) rotateY(-18deg) scale(0.76)`,
+                  filter: 'drop-shadow(0 6px 10px rgb(0 0 0 / 0.35))',
+                  opacity: 0.9,
+                  offset: 0,
+                },
+                {
+                  transform: `translate3d(${dx * 0.45}px, ${dy * 0.45 - 16}px, 0) perspective(500px) rotateY(14deg) scale(1.12)`,
+                  filter: 'drop-shadow(0 14px 20px rgb(0 0 0 / 0.48))',
+                  opacity: 1,
+                  offset: 0.52,
+                },
+                {
+                  transform: 'translate3d(0, 0, 0) perspective(500px) rotateY(0deg) scale(0.9)',
+                  filter: 'drop-shadow(0 2px 6px rgb(0 0 0 / 0.3))',
+                  opacity: 0.25,
+                  offset: 1,
+                },
+              ],
+            },
+            () => {},
+          );
+        });
+      }
+    });
+  });
 
   const base = $derived(v.mySeat ?? 0);
   const seated = $derived(!v.spectator && v.mySeat !== null);
@@ -79,12 +774,18 @@
   {#if s.melds.length > 0}
     <div class="melds" class:compact aria-label="{s.name}'s melds">
       {#each s.melds as m, mi (`${s.seat}-m${mi}`)}
-        <div class="meld" class:ckong={m.kind === 'ckong'}>
+        <div
+          class="meld"
+          class:ckong={m.kind === 'ckong'}
+          class:meld-pulse={pulsingMelds.has(`${s.seat}-${mi}`)}
+        >
           {#each m.tiles as t, ti (`${s.seat}-m${mi}-t${ti}`)}
             {@const faceDown = t < 0 || (m.kind === 'ckong' && (ti === 0 || ti === 3))}
+            {@const meldTileKey = `${s.seat}-${mi}-${ti}`}
             <span
               class="meld-tile"
-              use:comeFrom={{ from: [`tile:${t}`, `seat:${m.from ?? s.seat}`, `seat:${s.seat}`], i: ti }}
+              class:in-flight={inFlightMelds.has(meldTileKey)}
+              data-meld-tile={meldTileKey}
             >
               <Tile
                 tile={faceDown ? 0 : t}
@@ -113,6 +814,7 @@
       class:offline={!s.online}
       class:seated-bottom={pos === 'bottom' && seated}
       class:no-melds={s.melds.length === 0}
+      data-seat-anchor={s.seat}
       use:spot={`seat:${s.seat}`}
     >
       <div class="seat-main">
@@ -178,8 +880,9 @@
             <span
               class="discard-item"
               class:latest
+              class:in-flight={inFlightDiscards.has(t)}
+              data-discard-tile={t}
               use:spot={`tile:${t}`}
-              use:comeFrom={{ from: [`tile:${t}`, `seat:${s.seat}`] }}
             >
               <Tile
                 tile={t}
@@ -196,7 +899,11 @@
   {/if}
 {/snippet}
 
-<div class="mj-felt" class:has-self-melds={seated && (bottomSeat?.melds.length ?? 0) > 0}>
+<div
+  class="mj-felt"
+  class:has-self-melds={seated && (bottomSeat?.melds.length ?? 0) > 0}
+  bind:this={feltWrap}
+>
   <Felt game="mahjong" glow={myActiveTurn} label="Mahjong table">
     <div class="mj-board">
       {@render seatCard(leftSeat, 'left')}
@@ -222,7 +929,7 @@
             </div>
 
             <div class="meta-line">
-              <span class="wall-chip" use:spot={'wall'} title="{v.wallLeft} tiles left in the wall">
+              <span class="wall-chip" data-wall-anchor="" use:spot={'wall'} title="{v.wallLeft} tiles left in the wall">
                 <span class="mini-back" aria-hidden="true"></span>
                 <span>Wall <b>{v.wallLeft}</b></span>
               </span>
@@ -266,6 +973,50 @@
       {@render seatCard(bottomSeat, 'bottom')}
     </div>
   </Felt>
+</div>
+
+<div class="tile-flight-layer" aria-hidden="true">
+  {#each flights as f (f.id)}
+    <div
+      class="flight-ghost"
+      style:left="{f.left}px"
+      style:top="{f.top}px"
+      style:--tile-w="{f.width}px"
+      use:runFlight={f}
+    >
+      {#if f.kind === 'draw'}
+        <Tile tile={0} size="sm" pose="hand" back={true} />
+      {:else}
+        <Tile
+          tile={f.tile}
+          size={f.kind === 'discard' ? 'md' : 'xs'}
+          pose="hand"
+          back={f.back}
+          labeled={v.settings.labels}
+        />
+      {/if}
+    </div>
+  {/each}
+
+  {#each ripples as r (r.id)}
+    <div
+      class="impact-ripple"
+      style:left="{r.x}px"
+      style:top="{r.y}px"
+      style:width="{r.w}px"
+      style:height="{r.h}px"
+    ></div>
+  {/each}
+
+  {#if calloutPill && !cutInActive}
+    {#key calloutPill.id}
+      <div class="discard-pill">
+        <span class="dp-hanzi">{calloutPill.hanzi}</span>
+        <span class="dp-sep">·</span>
+        <span class="dp-name">{calloutPill.name}</span>
+      </div>
+    {/key}
+  {/if}
 </div>
 
 <style>
@@ -952,8 +1703,123 @@
     }
   }
 
+  .in-flight {
+    visibility: hidden;
+  }
+
+  .meld.meld-pulse {
+    animation: meldGlow 480ms ease-out both;
+  }
+
+  /* ── Ghost Flight Overlay Layer (above Felt/ClaimBar z-20, below Header z-30 & CutIn z-40) ── */
+  .tile-flight-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 26;
+    overflow: hidden;
+  }
+
+  .flight-ghost {
+    position: fixed;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transform-origin: center center;
+    will-change: transform, opacity, filter;
+    pointer-events: none;
+  }
+
+  .impact-ripple {
+    position: fixed;
+    border-radius: 6px;
+    border: 2.5px solid var(--c-gold);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--c-gold) 70%, transparent);
+    pointer-events: none;
+    transform-origin: center center;
+    animation: impactRipple 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .discard-pill {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, calc(-50% + 62px));
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 16px;
+    border-radius: var(--r-pill);
+    background: rgb(6 28 21 / 0.92);
+    border: 1.5px solid color-mix(in srgb, var(--c-gold) 72%, transparent);
+    box-shadow: 0 10px 26px rgb(0 0 0 / 0.5), 0 0 16px color-mix(in srgb, var(--c-gold) 24%, transparent);
+    color: var(--felt-text);
+    white-space: nowrap;
+    pointer-events: none;
+    animation: pillPop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .dp-hanzi {
+    font-family: 'Noto Serif TC', 'PingFang TC', 'Hiragino Mincho ProN', var(--font-display), serif;
+    font-weight: 900;
+    font-size: 1.08rem;
+    color: var(--felt-turn);
+    line-height: 1.1;
+  }
+
+  .dp-sep {
+    font-size: 0.9rem;
+    color: var(--felt-dim);
+    opacity: 0.7;
+  }
+
+  .dp-name {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 0.88rem;
+    letter-spacing: 0.02em;
+    color: var(--felt-text);
+    line-height: 1.1;
+  }
+
+  @keyframes impactRipple {
+    from {
+      opacity: 0.95;
+      transform: scale(0.95);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.9);
+    }
+  }
+
+  @keyframes meldGlow {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--c-gold) 85%, transparent);
+      background: color-mix(in srgb, var(--c-gold) 26%, rgb(0 0 0 / 0.35));
+    }
+    100% {
+      box-shadow: 0 0 18px 4px color-mix(in srgb, var(--c-gold) 0%, transparent);
+      background: rgb(0 0 0 / 0.28);
+    }
+  }
+
+  @keyframes pillPop {
+    from {
+      opacity: 0;
+      transform: translate(-50%, calc(-50% + 70px)) scale(0.9);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, calc(-50% + 62px)) scale(1);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .discard-item.latest::after {
+      animation: none;
+    }
+    .meld.meld-pulse {
       animation: none;
     }
   }

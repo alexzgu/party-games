@@ -13,11 +13,14 @@ vi.mock('../../lib/sound', () => ({
 }));
 
 import {
+  BGM_TRACKS,
   DEFAULT_BGM,
   createMahjongBgm,
   loadBgmPrefs,
   saveBgmPrefs,
   subscribeBgm,
+  type BgmPrefs,
+  type BgmTrack,
 } from './bgm';
 
 interface RampCall {
@@ -54,14 +57,26 @@ function makeFakeParam(initial = 0) {
   return param;
 }
 
-function makeFakeAudioContext() {
+function makeFakeAudioContext(options: { withBuffers?: boolean } = {}) {
+  const withBuffers = options.withBuffers ?? true;
   const gains: Array<{ gain: ReturnType<typeof makeFakeParam>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }> = [];
   const filters: Array<{ type: string; frequency: ReturnType<typeof makeFakeParam>; Q: ReturnType<typeof makeFakeParam>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }> = [];
   const delays: Array<{ delayTime: ReturnType<typeof makeFakeParam>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }> = [];
-  const oscillators: Array<{ type: string; frequency: ReturnType<typeof makeFakeParam>; detune: ReturnType<typeof makeFakeParam>; connect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }> = [];
+  const oscillators: Array<{ type: string; frequency: ReturnType<typeof makeFakeParam>; detune: ReturnType<typeof makeFakeParam>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }> = [];
+  const bufferSources: Array<{
+    buffer: unknown;
+    loop: boolean;
+    playbackRate: ReturnType<typeof makeFakeParam>;
+    connect: ReturnType<typeof vi.fn>;
+    disconnect: ReturnType<typeof vi.fn>;
+    start: ReturnType<typeof vi.fn>;
+    stop: ReturnType<typeof vi.fn>;
+  }> = [];
+  const buffers: Array<{ length: number; sampleRate: number; duration: number; getChannelData: ReturnType<typeof vi.fn> }> = [];
 
-  const ctx = {
+  const ctx: Record<string, unknown> = {
     state: 'running',
+    sampleRate: 8000, // light sample rate for fast unit tests
     currentTime: 10,
     destination: { kind: 'destination' },
     resume: vi.fn(() => Promise.resolve()),
@@ -109,7 +124,59 @@ function makeFakeAudioContext() {
     }),
   };
 
-  return { ctx: ctx as unknown as AudioContext, gains, filters, delays, oscillators, raw: ctx };
+  if (withBuffers) {
+    ctx.createBuffer = vi.fn((_channels: number, length: number, sampleRate: number) => {
+      const data = new Float32Array(length);
+      const buf = {
+        length,
+        sampleRate,
+        duration: length / sampleRate,
+        getChannelData: vi.fn(() => data),
+      };
+      buffers.push(buf);
+      return buf;
+    });
+    ctx.createBufferSource = vi.fn(() => {
+      const node = {
+        buffer: null as unknown,
+        loop: false,
+        playbackRate: makeFakeParam(1),
+        connect: vi.fn(() => node),
+        disconnect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      };
+      bufferSources.push(node);
+      return node;
+    });
+  }
+
+  function advance(ms: number, stepMs = 25): void {
+    let remaining = ms;
+    while (remaining > 0) {
+      const chunk = Math.min(stepMs, remaining);
+      (ctx as { currentTime: number }).currentTime += chunk / 1000;
+      vi.advanceTimersByTime(chunk);
+      remaining -= chunk;
+    }
+  }
+
+  function findDuckGain() {
+    return gains.find((g) => g.connect.mock.calls.some((c) => c[0] === ctx.destination));
+  }
+
+  return {
+    ctx: ctx as unknown as AudioContext,
+    raw: ctx as { state: string; currentTime: number; destination: object; createGain: ReturnType<typeof vi.fn> },
+    gains,
+    filters,
+    delays,
+    oscillators,
+    bufferSources,
+    buffers,
+    advance,
+    findDuckGain,
+  };
 }
 
 let store: Map<string, string>;
@@ -138,56 +205,154 @@ afterEach(() => {
 });
 
 describe('mahjong bgm prefs & persistence', () => {
-  it('loads defaults, persists updates under hr:mahjong:bgm, clamps volume, and notifies subscribers', () => {
+  it('loads defaults, migrates legacy prefs, clamps values, validates track, and notifies subscribers', () => {
+    expect(BGM_TRACKS).toEqual(['kowloon', 'dragon', 'teahouse', 'parlour']);
+    expect(DEFAULT_BGM).toEqual({
+      enabled: false,
+      volume: 0.35,
+      track: 'kowloon',
+      chatter: false,
+      chatterVolume: 0.35,
+    });
     expect(loadBgmPrefs()).toEqual(DEFAULT_BGM);
 
-    const seen: Array<{ enabled: boolean; volume: number }> = [];
+    // Legacy { enabled, volume } cleanly migrates to new defaults
+    store.set('hr:mahjong:bgm', JSON.stringify({ enabled: true, volume: 0.5 }));
+    expect(loadBgmPrefs()).toEqual({
+      enabled: true,
+      volume: 0.5,
+      track: 'kowloon',
+      chatter: false,
+      chatterVolume: 0.35,
+    });
+
+    const seen: BgmPrefs[] = [];
     const unsub = subscribeBgm((p) => seen.push(p));
 
-    const saved = saveBgmPrefs({ enabled: true, volume: 0.65 });
-    expect(saved).toEqual({ enabled: true, volume: 0.65 });
+    const saved = saveBgmPrefs({ enabled: true, volume: 0.65, track: 'dragon', chatter: true, chatterVolume: 0.72 });
+    expect(saved).toEqual({ enabled: true, volume: 0.65, track: 'dragon', chatter: true, chatterVolume: 0.72 });
     expect(loadBgmPrefs()).toEqual(saved);
     expect(JSON.parse(store.get('hr:mahjong:bgm')!)).toEqual(saved);
-    expect(seen).toEqual([{ enabled: true, volume: 0.65 }]);
+    expect(seen).toEqual([saved]);
 
     expect(saveBgmPrefs({ volume: 2.5 }).volume).toBe(1);
     expect(saveBgmPrefs({ volume: -0.4 }).volume).toBe(0);
+    expect(saveBgmPrefs({ chatterVolume: 1.9 }).chatterVolume).toBe(1);
+    expect(saveBgmPrefs({ chatterVolume: -0.1 }).chatterVolume).toBe(0);
 
-    store.set('hr:mahjong:bgm', JSON.stringify({ enabled: 'nope', volume: 'loud' }));
+    // Invalid fields fall back safely
+    store.set(
+      'hr:mahjong:bgm',
+      JSON.stringify({ enabled: 'nope', volume: 'loud', track: 'disco', chatter: 123, chatterVolume: null }),
+    );
     expect(loadBgmPrefs()).toEqual(DEFAULT_BGM);
 
     unsub();
     saveBgmPrefs({ enabled: false });
-    expect(seen).toHaveLength(3);
+    expect(seen).toHaveLength(5);
   });
 });
 
-describe('mahjong bgm safety & synthesis graph', () => {
-  it('never throws when AudioContext is unavailable (SSR / before unlock)', () => {
+describe('mahjong bgm safety & 4-track scheduler', () => {
+  it('never throws when AudioContext is unavailable or lacks createBuffer', () => {
     mockAudio.ctx = null;
     const bgm = createMahjongBgm();
     bgm.setEnabled(true);
 
     expect(() => bgm.sync(true)).not.toThrow();
     expect(() => bgm.sync(true, true)).not.toThrow();
+    expect(() => bgm.setTrack('parlour')).not.toThrow();
+    expect(() => bgm.setChatter(true)).not.toThrow();
+    expect(() => bgm.setChatterVolume(0.5)).not.toThrow();
     expect(() => bgm.duck(200)).not.toThrow();
+    expect(() => bgm.duckTile(200)).not.toThrow();
     expect(() => bgm.unduck()).not.toThrow();
+    expect(() => bgm.stop()).not.toThrow();
+
+    // Minimal mock without createBuffer / createBufferSource
+    const minimal = makeFakeAudioContext({ withBuffers: false });
+    mockAudio.ctx = minimal.ctx;
+    for (const track of BGM_TRACKS) {
+      bgm.setTrack(track);
+      expect(() => bgm.sync(true, false)).not.toThrow();
+      expect(() => minimal.advance(300)).not.toThrow();
+    }
     expect(() => bgm.stop()).not.toThrow();
   });
 
-  it('builds the warm teahouse graph, uses only sine/triangle voices, and stops cleanly', () => {
+  it('starts, schedules events, and stops cleanly for all 4 tracks with zero leaked timers/sources', () => {
+    const cases: Array<{ track: BgmTrack; advanceMs: number }> = [
+      { track: 'kowloon', advanceMs: 8500 }, // spans full 4-bar cycle incl. glissando sweep at step 60
+      { track: 'dragon', advanceMs: 5000 },  // spans phrase downbeats, tanggu, muyu, gong, pipa & dizi
+      { track: 'teahouse', advanceMs: 2500 },
+      { track: 'parlour', advanceMs: 18000 }, // spans swells, tile slaps, wash cascade & teacup clinks
+    ];
+
+    for (const { track, advanceMs } of cases) {
+      const fake = makeFakeAudioContext();
+      mockAudio.ctx = fake.ctx;
+
+      const bgm = createMahjongBgm();
+      saveBgmPrefs({ enabled: true, volume: 0.4, track, chatter: false });
+      bgm.sync(true, false);
+
+      expect(fake.filters.length).toBeGreaterThanOrEqual(2);
+      expect(fake.delays.length).toBeGreaterThanOrEqual(1);
+
+      fake.advance(advanceMs);
+
+      if (track === 'parlour') {
+        // 4 looping pink-noise formant sources + scheduled tile slaps/shuffles
+        const looping = fake.bufferSources.filter((s) => s.loop);
+        expect(looping).toHaveLength(4);
+        // Should have scheduled distant slaps/cascades/clinks over 18s
+        expect(fake.bufferSources.length).toBeGreaterThan(looping.length);
+        expect(fake.oscillators.length).toBeGreaterThan(0);
+
+        bgm.stop();
+        for (const src of looping) {
+          expect(src.stop).toHaveBeenCalledTimes(1);
+          expect(src.disconnect).toHaveBeenCalledTimes(1);
+        }
+      } else {
+        expect(fake.oscillators.length).toBeGreaterThan(0);
+        if (track === 'kowloon') {
+          // Verify tension opens bright filter (3200 -> 5400 Hz)
+          expect(fake.filters[0].frequency.value).toBe(3200);
+          bgm.sync(true, true);
+          expect(fake.filters[0].frequency.calls.at(-1)?.value).toBe(5400);
+        } else if (track === 'dragon') {
+          expect(fake.filters[0].frequency.value).toBe(2800);
+          bgm.sync(true, true);
+          expect(fake.filters[0].frequency.calls.at(-1)?.value).toBe(4800);
+        }
+        bgm.stop();
+      }
+
+      const oscBefore = fake.oscillators.length;
+      const srcBefore = fake.bufferSources.length;
+      fake.advance(5000);
+      expect(fake.oscillators).toHaveLength(oscBefore);
+      expect(fake.bufferSources).toHaveLength(srcBefore);
+    }
+  });
+
+  it('teahouse strictly uses sine/triangle oscillators and ramps filter 1150 -> 2200 Hz', () => {
     const fake = makeFakeAudioContext();
     mockAudio.ctx = fake.ctx;
 
     const bgm = createMahjongBgm();
-    bgm.setEnabled(true);
-    bgm.setVolume(0.4);
+    saveBgmPrefs({ enabled: true, volume: 0.4, track: 'teahouse', chatter: false });
     bgm.sync(true, false);
+
+    fake.advance(2000);
 
     // Master filter + damping filter + delay echo created
     expect(fake.filters.length).toBeGreaterThanOrEqual(2);
     expect(fake.delays).toHaveLength(1);
     expect(fake.oscillators.length).toBeGreaterThan(0);
+    // No noise buffer sources on pure teahouse
+    expect(fake.bufferSources).toHaveLength(0);
 
     // Strictly sine and triangle oscillators (no harsh square/sawtooth)
     for (const osc of fake.oscillators) {
@@ -205,39 +370,237 @@ describe('mahjong bgm safety & synthesis graph', () => {
     expect(lastFreqRamp?.method).toBe('linear');
     expect(lastFreqRamp?.value).toBe(2200);
 
-    // Ducking ramps duckGain (the 5th created gain node: voiceBus, feedback, wet, master, duck) down to 0.2 over 80ms
-    const duckGain = fake.gains[4];
+    const oscCountBeforeStop = fake.oscillators.length;
+    bgm.stop();
+    expect(masterFilter.disconnect).toHaveBeenCalledTimes(1);
+    expect(fake.delays[0].disconnect).toHaveBeenCalledTimes(1);
+    fake.advance(5000);
+    expect(fake.oscillators).toHaveLength(oscCountBeforeStop);
+  });
+
+  it('supports live track switching without dropping playback', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: true, volume: 0.4, track: 'kowloon', chatter: false });
+    bgm.sync(true, false);
+    expect(fake.filters[0].frequency.value).toBe(3200);
+    const firstDelay = fake.delays[0];
+
+    fake.advance(200);
+    const oscAfterKowloon = fake.oscillators.length;
+
+    // Switch live to teahouse -> old graph torn down, new graph starts immediately
+    bgm.setTrack('teahouse');
+    expect(firstDelay.disconnect).toHaveBeenCalledTimes(1);
+    expect(fake.delays.length).toBeGreaterThanOrEqual(2);
+    // New masterFilter for teahouse is 1150 Hz
+    const teahouseMasterFilter = fake.filters.find((f) => f.frequency.value === 1150);
+    expect(teahouseMasterFilter).toBeDefined();
+
+    fake.advance(300);
+    expect(fake.oscillators.length).toBeGreaterThan(oscAfterKowloon);
+
+    // Switch live to parlour -> starts looping pink noise sources
+    bgm.setTrack('parlour');
+    const looping = fake.bufferSources.filter((s) => s.loop);
+    expect(looping).toHaveLength(4);
+
+    bgm.stop();
+    for (const s of looping) {
+      expect(s.stop).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('runs chatter overlay concurrently with music, ramps chatterGain live, and stops sources cleanly on toggle off', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: true, volume: 0.5, track: 'kowloon', chatter: false, chatterVolume: 0.4 });
+    bgm.sync(true, false);
+
+    // No looping chatter sources initially
+    expect(fake.bufferSources.filter((s) => s.loop)).toHaveLength(0);
+
+    // In buildGraph order: musicBus(0), feedback(1), wet(2), musicGain(3), chatterBus(4), chatterGain(5), duckGain(6)
+    const musicDelay = fake.delays[0];
+    const chatterGain = fake.gains[5];
+    const duckGain = fake.findDuckGain()!;
+    expect(chatterGain.connect).toHaveBeenCalledWith(duckGain);
+    expect(chatterGain.gain.value).toBe(0);
+
+    // Toggle chatter ON live without restarting music graph
+    bgm.setChatter(true);
+    expect(musicDelay.disconnect).not.toHaveBeenCalled();
+    const looping = fake.bufferSources.filter((s) => s.loop);
+    expect(looping).toHaveLength(4);
+    expect(chatterGain.gain.calls.at(-1)?.method).toBe('linear');
+    expect(chatterGain.gain.calls.at(-1)?.value).toBeCloseTo(0.4 * 0.65, 3);
+
+    // Adjust chatter volume live
+    bgm.setChatterVolume(0.6);
+    expect(musicDelay.disconnect).not.toHaveBeenCalled();
+    expect(chatterGain.gain.calls.at(-1)?.value).toBeCloseTo(0.6 * 0.65, 3);
+
+    fake.advance(400);
+
+    // Toggle chatter OFF live -> fades out over 0.15s, keeps sources alive until timer finishes
+    const timeBeforeOff = fake.raw.currentTime;
+    bgm.setChatter(false);
+    expect(musicDelay.disconnect).not.toHaveBeenCalled();
+    const offRamp = chatterGain.gain.calls.at(-1);
+    expect(offRamp?.method).toBe('linear');
+    expect(offRamp?.value).toBe(0);
+    expect(offRamp?.time).toBeCloseTo(timeBeforeOff + 0.15, 3);
+    for (const src of looping) {
+      expect(src.stop).not.toHaveBeenCalled();
+      expect(src.disconnect).not.toHaveBeenCalled();
+    }
+
+    // Unrelated sync during fade-out does not abruptly cut off the scheduled stop
+    bgm.sync(true, true);
+    for (const src of looping) {
+      expect(src.stop).not.toHaveBeenCalled();
+      expect(src.disconnect).not.toHaveBeenCalled();
+    }
+
+    // After 200ms (past the 180ms cleanup timer), all 4 looping sources stop & disconnect cleanly
+    fake.advance(200);
+    expect(musicDelay.disconnect).not.toHaveBeenCalled();
+    for (const src of looping) {
+      expect(src.stop).toHaveBeenCalledTimes(1);
+      expect(src.disconnect).toHaveBeenCalledTimes(1);
+    }
+
+    bgm.stop();
+    expect(musicDelay.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels pending chatter stop timer when toggled back on within 100ms', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: true, volume: 0.5, track: 'kowloon', chatter: true, chatterVolume: 0.4 });
+    bgm.sync(true, false);
+
+    const chatterGain = fake.gains[5];
+    const looping = fake.bufferSources.filter((s) => s.loop);
+    expect(looping).toHaveLength(4);
+
+    // Toggle OFF then quickly back ON before the 180ms fade-out timer expires
+    bgm.setChatter(false);
+    fake.advance(100);
+    for (const src of looping) {
+      expect(src.stop).not.toHaveBeenCalled();
+    }
+
+    bgm.setChatter(true);
+    expect(chatterGain.gain.calls.at(-1)?.value).toBeCloseTo(0.4 * 0.65, 3);
+
+    // Even after 300ms more, original looping sources keep running with no duplicate sources created
+    fake.advance(300);
+    expect(fake.bufferSources.filter((s) => s.loop)).toHaveLength(4);
+    for (const src of looping) {
+      expect(src.stop).not.toHaveBeenCalled();
+      expect(src.disconnect).not.toHaveBeenCalled();
+    }
+
+    bgm.stop();
+  });
+
+  it('snaps stale chatter timestamps forward after a clock jump instead of bursting past events', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: true, volume: 0.4, track: 'parlour', chatter: false });
+    bgm.sync(true, false);
+
+    fake.advance(200);
+
+    // ceilingFilter is created right after masterFilter(0) and dampFilter(1)
+    const ceilingFilter = fake.filters[2];
+    const formantGains = fake.gains.filter((g) => g.connect.mock.calls.some((c) => c[0] === ceilingFilter));
+    expect(formantGains).toHaveLength(4);
+
+    const bufferSourcesBefore = fake.bufferSources.length;
+    const oscillatorsBefore = fake.oscillators.length;
+    const formantCallsBefore = formantGains[0].gain.calls.length;
+
+    // Simulate a +60s clock jump / background tab throttle followed by a single scheduler tick
+    fake.raw.currentTime += 60;
+    const jumpedNow = fake.raw.currentTime;
+    vi.advanceTimersByTime(25);
+
+    // Zero burst of tile slaps, shuffle cascades, or teacup clinks on the recovery tick
+    expect(fake.bufferSources).toHaveLength(bufferSourcesBefore);
+    expect(fake.oscillators).toHaveLength(oscillatorsBefore);
+
+    // At most one future swell event scheduled for formant 0 (never past timestamps or a burst)
+    const newFormantCalls = formantGains[0].gain.calls.slice(formantCallsBefore);
+    expect(newFormantCalls.length).toBeLessThanOrEqual(3);
+    for (const call of newFormantCalls) {
+      expect(call.time).toBeGreaterThanOrEqual(jumpedNow);
+    }
+
+    bgm.stop();
+  });
+
+  it('supports voice duck(1000) and gentle tile duckTile(800) with distinct attack/release envelopes', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: true, volume: 0.4, track: 'teahouse', chatter: false });
+    bgm.sync(true, false);
+
+    const duckGain = fake.findDuckGain()!;
     expect(duckGain.connect).toHaveBeenCalledWith(fake.raw.destination);
 
+    // Voice duck: 0.2 over 0.08s attack, 0.55s release
     bgm.duck(1000);
-    const duckRamp = duckGain.gain.calls.at(-1);
-    expect(duckRamp?.method).toBe('linear');
-    expect(duckRamp?.value).toBe(0.2);
-    expect(duckRamp?.time).toBeCloseTo(10.08, 3);
+    const voiceDuckRamp = duckGain.gain.calls.at(-1);
+    expect(voiceDuckRamp?.method).toBe('linear');
+    expect(voiceDuckRamp?.value).toBe(0.2);
+    expect(voiceDuckRamp?.time).toBeCloseTo(10.08, 3);
 
-    // Auto-unduck fires after ms timeout back to 1.0 over 550ms
+    // duckTile while voice-ducked must NOT raise volume up to 0.45
+    bgm.duckTile(500);
+    expect(duckGain.gain.calls.at(-1)?.value).toBe(0.2);
+
+    // Auto-unduck fires after 1000ms back to 1.0 over 0.55s
     vi.advanceTimersByTime(1000);
-    const unduckRamp = duckGain.gain.calls.at(-1);
-    expect(unduckRamp?.method).toBe('linear');
-    expect(unduckRamp?.value).toBe(1.0);
-    expect(unduckRamp?.time).toBeCloseTo(10.55, 3);
+    const voiceUnduckRamp = duckGain.gain.calls.at(-1);
+    expect(voiceUnduckRamp?.method).toBe('linear');
+    expect(voiceUnduckRamp?.value).toBe(1.0);
+    expect(voiceUnduckRamp?.time).toBeCloseTo(10.55, 3);
 
-    // Manual unduck cancels timer and ramps back to 1.0
+    // Manual unduck cancels timer and restores 1.0
     bgm.duck(5000);
     bgm.unduck();
     expect(duckGain.gain.value).toBe(1.0);
 
-    // Stop disconnects graph nodes and halts further beats
-    const oscCountBeforeStop = fake.oscillators.length;
+    // Tile duck: 0.45 over 0.05s attack, 0.28s release
+    bgm.duckTile(800);
+    const tileDuckRamp = duckGain.gain.calls.at(-1);
+    expect(tileDuckRamp?.method).toBe('linear');
+    expect(tileDuckRamp?.value).toBe(0.45);
+    expect(tileDuckRamp?.time).toBeCloseTo(10.05, 3);
+
+    vi.advanceTimersByTime(800);
+    const tileUnduckRamp = duckGain.gain.calls.at(-1);
+    expect(tileUnduckRamp?.method).toBe('linear');
+    expect(tileUnduckRamp?.value).toBe(1.0);
+    expect(tileUnduckRamp?.time).toBeCloseTo(10.28, 3);
+
     bgm.stop();
-    expect(masterFilter.disconnect).toHaveBeenCalledTimes(1);
-    expect(duckGain.disconnect).toHaveBeenCalledTimes(1);
-    expect(fake.delays[0].disconnect).toHaveBeenCalledTimes(1);
-
-    vi.advanceTimersByTime(5000);
-    expect(fake.oscillators).toHaveLength(oscCountBeforeStop);
   });
+});
 
+describe('mahjong bgm lifecycle invariants', () => {
   it('suppresses playback when global settings.sound is false or BGM is disabled', () => {
     const fake = makeFakeAudioContext();
     mockAudio.ctx = fake.ctx;
@@ -255,7 +618,7 @@ describe('mahjong bgm safety & synthesis graph', () => {
     settings.sound = true;
     bgm.sync(true);
     expect(fake.raw.createGain).toHaveBeenCalled();
-    const duckGain = fake.gains[4];
+    const duckGain = fake.findDuckGain()!;
 
     settings.sound = false;
     bgm.sync(true);
@@ -290,6 +653,52 @@ describe('mahjong bgm safety & synthesis graph', () => {
 
     hidden = false;
     handlers[0]();
+    expect(fake.delays).toHaveLength(2);
+
+    bgm.stop();
+  });
+
+  it('guards setTrack() with settings.sound and document.hidden', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    let hidden = false;
+    vi.stubGlobal('document', {
+      get hidden() {
+        return hidden;
+      },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: true, volume: 0.4, track: 'kowloon', chatter: false });
+    bgm.sync(true, false);
+    expect(fake.delays).toHaveLength(1);
+    const firstDelay = fake.delays[0];
+
+    // Muted: setTrack persists track, pauses active graph, and creates no new graph
+    settings.sound = false;
+    expect(bgm.setTrack('dragon').track).toBe('dragon');
+    expect(loadBgmPrefs().track).toBe('dragon');
+    expect(firstDelay.disconnect).toHaveBeenCalledTimes(1);
+    expect(fake.delays).toHaveLength(1);
+
+    // Calling setTrack again while muted still does not start audio
+    expect(bgm.setTrack('teahouse').track).toBe('teahouse');
+    expect(loadBgmPrefs().track).toBe('teahouse');
+    expect(fake.delays).toHaveLength(1);
+
+    // Restore sound and start again, then hide page
+    settings.sound = true;
+    bgm.sync(true, false);
+    expect(fake.delays).toHaveLength(2);
+    const secondDelay = fake.delays[1];
+
+    hidden = true;
+    expect(bgm.setTrack('dragon').track).toBe('dragon');
+    expect(loadBgmPrefs().track).toBe('dragon');
+    expect(secondDelay.disconnect).toHaveBeenCalledTimes(1);
     expect(fake.delays).toHaveLength(2);
 
     bgm.stop();
@@ -334,7 +743,7 @@ describe('mahjong bgm safety & synthesis graph', () => {
 
   it('does not call unlockAudio from sync() and starts on first pointerdown/keydown gesture', () => {
     const fake = makeFakeAudioContext();
-    (fake.raw as { state: string }).state = 'suspended';
+    fake.raw.state = 'suspended';
     mockAudio.ctx = fake.ctx;
 
     const winListeners = new Map<string, Set<() => void>>();
@@ -365,7 +774,7 @@ describe('mahjong bgm safety & synthesis graph', () => {
 
     // First user gesture unlocks, removes both listeners, and starts BGM
     mockAudio.unlockAudio.mockImplementationOnce(() => {
-      (fake.raw as { state: string }).state = 'running';
+      fake.raw.state = 'running';
       mockAudio.ctx = fake.ctx;
     });
     const [onPointer] = [...(winListeners.get('pointerdown') ?? [])];

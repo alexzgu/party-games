@@ -6,6 +6,7 @@ import {
   DEFAULT_SETTINGS,
   HAND_COUNTS,
   MIN_FANS,
+  PACES,
   SEAT_COUNT,
   TURN_TIMES,
   type ClaimChoice,
@@ -40,7 +41,8 @@ function validSettings(s: unknown): s is Settings {
     MIN_FANS.includes(cfg.minFan) &&
     TURN_TIMES.includes(cfg.turnMs) &&
     typeof cfg.labels === 'boolean' &&
-    typeof cfg.hints === 'boolean'
+    typeof cfg.hints === 'boolean' &&
+    (cfg.pace === undefined || PACES.includes(cfg.pace))
   );
 }
 
@@ -158,13 +160,27 @@ export function validGame(x: unknown): Game | null {
     Array.isArray(g.deadWall) &&
     Array.isArray(g.history) &&
     (g.discardPool === undefined || Array.isArray(g.discardPool)) &&
+    (g.discardSeq === undefined || isNonNegInt(g.discardSeq)) &&
+    (g.lastDiscard === undefined ||
+      g.lastDiscard === null ||
+      (typeof g.lastDiscard === 'object' &&
+        !Array.isArray(g.lastDiscard) &&
+        isNonNegInt(g.lastDiscard.seq) &&
+        isNonNegInt(g.lastDiscard.seat) &&
+        g.lastDiscard.seat < SEAT_COUNT &&
+        validTileId(g.lastDiscard.tile))) &&
     g.players.every(
       (p) => p && typeof p.pid === 'string' && typeof p.name === 'string' && isFin(p.score),
     );
   if (!baseOk) return null;
 
+  const normalized: Game =
+    g.settings.pace === undefined
+      ? { ...g, settings: { ...g.settings, pace: 'normal' } }
+      : g;
+
   if (g.phase === 'lobby') {
-    return g.pending === null && g.seats.length === 0 ? g : null;
+    return g.pending === null && g.seats.length === 0 ? normalized : null;
   }
 
   if (g.seats.length !== SEAT_COUNT) return null;
@@ -193,7 +209,7 @@ export function validGame(x: unknown): Game | null {
   }
   if (g.pending && !addTile(g.pending.tile)) return null;
 
-  return seen.size === TOTAL_TILES ? g : null;
+  return seen.size === TOTAL_TILES ? normalized : null;
 }
 
 export const loadRoom = () => loadSavedLocal(GAME, validGame);
@@ -210,6 +226,7 @@ export function loadSettings(): Settings {
     turnMs: oneOf(TURN_TIMES, s.turnMs, d.turnMs),
     labels: typeof s.labels === 'boolean' ? s.labels : d.labels,
     hints: typeof s.hints === 'boolean' ? s.hints : d.hints,
+    pace: oneOf(PACES, s.pace, d.pace ?? 'normal'),
   };
 }
 

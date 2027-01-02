@@ -27,6 +27,7 @@ export const MAX_FAN = 10;
 export const HAND_COUNTS = [1, 4, 8] as const;
 export const MIN_FANS = [0, 1, 3] as const;
 export const TURN_TIMES = [0, 25_000, 40_000] as const;
+export const PACES = ['normal', 'fast'] as const;
 
 export const CLAIM_MS = 7_000;
 export const HAND_OVER_MS = 12_000;
@@ -34,6 +35,7 @@ export const HAND_OVER_MS = 12_000;
 export type HandCount = (typeof HAND_COUNTS)[number];
 export type MinFan = (typeof MIN_FANS)[number];
 export type TurnTime = (typeof TURN_TIMES)[number];
+export type Pace = (typeof PACES)[number];
 
 export interface Settings {
   hands: HandCount;
@@ -41,6 +43,7 @@ export interface Settings {
   turnMs: TurnTime;
   labels: boolean;
   hints: boolean;
+  pace?: Pace;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -49,7 +52,12 @@ export const DEFAULT_SETTINGS: Settings = {
   turnMs: 25_000,
   labels: true,
   hints: true,
+  pace: 'normal',
 };
+
+export function claimMsFor(settings: Pick<Settings, 'pace'>): number {
+  return (settings.pace ?? 'normal') === 'fast' ? 7_000 : 10_000;
+}
 
 export type Phase = 'lobby' | 'discard' | 'claim' | 'handOver' | 'over';
 
@@ -140,6 +148,12 @@ export interface DiscardEntry {
   tile: TileId;
 }
 
+export interface LastDiscard {
+  seq: number;
+  seat: Seat;
+  tile: TileId;
+}
+
 export interface Game {
   id: string;
   code: string;
@@ -162,6 +176,8 @@ export interface Game {
   deadWall: TileId[];
   pending: PendingClaim | null;
   discardPool?: DiscardEntry[];
+  discardSeq?: number;
+  lastDiscard?: LastDiscard | null;
   lastAction?: LastAction | null;
   events?: ActionEvent[];
   nextEventId?: number;
@@ -237,7 +253,7 @@ export function newGame(id: string, code: string, settings: Settings): Game {
     afterKong: false,
     deadline: null,
     paused: null,
-    settings: { ...settings },
+    settings: { ...settings, pace: settings.pace ?? DEFAULT_SETTINGS.pace },
     players: [],
     kicked: [],
     left: [],
@@ -246,6 +262,8 @@ export function newGame(id: string, code: string, settings: Settings): Game {
     deadWall: [],
     pending: null,
     discardPool: [],
+    discardSeq: 0,
+    lastDiscard: null,
     lastAction: null,
     events: [],
     nextEventId: 1,
@@ -382,6 +400,8 @@ function dealHand(
     deadWall,
     pending: null,
     discardPool: [],
+    discardSeq: 0,
+    lastDiscard: null,
     lastAction: null,
     events: [],
     nextEventId: 1,
@@ -930,11 +950,16 @@ export function discard(g: Game, pid: string, at: number, tileId: TileId, now: n
 
   const seatsWithoutTile = g.seats.map((s, i) => (i === from ? updatedActive : { ...s, drawn: null }));
 
+  const nextDiscardSeq = (g.discardSeq ?? 0) + 1;
+  const lastDiscard: LastDiscard = { seq: nextDiscardSeq, seat: from, tile: tileId };
+
   const mid: Game = {
     ...g,
     seats: seatsWithoutTile,
     turnCount: g.turnCount + 1,
     afterKong: false,
+    discardSeq: nextDiscardSeq,
+    lastDiscard,
     ...(!wasTenpai && nowTenpai ? appendEvent(g, { kind: 'tenpai', seat: from }) : {}),
   };
 
@@ -962,7 +987,7 @@ export function discard(g: Game, pid: string, at: number, tileId: TileId, now: n
     };
   }
 
-  const deadline = now + CLAIM_MS;
+  const deadline = now + claimMsFor(g.settings);
   return {
     game: {
       ...mid,
@@ -1104,7 +1129,7 @@ export function selfKong(g: Game, pid: string, at: number, kind: TileKind, now: 
     const robOptions = computeClaimOptions(mid, tile, seatIdx, true);
 
     if (Object.keys(robOptions).length > 0) {
-      const deadline = now + CLAIM_MS;
+      const deadline = now + claimMsFor(g.settings);
       return {
         game: {
           ...mid,

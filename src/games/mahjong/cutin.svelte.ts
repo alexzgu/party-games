@@ -1,8 +1,8 @@
 // Reactive Kōkasen cut-in tracker and pure ActionEvent → CutIn mapper for Hong Kong Mahjong.
-import type { ActionEvent, Seat } from './logic';
-import { WIND_HANZI, type TileId, type Wind } from './tiles';
+import type { ActionEvent, Pace, Seat } from './logic';
+import { WIND_HANZI, kindOf, type TileId, type Wind } from './tiles';
 import type { SeatView, View } from './view';
-import { calloutForAction, playCallout } from './voice';
+import { calloutForAction, playCallout, playTileCallout } from './voice';
 
 export type CutInKind =
   | 'chow'
@@ -17,7 +17,13 @@ export type CutInKind =
 
 export type CutInTheme = 'chow' | 'pong' | 'kong' | 'tenpai' | 'win';
 
-export interface CutIn {
+export interface CutInTiming {
+  durationMs: number;
+  outDelayMs: number;
+  outDurMs: number;
+}
+
+export interface CutIn extends CutInTiming {
   id: number;
   key: string;
   kind: CutInKind;
@@ -40,8 +46,21 @@ interface CutInMeta {
   win?: boolean;
 }
 
-const STANDARD_DURATION_MS = 1200;
-const WIN_DURATION_MS = 1850;
+const CUTIN_TIMINGS: Readonly<Record<Pace, Readonly<{ standard: CutInTiming; win: CutInTiming }>>> = {
+  normal: {
+    standard: { durationMs: 1350, outDelayMs: 1090, outDurMs: 260 },
+    win: { durationMs: 2100, outDelayMs: 1800, outDurMs: 300 },
+  },
+  fast: {
+    standard: { durationMs: 1000, outDelayMs: 760, outDurMs: 240 },
+    win: { durationMs: 1600, outDelayMs: 1340, outDurMs: 260 },
+  },
+};
+
+function timingFor(win: boolean, pace: Pace = 'normal'): CutInTiming {
+  const group = CUTIN_TIMINGS[pace] ?? CUTIN_TIMINGS.normal;
+  return win ? group.win : group.standard;
+}
 
 const CUTIN_META: Readonly<Record<CutInKind, CutInMeta>> = {
   chow: { hanzi: '上', label: 'SEONG', sublabel: 'SEONG · CHOW', theme: 'chow' },
@@ -56,13 +75,19 @@ const CUTIN_META: Readonly<Record<CutInKind, CutInMeta>> = {
 };
 
 /** Converts an engine `ActionEvent` into a display `CutIn`, or `null` for `'discard'` and `'draw'`. */
-export function eventToCutIn(ev: ActionEvent, seats: readonly SeatView[], handIndex = 0): CutIn | null {
+export function eventToCutIn(
+  ev: ActionEvent,
+  seats: readonly SeatView[],
+  handIndex = 0,
+  pace: Pace = 'normal',
+): CutIn | null {
   if (ev.kind === 'discard' || ev.kind === 'draw') return null;
   const meta = CUTIN_META[ev.kind];
   if (!meta) return null;
 
   const seatInfo = seats[ev.seat];
   const wind: Wind = seatInfo?.seatWind ?? 0;
+  const timing = timingFor(Boolean(meta.win), pace);
 
   const cutIn: CutIn = {
     id: ev.id,
@@ -76,6 +101,7 @@ export function eventToCutIn(ev: ActionEvent, seats: readonly SeatView[], handIn
     label: meta.label,
     sublabel: meta.sublabel,
     theme: meta.theme,
+    ...timing,
   };
 
   // Never expose a concealed kong tile in the banner model.
@@ -100,6 +126,7 @@ export function createCutInTracker(opts?: { silent?: boolean }): CutInTracker {
   let lastGameId = '';
   let lastHandIndex = -1;
   let lastEventId = 0;
+  let lastDiscardSeq = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let queue: CutIn[] = [];
   let pendingDrawVoice = false;
@@ -127,6 +154,7 @@ export function createCutInTracker(opts?: { silent?: boolean }): CutInTracker {
     lastGameId = '';
     lastHandIndex = -1;
     lastEventId = 0;
+    lastDiscardSeq = 0;
   };
 
   const maxEventId = (events: readonly ActionEvent[]): number => {
@@ -144,7 +172,6 @@ export function createCutInTracker(opts?: { silent?: boolean }): CutInTracker {
       void playCallout(callout);
     }
     clearTimer();
-    const duration = CUTIN_META[next.kind].win ? WIN_DURATION_MS : STANDARD_DURATION_MS;
     timer = setTimeout(() => {
       timer = null;
       if (queue.length > 0) {
@@ -156,7 +183,7 @@ export function createCutInTracker(opts?: { silent?: boolean }): CutInTracker {
           if (!opts?.silent) void playCallout('draw');
         }
       }
-    }, duration);
+    }, next.durationMs);
   };
 
   const update = (v: View | null): void => {
@@ -174,17 +201,26 @@ export function createCutInTracker(opts?: { silent?: boolean }): CutInTracker {
       pendingDrawVoice = false;
       active = null;
       lastEventId = maxEventId(events);
+      lastDiscardSeq = v.lastDiscard?.seq ?? 0;
       lastGameId = v.id;
       lastHandIndex = v.handIndex;
       seeded = true;
       return;
     }
 
-    const unseen = events.filter((ev) => ev.id > lastEventId).sort((a, b) => a.id - b.id);
-    if (unseen.length === 0) return;
+    const pace: Pace = v.settings.pace ?? 'normal';
+    const discard = v.lastDiscard ?? null;
+    const hasNewDiscard = Boolean(discard && discard.seq > lastDiscardSeq);
+    // Always advance lastDiscardSeq immediately so a suppressed discard never fires late.
+    if (hasNewDiscard && discard) {
+      lastDiscardSeq = discard.seq;
+    }
 
-    // Advance immediately so no event can ever double-fire on subsequent renders.
-    lastEventId = unseen[unseen.length - 1].id;
+    const unseen = events.filter((ev) => ev.id > lastEventId).sort((a, b) => a.id - b.id);
+    if (unseen.length > 0) {
+      // Advance immediately so no event can ever double-fire on subsequent renders.
+      lastEventId = unseen[unseen.length - 1].id;
+    }
 
     const batchCutIns: CutIn[] = [];
     let latestWin: CutIn | null = null;
@@ -195,7 +231,7 @@ export function createCutInTracker(opts?: { silent?: boolean }): CutInTracker {
         sawDraw = true;
         continue;
       }
-      const next = eventToCutIn(ev, v.seats, v.handIndex);
+      const next = eventToCutIn(ev, v.seats, v.handIndex, pace);
       if (!next) continue;
       if (CUTIN_META[next.kind].win) {
         latestWin = next;
@@ -203,6 +239,9 @@ export function createCutInTracker(opts?: { silent?: boolean }): CutInTracker {
         batchCutIns.push(next);
       }
     }
+
+    const hasP2OrP3 = batchCutIns.length > 0 || latestWin !== null || sawDraw;
+    const busyWithCutIn = active !== null || queue.length > 0;
 
     // Wins always preempt tenpai/claims so a win is never swallowed or delayed.
     if (latestWin) {
@@ -230,6 +269,12 @@ export function createCutInTracker(opts?: { silent?: boolean }): CutInTracker {
       } else if (!opts?.silent) {
         void playCallout('draw');
       }
+      return;
+    }
+
+    // P1 tile discard callout: only when no P2/P3 event arrived and no cut-in is currently active.
+    if (hasNewDiscard && discard && !opts?.silent && !hasP2OrP3 && !busyWithCutIn) {
+      void playTileCallout(kindOf(discard.tile));
     }
   };
 

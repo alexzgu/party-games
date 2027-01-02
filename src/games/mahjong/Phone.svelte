@@ -7,18 +7,23 @@
   import Popup from '../../components/Popup.svelte';
   import Screen from '../../components/Screen.svelte';
   import Segmented from '../../components/Segmented.svelte';
+  import Toggle from '../../components/Toggle.svelte';
   import HostTools from '../../components/room/HostTools.svelte';
   import JoinRoom from '../../components/room/JoinRoom.svelte';
   import LobbySeats from '../../components/room/LobbySeats.svelte';
   import Moments from '../../components/room/Moments.svelte';
   import PausedCard from '../../components/room/PausedCard.svelte';
   import SeatWait from '../../components/room/SeatWait.svelte';
+  import { matchCoach } from '../../lib/fizz/matchHelp.svelte';
   import { cleanCode } from '../../lib/room/code';
   import { back, route } from '../../lib/router.svelte';
   import { unlockAudio } from '../../lib/sound';
   import { holdAwake } from '../../lib/wakelock';
+  import { advise } from './advisor';
+  import { loadAdvisorPrefs, saveAdvisorPrefs, subscribeAdvisor } from './advisorPrefs';
   import { loadBgmPrefs, mahjongBgm, subscribeBgm } from './bgm';
   import ClaimBar from './ClaimBar.svelte';
+  import { createMahjongCoach } from './coach';
   import { createCutInTracker } from './cutin.svelte';
   import CutInBanner from './CutInBanner.svelte';
   import { demo } from './demo';
@@ -30,7 +35,15 @@
   import TableView from './TableView.svelte';
   import type { TileId, TileKind } from './tiles';
   import type { View } from './view';
-  import { loadVoice, playCallout, saveVoice, subscribeVoice, unlockMahjongSpeech, type VoiceMode } from './voice';
+  import {
+    loadVoice,
+    playCallout,
+    preloadMahjongVoices,
+    saveVoice,
+    subscribeVoice,
+    unlockMahjongSpeech,
+    type VoiceMode,
+  } from './voice';
   import VoiceSettings from './VoiceSettings.svelte';
   import WinBreakdown from './WinBreakdown.svelte';
 
@@ -48,8 +61,11 @@
   let showVoice = $state(false);
   let voiceMode = $state<VoiceMode>(loadVoice().mode);
   let bgmOn = $state(loadBgmPrefs().enabled);
+  let advisorOn = $state<boolean>(loadAdvisorPrefs().enabled);
   let refusedBanner = $state(false);
   let highlightKinds = $state<number[]>([]);
+
+  const advice = $derived(advisorOn && v ? advise(v) : null);
 
   const VOICE_MODES: { value: VoiceMode; label: string; tip: string }[] = [
     { value: 'off', label: 'Off', tip: 'Silence spoken callouts on this phone' },
@@ -57,6 +73,14 @@
     { value: 'yue', label: '廣東話', tip: 'Cantonese callouts on this phone' },
     { value: 'both', label: 'Both', tip: 'Cantonese + English callouts on this phone' },
   ];
+
+  $effect(() => matchCoach.register(createMahjongCoach(() => v)));
+
+  $effect(() =>
+    subscribeAdvisor((next) => {
+      advisorOn = next.enabled;
+    }),
+  );
 
   $effect(() => {
     return subscribeVoice((next) => {
@@ -68,6 +92,10 @@
     return subscribeBgm((next) => {
       bgmOn = next.enabled;
     });
+  });
+
+  $effect(() => {
+    if (!fixed && v?.phase === 'discard') void preloadMahjongVoices();
   });
 
   $effect(() => {
@@ -130,6 +158,7 @@
   function toggleBgm() {
     unlockAudio();
     unlockMahjongSpeech();
+    void preloadMahjongVoices();
     bgmOn = mahjongBgm.setEnabled(!bgmOn).enabled;
   }
 
@@ -138,6 +167,7 @@
     if (mode !== 'off') {
       unlockAudio();
       unlockMahjongSpeech();
+      void preloadMahjongVoices();
       void playCallout('pong');
     }
   }
@@ -213,8 +243,13 @@
           size="sm"
           variant="ghost"
           label="Audio and voice settings"
-          tip="Configure voice callouts, custom recordings, and music on this device"
-          onclick={() => (showVoice = true)}
+          tip="Configure voice callouts, custom recordings, music, and beginner hints on this device"
+          onclick={() => {
+            unlockAudio();
+            unlockMahjongSpeech();
+            void preloadMahjongVoices();
+            showVoice = true;
+          }}
         >
           🗣️
         </Button>
@@ -286,7 +321,12 @@
           {#if isLeader && !fixed && v.canStart && v.players.length >= MIN_PLAYERS}
             <Button
               size="lg"
-              onclick={() => hostCmd('start')}
+              onclick={() => {
+                unlockAudio();
+                unlockMahjongSpeech();
+                void preloadMahjongVoices();
+                hostCmd('start');
+              }}
               tip="Starts the match now; empty seats auto-fill with bots"
             >
               Start Mahjong
@@ -296,15 +336,16 @@
           {/if}
         </section>
       {:else if v.spectator}
-        <HostStage {v} left={liveLeft} isController={false} />
+        <HostStage {v} left={liveLeft} cutInActive={!!tracker.active} isController={false} />
       {:else if v.phase === 'discard' || v.phase === 'claim'}
-        <TableView {v} left={liveLeft} />
+        <TableView {v} left={liveLeft} cutInActive={!!tracker.active} />
         {#if v.mySeat !== null}
           <div class="hand-area">
             {#if v.phase === 'claim'}
               <ClaimBar
                 {v}
                 left={liveLeft}
+                {advice}
                 onclaim={onClaim}
                 onhighlight={(kinds) => (highlightKinds = kinds)}
               />
@@ -312,6 +353,7 @@
             <HandRack
               {v}
               {highlightKinds}
+              {advice}
               ondiscard={onDiscard}
               onselfwin={onSelfWin}
               onselfkong={onSelfKong}
@@ -345,8 +387,20 @@
 {/if}
 
 {#if showVoice}
-  <Popup title="Audio & Voice" onclose={() => (showVoice = false)}>
-    <VoiceSettings />
+  <Popup title="Audio & Helpers" onclose={() => (showVoice = false)}>
+    <div class="audio-pop">
+      <div class="helper-box" data-tip="Highlight the best tile to play from what you can see on the table">
+        <Toggle
+          label="Beginner best-play hints"
+          hint="Highlight the best tile to play from what you can see on the table"
+          bind:checked={advisorOn}
+          onchange={() => {
+            advisorOn = saveAdvisorPrefs({ enabled: advisorOn }).enabled;
+          }}
+        />
+      </div>
+      <VoiceSettings />
+    </div>
   </Popup>
 {/if}
 
@@ -416,5 +470,11 @@
     background: var(--bg-sunk);
   }
   .vq-lbl { font-size: 0.85rem; font-weight: 700; color: var(--text-dim); }
+  .audio-pop { display: grid; gap: var(--s-3); }
+  .helper-box {
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
   .pop-acts { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-3); }
 </style>

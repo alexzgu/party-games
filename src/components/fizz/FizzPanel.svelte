@@ -7,6 +7,7 @@
   import { PACK_GAMES, packGameFor, takesPacks, understand, type Act, type Change } from '../../lib/fizz/commands';
   import { aboutPage } from '../../lib/fizz/explain';
   import { asksToLeave, fizz } from '../../lib/fizz/fizz.svelte';
+  import { matchCoach } from '../../lib/fizz/matchHelp.svelte';
   import { crowd, gamesPage } from '../../lib/gamesPage.svelte';
   import { randomGame, seats } from '../../lib/gamesView';
   import { haptic } from '../../lib/haptics';
@@ -20,6 +21,7 @@
   // AI) and a few examples that fit the page. Small changes are done at once with Undo; he asks
   // before leaving a page where something could end.
   const here = GAMES.find((g) => g.id === route.path.split('/')[1])?.id ?? null;
+  const coach = $derived(matchCoach.current?.game === here ? matchCoach.current : null);
   const packGame = packGameFor(here);
   const EXAMPLES = here
     ? ['How do I play?', ...(packGame ? ['Make a pack about '] : []), 'Main menu']
@@ -32,11 +34,19 @@
   let sure = $state<(() => void) | null>(null);
   /** A pack asked for without its game. */
   let which = $state<{ about: string; count: number | null } | null>(null);
+  let thinking = $state(false);
+  let ac: AbortController | null = null;
   let box: HTMLInputElement | undefined = $state();
 
   $effect(() => { if (matchMedia('(pointer: fine)').matches) box?.focus(); });
+  $effect(() => () => ac?.abort());
 
-  const close = () => { fizz.open = false; };
+  const cancelCoach = () => {
+    ac?.abort();
+    ac = null;
+    thinking = false;
+  };
+  const close = () => { cancelCoach(); fizz.open = false; };
   $effect(() => onRouteChange(close));
 
   function leave(then: () => void) {
@@ -103,15 +113,48 @@
     }
   }
 
-  function ask(e?: SubmitEvent) {
+  async function ask(e?: SubmitEvent) {
     e?.preventDefault();
-    if (!text.trim()) return;
+    const t = text.trim();
+    if (!t) return;
     unlockAudio();
     sfx.tap();
     haptic.light();
-    const t = text;
+    cancelCoach();
+    undo = null; sure = null; which = null;
     text = '';
-    run(understand(t, here, settings));
+    if (coach) {
+      const instant = coach.answer(t);
+      if (instant !== null) {
+        say = instant;
+        return;
+      }
+    }
+    const act = understand(t, here, settings);
+    if (act.do === 'lost' && coach?.context && hasKey()) {
+      const ctrl = new AbortController();
+      ac = ctrl;
+      thinking = true;
+      say = 'Thinking…';
+      try {
+        const { askMatchCoach } = await import('../../lib/fizz/aiCoach');
+        if (ctrl.signal.aborted || ac !== ctrl) return;
+        const reply = await askMatchCoach(t, coach.context(), ctrl.signal);
+        if (!ctrl.signal.aborted && ac === ctrl) {
+          thinking = false;
+          ac = null;
+          say = reply || 'Try one of the quick questions below!';
+        }
+      } catch {
+        if (!ctrl.signal.aborted && ac === ctrl) {
+          thinking = false;
+          ac = null;
+          say = 'My crystal ball is fuzzy right now — try one of the quick questions below!';
+        }
+      }
+      return;
+    }
+    run(act);
   }
 
   function example(t: string) {
@@ -123,6 +166,7 @@
   function point() {
     unlockAudio();
     sfx.tap();
+    cancelCoach();
     fizz.open = false;
     fizz.pointing = true;
   }
@@ -133,9 +177,9 @@
   }
 </script>
 
-<Popup title="Fizzwick" onclose={close}>
+<Popup title={coach?.title ? `Fizzwick · ${coach.title}` : 'Fizzwick'} onclose={close}>
   <div class="stack">
-    <div role="status"><Fizzwick>{say}</Fizzwick></div>
+    <div role="status" aria-busy={thinking}><Fizzwick>{say}</Fizzwick></div>
     {#if sure}
       <div class="row"><Button onclick={sure}>Go</Button><Button variant="secondary" onclick={() => { sure = null; say = 'Staying put.'; }}>Stay</Button></div>
     {:else if which}
@@ -144,10 +188,14 @@
     {:else}
       {#if undo}<Button size="sm" variant="secondary" onclick={undo}>Undo</Button>{/if}
       <form onsubmit={ask}>
-        <input bind:this={box} bind:value={text} placeholder="e.g. start Snake" aria-label="Tell Fizzwick what to do" maxlength="300" autocomplete="off" enterkeyhint="go" />
+        <input bind:this={box} bind:value={text} placeholder={coach ? 'Ask about your hand or rules…' : 'e.g. start Snake'} aria-label="Tell Fizzwick what to do" maxlength="300" autocomplete="off" enterkeyhint="go" />
         <Button type="submit" disabled={!text.trim()}>Go</Button>
       </form>
-      <div class="chips">{#each EXAMPLES as t (t)}<button type="button" onclick={() => example(t)}>{t.trim()}{t.endsWith(' ') ? '…' : ''}</button>{/each}</div>
+      {#if coach}
+        <div class="chips">{#each coach.chips as c (c.ask)}<button type="button" data-tip={c.ask} onclick={() => example(c.ask)}>{c.label}</button>{/each}</div>
+      {:else}
+        <div class="chips">{#each EXAMPLES as t (t)}<button type="button" onclick={() => example(t)}>{t.trim()}{t.endsWith(' ') ? '…' : ''}</button>{/each}</div>
+      {/if}
       <Button variant="secondary" onclick={point}>👆 What’s this?</Button>
     {/if}
   </div>

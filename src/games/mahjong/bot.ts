@@ -31,7 +31,7 @@ function isValuableHonor(kind: TileKind, seatWind: Wind, roundWind: Wind): boole
 }
 
 /** Counts every publicly visible tile kind (discards + exposed melds + own hand). */
-function visibleTileCounts(v: View): number[] {
+export function visibleTileCounts(v: View): number[] {
   const counts = new Array<number>(TILE_KINDS).fill(0);
   for (const t of v.myHand) counts[kindOf(t)]++;
   for (const s of v.seats) {
@@ -402,9 +402,36 @@ export function mahjongBrain(): Brain<View> {
       const mySeatView = v.seats[v.mySeat];
       if (!mySeatView) return null;
 
-      const baseWait =
-        level === 'easy' ? 450 + Math.round(rand() * 450) : 400 + Math.round(rand() * 350);
-      const boundedWait = left === null ? baseWait : Math.max(200, Math.min(baseWait, left - 400));
+      const pace = v.settings.pace ?? 'normal';
+      const clampWait = (ms: number) =>
+        left === null ? ms : Math.max(200, Math.min(ms, left - 400));
+      const isPostMeld =
+        v.lastAction?.seat === v.mySeat &&
+        (v.lastAction.kind === 'chow' ||
+          v.lastAction.kind === 'pong' ||
+          v.lastAction.kind === 'kong' ||
+          v.lastAction.kind === 'ckong' ||
+          v.lastAction.kind === 'akong');
+      const meldBeat = isPostMeld ? (pace === 'fast' ? 350 : 900) : 0;
+
+      const thinkWait = () =>
+        pace === 'fast'
+          ? level === 'easy'
+            ? 450 + Math.round(rand() * 350)
+            : 400 + Math.round(rand() * 300)
+          : level === 'easy'
+            ? 1250 + Math.round(rand() * 500)
+            : 1100 + Math.round(rand() * 450);
+
+      const claimWait = () =>
+        pace === 'fast'
+          ? 350 + Math.round(rand() * 300)
+          : 850 + Math.round(rand() * 400);
+
+      const winWait = () =>
+        pace === 'fast'
+          ? 250 + Math.round(rand() * 200)
+          : 700 + Math.round(rand() * 300);
 
       const ctx: BotContext = {
         hand: v.myHand,
@@ -418,7 +445,7 @@ export function mahjongBrain(): Brain<View> {
       // Claim phase
       if (v.phase === 'claim' && v.pending && v.claimOptions && v.myClaim === null) {
         const choice = chooseClaim(ctx, v.pending.tile, v.claimOptions, level, rand);
-        const wait = choice === 'win' ? Math.min(boundedWait, 450) : boundedWait;
+        const wait = clampWait(choice === 'win' ? winWait() : claimWait());
         return {
           key: `claim:${v.at}:${v.me}`,
           wait,
@@ -432,7 +459,7 @@ export function mahjongBrain(): Brain<View> {
         if (v.canSelfWin) {
           return {
             key,
-            wait: Math.min(boundedWait, 450),
+            wait: clampWait(winWait()),
             act: () => [{ t: 'selfWin', at: v.at }],
           };
         }
@@ -441,7 +468,7 @@ export function mahjongBrain(): Brain<View> {
         if (kongKind !== null) {
           return {
             key,
-            wait: boundedWait,
+            wait: clampWait(thinkWait() + meldBeat),
             act: () => [{ t: 'selfKong', at: v.at, kind: kongKind }],
           };
         }
@@ -450,7 +477,7 @@ export function mahjongBrain(): Brain<View> {
           const tile = chooseDiscard(ctx, level, rand);
           return {
             key,
-            wait: boundedWait,
+            wait: clampWait(thinkWait() + meldBeat),
             act: () => [{ t: 'discard', at: v.at, tile }],
           };
         }

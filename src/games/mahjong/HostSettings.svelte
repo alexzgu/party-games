@@ -3,8 +3,9 @@
   import Segmented from '../../components/Segmented.svelte';
   import Toggle from '../../components/Toggle.svelte';
   import { botLevel, type BotLevel } from '../../lib/room/botLevel.svelte';
+  import { loadAdvisorPrefs, saveAdvisorPrefs, subscribeAdvisor } from './advisorPrefs';
   import { host } from './host.svelte';
-  import type { HandCount, MinFan, TurnTime } from './logic';
+  import type { HandCount, MinFan, Pace, TurnTime } from './logic';
   import { loadSettings } from './store';
   import VoiceSettings from './VoiceSettings.svelte';
 
@@ -16,9 +17,17 @@
   let turnMs = $state<TurnTime>(initial.turnMs);
   let labels = $state<boolean>(initial.labels);
   let hints = $state<boolean>(initial.hints);
+  let pace = $state<Pace>(initial.pace ?? 'normal');
+  let advisorOn = $state<boolean>(loadAdvisorPrefs().enabled);
+
+  $effect(() =>
+    subscribeAdvisor((next) => {
+      advisorOn = next.enabled;
+    }),
+  );
 
   function save() {
-    host.settings({ hands, minFan, turnMs, labels, hints });
+    host.settings({ hands, minFan, turnMs, labels, hints, pace });
   }
 
   const HAND_OPTIONS: { value: HandCount; label: string; tip: string }[] = [
@@ -43,6 +52,11 @@
     { value: 'easy', label: 'Easy', tip: 'Relaxed bots that play simple hands' },
     { value: 'hard', label: 'Hard', tip: 'Sharp bots that steer toward high-Fan Hong Kong hands' },
   ];
+
+  const PACE_OPTIONS: { value: Pace; label: string; tip: string }[] = [
+    { value: 'normal', label: 'Normal', tip: 'Played-out tile animations and 10s claim window for easy table reading' },
+    { value: 'fast', label: 'Fast', tip: 'Snappier tile animations and 7s claim window for quick matches' },
+  ];
 </script>
 
 <Screen title="Mahjong settings" {onback}>
@@ -59,6 +73,11 @@
   <section class="group">
     <h3>Turn timer</h3>
     <Segmented label="Turn timer" options={TIMER_OPTIONS} bind:value={turnMs} onchange={save} />
+  </section>
+
+  <section class="group">
+    <h3>Pace</h3>
+    <Segmented label="Match pace" options={PACE_OPTIONS} bind:value={pace} onchange={save} />
   </section>
 
   <section class="group">
@@ -84,6 +103,16 @@
       bind:checked={hints}
       onchange={save}
     />
+    <div data-tip="Highlight the best tile to play from what you can see on the table">
+      <Toggle
+        label="Best-play hints (beginner)"
+        hint="Highlight the best tile to play from what you can see on the table"
+        bind:checked={advisorOn}
+        onchange={() => {
+          advisorOn = saveAdvisorPrefs({ enabled: advisorOn }).enabled;
+        }}
+      />
+    </div>
   </section>
 
   <section class="group voice-box">

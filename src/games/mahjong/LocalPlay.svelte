@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { MahjongAdvice } from './advisor';
   import ClaimBar from './ClaimBar.svelte';
   import HandRack from './HandRack.svelte';
   import type { ClaimChoice } from './logic';
@@ -8,6 +9,7 @@
   let {
     v,
     left,
+    advice = null,
     ondiscard,
     onclaim,
     onselfwin,
@@ -15,6 +17,7 @@
   }: {
     v: View;
     left: number | null;
+    advice?: MahjongAdvice | null;
     ondiscard: (tile: TileId) => void;
     onclaim: (choice: ClaimChoice) => void;
     onselfwin: () => void;
@@ -34,11 +37,12 @@
       <ClaimBar
         {v}
         {left}
+        {advice}
         {onclaim}
         onhighlight={(kinds) => (highlightKinds = kinds)}
       />
     {/if}
-    <HandRack {v} {highlightKinds} {ondiscard} {onselfwin} {onselfkong} />
+    <HandRack {v} {highlightKinds} {advice} {ondiscard} {onselfwin} {onselfkong} />
   </div>
 {/if}
 

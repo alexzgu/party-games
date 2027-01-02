@@ -7,6 +7,7 @@
   let {
     v,
     left = null,
+    cutInActive = false,
     isController = true,
     onnext,
     onagain,
@@ -15,6 +16,7 @@
   }: {
     v: View;
     left?: number | null;
+    cutInActive?: boolean;
     isController?: boolean;
     onnext?: () => void;
     onagain?: () => void;
@@ -25,7 +27,7 @@
 
 <main class="stage">
   {#if v.phase === 'discard' || v.phase === 'claim'}
-    <TableView {v} {left} />
+    <TableView {v} {left} {cutInActive} />
     {@render local?.()}
   {:else if v.phase === 'handOver' || v.phase === 'over'}
     <WinBreakdown

@@ -156,7 +156,7 @@ export default defineConfig({
         ],
       },
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,json,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,json,webmanifest,mp3}'],
         manifestTransforms: [async (manifest) => {
           if (!coreFiles.size) throw new Error('coreShellTracker did not record any client shell chunks');
           // Drop any stale offline-manifest.json from a previous build before partitioning.

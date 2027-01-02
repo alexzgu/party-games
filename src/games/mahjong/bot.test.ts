@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../../lib/room/bots';
-import { chooseClaim, chooseDiscard, chooseSelfKong, mahjongBrain, type BotContext } from './bot';
+import { chooseClaim, chooseDiscard, chooseSelfKong, mahjongBrain, visibleTileCounts, type BotContext } from './bot';
 import * as L from './logic';
 import { kindOf, sortTiles, type TileId, type TileKind } from './tiles';
 import { view } from './view';
@@ -239,5 +239,120 @@ describe('Hong Kong Mahjong bots (Easy & Hard)', () => {
       seeded(21),
     );
     expect(chowChoice).toBe('pass');
+  });
+
+  it('exports visibleTileCounts(v) counting hand, discards, exposed melds, and pending while ignoring hidden tiles', () => {
+    let g = L.newGame('g1', 'ABCD', { ...L.DEFAULT_SETTINGS, minFan: 0 });
+    const joined = L.join(g, 'bot-1', '🤖 Ada', new Set(['bot-1']));
+    if (joined.error !== undefined) throw new Error(joined.error);
+    g = L.start(joined.game, 1000, seeded(8));
+
+    const v0 = view(g, 1000, g.seats[0].pid);
+    const baseCounts = visibleTileCounts(v0);
+    expect(baseCounts).toHaveLength(34);
+    expect(baseCounts.reduce((a, b) => a + b, 0)).toBe(v0.myHand.length);
+
+    // Add discard, exposed pong, concealed ckong with -1s, and pending tile
+    const customView = {
+      ...v0,
+      seats: v0.seats.map((s, i) =>
+        i === 1
+          ? {
+              ...s,
+              discards: [tid(0, 0)],
+              melds: [
+                { kind: 'pong' as const, tiles: [tid(1, 0), tid(1, 1), tid(1, 2)] },
+                { kind: 'ckong' as const, tiles: [-1, -1, -1, -1] },
+              ],
+            }
+          : s,
+      ),
+      pending: { tile: tid(2, 0), from: 1 },
+    };
+    const counts = visibleTileCounts(customView);
+    expect(counts[0]).toBe(baseCounts[0] + 1);
+    expect(counts[1]).toBe(baseCounts[1] + 3);
+    expect(counts[2]).toBe(baseCounts[2] + 1);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(v0.myHand.length + 5);
+  });
+
+  it('applies Normal vs Fast pacing waits, post-meld/kong beat, and safe clamping inside left', () => {
+    const brain = mahjongBrain();
+    let g = L.newGame('g1', 'ABCD', { ...L.DEFAULT_SETTINGS, minFan: 0, pace: 'normal' });
+    const joined = L.join(g, 'bot-1', '🤖 Ada', new Set(['bot-1']));
+    if (joined.error !== undefined) throw new Error(joined.error);
+    g = L.start(joined.game, 1000, seeded(10));
+
+    const vNormal = view(g, 1000, g.seats[0].pid);
+    const vFast = { ...vNormal, settings: { ...vNormal.settings, pace: 'fast' as const } };
+    const clean = { canSelfWin: false, selfKongKinds: [] as number[], lastAction: null };
+
+    // Think waits (easy & hard)
+    const easyNormMin = brain.decide({ view: { ...vNormal, ...clean }, me: vNormal.me!, left: null, rand: () => 0, mem: {}, level: 'easy' })!.wait;
+    const easyNormMax = brain.decide({ view: { ...vNormal, ...clean }, me: vNormal.me!, left: null, rand: () => 1, mem: {}, level: 'easy' })!.wait;
+    expect(easyNormMin).toBe(1250);
+    expect(easyNormMax).toBe(1750);
+
+    const hardNormMin = brain.decide({ view: { ...vNormal, ...clean }, me: vNormal.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait;
+    const hardNormMax = brain.decide({ view: { ...vNormal, ...clean }, me: vNormal.me!, left: null, rand: () => 1, mem: {}, level: 'hard' })!.wait;
+    expect(hardNormMin).toBe(1100);
+    expect(hardNormMax).toBe(1550);
+
+    const easyFastMin = brain.decide({ view: { ...vFast, ...clean }, me: vFast.me!, left: null, rand: () => 0, mem: {}, level: 'easy' })!.wait;
+    const easyFastMax = brain.decide({ view: { ...vFast, ...clean }, me: vFast.me!, left: null, rand: () => 1, mem: {}, level: 'easy' })!.wait;
+    expect(easyFastMin).toBe(450);
+    expect(easyFastMax).toBe(800);
+
+    const hardFastMin = brain.decide({ view: { ...vFast, ...clean }, me: vFast.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait;
+    const hardFastMax = brain.decide({ view: { ...vFast, ...clean }, me: vFast.me!, left: null, rand: () => 1, mem: {}, level: 'hard' })!.wait;
+    expect(hardFastMin).toBe(400);
+    expect(hardFastMax).toBe(700);
+
+    // Post-meld/kong beat (+900ms normal, +350ms fast) on all 5 meld kinds for own seat, +0 for other seat
+    for (const kind of ['chow', 'pong', 'kong', 'ckong', 'akong'] as const) {
+      const ownMeld = { ...clean, lastAction: { id: 1, kind, seat: 0, name: 'Ada' } };
+      expect(brain.decide({ view: { ...vNormal, ...ownMeld }, me: vNormal.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait).toBe(2000);
+      expect(brain.decide({ view: { ...vFast, ...ownMeld }, me: vFast.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait).toBe(750);
+
+      const otherMeld = { ...clean, lastAction: { id: 1, kind, seat: 1, name: 'Other' } };
+      expect(brain.decide({ view: { ...vNormal, ...otherMeld }, me: vNormal.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait).toBe(1100);
+      expect(brain.decide({ view: { ...vFast, ...otherMeld }, me: vFast.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait).toBe(400);
+    }
+
+    // Self-win waits
+    const winNormMin = brain.decide({ view: { ...vNormal, canSelfWin: true }, me: vNormal.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait;
+    const winNormMax = brain.decide({ view: { ...vNormal, canSelfWin: true }, me: vNormal.me!, left: null, rand: () => 1, mem: {}, level: 'hard' })!.wait;
+    expect(winNormMin).toBe(700);
+    expect(winNormMax).toBe(1000);
+
+    const winFastMin = brain.decide({ view: { ...vFast, canSelfWin: true }, me: vFast.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait;
+    const winFastMax = brain.decide({ view: { ...vFast, canSelfWin: true }, me: vFast.me!, left: null, rand: () => 1, mem: {}, level: 'hard' })!.wait;
+    expect(winFastMin).toBe(250);
+    expect(winFastMax).toBe(450);
+
+    // Claim reaction waits (non-win vs win)
+    const claimBase = {
+      phase: 'claim' as const,
+      pending: { tile: tid(31, 0), from: 1 },
+      claimOptions: { win: false, kong: false, pong: true, chows: [] as [TileId, TileId][] },
+      myClaim: null,
+    };
+    expect(brain.decide({ view: { ...vNormal, ...claimBase }, me: vNormal.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait).toBe(850);
+    expect(brain.decide({ view: { ...vNormal, ...claimBase }, me: vNormal.me!, left: null, rand: () => 1, mem: {}, level: 'hard' })!.wait).toBe(1250);
+    expect(brain.decide({ view: { ...vFast, ...claimBase }, me: vFast.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait).toBe(350);
+    expect(brain.decide({ view: { ...vFast, ...claimBase }, me: vFast.me!, left: null, rand: () => 1, mem: {}, level: 'hard' })!.wait).toBe(650);
+
+    const claimWin = {
+      ...claimBase,
+      claimOptions: { win: true, winFan: 2, kong: false, pong: false, chows: [] as [TileId, TileId][] },
+    };
+    expect(brain.decide({ view: { ...vNormal, ...claimWin }, me: vNormal.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait).toBe(700);
+    expect(brain.decide({ view: { ...vNormal, ...claimWin }, me: vNormal.me!, left: null, rand: () => 1, mem: {}, level: 'hard' })!.wait).toBe(1000);
+    expect(brain.decide({ view: { ...vFast, ...claimWin }, me: vFast.me!, left: null, rand: () => 0, mem: {}, level: 'hard' })!.wait).toBe(250);
+    expect(brain.decide({ view: { ...vFast, ...claimWin }, me: vFast.me!, left: null, rand: () => 1, mem: {}, level: 'hard' })!.wait).toBe(450);
+
+    // Safe clamping inside tight `left`
+    expect(brain.decide({ view: { ...vNormal, ...clean }, me: vNormal.me!, left: 1000, rand: () => 1, mem: {}, level: 'easy' })!.wait).toBe(600);
+    expect(brain.decide({ view: { ...vNormal, ...clean }, me: vNormal.me!, left: 500, rand: () => 1, mem: {}, level: 'easy' })!.wait).toBe(200);
   });
 });
