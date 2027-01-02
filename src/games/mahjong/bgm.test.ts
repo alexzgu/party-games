@@ -814,3 +814,180 @@ describe('mahjong bgm lifecycle invariants', () => {
     bgm.stop();
   });
 });
+
+describe('mahjong bgm live preview mode', () => {
+  it('unlocks audio and starts playback even when inactive and disabled, reflecting isPreviewing()', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = null;
+    mockAudio.unlockAudio.mockImplementationOnce(() => {
+      mockAudio.ctx = fake.ctx;
+    });
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: false, volume: 0.4, track: 'kowloon', chatter: false });
+    expect(bgm.isPreviewing()).toBe(false);
+
+    bgm.setPreview(true);
+    expect(bgm.isPreviewing()).toBe(true);
+    expect(mockAudio.unlockAudio).toHaveBeenCalledTimes(1);
+    expect(fake.delays).toHaveLength(1);
+
+    fake.advance(400);
+    expect(fake.oscillators.length).toBeGreaterThan(0);
+
+    // Toggling enabled=false during preview must NOT stop preview playback
+    bgm.setEnabled(false);
+    expect(bgm.isPreviewing()).toBe(true);
+    expect(fake.delays[0].disconnect).not.toHaveBeenCalled();
+
+    // Turning preview off while inactive stops playback cleanly
+    bgm.setPreview(false);
+    expect(bgm.isPreviewing()).toBe(false);
+    expect(fake.delays[0].disconnect).toHaveBeenCalledTimes(1);
+
+    const oscBefore = fake.oscillators.length;
+    fake.advance(1000);
+    expect(fake.oscillators).toHaveLength(oscBefore);
+  });
+
+  it('supports live track switching, chatter toggling, and volume ramps during preview', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: false, volume: 0.35, track: 'kowloon', chatter: false, chatterVolume: 0.3 });
+
+    bgm.setPreview(true);
+    expect(bgm.isPreviewing()).toBe(true);
+    const firstDelay = fake.delays[0];
+    const musicGain = fake.gains[3];
+    const chatterGain = fake.gains[5];
+
+    // Volume ramp applies live immediately
+    bgm.setVolume(0.7);
+    expect(musicGain.gain.calls.at(-1)?.method).toBe('linear');
+    expect(musicGain.gain.calls.at(-1)?.value).toBe(0.7);
+
+    // Chatter ON/OFF & chatter volume work live during preview
+    bgm.setChatter(true);
+    const looping = fake.bufferSources.filter((s) => s.loop);
+    expect(looping).toHaveLength(4);
+    expect(chatterGain.gain.calls.at(-1)?.value).toBeCloseTo(0.3 * 0.65, 3);
+
+    bgm.setChatterVolume(0.8);
+    expect(chatterGain.gain.calls.at(-1)?.value).toBeCloseTo(0.8 * 0.65, 3);
+
+    bgm.setChatter(false);
+    fake.advance(200);
+    for (const src of looping) {
+      expect(src.stop).toHaveBeenCalledTimes(1);
+    }
+
+    // Track switch during preview tears down old graph and switches live
+    bgm.setTrack('teahouse');
+    expect(firstDelay.disconnect).toHaveBeenCalledTimes(1);
+    expect(fake.filters.find((f) => f.frequency.value === 1150)).toBeDefined();
+
+    fake.advance(300);
+    const oscBeforeParlour = fake.oscillators.length;
+
+    // Switch to pure parlour track during preview
+    bgm.setTrack('parlour');
+    expect(fake.bufferSources.filter((s) => s.loop).length).toBe(8); // 4 previous + 4 new
+    expect(oscBeforeParlour).toBeGreaterThan(0);
+
+    bgm.setPreview(false);
+    expect(bgm.isPreviewing()).toBe(false);
+  });
+
+  it('ducks and unducks the live preview graph with duck(), duckTile(), and unduck()', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: false, volume: 0.5, track: 'teahouse', chatter: false });
+
+    bgm.setPreview(true);
+    const duckGain = fake.findDuckGain()!;
+
+    bgm.duck(800);
+    expect(duckGain.gain.calls.at(-1)?.value).toBe(0.2);
+
+    bgm.unduck();
+    expect(duckGain.gain.calls.at(-1)?.value).toBe(1.0);
+
+    bgm.duckTile(500);
+    expect(duckGain.gain.calls.at(-1)?.value).toBe(0.45);
+
+    vi.advanceTimersByTime(500);
+    expect(duckGain.gain.calls.at(-1)?.value).toBe(1.0);
+
+    bgm.setPreview(false);
+    expect(duckGain.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops on setPreview(false) when disabled, but continues seamlessly when active and enabled', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+
+    // Case A: active = true, enabled = false -> preview stops on exit
+    saveBgmPrefs({ enabled: false, volume: 0.4, track: 'dragon', chatter: false });
+    bgm.sync(true, false);
+    expect(fake.delays).toHaveLength(0);
+
+    bgm.setPreview(true);
+    expect(fake.delays).toHaveLength(1);
+    const delayA = fake.delays[0];
+
+    bgm.setPreview(false);
+    expect(bgm.isPreviewing()).toBe(false);
+    expect(delayA.disconnect).toHaveBeenCalledTimes(1);
+
+    // Case B: active = true, enabled = true -> preview exits seamlessly without teardown
+    saveBgmPrefs({ enabled: true, volume: 0.4, track: 'kowloon', chatter: false });
+    bgm.sync(true, false);
+    expect(fake.delays).toHaveLength(2);
+    const delayB = fake.delays[1];
+
+    bgm.setPreview(true);
+    expect(bgm.isPreviewing()).toBe(true);
+    expect(delayB.disconnect).not.toHaveBeenCalled();
+
+    bgm.setPreview(false);
+    expect(bgm.isPreviewing()).toBe(false);
+    expect(delayB.disconnect).not.toHaveBeenCalled();
+
+    fake.advance(300);
+    expect(fake.oscillators.length).toBeGreaterThan(0);
+
+    bgm.stop();
+    expect(delayB.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('resets isPreviewing() on stop() and respects settings.sound = false', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: false, volume: 0.4, track: 'kowloon', chatter: false });
+
+    // Muted: does not start preview or unlock audio
+    settings.sound = false;
+    bgm.setPreview(true);
+    expect(bgm.isPreviewing()).toBe(false);
+    expect(mockAudio.unlockAudio).not.toHaveBeenCalled();
+    expect(fake.raw.createGain).not.toHaveBeenCalled();
+
+    // Unmute: preview starts, then stop() tears down and resets preview flag
+    settings.sound = true;
+    bgm.setPreview(true);
+    expect(bgm.isPreviewing()).toBe(true);
+    const delay = fake.delays[0];
+
+    bgm.stop();
+    expect(bgm.isPreviewing()).toBe(false);
+    expect(delay.disconnect).toHaveBeenCalledTimes(1);
+  });
+});

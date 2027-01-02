@@ -1,6 +1,8 @@
-// English & Cantonese (廣東話) multi-tier voice callout system for Hong Kong Mahjong.
-// Priority: (1) user-recorded/uploaded clips -> (2) built-in voice persona sprites
-//           -> (3) optional static voice pack / OS Web Speech API fallback.
+// English & Cantonese (廣東話) voice callout system for Hong Kong Mahjong.
+// Styles:
+//   - 'device' (default): OS Web Speech API (instant, zero network, clean 6-voice EN picker + 2-option HK/ZH picker).
+//   - 'studio': optional neural audio pack (`public/audio/mahjong/manifest.json`) for all 42 cues, falling back to OS speech.
+//   - 'custom': user-recorded/uploaded clips -> optional studio pack -> OS speech fallback.
 // Zero sfx chimes; safe in Node/SSR/restricted browsers; respects global sound mute and page visibility.
 import { settings } from '../../lib/settings.svelte';
 import { audioContext } from '../../lib/sound';
@@ -10,32 +12,24 @@ import type { ActionKind } from './logic';
 import { tileCalloutText, tileSpriteKey } from './tileVoice';
 import { validTileKind, type TileKind } from './tiles';
 import { hasClip, playClip, stopActiveClip } from './voiceClips';
-import {
-  playSpriteCue,
-  preloadVoiceSprite,
-  stopActiveSprite,
-  type BuiltInVoicePersona,
-  type SpriteLang,
-} from './voiceSprites';
 
-export type VoiceMode = 'yue' | 'en' | 'both' | 'off';
+export type VoiceMode = 'off' | 'en' | 'yue';
 
-export type VoicePersona = 'vocaloid' | 'arcade' | 'pa' | 'os';
+export type VoiceStyle = 'device' | 'studio' | 'custom';
 
-export type PackSource = 'auto' | 'pack' | 'os';
+export type YueAccent = 'hk' | 'zh';
 
 export type CalloutKind = 'chow' | 'pong' | 'kong' | 'tenpai' | 'win' | 'tsumo' | 'robKong' | 'draw';
 
 export interface VoicePrefs {
   mode: VoiceMode;
-  persona: VoicePersona;
+  style: VoiceStyle;
   announceTiles: boolean;
   enVoice: string;
-  yueVoice: string;
+  yueAccent: YueAccent;
   rate: number;
   pitch: number;
   useCustomClips: boolean;
-  packSource: PackSource;
 }
 
 export interface CalloutCopy {
@@ -55,20 +49,23 @@ export interface VoiceCatalog {
   enGroups: VoiceGroup[];
   yueGroups: VoiceGroup[];
   hasCantonese: boolean;
+  hasMandarin: boolean;
+  bestHkVoice: SpeechSynthesisVoice | null;
+  bestZhVoice: SpeechSynthesisVoice | null;
   totalRawCount: number;
 }
 
 interface PackManifest {
-  yue?: Partial<Record<CalloutKind, string>>;
-  en?: Partial<Record<CalloutKind, string>>;
+  yue?: Partial<Record<string, string>>;
+  en?: Partial<Record<string, string>>;
   files?: string[];
 }
 
 const KEY = 'mahjong:voice';
-const MODES: readonly VoiceMode[] = ['yue', 'en', 'both', 'off'];
-const PERSONAS: readonly VoicePersona[] = ['vocaloid', 'arcade', 'pa', 'os'];
-const PACK_SOURCES: readonly PackSource[] = ['auto', 'pack', 'os'];
+const MODES: readonly VoiceMode[] = ['off', 'en', 'yue'];
+const STYLES: readonly VoiceStyle[] = ['device', 'studio', 'custom'];
 const CALLOUT_SET = new Set<string>(['chow', 'pong', 'kong', 'tenpai', 'win', 'tsumo', 'robKong', 'draw']);
+const MAX_CURATED_EN_VOICES = 6;
 
 const NOVELTY_VOICES = new Set([
   'albert',
@@ -107,14 +104,13 @@ export const MAX_PITCH = 1.4;
 
 export const DEFAULT_VOICE: VoicePrefs = {
   mode: 'en',
-  persona: 'vocaloid',
+  style: 'device',
   announceTiles: true,
   enVoice: '',
-  yueVoice: '',
+  yueAccent: 'hk',
   rate: 1.05,
   pitch: 1.0,
-  useCustomClips: true,
-  packSource: 'auto',
+  useCustomClips: false,
 };
 
 export const CALLOUTS: Readonly<Record<CalloutKind, CalloutCopy>> = {
@@ -133,46 +129,98 @@ const clamp = (n: unknown, min: number, max: number, fallback: number): number =
   return Math.round(Math.max(min, Math.min(max, n)) * 100) / 100;
 };
 
-function sanitize(raw: Partial<VoicePrefs>): VoicePrefs {
-  const mode: VoiceMode = MODES.includes(raw.mode as VoiceMode) ? (raw.mode as VoiceMode) : DEFAULT_VOICE.mode;
-  const packSource: PackSource = PACK_SOURCES.includes(raw.packSource as PackSource)
-    ? (raw.packSource as PackSource)
-    : DEFAULT_VOICE.packSource;
-  const enVoice = typeof raw.enVoice === 'string' ? raw.enVoice : '';
-  const yueVoice = typeof raw.yueVoice === 'string' ? raw.yueVoice : '';
+function isLegacyMandarinUri(uri: string): boolean {
+  const s = uri.trim().toLowerCase().replace(/_/g, '-');
+  if (!s) return false;
+  if (
+    s.includes('zh-hk') ||
+    s.includes('zh-mo') ||
+    s.includes('yue') ||
+    s.includes('cantonese') ||
+    s.includes('sin-ji') ||
+    s.includes('sinji')
+  ) {
+    return false;
+  }
+  return (
+    s.includes('zh-cn') ||
+    s.includes('zh-tw') ||
+    s.includes('mandarin') ||
+    s.includes('ting-ting') ||
+    s.includes('mei-jia')
+  );
+}
 
-  let persona: VoicePersona;
-  if (PERSONAS.includes(raw.persona as VoicePersona)) {
-    persona = raw.persona as VoicePersona;
-  } else if (enVoice.trim() || yueVoice.trim()) {
-    // Preserve legacy saved device voice selections by migrating them to 'os'.
-    persona = 'os';
+function sanitize(raw: Partial<VoicePrefs> & Record<string, unknown>): VoicePrefs {
+  const rawMode: unknown = raw.mode;
+  let mode: VoiceMode;
+  if (rawMode === 'both') {
+    mode = 'yue';
+  } else if (MODES.includes(rawMode as VoiceMode)) {
+    mode = rawMode as VoiceMode;
   } else {
-    persona = DEFAULT_VOICE.persona;
+    mode = DEFAULT_VOICE.mode;
+  }
+
+  let style: VoiceStyle;
+  if (STYLES.includes(raw.style as VoiceStyle)) {
+    style = raw.style as VoiceStyle;
+  } else if ((raw as { packSource?: unknown }).packSource === 'pack') {
+    style = 'studio';
+  } else {
+    style = 'device';
+  }
+
+  const enVoice = typeof raw.enVoice === 'string' ? raw.enVoice : '';
+
+  let yueAccent: YueAccent;
+  if (raw.yueAccent === 'hk' || raw.yueAccent === 'zh') {
+    yueAccent = raw.yueAccent;
+  } else if (
+    typeof (raw as { yueVoice?: unknown }).yueVoice === 'string' &&
+    isLegacyMandarinUri((raw as { yueVoice: string }).yueVoice)
+  ) {
+    yueAccent = 'zh';
+  } else {
+    yueAccent = 'hk';
   }
 
   return {
     mode,
-    persona,
+    style,
     announceTiles: typeof raw.announceTiles === 'boolean' ? raw.announceTiles : DEFAULT_VOICE.announceTiles,
     enVoice,
-    yueVoice,
+    yueAccent,
     rate: clamp(raw.rate, MIN_RATE, MAX_RATE, DEFAULT_VOICE.rate),
     pitch: clamp(raw.pitch, MIN_PITCH, MAX_PITCH, DEFAULT_VOICE.pitch),
-    useCustomClips: typeof raw.useCustomClips === 'boolean' ? raw.useCustomClips : DEFAULT_VOICE.useCustomClips,
-    packSource,
+    useCustomClips: style === 'custom',
   };
+}
+
+function mergePrefs(prev: VoicePrefs, next: Partial<VoicePrefs>): VoicePrefs {
+  const combined: Partial<VoicePrefs> & Record<string, unknown> = { ...prev, ...next };
+
+  let style: VoiceStyle = prev.style;
+  if ('style' in next && next.style !== undefined) {
+    style = STYLES.includes(next.style as VoiceStyle) ? (next.style as VoiceStyle) : 'device';
+  } else if ('useCustomClips' in next && typeof next.useCustomClips === 'boolean') {
+    style = next.useCustomClips ? 'custom' : prev.style === 'custom' ? 'device' : prev.style;
+  }
+
+  combined.style = style;
+  combined.useCustomClips = style === 'custom';
+  return sanitize(combined);
 }
 
 const listeners = new Set<(prefs: VoicePrefs) => void>();
 
 export function loadVoice(): VoicePrefs {
-  return sanitize(load<Partial<VoicePrefs>>(KEY, {}));
+  return sanitize(load<Partial<VoicePrefs> & Record<string, unknown>>(KEY, {}));
 }
 
 export function saveVoice(next: Partial<VoicePrefs>): VoicePrefs {
   const prev = loadVoice();
-  const merged = sanitize({ ...prev, ...next });
+  const merged = mergePrefs(prev, next);
   save(KEY, merged);
   if (merged.mode === 'off' || merged.mode !== prev.mode) {
     cancelActiveSpeech();
@@ -206,8 +254,7 @@ export function calloutText(kind: CalloutKind, mode: VoiceMode): string {
   const c = CALLOUTS[kind];
   if (mode === 'off') return '';
   if (mode === 'yue') return c.yue;
-  if (mode === 'en') return c.en;
-  return c.display;
+  return c.en;
 }
 
 /** Always returns the bilingual table banner label (`上 · Chow`, `碰 · Pong`, etc.). */
@@ -275,6 +322,12 @@ export function isCantoneseVoice(v: Pick<SpeechSynthesisVoice, 'lang' | 'name'>)
   );
 }
 
+export function isMandarinVoice(v: Pick<SpeechSynthesisVoice, 'lang' | 'name'>): boolean {
+  if (isCantoneseVoice(v)) return false;
+  const l = normLang(v.lang);
+  return l === 'zh' || l.startsWith('zh-');
+}
+
 function voiceQualityBonus(name: string): number {
   const n = (name ?? '').toLowerCase();
   let bonus = 0;
@@ -315,6 +368,22 @@ function yueRank(v: Pick<SpeechSynthesisVoice, 'lang' | 'name' | 'localService'>
     score = 30;
   }
   if (score === 0) return 0;
+  score += voiceQualityBonus(v.name);
+  if (v.localService) score += 2;
+  return Math.max(1, score);
+}
+
+function mandarinRank(v: Pick<SpeechSynthesisVoice, 'lang' | 'name' | 'localService'>): number {
+  if (!isMandarinVoice(v)) return 0;
+  const l = normLang(v.lang);
+  let score = 70;
+  if (l === 'zh-cn' || l.startsWith('zh-cn-')) {
+    score = 120;
+  } else if (l === 'zh-tw' || l.startsWith('zh-tw-')) {
+    score = 110;
+  } else if (l === 'zh-sg' || l.startsWith('zh-sg-')) {
+    score = 90;
+  }
   score += voiceQualityBonus(v.name);
   if (v.localService) score += 2;
   return Math.max(1, score);
@@ -375,6 +444,7 @@ function getSpeech(): SpeechSynthesis | null {
  * Lists available OS voices split into English and Cantonese/Chinese, ranked best-first.
  * Deduplicates quality/variant twins (keeping the highest-ranked voice per name + region)
  * and hides novelty/robot voices unless `includeAll` is true or the URI is preserved.
+ * When `!includeAll`, caps `en` to the top 6 distinct voices (plus any preserved `enVoice` URI).
  */
 export function listVoices(
   source?: readonly SpeechSynthesisVoice[],
@@ -410,16 +480,28 @@ export function listVoices(
       ? opts.preserveUris
       : (() => {
           const saved = loadVoice();
-          return [saved.enVoice, saved.yueVoice];
+          return saved.enVoice ? [saved.enVoice] : [];
         })();
   const preserved = new Set(preserveList.map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean));
 
-  const en = curateVoices(rawEn, enRank, includeAll, preserved);
-  const yue = curateVoices(rawYue, yueRank, includeAll, preserved);
+  const curatedEn = curateVoices(rawEn, enRank, includeAll, preserved);
+  let en: SpeechSynthesisVoice[];
+  if (includeAll || curatedEn.length <= MAX_CURATED_EN_VOICES) {
+    en = curatedEn;
+  } else {
+    const top = curatedEn.slice(0, MAX_CURATED_EN_VOICES);
+    const topUris = new Set(top.map((v) => v.voiceURI.trim()));
+    const extras = curatedEn.filter((v) => {
+      const uri = v.voiceURI.trim();
+      return preserved.has(uri) && !topUris.has(uri);
+    });
+    en = [...top, ...extras];
+  }
 
-  const recLimit = 6;
+  const yueCurated = curateVoices(rawYue, yueRank, includeAll, preserved);
+
   const highEn = en.filter((v) => enRank(v) >= 95);
-  const recommended = highEn.length > 0 ? highEn.slice(0, recLimit) : en.slice(0, recLimit);
+  const recommended = highEn.length > 0 ? highEn.slice(0, MAX_CURATED_EN_VOICES) : en.slice(0, MAX_CURATED_EN_VOICES);
   const recSet = new Set(recommended);
   const moreEn = en.filter((v) => !recSet.has(v));
 
@@ -427,36 +509,70 @@ export function listVoices(
   if (recommended.length > 0) enGroups.push({ label: 'Recommended', voices: recommended });
   if (moreEn.length > 0) enGroups.push({ label: 'More English', voices: moreEn });
 
-  const cantonese = yue.filter(isCantoneseVoice);
-  const mandarin = yue.filter((v) => !isCantoneseVoice(v));
+  const cantonese = yueCurated.filter(isCantoneseVoice);
+  const mandarinSorted = yueCurated
+    .filter(isMandarinVoice)
+    .sort((a, b) => mandarinRank(b) - mandarinRank(a) || a.name.localeCompare(b.name));
+  const yue = [...cantonese, ...mandarinSorted];
 
   const yueGroups: VoiceGroup[] = [];
   if (cantonese.length > 0) yueGroups.push({ label: 'Cantonese (HK/MO)', voices: cantonese });
-  if (mandarin.length > 0) yueGroups.push({ label: 'Mandarin fallback', voices: mandarin });
+  if (mandarinSorted.length > 0) yueGroups.push({ label: 'Mandarin fallback', voices: mandarinSorted });
 
   return {
     en,
     yue,
     enGroups,
     yueGroups,
-    hasCantonese: yue.some(isCantoneseVoice),
+    hasCantonese: cantonese.length > 0,
+    hasMandarin: mandarinSorted.length > 0,
+    bestHkVoice: cantonese[0] ?? null,
+    bestZhVoice: mandarinSorted[0] ?? null,
     totalRawCount,
   };
 }
 
-/** Picks the preferred `voiceURI` if present, otherwise the highest-ranked voice for `lang`. */
+/**
+ * Picks the best Chinese voice for the 2-option selector:
+ * - `'hk'`: highest-ranked Cantonese voice, falling back to Mandarin if none exists.
+ * - `'zh'`: highest-ranked Mandarin voice (preferring zh-CN / zh-TW + quality bonus), falling back to Cantonese if none exists.
+ */
+export function pickYueVoice(
+  accent: YueAccent,
+  voices: readonly SpeechSynthesisVoice[],
+): SpeechSynthesisVoice | null {
+  if (!voices.length) return null;
+  const catalog = listVoices(voices, { includeAll: false, preserveUris: [] });
+  if (accent === 'zh') {
+    return catalog.bestZhVoice ?? catalog.bestHkVoice ?? null;
+  }
+  return catalog.bestHkVoice ?? catalog.bestZhVoice ?? null;
+}
+
+/** Picks the preferred voice for `'en'` or `'yue'`. For `'yue'`, `'hk'` / `'zh'` / `''` delegate to `pickYueVoice`. */
 export function pickVoice(
   voices: readonly SpeechSynthesisVoice[],
   lang: 'en' | 'yue',
-  preferredUri = '',
+  preferred = '',
 ): SpeechSynthesisVoice | null {
   if (!voices.length) return null;
-  if (preferredUri) {
-    const exact = voices.find((v) => v.voiceURI === preferredUri);
+  if (lang === 'yue') {
+    if (preferred === 'hk' || preferred === 'zh') {
+      return pickYueVoice(preferred, voices);
+    }
+    if (preferred === '') {
+      return pickYueVoice('hk', voices);
+    }
+    const exact = voices.find((v) => v.voiceURI === preferred);
+    if (exact) return exact;
+    return pickYueVoice('hk', voices);
+  }
+  if (preferred) {
+    const exact = voices.find((v) => v.voiceURI === preferred);
     if (exact) return exact;
   }
-  const catalog = listVoices(voices, { preserveUris: preferredUri ? [preferredUri] : [] });
-  return lang === 'yue' ? (catalog.yue[0] ?? null) : (catalog.en[0] ?? null);
+  const catalog = listVoices(voices, { includeAll: false, preserveUris: preferred ? [preferred] : [] });
+  return catalog.en[0] ?? null;
 }
 
 /** Subscribes to browser `voiceschanged` events safely (returns cleanup function). */
@@ -504,12 +620,6 @@ function effectiveRate(lang: 'en' | 'yue', rate: number): number {
     return lang === 'en' ? 1.02 : 1.05;
   }
   return rate;
-}
-
-function spriteRateScale(rate: number): number {
-  if (rate === DEFAULT_VOICE.rate) return 1.0;
-  const ratio = rate / DEFAULT_VOICE.rate;
-  return Math.round(Math.max(0.8, Math.min(1.3, ratio)) * 100) / 100;
 }
 
 let speakGen = 0;
@@ -568,12 +678,12 @@ function cancelSpeechOnly(): void {
   }
 }
 
-function cancelActiveSpeech(): void {
+/** Immediately cancels any active OS speech, custom clip, or studio pack audio and unducks BGM. */
+export function cancelActiveSpeech(): void {
   playSeq++;
   cancelSpeechOnly();
   stopActiveClip();
   stopActivePack();
-  stopActiveSprite();
   mahjongBgm.unduck();
 }
 
@@ -613,23 +723,7 @@ export function unlockMahjongSpeech(): void {
   }
 }
 
-/** Preloads the active built-in voice persona sprite(s) in the background. */
-export async function preloadMahjongVoices(override?: Partial<VoicePrefs>): Promise<void> {
-  const prefs = override ? sanitize({ ...loadVoice(), ...override }) : loadVoice();
-  if (prefs.mode === 'off' || prefs.persona === 'os') return;
-  const langs: SpriteLang[] = prefs.mode === 'both' ? ['yue', 'en'] : prefs.mode === 'yue' ? ['yue'] : ['en'];
-  await Promise.all(
-    langs.map(async (lang) => {
-      try {
-        await preloadVoiceSprite(prefs.persona as BuiltInVoicePersona, lang);
-      } catch {
-        /* ignore preload failures */
-      }
-    }),
-  );
-}
-
-// Lazy static voice pack loader (fetched at most once when packSource === 'pack').
+// Lazy static Studio Neural voice pack loader (`public/audio/mahjong/manifest.json`).
 let packManifestPromise: Promise<PackManifest | null> | null = null;
 const packBufferCache = new Map<string, AudioBuffer | null>();
 
@@ -650,15 +744,32 @@ async function loadPackManifest(): Promise<PackManifest | null> {
   return packManifestPromise;
 }
 
-function resolvePackPath(manifest: PackManifest, lang: 'yue' | 'en', kind: CalloutKind): string | null {
+function hasAnyManifestEntry(manifest: PackManifest): boolean {
+  const hasMapEntry = (m: Partial<Record<string, string>> | undefined) =>
+    Boolean(m && typeof m === 'object' && Object.values(m).some((v) => typeof v === 'string' && v.trim().length > 0));
+  if (hasMapEntry(manifest.en) || hasMapEntry(manifest.yue)) return true;
+  if (Array.isArray(manifest.files) && manifest.files.some((f) => typeof f === 'string' && f.trim().length > 0)) {
+    return true;
+  }
+  return false;
+}
+
+/** Checks whether a Studio Neural voice pack manifest with at least one clip entry is available. */
+export async function checkStudioPackAvailable(): Promise<boolean> {
+  const manifest = await loadPackManifest();
+  return manifest !== null && hasAnyManifestEntry(manifest);
+}
+
+function resolvePackPath(manifest: PackManifest, lang: 'yue' | 'en', key: string): string | null {
+  if (!key) return null;
   const base = mahjongAudioBase();
-  const mapped = manifest[lang]?.[kind];
+  const mapped = manifest[lang]?.[key];
   if (typeof mapped === 'string' && mapped.trim()) {
     const p = mapped.trim();
     return p.startsWith('/') || p.startsWith('http') ? p : `${base}${p.replace(/^\.?\//, '')}`;
   }
   if (Array.isArray(manifest.files)) {
-    const prefix = `${lang}/${kind}.`;
+    const prefix = `${lang}/${key}.`;
     const match = manifest.files.find((f) => typeof f === 'string' && f.replace(/^\.?\//, '').startsWith(prefix));
     if (match) return `${base}${match.replace(/^\.?\//, '')}`;
   }
@@ -685,10 +796,16 @@ async function ensureRunningContext(ctx: AudioContext): Promise<boolean> {
   return (ctx.state as AudioContextState) === 'running';
 }
 
-async function playPackBuffer(url: string, isCurrent: () => boolean): Promise<boolean> {
+async function playPackBuffer(
+  url: string,
+  seq: number,
+  isCurrent: () => boolean,
+  duckMode: 'callout' | 'tile',
+): Promise<boolean> {
   if (!isCurrent()) return false;
   const ctx = audioContext();
   if (!ctx) return false;
+  let ducked = false;
   try {
     let buf = packBufferCache.get(url);
     if (buf === undefined) {
@@ -712,6 +829,9 @@ async function playPackBuffer(url: string, isCurrent: () => boolean): Promise<bo
     src.buffer = buf;
     src.connect(ctx.destination);
     activePackSource = src;
+    if (duckMode === 'tile') mahjongBgm.duckTile();
+    else mahjongBgm.duck();
+    ducked = true;
     return await new Promise<boolean>((resolve) => {
       let done = false;
       const finish = (ok: boolean) => {
@@ -729,7 +849,10 @@ async function playPackBuffer(url: string, isCurrent: () => boolean): Promise<bo
         resolve(ok);
       };
       activePackDone = finish;
-      const safety = setTimeout(() => finish(ctx.state === 'running'), Math.max(400, Math.ceil(buf!.duration * 1000) + 500));
+      const safety = setTimeout(
+        () => finish(ctx.state === 'running'),
+        Math.max(400, Math.ceil(buf!.duration * 1000) + 500),
+      );
       src.onended = () => finish(true);
       try {
         src.start(0);
@@ -740,47 +863,37 @@ async function playPackBuffer(url: string, isCurrent: () => boolean): Promise<bo
   } catch {
     packBufferCache.set(url, null);
     return false;
+  } finally {
+    if (ducked && seq === playSeq) mahjongBgm.unduck();
   }
 }
 
-async function tryPlayPackCallout(
-  kind: CalloutKind,
+async function tryPlayPackCue(
+  key: string,
   mode: VoiceMode,
   seq: number,
   isCurrent: () => boolean,
+  duckMode: 'callout' | 'tile',
 ): Promise<boolean> {
+  if (mode === 'off') return false;
   const manifest = await loadPackManifest();
   if (!manifest || !isCurrent()) return false;
-
-  const langs: ('yue' | 'en')[] = mode === 'both' ? ['yue', 'en'] : mode === 'yue' ? ['yue'] : ['en'];
-  const urls = langs.map((l) => resolvePackPath(manifest, l, kind)).filter((u): u is string => Boolean(u));
-  if (!urls.length) return false;
-
-  mahjongBgm.duck();
-  let playedAny = false;
-  try {
-    for (const url of urls) {
-      if (!isCurrent()) return playedAny;
-      const ok = await playPackBuffer(url, isCurrent);
-      if (ok) playedAny = true;
-    }
-    return playedAny;
-  } finally {
-    if (seq === playSeq) mahjongBgm.unduck();
-  }
+  const lang: 'yue' | 'en' = mode === 'en' ? 'en' : 'yue';
+  const url = resolvePackPath(manifest, lang, key);
+  if (!url) return false;
+  return await playPackBuffer(url, seq, isCurrent, duckMode);
 }
 
 /**
  * Speaks a Hong Kong Mahjong callout using the OS Web Speech API.
- * Respects global `settings.sound`, chains `'both'` via `onend` with a generation token,
- * ducks/unducks ambient teahouse BGM automatically, and never throws.
+ * Respects global `settings.sound`, ducks/unducks ambient teahouse BGM automatically, and never throws.
  */
 export function speakCallout(kind: CalloutKind, override?: Partial<VoicePrefs>): boolean {
   if (!settings.sound || isPageHidden()) {
     cancelActiveSpeech();
     return false;
   }
-  const prefs = override ? sanitize({ ...loadVoice(), ...override }) : loadVoice();
+  const prefs = override ? mergePrefs(loadVoice(), override) : loadVoice();
   if (prefs.mode === 'off') {
     cancelActiveSpeech();
     return false;
@@ -793,25 +906,20 @@ export function speakCallout(kind: CalloutKind, override?: Partial<VoicePrefs>):
   try {
     const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
     const copy = CALLOUTS[kind];
-    const utterances: SpeechSynthesisUtterance[] = [];
-
-    if (prefs.mode === 'yue' || prefs.mode === 'both') {
-      const v = pickVoice(voices, 'yue', prefs.yueVoice);
-      // When voices are loaded and no Chinese/Cantonese voice exists, skip queuing an unvoiced
-      // zh-HK utterance so 'both' still plays English promptly.
-      if (v || voices.length === 0) {
-        const u = makeUtterance(copy.yue, 'zh-HK', v, effectiveRate('yue', prefs.rate), prefs.pitch);
-        if (u) utterances.push(u);
-      }
-    }
-
-    if (prefs.mode === 'en' || prefs.mode === 'both') {
-      const v = pickVoice(voices, 'en', prefs.enVoice);
-      const u = makeUtterance(copy.en, 'en-US', v, effectiveRate('en', prefs.rate), prefs.pitch);
-      if (u) utterances.push(u);
-    }
-
-    if (!utterances.length) return false;
+    const isYue = prefs.mode === 'yue';
+    const voice = isYue
+      ? pickYueVoice(prefs.yueAccent, voices)
+      : pickVoice(voices, 'en', prefs.enVoice);
+    const fallbackTag = isYue ? (prefs.yueAccent === 'zh' ? 'zh-CN' : 'zh-HK') : 'en-US';
+    const text = isYue ? copy.yue : copy.en;
+    const u = makeUtterance(
+      text,
+      fallbackTag,
+      voice,
+      effectiveRate(isYue ? 'yue' : 'en', prefs.rate),
+      prefs.pitch,
+    );
+    if (!u) return false;
 
     const gen = ++speakGen;
     const seq = playSeq;
@@ -819,67 +927,19 @@ export function speakCallout(kind: CalloutKind, override?: Partial<VoicePrefs>):
     if ((synth.speaking || synth.pending) && typeof synth.cancel === 'function') synth.cancel();
 
     mahjongBgm.duck();
-
-    const speakNext = (index: number) => {
+    // Hold a module-level reference until onend/onerror so Safari/Chrome GC never drops handlers.
+    activeUtterance = u;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      if (activeUtterance === u) activeUtterance = null;
       if (gen !== speakGen || seq !== playSeq) return;
-      if (!settings.sound || isPageHidden()) {
-        activeUtterance = null;
-        mahjongBgm.unduck();
-        return;
-      }
-      const u = utterances[index];
-      if (!u) {
-        activeUtterance = null;
-        mahjongBgm.unduck();
-        return;
-      }
-      // Hold a module-level reference until onend/onerror so Safari/Chrome GC never drops handlers.
-      activeUtterance = u;
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        if (gen !== speakGen || seq !== playSeq) {
-          if (activeUtterance === u) activeUtterance = null;
-          return;
-        }
-        const effectiveMode = override?.mode ?? loadVoice().mode;
-        if (!settings.sound || effectiveMode === 'off' || isPageHidden()) {
-          if (activeUtterance === u) activeUtterance = null;
-          mahjongBgm.unduck();
-          return;
-        }
-        if (index + 1 < utterances.length) {
-          try {
-            const liveSynth = getSpeech();
-            if (!liveSynth) {
-              activeUtterance = null;
-              mahjongBgm.unduck();
-              return;
-            }
-            if (liveSynth.paused && typeof liveSynth.resume === 'function') liveSynth.resume();
-            speakNext(index + 1);
-          } catch {
-            activeUtterance = null;
-            mahjongBgm.unduck();
-          }
-        } else {
-          if (activeUtterance === u) activeUtterance = null;
-          mahjongBgm.unduck();
-        }
-      };
-      u.onend = finish;
-      u.onerror = finish;
-      const targetSynth = index === 0 ? synth : getSpeech();
-      if (!targetSynth) {
-        activeUtterance = null;
-        mahjongBgm.unduck();
-        return;
-      }
-      targetSynth.speak(u);
+      mahjongBgm.unduck();
     };
-
-    speakNext(0);
+    u.onend = finish;
+    u.onerror = finish;
+    synth.speak(u);
     return true;
   } catch {
     activeUtterance = null;
@@ -890,10 +950,9 @@ export function speakCallout(kind: CalloutKind, override?: Partial<VoicePrefs>):
 
 function speakTileText(
   kind: TileKind,
-  lang: SpriteLang,
+  lang: 'yue' | 'en',
   prefs: VoicePrefs,
   seq: number,
-  alreadyDucked = false,
 ): boolean {
   if (!settings.sound || isPageHidden() || prefs.mode === 'off' || !prefs.announceTiles) {
     if (seq === playSeq) mahjongBgm.unduck();
@@ -908,11 +967,14 @@ function speakTileText(
     const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
     const text = tileCalloutText(kind, lang);
     if (!text) return false;
-    const v = pickVoice(voices, lang, lang === 'yue' ? prefs.yueVoice : prefs.enVoice);
+    const voice = lang === 'yue'
+      ? pickYueVoice(prefs.yueAccent, voices)
+      : pickVoice(voices, 'en', prefs.enVoice);
+    const fallbackTag = lang === 'yue' ? (prefs.yueAccent === 'zh' ? 'zh-CN' : 'zh-HK') : 'en-US';
     const u = makeUtterance(
       text,
-      lang === 'yue' ? 'zh-HK' : 'en-US',
-      v,
+      fallbackTag,
+      voice,
       effectiveRate(lang, prefs.rate),
       prefs.pitch,
     );
@@ -922,7 +984,7 @@ function speakTileText(
     if (synth.paused && typeof synth.resume === 'function') synth.resume();
     if ((synth.speaking || synth.pending) && typeof synth.cancel === 'function') synth.cancel();
 
-    if (!alreadyDucked) mahjongBgm.duckTile();
+    mahjongBgm.duckTile();
     activeUtterance = u;
     let done = false;
     const finish = () => {
@@ -944,10 +1006,10 @@ function speakTileText(
 }
 
 /**
- * Plays a Mahjong callout through the 3-tier voice pipeline:
- * 1) User-recorded/uploaded custom clip (when `useCustomClips` is on and clip exists)
- * 2) Built-in voice persona sprite (when `persona !== 'os'`)
- * 3) Optional static voice pack (when `packSource === 'pack'`) / OS Web Speech API fallback
+ * Plays a Mahjong callout according to `prefs.style`:
+ * - `'custom'`: custom clip -> studio neural pack -> OS speech fallback.
+ * - `'studio'`: studio neural pack -> OS speech fallback.
+ * - `'device'`: OS speech directly (no manifest fetch).
  * Automatically ducks/unducks ambient teahouse BGM around playback.
  */
 export async function playCallout(kind: CalloutKind, override?: Partial<VoicePrefs>): Promise<boolean> {
@@ -955,25 +1017,23 @@ export async function playCallout(kind: CalloutKind, override?: Partial<VoicePre
   cancelSpeechOnly();
   stopActiveClip();
   stopActivePack();
-  stopActiveSprite();
 
   if (!settings.sound || isPageHidden()) {
     mahjongBgm.unduck();
     return false;
   }
-  const prefs = override ? sanitize({ ...loadVoice(), ...override }) : loadVoice();
+  const prefs = override ? mergePrefs(loadVoice(), override) : loadVoice();
   if (prefs.mode === 'off') {
     mahjongBgm.unduck();
     return false;
   }
 
   const isCurrent = () => {
-    const live = override ? sanitize({ ...loadVoice(), ...override }) : loadVoice();
+    const live = override ? mergePrefs(loadVoice(), override) : loadVoice();
     return seq === playSeq && settings.sound && live.mode !== 'off' && !isPageHidden();
   };
 
-  // Tier 1: Custom user recording
-  if (prefs.useCustomClips) {
+  if (prefs.style === 'custom' || prefs.useCustomClips) {
     try {
       const exists = await hasClip(kind);
       if (!isCurrent()) {
@@ -995,37 +1055,13 @@ export async function playCallout(kind: CalloutKind, override?: Partial<VoicePre
         if (seq === playSeq) mahjongBgm.unduck();
         return false;
       }
-      /* fall through to next tier */
+      /* fall through to studio pack */
     }
   }
 
-  // Tier 2: Built-in voice persona sprite
-  if (prefs.persona !== 'os') {
-    const langs: SpriteLang[] = prefs.mode === 'both' ? ['yue', 'en'] : prefs.mode === 'yue' ? ['yue'] : ['en'];
-    const scale = spriteRateScale(prefs.rate);
-    mahjongBgm.duck();
-    let playedAny = false;
+  if (prefs.style === 'studio' || prefs.style === 'custom') {
     try {
-      for (const lang of langs) {
-        if (!isCurrent()) return false;
-        const ok = await playSpriteCue(prefs.persona as BuiltInVoicePersona, lang, kind, scale);
-        if (!isCurrent()) return false;
-        if (ok) playedAny = true;
-      }
-      if (!isCurrent()) return false;
-      if (playedAny) return true;
-    } catch {
-      if (!isCurrent()) return false;
-      /* fall through to Tier 3 */
-    } finally {
-      if (seq === playSeq) mahjongBgm.unduck();
-    }
-  }
-
-  // Tier 3: Optional static pack -> OS Web Speech fallback
-  if (prefs.packSource === 'pack') {
-    try {
-      const played = await tryPlayPackCallout(kind, prefs.mode, seq, isCurrent);
+      const played = await tryPlayPackCue(kind, prefs.mode, seq, isCurrent, 'callout');
       if (!isCurrent()) {
         if (seq === playSeq) mahjongBgm.unduck();
         return false;
@@ -1051,46 +1087,44 @@ export async function playCallout(kind: CalloutKind, override?: Partial<VoicePre
 /**
  * Announces a discarded tile kind (`0..33`) using the shared `playSeq` token so claim callouts
  * preempt tile announcements instantly and rapid discards preempt each other cleanly.
- * Uses lighter `mahjongBgm.duckTile()` ducking and speaks Cantonese only in `'both'` mode.
+ * Uses lighter `mahjongBgm.duckTile()` ducking.
  */
 export async function playTileCallout(kind: TileKind, override?: Partial<VoicePrefs>): Promise<boolean> {
   const seq = ++playSeq;
   cancelSpeechOnly();
   stopActiveClip();
   stopActivePack();
-  stopActiveSprite();
 
   if (!validTileKind(kind) || !settings.sound || isPageHidden()) {
     mahjongBgm.unduck();
     return false;
   }
-  const prefs = override ? sanitize({ ...loadVoice(), ...override }) : loadVoice();
+  const prefs = override ? mergePrefs(loadVoice(), override) : loadVoice();
   if (prefs.mode === 'off' || !prefs.announceTiles) {
     mahjongBgm.unduck();
     return false;
   }
 
-  // In 'both' mode, announce discards in Cantonese only for snappy pacing.
-  const lang: SpriteLang = prefs.mode === 'en' ? 'en' : 'yue';
+  const lang: 'yue' | 'en' = prefs.mode === 'en' ? 'en' : 'yue';
   const isCurrent = () => {
-    const live = override ? sanitize({ ...loadVoice(), ...override }) : loadVoice();
+    const live = override ? mergePrefs(loadVoice(), override) : loadVoice();
     return seq === playSeq && settings.sound && live.mode !== 'off' && live.announceTiles && !isPageHidden();
   };
 
-  let fellThrough = false;
-  if (prefs.persona !== 'os') {
-    const scale = spriteRateScale(prefs.rate);
-    mahjongBgm.duckTile();
+  if (prefs.style === 'studio' || prefs.style === 'custom') {
     try {
-      const played = await playSpriteCue(prefs.persona as BuiltInVoicePersona, lang, tileSpriteKey(kind), scale);
-      if (!isCurrent()) return false;
+      const played = await tryPlayPackCue(tileSpriteKey(kind), lang, seq, isCurrent, 'tile');
+      if (!isCurrent()) {
+        if (seq === playSeq) mahjongBgm.unduck();
+        return false;
+      }
       if (played) return true;
-      fellThrough = true;
     } catch {
-      if (!isCurrent()) return false;
-      fellThrough = true;
-    } finally {
-      if (seq === playSeq && !fellThrough) mahjongBgm.unduck();
+      if (!isCurrent()) {
+        if (seq === playSeq) mahjongBgm.unduck();
+        return false;
+      }
+      /* fall through to OS speech */
     }
   }
 
@@ -1099,7 +1133,7 @@ export async function playTileCallout(kind: TileKind, override?: Partial<VoicePr
     return false;
   }
 
-  const ok = speakTileText(kind, lang, prefs, seq, fellThrough);
+  const ok = speakTileText(kind, lang, prefs, seq);
   if (!ok && seq === playSeq) mahjongBgm.unduck();
   return ok;
 }

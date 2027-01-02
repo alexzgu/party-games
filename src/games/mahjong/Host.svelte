@@ -23,7 +23,7 @@
   import LocalPlay from './LocalPlay.svelte';
   import Rules from './Rules.svelte';
   import { view } from './view';
-  import { preloadMahjongVoices, unlockMahjongSpeech } from './voice';
+  import { unlockMahjongSpeech } from './voice';
   import VoiceSettings from './VoiceSettings.svelte';
 
   const fixed = $derived(route.params.get('demo'));
@@ -101,10 +101,6 @@
   });
 
   $effect(() => {
-    if (playing && !fixed) void preloadMahjongVoices();
-  });
-
-  $effect(() => {
     if (fixed) return;
     untrack(() => {
       void host.open();
@@ -130,7 +126,6 @@
   function toggleBgm() {
     unlockAudio();
     unlockMahjongSpeech();
-    void preloadMahjongVoices();
     bgmOn = mahjongBgm.setEnabled(!bgmOn).enabled;
   }
 </script>
@@ -186,7 +181,6 @@
       onclick={() => {
         unlockAudio();
         unlockMahjongSpeech();
-        void preloadMahjongVoices();
         showVoice = true;
       }}
       tip="Configure voice callouts, custom recordings, music, and beginner hints on this device"

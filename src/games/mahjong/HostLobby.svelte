@@ -20,7 +20,6 @@
   import {
     loadVoice,
     playCallout,
-    preloadMahjongVoices,
     saveVoice,
     subscribeVoice,
     unlockMahjongSpeech,
@@ -59,7 +58,6 @@
     { value: 'off', label: 'Off', tip: 'Silence spoken callouts on this device' },
     { value: 'en', label: 'EN', tip: 'English voice callouts on this device' },
     { value: 'yue', label: '廣東話', tip: 'Cantonese voice callouts on this device' },
-    { value: 'both', label: 'Both', tip: 'Cantonese + English voice callouts on this device' },
   ];
 
   function setVoiceMode(mode: VoiceMode) {
@@ -67,7 +65,6 @@
     if (mode !== 'off') {
       unlockAudio();
       unlockMahjongSpeech();
-      void preloadMahjongVoices();
       void playCallout('pong');
     }
   }
@@ -81,7 +78,7 @@
   const openSeats = $derived(Math.max(0, MAX_PLAYERS - v.players.length));
   const timerLabel = $derived(v.settings.turnMs > 0 ? `${Math.round(v.settings.turnMs / 1000)}s turn` : 'Untimed');
   const summary = $derived(
-    `${v.settings.hands} ${v.settings.hands === 1 ? 'hand' : 'hands'} · ${v.settings.minFan}+ Fan · ${timerLabel}${(v.settings.pace ?? 'normal') === 'fast' ? ' · Fast' : ''}${botCount || openSeats > 0 ? ` · ${botLevel.now === 'hard' ? 'Hard' : 'Easy'} bots` : ''}`,
+    `${v.settings.hands} ${v.settings.hands === 1 ? 'round' : 'rounds'} · ${v.settings.minFan}+ Fan · ${timerLabel}${(v.settings.pace ?? 'normal') === 'fast' ? ' · Fast' : ''}${botCount || openSeats > 0 ? ` · ${botLevel.now === 'hard' ? 'Hard' : 'Easy'} bots` : ''}`,
   );
   const canStartNow = $derived(v.players.length >= MIN_PLAYERS && v.players.length <= MAX_PLAYERS);
 </script>
@@ -156,7 +153,7 @@
         size="sm"
         variant="secondary"
         onclick={() => go('/mahjong/settings')}
-        tip="Adjust match hands, minimum Fan, timer, hints and voice callouts"
+        tip="Adjust match rounds, minimum Fan, timer, hints and voice callouts"
       >
         Settings
       </Button>
@@ -172,7 +169,6 @@
       onstart={() => {
         unlockAudio();
         unlockMahjongSpeech();
-        void preloadMahjongVoices();
         if (!demo) host.controlHere('start');
       }}
     >

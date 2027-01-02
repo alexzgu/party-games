@@ -3,12 +3,14 @@ import { isCode } from '../../lib/room/code';
 import { keepGameLocal, loadSavedLocal } from '../../lib/room/saved';
 import { load, save } from '../../lib/storage';
 import {
+  clampHands,
+  clampTurnSec,
   DEFAULT_SETTINGS,
-  HAND_COUNTS,
+  isValidHands,
+  isValidTurnMs,
   MIN_FANS,
   PACES,
   SEAT_COUNT,
-  TURN_TIMES,
   type ClaimChoice,
   type ClaimOptions,
   type Game,
@@ -37,9 +39,9 @@ function validSettings(s: unknown): s is Settings {
   if (!s || typeof s !== 'object') return false;
   const cfg = s as Settings;
   return (
-    HAND_COUNTS.includes(cfg.hands) &&
+    isValidHands(cfg.hands) &&
     MIN_FANS.includes(cfg.minFan) &&
-    TURN_TIMES.includes(cfg.turnMs) &&
+    isValidTurnMs(cfg.turnMs) &&
     typeof cfg.labels === 'boolean' &&
     typeof cfg.hints === 'boolean' &&
     (cfg.pace === undefined || PACES.includes(cfg.pace))
@@ -221,9 +223,14 @@ export function loadSettings(): Settings {
   const s = load<Partial<Settings>>(SETTINGS, {});
   const d = DEFAULT_SETTINGS;
   return {
-    hands: oneOf(HAND_COUNTS, s.hands, d.hands),
+    hands: typeof s.hands === 'number' && Number.isFinite(s.hands) ? clampHands(s.hands) : d.hands,
     minFan: oneOf(MIN_FANS, s.minFan, d.minFan),
-    turnMs: oneOf(TURN_TIMES, s.turnMs, d.turnMs),
+    turnMs:
+      typeof s.turnMs === 'number' && Number.isFinite(s.turnMs)
+        ? s.turnMs <= 0
+          ? 0
+          : clampTurnSec(s.turnMs / 1000) * 1000
+        : d.turnMs,
     labels: typeof s.labels === 'boolean' ? s.labels : d.labels,
     hints: typeof s.hints === 'boolean' ? s.hints : d.hints,
     pace: oneOf(PACES, s.pace, d.pace ?? 'normal'),

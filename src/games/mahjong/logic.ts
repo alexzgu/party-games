@@ -24,6 +24,12 @@ export const START_SCORE = 500;
 export const DEAD_WALL = 14;
 export const MAX_FAN = 10;
 
+export const MIN_HANDS = 1;
+export const MAX_HANDS = 99;
+export const MIN_TURN_SEC = 5;
+export const MAX_TURN_SEC = 300;
+export const TURN_STEP_SEC = 15;
+
 export const HAND_COUNTS = [1, 4, 8] as const;
 export const MIN_FANS = [0, 1, 3] as const;
 export const TURN_TIMES = [0, 25_000, 40_000] as const;
@@ -32,9 +38,9 @@ export const PACES = ['normal', 'fast'] as const;
 export const CLAIM_MS = 7_000;
 export const HAND_OVER_MS = 12_000;
 
-export type HandCount = (typeof HAND_COUNTS)[number];
+export type HandCount = number;
 export type MinFan = (typeof MIN_FANS)[number];
-export type TurnTime = (typeof TURN_TIMES)[number];
+export type TurnTime = number;
 export type Pace = (typeof PACES)[number];
 
 export interface Settings {
@@ -49,11 +55,35 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   hands: 4,
   minFan: 0,
-  turnMs: 25_000,
+  turnMs: 30_000,
   labels: true,
   hints: true,
   pace: 'normal',
 };
+
+export function clampHands(n: number): number {
+  if (!Number.isFinite(n)) return DEFAULT_SETTINGS.hands;
+  return Math.min(MAX_HANDS, Math.max(MIN_HANDS, Math.round(n)));
+}
+
+export function clampTurnSec(sec: number): number {
+  if (!Number.isFinite(sec)) return Math.round(DEFAULT_SETTINGS.turnMs / 1000);
+  const rounded = Math.round(sec);
+  if (rounded <= 0) return 0;
+  return Math.min(MAX_TURN_SEC, Math.max(MIN_TURN_SEC, rounded));
+}
+
+export function isValidHands(n: unknown): n is number {
+  return typeof n === 'number' && Number.isSafeInteger(n) && n >= MIN_HANDS && n <= MAX_HANDS;
+}
+
+export function isValidTurnMs(n: unknown): n is number {
+  return (
+    typeof n === 'number' &&
+    Number.isSafeInteger(n) &&
+    (n === 0 || (n % 1000 === 0 && n >= MIN_TURN_SEC * 1000 && n <= MAX_TURN_SEC * 1000))
+  );
+}
 
 export function claimMsFor(settings: Pick<Settings, 'pace'>): number {
   return (settings.pace ?? 'normal') === 'fast' ? 7_000 : 10_000;
@@ -195,7 +225,7 @@ export interface ActionResult {
 export const seatWindOf = (seatIdx: number, dealer: number): Wind =>
   (((seatIdx - dealer) % 4) + 4) % 4 as Wind;
 
-/** Round wind for 0-based `handIndex` (`0..3` East, `4..7` South). */
+/** Round wind for 0-based `handIndex`, cycling East (0) → South (1) → West (2) → North (3) → East (0) every 4 hands for any round count. */
 export const roundWindOf = (handIndex: number): Wind =>
   (Math.floor(handIndex / 4) % 4) as Wind;
 

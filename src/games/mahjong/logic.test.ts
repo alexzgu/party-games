@@ -3,7 +3,7 @@ import { seeded } from '../../lib/room/bots';
 import { audioContext } from '../../lib/sound';
 import * as L from './logic';
 import { readToHost } from './protocol';
-import { validGame } from './store';
+import { loadSettings, validGame } from './store';
 import { TOTAL_TILES, kindOf, sortTiles, type TileId, type TileKind } from './tiles';
 import { view } from './view';
 
@@ -368,7 +368,19 @@ describe('Hong Kong Mahjong logic engine', () => {
     expect(validGame({ ...g, turn: Number.NaN })).toBeNull();
     expect(validGame({ ...g, paused: Number.NaN })).toBeNull();
     expect(validGame({ ...g, deadline: Number.POSITIVE_INFINITY })).toBeNull();
-    expect(validGame({ ...g, settings: { ...g.settings, hands: 99 } })).toBeNull();
+    expect(validGame({ ...g, settings: { ...g.settings, hands: 0 } })).toBeNull();
+    expect(validGame({ ...g, settings: { ...g.settings, hands: 100 } })).toBeNull();
+    expect(validGame({ ...g, settings: { ...g.settings, hands: 3.5 } })).toBeNull();
+    expect(validGame({ ...g, settings: { ...g.settings, turnMs: 4_000 } })).toBeNull();
+    expect(validGame({ ...g, settings: { ...g.settings, turnMs: 25_500 } })).toBeNull();
+    expect(validGame({ ...g, settings: { ...g.settings, turnMs: 301_000 } })).toBeNull();
+    expect(validGame({ ...g, settings: { ...g.settings, turnMs: -1_000 } })).toBeNull();
+    for (const hands of [1, 3, 12, 99]) {
+      expect(validGame({ ...g, settings: { ...g.settings, hands } })).not.toBeNull();
+    }
+    for (const turnMs of [0, 5_000, 15_000, 17_000, 45_000, 300_000]) {
+      expect(validGame({ ...g, settings: { ...g.settings, turnMs } })).not.toBeNull();
+    }
     expect(validGame({ ...g, players: g.players.map((p, i) => (i === 0 ? { ...p, score: Number.NaN } : p)) })).toBeNull();
     expect(validGame({ ...g, seats: g.seats.slice(0, 3) })).toBeNull();
     // Duplicate tile ID breaks exact 136-tile conservation
@@ -1083,5 +1095,124 @@ describe('Hong Kong Mahjong logic engine', () => {
     expect(validGame({ ...modern, lastDiscard: { seq: 1, seat: 4, tile: 0 } })).toBeNull();
     expect(validGame({ ...modern, lastDiscard: { seq: 1, seat: 0, tile: 136 } })).toBeNull();
     expect(validGame({ ...modern, lastDiscard: [] })).toBeNull();
+  });
+
+  it('clamps arbitrary hands and turn timers with clampHands and clampTurnSec', () => {
+    expect(L.DEFAULT_SETTINGS.hands).toBe(4);
+    expect(L.DEFAULT_SETTINGS.turnMs).toBe(30_000);
+
+    expect(L.clampHands(1)).toBe(1);
+    expect(L.clampHands(12)).toBe(12);
+    expect(L.clampHands(99)).toBe(99);
+    expect(L.clampHands(0)).toBe(1);
+    expect(L.clampHands(-5)).toBe(1);
+    expect(L.clampHands(250)).toBe(99);
+    expect(L.clampHands(3.4)).toBe(3);
+    expect(L.clampHands(3.6)).toBe(4);
+    expect(L.clampHands(Number.NaN)).toBe(L.DEFAULT_SETTINGS.hands);
+    expect(L.clampHands(Number.POSITIVE_INFINITY)).toBe(L.DEFAULT_SETTINGS.hands);
+    expect(L.clampHands(Number.NEGATIVE_INFINITY)).toBe(L.DEFAULT_SETTINGS.hands);
+
+    expect(L.clampTurnSec(0)).toBe(0);
+    expect(L.clampTurnSec(-10)).toBe(0);
+    expect(L.clampTurnSec(1)).toBe(5);
+    expect(L.clampTurnSec(4)).toBe(5);
+    expect(L.clampTurnSec(5)).toBe(5);
+    expect(L.clampTurnSec(17)).toBe(17);
+    expect(L.clampTurnSec(45)).toBe(45);
+    expect(L.clampTurnSec(300)).toBe(300);
+    expect(L.clampTurnSec(301)).toBe(300);
+    expect(L.clampTurnSec(999)).toBe(300);
+    expect(L.clampTurnSec(16.6)).toBe(17);
+    expect(L.clampTurnSec(0.4)).toBe(0);
+    expect(L.clampTurnSec(0.5)).toBe(5);
+    expect(L.clampTurnSec(Number.NaN)).toBe(30);
+    expect(L.clampTurnSec(Number.POSITIVE_INFINITY)).toBe(30);
+  });
+
+  it('plays arbitrary round counts and cycles roundWind and dealer cleanly past 16 rounds', () => {
+    const playDraws = (hands: number, onHand?: (cur: L.Game, h: number) => void): L.Game => {
+      let cur = makeStartedGame({ hands, turnMs: 30_000 }, 202 + hands);
+      for (let h = 0; h < hands; h++) {
+        onHand?.(cur, h);
+        cur = { ...cur, wall: [] };
+        const active = cur.seats[cur.turn];
+        cur = L.discard(cur, active.pid, cur.at, active.hand[0], 50_000 + h * 1000).game;
+        if (cur.phase === 'claim' && cur.pending) {
+          for (const pid of Object.keys(cur.pending.options)) {
+            if (cur.phase !== 'claim') break;
+            cur = L.claim(cur, pid, cur.at, 'pass', 50_100 + h * 1000).game;
+          }
+        }
+        expect(cur.phase).toBe('handOver');
+        expect(cur.lastOutcome?.kind).toBe('draw');
+        cur = L.nextHand(cur, 65_000 + h * 1000, seeded(300 + h));
+      }
+      return cur;
+    };
+
+    const g3 = playDraws(3);
+    expect(g3.phase).toBe('over');
+    expect(g3.history).toHaveLength(3);
+
+    const winds: number[] = [];
+    const dealers: number[] = [];
+    const g18 = playDraws(18, (cur, h) => {
+      expect(cur.handIndex).toBe(h);
+      winds.push(cur.roundWind);
+      dealers.push(cur.dealer);
+    });
+    expect(g18.phase).toBe('over');
+    expect(g18.history).toHaveLength(18);
+    expect(winds).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 0, 0]);
+    expect(dealers).toEqual(Array.from({ length: 18 }, (_, h) => h % 4));
+  });
+
+  it('applies arbitrary turnMs deadlines (0 -> null, positive -> now + turnMs)', () => {
+    const startNow = 1000;
+    const g0 = makeStartedGame({ turnMs: 0 }, 77);
+    expect(g0.deadline).toBeNull();
+
+    for (const turnMs of [15_000, 17_000, 45_000]) {
+      const g = makeStartedGame({ turnMs }, 77);
+      expect(g.deadline).toBe(startNow + turnMs);
+    }
+  });
+
+  it('clamps persisted settings cleanly in loadSettings()', () => {
+    const store = new Map<string, string>();
+    const prev = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => void store.set(k, v),
+        removeItem: (k: string) => void store.delete(k),
+        clear: () => store.clear(),
+      },
+    });
+    try {
+      const readWith = (raw: Record<string, unknown>) => {
+        store.set('hr:mahjong:settings', JSON.stringify(raw));
+        return loadSettings();
+      };
+
+      expect(readWith({ hands: 12, turnMs: 17_000 }).hands).toBe(12);
+      expect(readWith({ hands: 250 }).hands).toBe(99);
+      expect(readWith({ hands: 0 }).hands).toBe(1);
+      expect(readWith({ turnMs: 0 }).turnMs).toBe(0);
+      expect(readWith({ turnMs: 3_000 }).turnMs).toBe(5_000);
+      expect(readWith({ turnMs: 17_000 }).turnMs).toBe(17_000);
+      expect(readWith({ turnMs: 45_000 }).turnMs).toBe(45_000);
+      expect(readWith({ turnMs: 999_000 }).turnMs).toBe(300_000);
+      expect(readWith({ turnMs: -5_000 }).turnMs).toBe(0);
+      expect(readWith({ hands: 'bad', turnMs: 'bad' })).toEqual(L.DEFAULT_SETTINGS);
+    } finally {
+      if (prev) {
+        Object.defineProperty(globalThis, 'localStorage', prev);
+      } else {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+    }
   });
 });

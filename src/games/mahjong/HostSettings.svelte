@@ -5,7 +5,19 @@
   import { botLevel, type BotLevel } from '../../lib/room/botLevel.svelte';
   import { loadAdvisorPrefs, saveAdvisorPrefs, subscribeAdvisor } from './advisorPrefs';
   import { host } from './host.svelte';
-  import type { HandCount, MinFan, Pace, TurnTime } from './logic';
+  import {
+    clampHands,
+    clampTurnSec,
+    MAX_HANDS,
+    MAX_TURN_SEC,
+    MIN_HANDS,
+    TURN_STEP_SEC,
+    type HandCount,
+    type MinFan,
+    type Pace,
+    type TurnTime,
+  } from './logic';
+  import ScrubNumber from './ScrubNumber.svelte';
   import { loadSettings } from './store';
   import VoiceSettings from './VoiceSettings.svelte';
 
@@ -15,6 +27,7 @@
   let hands = $state<HandCount>(initial.hands);
   let minFan = $state<MinFan>(initial.minFan);
   let turnMs = $state<TurnTime>(initial.turnMs);
+  let turnSec = $state<number>(Math.round(initial.turnMs / 1000));
   let labels = $state<boolean>(initial.labels);
   let hints = $state<boolean>(initial.hints);
   let pace = $state<Pace>(initial.pace ?? 'normal');
@@ -30,22 +43,10 @@
     host.settings({ hands, minFan, turnMs, labels, hints, pace });
   }
 
-  const HAND_OPTIONS: { value: HandCount; label: string; tip: string }[] = [
-    { value: 1, label: '1 Hand', tip: 'Quick single hand game' },
-    { value: 4, label: '4 Hands', tip: 'One full East wind round (4 hands)' },
-    { value: 8, label: '8 Hands', tip: 'East and South wind rounds (8 hands)' },
-  ];
-
   const FAN_OPTIONS: { value: MinFan; label: string; tip: string }[] = [
     { value: 0, label: '0 Fan', tip: 'Beginner friendly — any valid 4 sets + pair can win (Chicken Hand)' },
     { value: 1, label: '1 Fan', tip: 'Requires at least 1 Fan (e.g. Dragon, Wind, All Chows, or Self-Draw)' },
     { value: 3, label: '3 Fan · HK', tip: 'Classic Hong Kong Old Style minimum of 3 Fan to win' },
-  ];
-
-  const TIMER_OPTIONS: { value: TurnTime; label: string; tip: string }[] = [
-    { value: 25_000, label: '25s', tip: 'Brisk 25-second turn clock before auto-discard' },
-    { value: 40_000, label: '40s', tip: 'Relaxed 40-second turn clock before auto-discard' },
-    { value: 0, label: 'Off', tip: 'No turn timer — take as long as you like' },
   ];
 
   const BOT_OPTIONS: { value: BotLevel; label: string; tip: string }[] = [
@@ -62,7 +63,18 @@
 <Screen title="Mahjong settings" {onback}>
   <section class="group">
     <h3>Match length</h3>
-    <Segmented label="Number of hands" options={HAND_OPTIONS} bind:value={hands} onchange={save} />
+    <ScrubNumber
+      label="Match length in rounds"
+      bind:value={hands}
+      min={MIN_HANDS}
+      max={MAX_HANDS}
+      step={1}
+      unit="round"
+      unitPlural="rounds"
+      normalize={clampHands}
+      tip="Slide left or right to change rounds, or tap to type a number"
+      onchange={save}
+    />
   </section>
 
   <section class="group">
@@ -72,7 +84,22 @@
 
   <section class="group">
     <h3>Turn timer</h3>
-    <Segmented label="Turn timer" options={TIMER_OPTIONS} bind:value={turnMs} onchange={save} />
+    <ScrubNumber
+      label="Turn timer in seconds"
+      bind:value={turnSec}
+      min={0}
+      max={MAX_TURN_SEC}
+      step={TURN_STEP_SEC}
+      snapOnScrub={true}
+      zeroLabel="Off"
+      unit="s"
+      normalize={clampTurnSec}
+      tip="Slide in 15-second steps (0 = Off), or tap to type any whole number of seconds"
+      onchange={(s) => {
+        turnMs = s * 1000;
+        save();
+      }}
+    />
   </section>
 
   <section class="group">
@@ -98,8 +125,8 @@
       onchange={save}
     />
     <Toggle
-      label="Tenpai hints (叫糊)"
-      hint="Marks discards that leave you 1 tile away and shows waiting tiles"
+      label="Ready-hand hints (叫糊)"
+      hint="Marks discards that leave you 1 tile from winning (Tenpai) and shows waiting tiles"
       bind:checked={hints}
       onchange={save}
     />

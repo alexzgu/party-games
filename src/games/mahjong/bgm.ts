@@ -6,7 +6,7 @@
 //   - parlour  (Crowded Parlour): looping pink-noise formant babble, tile slaps, wash cascades & teacup clinks
 // Safe in Node/SSR/restricted browsers; respects global settings.sound and page visibility.
 import { settings } from '../../lib/settings.svelte';
-import { existingAudioContext, unlockAudio } from '../../lib/sound';
+import { audioContext, existingAudioContext, unlockAudio } from '../../lib/sound';
 import { load, save } from '../../lib/storage';
 
 export type BgmTrack = 'kowloon' | 'dragon' | 'teahouse' | 'parlour';
@@ -453,6 +453,8 @@ export interface MahjongBgm {
   duck(ms?: number): void;
   duckTile(ms?: number): void;
   unduck(): void;
+  setPreview(on: boolean): void;
+  isPreviewing(): boolean;
   stop(): void;
 }
 
@@ -473,6 +475,7 @@ export function createMahjongBgm(): MahjongBgm {
   let graph: BgmGraph | null = null;
   let chatter: ChatterState | null = null;
   let playing = false;
+  let previewing = false;
   let lastActive = false;
   let lastTension = false;
   let activeTrack: BgmTrack = DEFAULT_BGM.track;
@@ -1246,9 +1249,13 @@ export function createMahjongBgm(): MahjongBgm {
   }
 
   // --- 25ms Lookahead Scheduler ---
+  function shouldKeepRunning(prefs: BgmPrefs): boolean {
+    return previewing || (lastActive && prefs.enabled);
+  }
+
   function schedulerTick(): void {
     if (!playing || !graph) return;
-    if (!settings.sound || !loadBgmPrefs().enabled || isPageHidden() || !lastActive) {
+    if (!settings.sound || isPageHidden() || !shouldKeepRunning(loadBgmPrefs())) {
       pausePlayback();
       return;
     }
@@ -1336,6 +1343,15 @@ export function createMahjongBgm(): MahjongBgm {
   function onVisibilityChange(): void {
     if (isPageHidden()) {
       pausePlayback();
+    } else if (previewing) {
+      if (settings.sound) {
+        const ac = audioContext() ?? existingAudioContext();
+        if (ac) {
+          const prefs = loadBgmPrefs();
+          if (!playing || !graph) start(ac, prefs);
+          else updatePlayingGraph(prefs);
+        }
+      }
     } else if (lastActive) {
       sync(lastActive, lastTension);
     }
@@ -1441,10 +1457,56 @@ export function createMahjongBgm(): MahjongBgm {
     teardownGraph();
   }
 
+  function updatePlayingGraph(prefs: BgmPrefs): void {
+    if (!playing || !graph) return;
+    if (activeTrack !== prefs.track) {
+      switchTrackLive(prefs);
+    } else {
+      if (shouldRunChatter(prefs)) {
+        clearChatterStopTimer();
+        if (!chatter) startChatter(graph);
+      } else if (chatter && chatterStopTimer === null) {
+        stopChatter();
+      }
+      applyTension(lastTension);
+      applyPrefs(prefs);
+    }
+  }
+
   function stop(): void {
+    previewing = false;
     lastActive = false;
     removeVisibilityListener();
     pausePlayback();
+  }
+
+  function setPreview(on: boolean): void {
+    if (!on) {
+      previewing = false;
+      sync(lastActive, lastTension);
+      return;
+    }
+    if (!settings.sound) {
+      previewing = false;
+      pausePlayback();
+      return;
+    }
+    unlockAudio();
+    previewing = true;
+    ensureVisibilityListener();
+    removeGestureUnlock();
+    if (isPageHidden()) {
+      pausePlayback();
+      return;
+    }
+    const ac = audioContext() ?? existingAudioContext();
+    if (!ac) return;
+    const prefs = loadBgmPrefs();
+    if (playing && graph) {
+      updatePlayingGraph(prefs);
+    } else {
+      start(ac, prefs);
+    }
   }
 
   function sync(active: boolean, tension = false): void {
@@ -1452,6 +1514,24 @@ export function createMahjongBgm(): MahjongBgm {
     lastTension = Boolean(tension);
 
     const prefs = loadBgmPrefs();
+
+    if (previewing) {
+      ensureVisibilityListener();
+      if (!settings.sound || isPageHidden()) {
+        pausePlayback();
+        return;
+      }
+      if (playing && graph) {
+        updatePlayingGraph(prefs);
+        return;
+      }
+      const ac = audioContext() ?? existingAudioContext();
+      if (!ac) return;
+      removeGestureUnlock();
+      start(ac, prefs);
+      return;
+    }
+
     const shouldPlay = active && prefs.enabled && settings.sound;
 
     if (!active) {
@@ -1468,18 +1548,7 @@ export function createMahjongBgm(): MahjongBgm {
     }
 
     if (playing && graph) {
-      if (activeTrack !== prefs.track) {
-        switchTrackLive(prefs);
-      } else {
-        if (shouldRunChatter(prefs)) {
-          clearChatterStopTimer();
-          if (!chatter) startChatter(graph);
-        } else if (chatter && chatterStopTimer === null) {
-          stopChatter();
-        }
-        applyTension(lastTension);
-        applyPrefs(prefs);
-      }
+      updatePlayingGraph(prefs);
       return;
     }
 
@@ -1561,6 +1630,19 @@ export function createMahjongBgm(): MahjongBgm {
     getPrefs: loadBgmPrefs,
     setEnabled(on: boolean): BgmPrefs {
       const next = saveBgmPrefs({ enabled: Boolean(on) });
+      if (previewing) {
+        if (!settings.sound || isPageHidden()) {
+          pausePlayback();
+          return next;
+        }
+        if (playing && graph) {
+          applyPrefs(next);
+          return next;
+        }
+        const ac = audioContext() ?? existingAudioContext();
+        if (ac) start(ac, next);
+        return next;
+      }
       if (gestureStartIfReady(next)) return next;
       sync(lastActive, lastTension);
       return next;
@@ -1578,6 +1660,11 @@ export function createMahjongBgm(): MahjongBgm {
       }
       if (playing && graph) {
         if (activeTrack !== next.track) switchTrackLive(next);
+        return next;
+      }
+      if (previewing) {
+        const ac = audioContext() ?? existingAudioContext();
+        if (ac) start(ac, next);
         return next;
       }
       if (gestureStartIfReady(next)) return next;
@@ -1606,6 +1693,11 @@ export function createMahjongBgm(): MahjongBgm {
         }
         return next;
       }
+      if (previewing && settings.sound && !isPageHidden()) {
+        const ac = audioContext() ?? existingAudioContext();
+        if (ac) start(ac, next);
+        return next;
+      }
       if (next.enabled && lastActive && settings.sound && !isPageHidden()) {
         gestureStartIfReady(next);
       }
@@ -1622,6 +1714,8 @@ export function createMahjongBgm(): MahjongBgm {
     duck,
     duckTile,
     unduck,
+    setPreview,
+    isPreviewing: () => previewing,
     stop,
   };
 }

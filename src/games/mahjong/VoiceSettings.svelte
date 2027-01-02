@@ -14,6 +14,8 @@
     MAX_RATE,
     MIN_PITCH,
     MIN_RATE,
+    cancelActiveSpeech,
+    checkStudioPackAvailable,
     listVoices,
     loadVoice,
     onVoicesChanged,
@@ -25,8 +27,9 @@
     type CalloutKind,
     type VoiceCatalog,
     type VoiceMode,
-    type VoicePersona,
     type VoicePrefs,
+    type VoiceStyle,
+    type YueAccent,
   } from './voice';
   import {
     clearAllClips,
@@ -47,11 +50,15 @@
   let bgmPrefs = $state<BgmPrefs>(loadBgmPrefs());
   let showAllVoices = $state(false);
   let catalog = $state<VoiceCatalog>(listVoices());
+  let studioAvailable = $state<boolean | null>(null);
+  let previewing = $state(mahjongBgm.isPreviewing());
   let recordedSlots = $state<ClipSlot[]>([]);
   let recordingSlot = $state<ClipSlot | null>(null);
   let busySlot = $state<ClipSlot | null>(null);
   let statusMsg = $state<string>('');
   let statusError = $state<boolean>(false);
+  let mixStatusMsg = $state<string>('');
+  let mixStatusError = $state<boolean>(false);
   let uploadTarget = $state<ClipSlot | null>(null);
   let fileInput: HTMLInputElement | null = null;
   let playGen = 0;
@@ -60,20 +67,45 @@
   const hiddenCount = $derived(
     Math.max(0, catalog.totalRawCount - (catalog.en.length + catalog.yue.length)),
   );
+  const customStyleLabel = $derived(
+    recordedSlots.length > 0 ? `My recordings (${recordedSlots.length}/8)` : 'My recordings',
+  );
+  const studioStyleLabel = $derived(
+    studioAvailable === true
+      ? 'Natural studio pack (installed)'
+      : studioAvailable === false
+        ? 'Natural studio pack (not installed — falls back to device)'
+        : 'Natural studio pack',
+  );
+  const hkAccentLabel = $derived(
+    catalog.bestHkVoice ? `HK Cantonese — ${catalog.bestHkVoice.name}` : 'HK Cantonese',
+  );
+  const zhAccentLabel = $derived(
+    catalog.bestZhVoice ? `ZH Mandarin — ${catalog.bestZhVoice.name}` : 'ZH Mandarin',
+  );
 
   function refreshVoices(includeAll = showAllVoices) {
     catalog = listVoices(undefined, { includeAll });
   }
 
   $effect(() => {
+    let alive = true;
     const onVoiceList = () => refreshVoices();
     const refreshClips = () => {
       void listClips().then((slots) => {
-        recordedSlots = slots;
+        if (alive) recordedSlots = slots;
       });
     };
     refreshVoices();
     refreshClips();
+    void (async () => {
+      try {
+        const available = Boolean(await checkStudioPackAvailable());
+        if (alive) studioAvailable = available;
+      } catch {
+        if (alive) studioAvailable = false;
+      }
+    })();
     const stopVoices = onVoicesChanged(onVoiceList);
     const stopPrefs = subscribeVoice((next) => {
       prefs = next;
@@ -84,10 +116,14 @@
     });
     const stopClips = subscribeClips(refreshClips);
     return () => {
+      alive = false;
       stopVoices();
       stopPrefs();
       stopBgm();
       stopClips();
+      mahjongBgm.setPreview(false);
+      previewing = false;
+      cancelActiveSpeech();
       stopActiveRecording();
       stopActiveClip();
       mahjongBgm.unduck();
@@ -96,29 +132,23 @@
 
   const MODE_OPTIONS: { value: VoiceMode; label: string; tip: string }[] = [
     { value: 'off', label: 'Off', tip: 'Silence spoken callouts on this device' },
-    { value: 'en', label: 'EN', tip: 'Calls actions and tiles in English' },
-    { value: 'yue', label: '廣東話', tip: 'Calls 上, 碰, 槓, 叫糊, 食糊 and tiles in Cantonese' },
-    { value: 'both', label: 'Both', tip: 'Calls actions in Cantonese then English; tiles in Cantonese' },
-  ];
-
-  const PERSONA_OPTIONS: { value: VoicePersona; label: string; tip: string }[] = [
-    { value: 'vocaloid', label: 'Vocaloid', tip: 'Bright synthesized anime-style voice pack' },
-    { value: 'arcade', label: 'Arcade', tip: 'Crisp retro mahjong arcade announcer' },
-    { value: 'pa', label: 'Parlour PA', tip: 'Warm Hong Kong parlour intercom voice' },
-    { value: 'os', label: 'Device', tip: 'Use your device built-in text-to-speech voices' },
+    { value: 'en', label: 'English', tip: 'Calls actions and tiles in English' },
+    { value: 'yue', label: '廣東話', tip: 'Calls 上, 碰, 槓, 叫糊, 食糊 and tiles in Cantonese or Mandarin' },
   ];
 
   const TRACK_OPTIONS: { id: BgmTrack; label: string; sub: string; tip: string }[] = [
-    { id: 'kowloon', label: 'Neon Kowloon', sub: 'City synth groove', tip: 'Play the Neon Kowloon ambient groove' },
-    { id: 'dragon', label: 'Dragon Drum', sub: 'Percussive pulse', tip: 'Play the rhythmic Dragon Drum loop' },
-    { id: 'teahouse', label: 'Teahouse Chill', sub: 'Pentatonic pluck', tip: 'Play the calm Teahouse pentatonic loop' },
-    { id: 'parlour', label: 'Crowded Parlour', sub: 'Ambient room hum', tip: 'Play pure Hong Kong parlour ambiance' },
+    { id: 'kowloon', label: 'Neon Kowloon', sub: 'City synth groove', tip: 'Switch to the Neon Kowloon groove' },
+    { id: 'dragon', label: 'Dragon Drum', sub: 'Percussive pulse', tip: 'Switch to the Dragon Drum loop' },
+    { id: 'teahouse', label: 'Teahouse Chill', sub: 'Pentatonic pluck', tip: 'Switch to the calm Teahouse pentatonic loop' },
+    { id: 'parlour', label: 'Crowded Parlour', sub: 'Ambient room hum', tip: 'Switch to pure Hong Kong parlour ambiance' },
   ];
 
-  const PREVIEW_PILLS: { kind: CalloutKind | 'tile'; label: string; tip: string }[] = [
-    { kind: 'pong', label: '碰 Pong', tip: 'Preview the Pong voice callout' },
-    { kind: 'tsumo', label: '自摸 Zi Mo', tip: 'Preview the Self-draw voice callout' },
-    { kind: 'tile', label: '五索 5 Bamboo', tip: 'Preview the 5 Bamboo tile callout' },
+  const AUDITION_PILLS: { kind: CalloutKind | 'tile'; label: string; tip: string }[] = [
+    { kind: 'pong', label: '碰 Pong', tip: 'Audition the Pong callout over the current mix' },
+    { kind: 'chow', label: '上 Seong', tip: 'Audition the Chow callout over the current mix' },
+    { kind: 'kong', label: '槓 Gong', tip: 'Audition the Kong callout over the current mix' },
+    { kind: 'tsumo', label: '自摸 Zi Mo', tip: 'Audition the Self-draw callout over the current mix' },
+    { kind: 'tile', label: '五索 5 Bamboo', tip: 'Audition the 5 Bamboo tile callout over the current mix' },
   ];
 
   const CLIP_ROWS: { slot: ClipSlot; label: string; tip: string }[] = [
@@ -137,18 +167,35 @@
     statusError = isError;
   }
 
-  function update(patch: Partial<VoicePrefs>) {
-    prefs = saveVoice(patch);
+  function setMixStatus(msg: string, isError = false) {
+    mixStatusMsg = msg;
+    mixStatusError = isError;
   }
 
-  function selectPersona(next: VoicePersona) {
-    update({ persona: next });
+  function update(patch: Partial<VoicePrefs>) {
+    prefs = saveVoice(patch);
+    if (patch.mode && patch.mode !== 'off' && mixStatusMsg.includes('Turn Voice Callouts on')) {
+      setMixStatus('', false);
+    }
+  }
+
+  function selectStyle(next: VoiceStyle) {
+    update({ style: next });
+    unlockAudio();
+    unlockMahjongSpeech();
+    if (settings.sound && prefs.mode !== 'off') {
+      void playCallout('pong');
+    } else if (!settings.sound) {
+      setMixStatus('Sound is muted in app Settings — unmute to preview callouts.', true);
+    }
+  }
+
+  function selectYueAccent(next: YueAccent) {
+    update({ yueAccent: next });
     unlockAudio();
     unlockMahjongSpeech();
     if (settings.sound) {
-      void playCallout('pong', { persona: next });
-    } else {
-      setStatus('Sound is muted in app Settings — unmute to preview callouts.', true);
+      void playCallout('pong');
     }
   }
 
@@ -156,11 +203,16 @@
     return recordedSlots.includes(slot);
   }
 
-  function preview(target: CalloutKind | 'tile') {
+  function audition(target: CalloutKind | 'tile') {
     if (!settings.sound) {
-      setStatus('Sound is muted in app Settings — unmute to preview callouts.', true);
+      setMixStatus('Sound is muted in app Settings — unmute to hear callouts.', true);
       return;
     }
+    if (prefs.mode === 'off') {
+      setMixStatus('Turn Voice Callouts on above to audition callouts over the mix.', true);
+      return;
+    }
+    setMixStatus('', false);
     unlockAudio();
     unlockMahjongSpeech();
     if (target === 'tile') {
@@ -168,6 +220,19 @@
     } else {
       void playCallout(target);
     }
+  }
+
+  function togglePreview() {
+    if (!settings.sound) {
+      previewing = false;
+      mahjongBgm.setPreview(false);
+      setMixStatus('Sound is muted in app Settings — unmute to preview the mix.', true);
+      return;
+    }
+    setMixStatus('', false);
+    const next = !previewing;
+    mahjongBgm.setPreview(next);
+    previewing = mahjongBgm.isPreviewing();
   }
 
   function toggleShowAllVoices(checked: boolean) {
@@ -307,14 +372,132 @@
     {/if}
 
     {#if prefs.mode !== 'off'}
-      <div class="field">
-        <span class="lbl">Voice Style</span>
-        <Segmented
-          label="Voice style persona"
-          options={PERSONA_OPTIONS}
-          bind:value={() => prefs.persona, (next) => selectPersona(next)}
-        />
-      </div>
+      <label class="field">
+        <span class="lbl">Voice style</span>
+        <select
+          class="sel"
+          value={prefs.style}
+          data-tip="Choose whether callouts use your device voice, your recordings, or an installed natural studio pack"
+          onchange={(e) => selectStyle((e.currentTarget as HTMLSelectElement).value as VoiceStyle)}
+        >
+          <option value="device">Device voice</option>
+          <option value="custom">{customStyleLabel}</option>
+          <option value="studio">{studioStyleLabel}</option>
+        </select>
+      </label>
+
+      {#if prefs.style === 'studio' && studioAvailable === false}
+        <p class="note">
+          Natural studio pack is not installed yet — falling back to your device voice. Hosts can generate a drop-in pack with <code>scripts/gen-natural-voices.py</code>.
+        </p>
+      {/if}
+
+      {#if prefs.style === 'custom' && recordedSlots.length === 0}
+        <p class="note">
+          No custom recordings saved yet — record or upload clips below, or callouts will fall back to your device voice.
+        </p>
+      {/if}
+
+      {#if prefs.style === 'device'}
+        {#if prefs.mode === 'yue'}
+          <label class="field">
+            <span class="lbl">Chinese accent (廣東話 / 普通話)</span>
+            <select
+              class="sel"
+              value={prefs.yueAccent}
+              data-tip="Choose Hong Kong Cantonese or Mandarin Chinese for spoken callouts"
+              onchange={(e) => selectYueAccent((e.currentTarget as HTMLSelectElement).value as YueAccent)}
+            >
+              <option value="hk">{hkAccentLabel}</option>
+              <option value="zh">{zhAccentLabel}</option>
+            </select>
+          </label>
+
+          {#if prefs.yueAccent === 'hk' && !catalog.hasCantonese}
+            <p class="note">
+              {#if catalog.hasMandarin}
+                No HK Cantonese voice detected on this device — falling back to ZH Mandarin.
+              {:else}
+                No Chinese voice detected on this device — record your own clips below or install a natural studio pack.
+              {/if}
+            </p>
+          {:else if prefs.yueAccent === 'zh' && !catalog.hasMandarin}
+            <p class="note">
+              {#if catalog.hasCantonese}
+                No ZH Mandarin voice detected on this device — falling back to HK Cantonese.
+              {:else}
+                No Chinese voice detected on this device — record your own clips below or install a natural studio pack.
+              {/if}
+            </p>
+          {/if}
+        {:else if prefs.mode === 'en'}
+          <label class="field">
+            <span class="lbl">English device voice</span>
+            <select
+              class="sel"
+              value={prefs.enVoice}
+              data-tip="Pick a specific English voice installed on your device, or leave on Auto"
+              onchange={(e) => update({ enVoice: (e.currentTarget as HTMLSelectElement).value })}
+            >
+              <option value="">Auto (Best)</option>
+              {#each catalog.en as v (v.voiceURI)}
+                <option value={v.voiceURI}>{v.name} ({v.lang})</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
+
+        <details class="drawer">
+          <summary class="drawer-sum">Fine-tune device voice</summary>
+          <div class="drawer-body">
+            <div class="sliders">
+              <label class="field">
+                <span class="row-lbl"><span>Speed</span><b>{prefs.rate.toFixed(2)}×</b></span>
+                <input
+                  type="range"
+                  min={MIN_RATE}
+                  max={MAX_RATE}
+                  step="0.05"
+                  value={prefs.rate}
+                  data-tip="Adjust how fast the device voice speaks callouts"
+                  oninput={(e) => update({ rate: Number((e.currentTarget as HTMLInputElement).value) })}
+                />
+              </label>
+
+              <label class="field">
+                <span class="row-lbl"><span>Pitch</span><b>{prefs.pitch.toFixed(2)}</b></span>
+                <input
+                  type="range"
+                  min={MIN_PITCH}
+                  max={MAX_PITCH}
+                  step="0.05"
+                  value={prefs.pitch}
+                  data-tip="Adjust the pitch of the device voice"
+                  oninput={(e) => update({ pitch: Number((e.currentTarget as HTMLInputElement).value) })}
+                />
+              </label>
+            </div>
+
+            {#if prefs.mode === 'en' && (hiddenCount > 0 || showAllVoices)}
+              <label class="check-row">
+                <input
+                  type="checkbox"
+                  checked={showAllVoices}
+                  data-tip="Show every voice exposed by your operating system instead of just the best matches"
+                  onchange={(e) => toggleShowAllVoices((e.currentTarget as HTMLInputElement).checked)}
+                />
+                <span>
+                  {#if showAllVoices}
+                    Show all OS voices ({catalog.totalRawCount} shown)
+                  {:else}
+                    Show all OS voices ({hiddenCount} hidden)
+                  {/if}
+                </span>
+              </label>
+            {/if}
+          </div>
+        </details>
+      {/if}
 
       <div class="inline-row">
         <div class="field grow">
@@ -333,143 +516,132 @@
           {prefs.announceTiles ? 'On' : 'Off'}
         </button>
       </div>
-
-      <div class="field">
-        <span class="lbl">Quick test</span>
-        <div class="tests">
-          {#each PREVIEW_PILLS as t (t.kind)}
-            <button
-              type="button"
-              class="pill-btn"
-              data-no-hold=""
-              data-tip={t.tip}
-              onclick={() => preview(t.kind)}
-            >
-              {t.label}
-            </button>
-          {/each}
-        </div>
-      </div>
-
-      {#if recordedSlots.length > 0}
-        <div class="clip-toggle-row">
-          <span class="clip-badge">{recordedSlots.length}/8 recorded</span>
-          <button
-            type="button"
-            class="toggle-btn"
-            class:on={prefs.useCustomClips}
-            aria-pressed={prefs.useCustomClips}
-            data-no-hold=""
-            data-tip="Use your recorded or uploaded voice clips before built-in or device voices"
-            onclick={() => update({ useCustomClips: !prefs.useCustomClips })}
-          >
-            Use my recordings ({recordedSlots.length}/8)
-          </button>
-        </div>
-      {/if}
-
-      {#if prefs.persona === 'os'}
-        {#if (prefs.mode === 'en' || prefs.mode === 'both') && catalog.en.length > 0}
-          <label class="field">
-            <span class="lbl">English device voice</span>
-            <select
-              class="sel"
-              value={prefs.enVoice}
-              onchange={(e) => update({ enVoice: (e.currentTarget as HTMLSelectElement).value })}
-            >
-              <option value="">Auto (best English voice)</option>
-              {#each catalog.enGroups as group (group.label)}
-                <optgroup label={group.label}>
-                  {#each group.voices as v (v.voiceURI)}
-                    <option value={v.voiceURI}>{v.name} ({v.lang})</option>
-                  {/each}
-                </optgroup>
-              {/each}
-            </select>
-          </label>
-        {/if}
-
-        {#if prefs.mode === 'yue' || prefs.mode === 'both'}
-          {#if catalog.yue.length > 0}
-            <label class="field">
-              <span class="lbl">Cantonese device voice (廣東話)</span>
-              <select
-                class="sel"
-                value={prefs.yueVoice}
-                onchange={(e) => update({ yueVoice: (e.currentTarget as HTMLSelectElement).value })}
-              >
-                <option value="">Auto ({catalog.hasCantonese ? 'best Cantonese voice' : 'best Chinese voice'})</option>
-                {#each catalog.yueGroups as group (group.label)}
-                  <optgroup label={group.label}>
-                    {#each group.voices as v (v.voiceURI)}
-                      <option value={v.voiceURI}>{v.name} ({v.lang})</option>
-                    {/each}
-                  </optgroup>
-                {/each}
-              </select>
-            </label>
-          {/if}
-          {#if !catalog.hasCantonese}
-            <p class="note">
-              No Cantonese OS voice detected on this device — {catalog.yue.length > 0
-                ? 'using the closest Chinese voice available.'
-                : 'try a built-in voice style or record your own clips below.'}
-            </p>
-          {/if}
-        {/if}
-
-        <details class="drawer">
-          <summary class="drawer-sum">Fine-tune OS voice</summary>
-          <div class="drawer-body">
-            <div class="sliders">
-              <label class="field">
-                <span class="row-lbl"><span>Speed</span><b>{prefs.rate.toFixed(2)}×</b></span>
-                <input
-                  type="range"
-                  min={MIN_RATE}
-                  max={MAX_RATE}
-                  step="0.05"
-                  value={prefs.rate}
-                  oninput={(e) => update({ rate: Number((e.currentTarget as HTMLInputElement).value) })}
-                />
-              </label>
-
-              <label class="field">
-                <span class="row-lbl"><span>Pitch</span><b>{prefs.pitch.toFixed(2)}</b></span>
-                <input
-                  type="range"
-                  min={MIN_PITCH}
-                  max={MAX_PITCH}
-                  step="0.05"
-                  value={prefs.pitch}
-                  oninput={(e) => update({ pitch: Number((e.currentTarget as HTMLInputElement).value) })}
-                />
-              </label>
-            </div>
-
-            {#if hiddenCount > 0 || showAllVoices}
-              <label class="check-row">
-                <input
-                  type="checkbox"
-                  checked={showAllVoices}
-                  onchange={(e) => toggleShowAllVoices((e.currentTarget as HTMLInputElement).checked)}
-                />
-                <span>
-                  {#if showAllVoices}
-                    Show all OS voices ({catalog.totalRawCount} shown)
-                  {:else}
-                    Show all OS voices ({hiddenCount} hidden)
-                  {/if}
-                </span>
-              </label>
-            {/if}
-          </div>
-        </details>
-      {/if}
     {/if}
   </section>
 
-  <!-- Section 2: Record / Upload Your Own Voice -->
+  <!-- Section 2: Live Audio Mixer & Preview Studio -->
+  <section class="sec bgm-sec" aria-label="Background Music and Parlour Ambiance">
+    <div class="inline-row">
+      <div class="field grow">
+        <span class="lbl">Background Music &amp; Parlour Ambiance</span>
+        <span class="sub">Ducks automatically under callouts and tile drops</span>
+      </div>
+      <button
+        type="button"
+        class="toggle-btn"
+        class:on={bgmPrefs.enabled}
+        aria-pressed={bgmPrefs.enabled}
+        data-no-hold=""
+        data-tip="Turn background music and parlour ambiance on or off during matches"
+        onclick={toggleBgm}
+      >
+        {bgmPrefs.enabled ? 'Music On' : 'Music Off'}
+      </button>
+    </div>
+
+    <button
+      type="button"
+      class="preview-btn"
+      class:live={previewing}
+      aria-pressed={previewing}
+      data-no-hold=""
+      data-tip="Preview your music, parlour chatter, and callouts together right here"
+      onclick={togglePreview}
+    >
+      {previewing ? '⏹ Stop preview' : '▶ Preview mix'}
+    </button>
+
+    <div class="track-grid" role="group" aria-label="Music track">
+      {#each TRACK_OPTIONS as t (t.id)}
+        <button
+          type="button"
+          class="track-btn"
+          class:on={bgmPrefs.track === t.id}
+          aria-pressed={bgmPrefs.track === t.id}
+          data-no-hold=""
+          data-tip={t.tip}
+          onclick={() => selectTrack(t.id)}
+        >
+          <span class="track-name">{t.label}</span>
+          <span class="track-sub">{t.sub}</span>
+        </button>
+      {/each}
+    </div>
+
+    <label class="field">
+      <span class="row-lbl"><span>Music volume</span><b>{Math.round(bgmPrefs.volume * 100)}%</b></span>
+      <input
+        type="range"
+        min="0"
+        max="1"
+        step="0.05"
+        value={bgmPrefs.volume}
+        data-tip="Adjust background music volume in real time"
+        oninput={(e) => setBgmVol(Number((e.currentTarget as HTMLInputElement).value))}
+      />
+    </label>
+
+    {#if bgmPrefs.track !== 'parlour'}
+      <div class="chatter-box">
+        <div class="inline-row">
+          <div class="field grow">
+            <span class="lbl">Mix crowded parlour chatter</span>
+            <span class="sub">Layer subtle Hong Kong room murmur beneath the track</span>
+          </div>
+          <button
+            type="button"
+            class="toggle-btn"
+            class:on={bgmPrefs.chatter}
+            aria-pressed={bgmPrefs.chatter}
+            data-no-hold=""
+            data-tip="Layer ambient mahjong parlour chatter underneath the music"
+            onclick={toggleChatter}
+          >
+            {bgmPrefs.chatter ? 'On' : 'Off'}
+          </button>
+        </div>
+
+        <label class="field">
+          <span class="row-lbl"><span>Chatter volume</span><b>{Math.round(bgmPrefs.chatterVolume * 100)}%</b></span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={bgmPrefs.chatterVolume}
+            data-tip="Adjust parlour chatter level in real time"
+            oninput={(e) => setChatterVol(Number((e.currentTarget as HTMLInputElement).value))}
+          />
+        </label>
+      </div>
+    {/if}
+
+    <div class="field">
+      <span class="lbl">Audition callouts over the mix</span>
+      {#if prefs.mode === 'off'}
+        <span class="sub">Turn Voice Callouts on above to audition callouts over the mix.</span>
+      {/if}
+      <div class="tests">
+        {#each AUDITION_PILLS as t (t.kind)}
+          <button
+            type="button"
+            class="pill-btn"
+            data-no-hold=""
+            data-tip={t.tip}
+            onclick={() => audition(t.kind)}
+          >
+            {t.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    {#if mixStatusMsg}
+      <p class="note" class:warn={mixStatusError} role="status">{mixStatusMsg}</p>
+    {/if}
+  </section>
+
+  <!-- Section 3: Record / Upload Your Own Voice -->
   <details class="drawer">
     <summary class="drawer-sum">
       Record / Upload Your Own Voice
@@ -571,94 +743,12 @@
           Clear all recordings
         </button>
       {/if}
+
+      <p class="hint">
+        Host tip: generate a drop-in natural neural studio pack with <code>scripts/gen-natural-voices.py</code>.
+      </p>
     </div>
   </details>
-
-  <!-- Section 3: Background Music & Ambiance -->
-  <section class="sec bgm-sec" aria-label="Background Music and Ambiance">
-    <div class="inline-row">
-      <div class="field grow">
-        <span class="lbl">Background Music &amp; Ambiance</span>
-        <span class="sub">Ducks automatically under callouts and tile drops</span>
-      </div>
-      <button
-        type="button"
-        class="toggle-btn"
-        class:on={bgmPrefs.enabled}
-        aria-pressed={bgmPrefs.enabled}
-        data-no-hold=""
-        data-tip="Toggle background music and parlour ambiance on this device"
-        onclick={toggleBgm}
-      >
-        {bgmPrefs.enabled ? 'Music On' : 'Music Off'}
-      </button>
-    </div>
-
-    <div class="track-grid" role="group" aria-label="Music track">
-      {#each TRACK_OPTIONS as t (t.id)}
-        <button
-          type="button"
-          class="track-btn"
-          class:on={bgmPrefs.track === t.id}
-          aria-pressed={bgmPrefs.track === t.id}
-          data-no-hold=""
-          data-tip={t.tip}
-          onclick={() => selectTrack(t.id)}
-        >
-          <span class="track-name">{t.label}</span>
-          <span class="track-sub">{t.sub}</span>
-        </button>
-      {/each}
-    </div>
-
-    <label class="field">
-      <span class="row-lbl"><span>Volume</span><b>{Math.round(bgmPrefs.volume * 100)}%</b></span>
-      <input
-        type="range"
-        min="0"
-        max="1"
-        step="0.05"
-        value={bgmPrefs.volume}
-        oninput={(e) => setBgmVol(Number((e.currentTarget as HTMLInputElement).value))}
-      />
-    </label>
-
-    {#if bgmPrefs.track !== 'parlour'}
-      <div class="chatter-box">
-        <div class="inline-row">
-          <div class="field grow">
-            <span class="lbl">Mix parlour chatter</span>
-            <span class="sub">Layer subtle Hong Kong room murmur beneath the track</span>
-          </div>
-          <button
-            type="button"
-            class="toggle-btn"
-            class:on={bgmPrefs.chatter}
-            aria-pressed={bgmPrefs.chatter}
-            data-no-hold=""
-            data-tip="Layer ambient mahjong parlour chatter underneath the music"
-            onclick={toggleChatter}
-          >
-            {bgmPrefs.chatter ? 'On' : 'Off'}
-          </button>
-        </div>
-
-        {#if bgmPrefs.chatter}
-          <label class="field">
-            <span class="row-lbl"><span>Chatter level</span><b>{Math.round(bgmPrefs.chatterVolume * 100)}%</b></span>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              value={bgmPrefs.chatterVolume}
-              oninput={(e) => setChatterVol(Number((e.currentTarget as HTMLInputElement).value))}
-            />
-          </label>
-        {/if}
-      </div>
-    {/if}
-  </section>
 </div>
 
 <style>
@@ -700,6 +790,13 @@
     color: var(--text-faint);
     line-height: 1.35;
   }
+  .hint code, .note code {
+    font-size: 0.8rem;
+    padding: 0 4px;
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--text);
+  }
   .row-lbl { display: flex; justify-content: space-between; align-items: baseline; }
   .row-lbl b { color: var(--accent); font-family: var(--font-display); }
   .sel {
@@ -712,14 +809,7 @@
     color: var(--text);
     font: 600 0.95rem var(--font-body);
   }
-  .clip-toggle-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s-2);
-    flex-wrap: wrap;
-  }
-  .clip-badge, .sum-badge {
+  .sum-badge {
     display: inline-flex;
     align-items: center;
     padding: 2px var(--s-2);
@@ -750,6 +840,26 @@
     color: var(--text);
   }
   .toggle-btn:active { transform: scale(0.97); }
+  .preview-btn {
+    width: 100%;
+    min-height: var(--tap-md);
+    padding: 0 var(--s-4);
+    border-radius: var(--r-pill);
+    border: 1.5px solid var(--c-mahjong);
+    background: color-mix(in srgb, var(--c-mahjong) 20%, var(--surface));
+    color: var(--text);
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 0.95rem;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
+  }
+  .preview-btn.live {
+    border-color: var(--c-bad);
+    background: color-mix(in srgb, var(--c-bad) 20%, var(--surface));
+  }
+  .preview-btn:active { transform: scale(0.98); }
   .track-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

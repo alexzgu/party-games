@@ -19,18 +19,18 @@ export interface NewsEntry {
 export const NEWS_LIST: NewsEntry[] = [
   {
     id: '2027-01-02-2',
-    title: 'Mahjong voices, music & coach',
+    title: 'Mahjong music, mixer & coach',
     lines: [
-      ['🀄', '3D flying tiles, a Fast pace, and one-tap Sorted / Manual drag.'],
-      ['🎤', 'Vocaloid, Arcade & Parlour PA voices now call all 34 discards.'],
-      ['🎶', '4 Chinese BGM tracks plus mixable crowded-parlour chatter.'],
+      ['🀄', '3D flying tiles, Normal/Fast pace, and one-tap Sorted / Manual.'],
+      ['🎶', '4 Chinese BGM tracks, parlour chatter, and a live audio mixer.'],
+      ['🎚️', 'Slide or tap to pick any round count and turn timer in seconds.'],
       ['🧙', `Beginner Best-Tile Advisor and a live Fizzwick ${g('mahjong')} coach.`],
     ],
     play: ['mahjong'],
     nerdy: [
-      `${g('mahjong')} adds a Normal / Fast match pace for claim timers, cut-ins, and 3D flying tiles, plus a single-button Sorted / Manual drag toggle.`,
-      'Pick Vocaloid, Arcade, Parlour PA, or deduplicated device voices with optional discard callouts for all 34 tile kinds, while custom voice clips still play first.',
-      'Four procedural tracks — Neon Kowloon, Dragon Drum, Teahouse Chill, and Crowded Parlour — include a mixable chatter layer and duck under callouts.',
+      `${g('mahjong')} adds Normal / Fast pacing, played-out 3D tile flights, a single Sorted / Manual drag toggle, and slide-or-type round count & timer pills.`,
+      'Callouts now announce all 34 played tiles, simplify Chinese voices to HK Cantonese or Mandarin, and support a live Settings mixer for music, parlour chatter & callouts.',
+      'Four procedural tracks — Neon Kowloon, Dragon Drum, Teahouse Chill, and Crowded Parlour — include a mixable chatter layer and duck cleanly under callouts.',
       'The optional Best-Tile Advisor reads only visible tiles, and Fizzwick now answers mid-match questions, live waits, and rules offline.',
     ],
   },

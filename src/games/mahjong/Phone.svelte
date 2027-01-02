@@ -38,7 +38,6 @@
   import {
     loadVoice,
     playCallout,
-    preloadMahjongVoices,
     saveVoice,
     subscribeVoice,
     unlockMahjongSpeech,
@@ -71,7 +70,6 @@
     { value: 'off', label: 'Off', tip: 'Silence spoken callouts on this phone' },
     { value: 'en', label: 'EN', tip: 'English callouts on this phone' },
     { value: 'yue', label: '廣東話', tip: 'Cantonese callouts on this phone' },
-    { value: 'both', label: 'Both', tip: 'Cantonese + English callouts on this phone' },
   ];
 
   $effect(() => matchCoach.register(createMahjongCoach(() => v)));
@@ -92,10 +90,6 @@
     return subscribeBgm((next) => {
       bgmOn = next.enabled;
     });
-  });
-
-  $effect(() => {
-    if (!fixed && v?.phase === 'discard') void preloadMahjongVoices();
   });
 
   $effect(() => {
@@ -158,7 +152,6 @@
   function toggleBgm() {
     unlockAudio();
     unlockMahjongSpeech();
-    void preloadMahjongVoices();
     bgmOn = mahjongBgm.setEnabled(!bgmOn).enabled;
   }
 
@@ -167,7 +160,6 @@
     if (mode !== 'off') {
       unlockAudio();
       unlockMahjongSpeech();
-      void preloadMahjongVoices();
       void playCallout('pong');
     }
   }
@@ -247,7 +239,6 @@
           onclick={() => {
             unlockAudio();
             unlockMahjongSpeech();
-            void preloadMahjongVoices();
             showVoice = true;
           }}
         >
@@ -324,7 +315,6 @@
               onclick={() => {
                 unlockAudio();
                 unlockMahjongSpeech();
-                void preloadMahjongVoices();
                 hostCmd('start');
               }}
               tip="Starts the match now; empty seats auto-fill with bots"

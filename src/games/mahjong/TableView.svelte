@@ -922,7 +922,7 @@
                 <b>{WIND_HANZI[v.roundWind]}</b>
                 <span class="rw-text">{WIND_NAMES[v.roundWind]}</span>
               </span>
-              <span class="round-hand">Hand <b>{v.handIndex + 1}/{v.totalHands}</b></span>
+              <span class="round-hand">Round <b>{v.handIndex + 1}/{v.totalHands}</b></span>
               {#if v.settings.minFan > 0}
                 <span class="min-fan">{v.settings.minFan}+ Fan</span>
               {/if}
