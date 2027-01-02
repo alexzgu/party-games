@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy, untrack } from 'svelte';
   import Segmented from '../../components/Segmented.svelte';
   import { settings } from '../../lib/settings.svelte';
   import { unlockAudio } from '../../lib/sound';
@@ -46,6 +47,50 @@
     type ClipSlot,
   } from './voiceClips';
 
+  type TabId = 'table' | 'voice' | 'music' | 'record';
+
+  let {
+    showTableTab = false,
+    tableView = 'immersive',
+    ontableview,
+    advisorOn = false,
+    onadvisor,
+    onopenhands,
+  }: {
+    showTableTab?: boolean;
+    tableView?: 'immersive' | 'compact';
+    ontableview?: (mode: 'immersive' | 'compact') => void;
+    advisorOn?: boolean;
+    onadvisor?: (on: boolean) => void;
+    onopenhands?: () => void;
+  } = $props();
+
+  let selectedTab = $state<TabId | null>(null);
+  const currentTab = $derived<TabId>(
+    selectedTab && (selectedTab !== 'table' || showTableTab)
+      ? selectedTab
+      : showTableTab
+        ? 'table'
+        : 'voice',
+  );
+
+  const tabs = $derived.by<{ id: TabId; label: string; tip: string }[]>(() => {
+    const list: { id: TabId; label: string; tip: string }[] = [];
+    if (showTableTab) {
+      list.push({
+        id: 'table',
+        label: 'Table',
+        tip: 'Board layout, best-play hints, and winning hands guide',
+      });
+    }
+    list.push(
+      { id: 'voice', label: 'Voice', tip: 'Callout language, voice style, and speech settings' },
+      { id: 'music', label: 'Music', tip: 'Background music, parlour chatter, and mix preview' },
+      { id: 'record', label: 'Record', tip: 'Record or upload your own callout clips' },
+    );
+    return list;
+  });
+
   let prefs = $state<VoicePrefs>(loadVoice());
   let bgmPrefs = $state<BgmPrefs>(loadBgmPrefs());
   let showAllVoices = $state(false);
@@ -74,7 +119,7 @@
     studioAvailable === true
       ? 'Natural studio pack (installed)'
       : studioAvailable === false
-        ? 'Natural studio pack (not installed — falls back to device)'
+        ? 'Natural studio pack (not installed)'
         : 'Natural studio pack',
   );
   const hkAccentLabel = $derived(
@@ -96,7 +141,7 @@
         if (alive) recordedSlots = slots;
       });
     };
-    refreshVoices();
+    untrack(() => refreshVoices());
     refreshClips();
     void (async () => {
       try {
@@ -121,14 +166,22 @@
       stopPrefs();
       stopBgm();
       stopClips();
-      mahjongBgm.setPreview(false);
-      previewing = false;
-      cancelActiveSpeech();
-      stopActiveRecording();
-      stopActiveClip();
-      mahjongBgm.unduck();
     };
   });
+
+  onDestroy(() => {
+    stopPreview();
+    playGen++;
+    cancelActiveSpeech();
+    stopActiveRecording();
+    stopActiveClip();
+    mahjongBgm.unduck();
+  });
+
+  const VIEW_OPTIONS: { value: 'immersive' | 'compact'; label: string; tip: string }[] = [
+    { value: 'immersive', label: '3D Board', tip: 'Perspective Mahjong table with angled walls and seat zones' },
+    { value: 'compact', label: 'Compact', tip: 'Flat top-down board layout optimised for smaller screens' },
+  ];
 
   const MODE_OPTIONS: { value: VoiceMode; label: string; tip: string }[] = [
     { value: 'off', label: 'Off', tip: 'Silence spoken callouts on this device' },
@@ -136,19 +189,19 @@
     { value: 'yue', label: '廣東話', tip: 'Calls 上, 碰, 槓, 叫糊, 食糊 and tiles in Cantonese or Mandarin' },
   ];
 
-  const TRACK_OPTIONS: { id: BgmTrack; label: string; sub: string; tip: string }[] = [
-    { id: 'kowloon', label: 'Neon Kowloon', sub: 'City synth groove', tip: 'Switch to the Neon Kowloon groove' },
-    { id: 'dragon', label: 'Dragon Drum', sub: 'Percussive pulse', tip: 'Switch to the Dragon Drum loop' },
-    { id: 'teahouse', label: 'Teahouse Chill', sub: 'Pentatonic pluck', tip: 'Switch to the calm Teahouse pentatonic loop' },
-    { id: 'parlour', label: 'Crowded Parlour', sub: 'Ambient room hum', tip: 'Switch to pure Hong Kong parlour ambiance' },
+  const TRACK_OPTIONS: { id: BgmTrack; label: string; tip: string }[] = [
+    { id: 'kowloon', label: 'Neon Kowloon', tip: 'City synth groove — switch to the Neon Kowloon loop' },
+    { id: 'dragon', label: 'Dragon Drum', tip: 'Percussive pulse — switch to the Dragon Drum loop' },
+    { id: 'teahouse', label: 'Teahouse Chill', tip: 'Pentatonic pluck — switch to the calm Teahouse loop' },
+    { id: 'parlour', label: 'Crowded Parlour', tip: 'Ambient room hum — switch to Hong Kong parlour ambiance' },
   ];
 
   const AUDITION_PILLS: { kind: CalloutKind | 'tile'; label: string; tip: string }[] = [
-    { kind: 'pong', label: '碰 Pong', tip: 'Audition the Pong callout over the current mix' },
-    { kind: 'chow', label: '上 Seong', tip: 'Audition the Chow callout over the current mix' },
-    { kind: 'kong', label: '槓 Gong', tip: 'Audition the Kong callout over the current mix' },
-    { kind: 'tsumo', label: '自摸 Zi Mo', tip: 'Audition the Self-draw callout over the current mix' },
-    { kind: 'tile', label: '五索 5 Bamboo', tip: 'Audition the 5 Bamboo tile callout over the current mix' },
+    { kind: 'pong', label: '碰 Pong', tip: 'Test the Pong callout' },
+    { kind: 'chow', label: '上 Seong', tip: 'Test the Chow callout' },
+    { kind: 'kong', label: '槓 Gong', tip: 'Test the Kong callout' },
+    { kind: 'tsumo', label: '自摸 Zi Mo', tip: 'Test the Self-draw callout' },
+    { kind: 'tile', label: '五索 5 Bamboo', tip: 'Test the 5 Bamboo tile callout' },
   ];
 
   const CLIP_ROWS: { slot: ClipSlot; label: string; tip: string }[] = [
@@ -162,6 +215,32 @@
     { slot: 'draw', label: '流局 Draw', tip: 'Custom voice clip for Draw game' },
   ];
 
+  function stopPreview(): void {
+    mahjongBgm.setPreview(false);
+    previewing = false;
+  }
+
+  function selectTab(id: TabId): void {
+    if (id !== 'music') {
+      stopPreview();
+    }
+    selectedTab = id;
+  }
+
+  function onTabKey(e: KeyboardEvent, index: number) {
+    const last = tabs.length - 1;
+    let next = -1;
+    if (e.key === 'ArrowRight') next = index === last ? 0 : index + 1;
+    else if (e.key === 'ArrowLeft') next = index === 0 ? last : index - 1;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = last;
+    if (next < 0) return;
+    e.preventDefault();
+    const target = tabs[next];
+    selectTab(target.id);
+    document.getElementById(`mj-tab-${target.id}`)?.focus();
+  }
+
   function setStatus(msg: string, isError = false) {
     statusMsg = msg;
     statusError = isError;
@@ -174,7 +253,7 @@
 
   function update(patch: Partial<VoicePrefs>) {
     prefs = saveVoice(patch);
-    if (patch.mode && patch.mode !== 'off' && mixStatusMsg.includes('Turn Voice Callouts on')) {
+    if (patch.mode && patch.mode !== 'off' && mixStatusMsg.includes('Voice tab')) {
       setMixStatus('', false);
     }
   }
@@ -186,7 +265,7 @@
     if (settings.sound && prefs.mode !== 'off') {
       void playCallout('pong');
     } else if (!settings.sound) {
-      setMixStatus('Sound is muted in app Settings — unmute to preview callouts.', true);
+      setMixStatus('Sound is muted in app Settings — unmute to hear audio.', true);
     }
   }
 
@@ -209,7 +288,7 @@
       return;
     }
     if (prefs.mode === 'off') {
-      setMixStatus('Turn Voice Callouts on above to audition callouts over the mix.', true);
+      setMixStatus('Turn Callout language on in the Voice tab to test callouts.', true);
       return;
     }
     setMixStatus('', false);
@@ -241,6 +320,7 @@
   }
 
   async function toggleRecord(slot: ClipSlot) {
+    stopPreview();
     unlockAudio();
     if (recordingSlot === slot) {
       stopActiveRecording();
@@ -356,306 +436,371 @@
 />
 
 <div class="voice-panel">
-  <!-- Section 1: Voice Callouts -->
-  <section class="sec" aria-label="Voice Callouts">
-    <div class="field">
-      <span class="lbl">Voice Callouts (this device)</span>
-      <Segmented
-        label="Voice callout language"
-        options={MODE_OPTIONS}
-        bind:value={() => prefs.mode, (m) => update({ mode: m })}
-      />
-    </div>
-
-    {#if !settings.sound}
-      <p class="note warn">Sound is muted in app Settings — unmute to hear callouts and music.</p>
-    {/if}
-
-    {#if prefs.mode !== 'off'}
-      <label class="field">
-        <span class="lbl">Voice style</span>
-        <select
-          class="sel"
-          value={prefs.style}
-          data-tip="Choose whether callouts use your device voice, your recordings, or an installed natural studio pack"
-          onchange={(e) => selectStyle((e.currentTarget as HTMLSelectElement).value as VoiceStyle)}
-        >
-          <option value="device">Device voice</option>
-          <option value="custom">{customStyleLabel}</option>
-          <option value="studio">{studioStyleLabel}</option>
-        </select>
-      </label>
-
-      {#if prefs.style === 'studio' && studioAvailable === false}
-        <p class="note">
-          Natural studio pack is not installed yet — falling back to your device voice. Hosts can generate a drop-in pack with <code>scripts/gen-natural-voices.py</code>.
-        </p>
-      {/if}
-
-      {#if prefs.style === 'custom' && recordedSlots.length === 0}
-        <p class="note">
-          No custom recordings saved yet — record or upload clips below, or callouts will fall back to your device voice.
-        </p>
-      {/if}
-
-      {#if prefs.style === 'device'}
-        {#if prefs.mode === 'yue'}
-          <label class="field">
-            <span class="lbl">Chinese accent (廣東話 / 普通話)</span>
-            <select
-              class="sel"
-              value={prefs.yueAccent}
-              data-tip="Choose Hong Kong Cantonese or Mandarin Chinese for spoken callouts"
-              onchange={(e) => selectYueAccent((e.currentTarget as HTMLSelectElement).value as YueAccent)}
-            >
-              <option value="hk">{hkAccentLabel}</option>
-              <option value="zh">{zhAccentLabel}</option>
-            </select>
-          </label>
-
-          {#if prefs.yueAccent === 'hk' && !catalog.hasCantonese}
-            <p class="note">
-              {#if catalog.hasMandarin}
-                No HK Cantonese voice detected on this device — falling back to ZH Mandarin.
-              {:else}
-                No Chinese voice detected on this device — record your own clips below or install a natural studio pack.
-              {/if}
-            </p>
-          {:else if prefs.yueAccent === 'zh' && !catalog.hasMandarin}
-            <p class="note">
-              {#if catalog.hasCantonese}
-                No ZH Mandarin voice detected on this device — falling back to HK Cantonese.
-              {:else}
-                No Chinese voice detected on this device — record your own clips below or install a natural studio pack.
-              {/if}
-            </p>
-          {/if}
-        {:else if prefs.mode === 'en'}
-          <label class="field">
-            <span class="lbl">English device voice</span>
-            <select
-              class="sel"
-              value={prefs.enVoice}
-              data-tip="Pick a specific English voice installed on your device, or leave on Auto"
-              onchange={(e) => update({ enVoice: (e.currentTarget as HTMLSelectElement).value })}
-            >
-              <option value="">Auto (Best)</option>
-              {#each catalog.en as v (v.voiceURI)}
-                <option value={v.voiceURI}>{v.name} ({v.lang})</option>
-              {/each}
-            </select>
-          </label>
-        {/if}
-
-        <details class="drawer">
-          <summary class="drawer-sum">Fine-tune device voice</summary>
-          <div class="drawer-body">
-            <div class="sliders">
-              <label class="field">
-                <span class="row-lbl"><span>Speed</span><b>{prefs.rate.toFixed(2)}×</b></span>
-                <input
-                  type="range"
-                  min={MIN_RATE}
-                  max={MAX_RATE}
-                  step="0.05"
-                  value={prefs.rate}
-                  data-tip="Adjust how fast the device voice speaks callouts"
-                  oninput={(e) => update({ rate: Number((e.currentTarget as HTMLInputElement).value) })}
-                />
-              </label>
-
-              <label class="field">
-                <span class="row-lbl"><span>Pitch</span><b>{prefs.pitch.toFixed(2)}</b></span>
-                <input
-                  type="range"
-                  min={MIN_PITCH}
-                  max={MAX_PITCH}
-                  step="0.05"
-                  value={prefs.pitch}
-                  data-tip="Adjust the pitch of the device voice"
-                  oninput={(e) => update({ pitch: Number((e.currentTarget as HTMLInputElement).value) })}
-                />
-              </label>
-            </div>
-
-            {#if prefs.mode === 'en' && (hiddenCount > 0 || showAllVoices)}
-              <label class="check-row">
-                <input
-                  type="checkbox"
-                  checked={showAllVoices}
-                  data-tip="Show every voice exposed by your operating system instead of just the best matches"
-                  onchange={(e) => toggleShowAllVoices((e.currentTarget as HTMLInputElement).checked)}
-                />
-                <span>
-                  {#if showAllVoices}
-                    Show all OS voices ({catalog.totalRawCount} shown)
-                  {:else}
-                    Show all OS voices ({hiddenCount} hidden)
-                  {/if}
-                </span>
-              </label>
-            {/if}
-          </div>
-        </details>
-      {/if}
-
-      <div class="inline-row">
-        <div class="field grow">
-          <span class="lbl">Call out played tiles</span>
-          <span class="sub">Announce each discarded tile as it hits the pond</span>
-        </div>
-        <button
-          type="button"
-          class="toggle-btn"
-          class:on={prefs.announceTiles}
-          aria-pressed={prefs.announceTiles}
-          data-no-hold=""
-          data-tip="Toggle spoken announcements for discarded tiles"
-          onclick={() => update({ announceTiles: !prefs.announceTiles })}
-        >
-          {prefs.announceTiles ? 'On' : 'Off'}
-        </button>
-      </div>
-    {/if}
-  </section>
-
-  <!-- Section 2: Live Audio Mixer & Preview Studio -->
-  <section class="sec bgm-sec" aria-label="Background Music and Parlour Ambiance">
-    <div class="inline-row">
-      <div class="field grow">
-        <span class="lbl">Background Music &amp; Parlour Ambiance</span>
-        <span class="sub">Ducks automatically under callouts and tile drops</span>
-      </div>
+  <div class="tab-bar" role="tablist" aria-label="Audio and table settings">
+    {#each tabs as tab, i (tab.id)}
       <button
         type="button"
-        class="toggle-btn"
-        class:on={bgmPrefs.enabled}
-        aria-pressed={bgmPrefs.enabled}
-        data-no-hold=""
-        data-tip="Turn background music and parlour ambiance on or off during matches"
-        onclick={toggleBgm}
+        role="tab"
+        id="mj-tab-{tab.id}"
+        aria-selected={currentTab === tab.id}
+        aria-controls="mj-panel-{tab.id}"
+        tabindex={currentTab === tab.id ? 0 : -1}
+        class="tab-btn"
+        class:active={currentTab === tab.id}
+        data-tip={tab.tip}
+        onclick={() => selectTab(tab.id)}
+        onkeydown={(e) => onTabKey(e, i)}
       >
-        {bgmPrefs.enabled ? 'Music On' : 'Music Off'}
+        <span class="tab-label">{tab.label}</span>
+        {#if tab.id === 'record' && recordedSlots.length > 0}
+          <span class="tab-badge" aria-hidden="true">{recordedSlots.length}</span>
+        {/if}
       </button>
-    </div>
+    {/each}
+  </div>
 
-    <button
-      type="button"
-      class="preview-btn"
-      class:live={previewing}
-      aria-pressed={previewing}
-      data-no-hold=""
-      data-tip="Preview your music, parlour chatter, and callouts together right here"
-      onclick={togglePreview}
-    >
-      {previewing ? '⏹ Stop preview' : '▶ Preview mix'}
-    </button>
+  <div
+    class="tab-panel"
+    role="tabpanel"
+    id="mj-panel-{currentTab}"
+    aria-labelledby="mj-tab-{currentTab}"
+  >
+    {#if showTableTab && currentTab === 'table'}
+      <div class="field">
+        <span class="lbl">Board layout</span>
+        <Segmented
+          label="Board layout"
+          options={VIEW_OPTIONS}
+          bind:value={() => tableView, (v) => ontableview?.(v)}
+        />
+      </div>
 
-    <div class="track-grid" role="group" aria-label="Music track">
-      {#each TRACK_OPTIONS as t (t.id)}
+      <label
+        class="sw-row"
+        data-tip="Highlights the best tile to play using only visible table tiles"
+      >
+        <span class="sw-label">Best-play hints</span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={advisorOn}
+          data-tip="Highlights the best tile to play using only visible table tiles"
+          onchange={(e) => onadvisor?.(e.currentTarget.checked)}
+        />
+        <span class="sw-track" aria-hidden="true"><span class="sw-thumb"></span></span>
+      </label>
+
+      {#if onopenhands}
         <button
           type="button"
-          class="track-btn"
-          class:on={bgmPrefs.track === t.id}
-          aria-pressed={bgmPrefs.track === t.id}
-          data-no-hold=""
-          data-tip={t.tip}
-          onclick={() => selectTrack(t.id)}
+          class="guide-btn"
+          data-tip="View all Mahjong winning combinations and Fan values"
+          onclick={onopenhands}
         >
-          <span class="track-name">{t.label}</span>
-          <span class="track-sub">{t.sub}</span>
+          🀄 Win Hands &amp; Fan Guide
         </button>
-      {/each}
-    </div>
+      {/if}
+    {:else if currentTab === 'voice'}
+      {#if !settings.sound}
+        <p class="note warn">Sound is muted in app Settings — unmute to hear audio.</p>
+      {/if}
 
-    <label class="field">
-      <span class="row-lbl"><span>Music volume</span><b>{Math.round(bgmPrefs.volume * 100)}%</b></span>
-      <input
-        type="range"
-        min="0"
-        max="1"
-        step="0.05"
-        value={bgmPrefs.volume}
-        data-tip="Adjust background music volume in real time"
-        oninput={(e) => setBgmVol(Number((e.currentTarget as HTMLInputElement).value))}
-      />
-    </label>
+      <div class="field">
+        <span class="lbl">Callout language</span>
+        <Segmented
+          label="Voice callout language"
+          options={MODE_OPTIONS}
+          bind:value={() => prefs.mode, (m) => update({ mode: m })}
+        />
+      </div>
 
-    {#if bgmPrefs.track !== 'parlour'}
-      <div class="chatter-box">
-        <div class="inline-row">
-          <div class="field grow">
-            <span class="lbl">Mix crowded parlour chatter</span>
-            <span class="sub">Layer subtle Hong Kong room murmur beneath the track</span>
-          </div>
-          <button
-            type="button"
-            class="toggle-btn"
-            class:on={bgmPrefs.chatter}
-            aria-pressed={bgmPrefs.chatter}
-            data-no-hold=""
-            data-tip="Layer ambient mahjong parlour chatter underneath the music"
-            onclick={toggleChatter}
+      {#if prefs.mode !== 'off'}
+        <label class="field">
+          <span class="lbl">Voice style</span>
+          <select
+            class="sel"
+            value={prefs.style}
+            data-tip="Choose device voice, your recordings, or an installed natural studio pack"
+            onchange={(e) => selectStyle((e.currentTarget as HTMLSelectElement).value as VoiceStyle)}
           >
-            {bgmPrefs.chatter ? 'On' : 'Off'}
-          </button>
+            <option value="device">Device voice</option>
+            <option value="custom">{customStyleLabel}</option>
+            <option value="studio">{studioStyleLabel}</option>
+          </select>
+        </label>
+
+        {#if prefs.style === 'studio' && studioAvailable === false}
+          <p class="note">Studio pack not installed — falling back to device voice.</p>
+        {/if}
+
+        {#if prefs.style === 'custom' && recordedSlots.length === 0}
+          <p class="note">No recordings saved yet — falling back to device voice.</p>
+        {/if}
+
+        {#if prefs.style === 'device'}
+          {#if prefs.mode === 'yue'}
+            <label class="field">
+              <span class="lbl">Chinese accent</span>
+              <select
+                class="sel"
+                value={prefs.yueAccent}
+                data-tip="Choose Hong Kong Cantonese or Mandarin Chinese for spoken callouts"
+                onchange={(e) => selectYueAccent((e.currentTarget as HTMLSelectElement).value as YueAccent)}
+              >
+                <option value="hk">{hkAccentLabel}</option>
+                <option value="zh">{zhAccentLabel}</option>
+              </select>
+            </label>
+
+            {#if prefs.yueAccent === 'hk' && !catalog.hasCantonese}
+              <p class="note">
+                {#if catalog.hasMandarin}
+                  No HK Cantonese voice detected — falling back to ZH Mandarin.
+                {:else}
+                  No Chinese voice detected on this device.
+                {/if}
+              </p>
+            {:else if prefs.yueAccent === 'zh' && !catalog.hasMandarin}
+              <p class="note">
+                {#if catalog.hasCantonese}
+                  No ZH Mandarin voice detected — falling back to HK Cantonese.
+                {:else}
+                  No Chinese voice detected on this device.
+                {/if}
+              </p>
+            {/if}
+          {:else if prefs.mode === 'en'}
+            <label class="field">
+              <span class="lbl">English voice</span>
+              <select
+                class="sel"
+                value={prefs.enVoice}
+                data-tip="Pick an English voice installed on your device, or leave on Auto"
+                onchange={(e) => update({ enVoice: (e.currentTarget as HTMLSelectElement).value })}
+              >
+                <option value="">Auto (Best)</option>
+                {#each catalog.en as v (v.voiceURI)}
+                  <option value={v.voiceURI}>{v.name} ({v.lang})</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
+        {/if}
+
+        <label
+          class="sw-row"
+          data-tip="Speak each discarded tile aloud as it hits the pond"
+        >
+          <span class="sw-label">Announce played tiles</span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={prefs.announceTiles}
+            data-tip="Speak each discarded tile aloud as it hits the pond"
+            onchange={(e) => update({ announceTiles: e.currentTarget.checked })}
+          />
+          <span class="sw-track" aria-hidden="true"><span class="sw-thumb"></span></span>
+        </label>
+
+        <div class="field">
+          <span class="lbl">Test callouts</span>
+          <div class="tests">
+            {#each AUDITION_PILLS as t (t.kind)}
+              <button
+                type="button"
+                class="pill-btn"
+                data-tip={t.tip}
+                onclick={() => audition(t.kind)}
+              >
+                {t.label}
+              </button>
+            {/each}
+          </div>
         </div>
 
-        <label class="field">
-          <span class="row-lbl"><span>Chatter volume</span><b>{Math.round(bgmPrefs.chatterVolume * 100)}%</b></span>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            value={bgmPrefs.chatterVolume}
-            data-tip="Adjust parlour chatter level in real time"
-            oninput={(e) => setChatterVol(Number((e.currentTarget as HTMLInputElement).value))}
-          />
-        </label>
-      </div>
-    {/if}
+        {#if prefs.style === 'device'}
+          <details class="drawer">
+            <summary
+              class="drawer-sum"
+              data-tip="Adjust device voice speed, pitch, and full OS voice list"
+            >
+              Fine-tune speed &amp; pitch
+            </summary>
+            <div class="drawer-body">
+              <div class="sliders">
+                <label class="field" data-tip="Adjust how fast the device voice speaks callouts">
+                  <span class="row-lbl"><span>Speed</span><b>{prefs.rate.toFixed(2)}×</b></span>
+                  <input
+                    type="range"
+                    min={MIN_RATE}
+                    max={MAX_RATE}
+                    step="0.05"
+                    value={prefs.rate}
+                    data-tip="Adjust how fast the device voice speaks callouts"
+                    oninput={(e) => update({ rate: Number((e.currentTarget as HTMLInputElement).value) })}
+                  />
+                </label>
 
-    <div class="field">
-      <span class="lbl">Audition callouts over the mix</span>
-      {#if prefs.mode === 'off'}
-        <span class="sub">Turn Voice Callouts on above to audition callouts over the mix.</span>
+                <label class="field" data-tip="Adjust the pitch of the device voice">
+                  <span class="row-lbl"><span>Pitch</span><b>{prefs.pitch.toFixed(2)}</b></span>
+                  <input
+                    type="range"
+                    min={MIN_PITCH}
+                    max={MAX_PITCH}
+                    step="0.05"
+                    value={prefs.pitch}
+                    data-tip="Adjust the pitch of the device voice"
+                    oninput={(e) => update({ pitch: Number((e.currentTarget as HTMLInputElement).value) })}
+                  />
+                </label>
+              </div>
+
+              {#if prefs.mode === 'en' && (hiddenCount > 0 || showAllVoices)}
+                <label
+                  class="check-row"
+                  data-tip="Show every voice exposed by your operating system instead of only the best matches"
+                >
+                  <input
+                    type="checkbox"
+                    checked={showAllVoices}
+                    data-tip="Show every voice exposed by your operating system instead of only the best matches"
+                    onchange={(e) => toggleShowAllVoices((e.currentTarget as HTMLInputElement).checked)}
+                  />
+                  <span>
+                    {#if showAllVoices}
+                      Show all OS voices ({catalog.totalRawCount} shown)
+                    {:else}
+                      Show all OS voices ({hiddenCount} hidden)
+                    {/if}
+                  </span>
+                </label>
+              {/if}
+            </div>
+          </details>
+        {/if}
       {/if}
-      <div class="tests">
-        {#each AUDITION_PILLS as t (t.kind)}
+
+      {#if mixStatusMsg}
+        <p class="note" class:warn={mixStatusError} role="status">{mixStatusMsg}</p>
+      {/if}
+    {:else if currentTab === 'music'}
+      {#if !settings.sound}
+        <p class="note warn">Sound is muted in app Settings — unmute to hear audio.</p>
+      {/if}
+
+      <div class="top-pair">
+        <button
+          type="button"
+          class="top-btn"
+          class:on={bgmPrefs.enabled}
+          aria-pressed={bgmPrefs.enabled}
+          data-tip="Turn background music and parlour ambiance on or off during matches"
+          onclick={toggleBgm}
+        >
+          {bgmPrefs.enabled ? 'Music On' : 'Music Off'}
+        </button>
+
+        <button
+          type="button"
+          class="top-btn preview-btn"
+          class:live={previewing}
+          aria-pressed={previewing}
+          data-tip="Preview music, parlour chatter, and callouts together right here"
+          onclick={togglePreview}
+        >
+          {previewing ? '⏹ Stop preview' : '▶ Preview mix'}
+        </button>
+      </div>
+
+      <div class="track-grid" role="group" aria-label="Music track">
+        {#each TRACK_OPTIONS as t (t.id)}
           <button
             type="button"
-            class="pill-btn"
-            data-no-hold=""
+            class="track-btn"
+            class:on={bgmPrefs.track === t.id}
+            aria-pressed={bgmPrefs.track === t.id}
             data-tip={t.tip}
-            onclick={() => audition(t.kind)}
+            onclick={() => selectTrack(t.id)}
           >
             {t.label}
           </button>
         {/each}
       </div>
-    </div>
 
-    {#if mixStatusMsg}
-      <p class="note" class:warn={mixStatusError} role="status">{mixStatusMsg}</p>
-    {/if}
-  </section>
+      <label class="field" data-tip="Adjust background music volume in real time">
+        <span class="row-lbl"><span>Music volume</span><b>{Math.round(bgmPrefs.volume * 100)}%</b></span>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          value={bgmPrefs.volume}
+          data-tip="Adjust background music volume in real time"
+          oninput={(e) => setBgmVol(Number((e.currentTarget as HTMLInputElement).value))}
+        />
+      </label>
 
-  <!-- Section 3: Record / Upload Your Own Voice -->
-  <details class="drawer">
-    <summary class="drawer-sum">
-      Record / Upload Your Own Voice
-      {#if recordedSlots.length > 0}
-        <span class="sum-badge">{recordedSlots.length}/8</span>
+      {#if bgmPrefs.track !== 'parlour'}
+        <div class="chatter-box">
+          <label
+            class="sw-row compact-sw"
+            data-tip="Layer ambient Hong Kong mahjong parlour chatter beneath the music"
+          >
+            <span class="sw-label">Parlour chatter</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={bgmPrefs.chatter}
+              data-tip="Layer ambient Hong Kong mahjong parlour chatter beneath the music"
+              onchange={toggleChatter}
+            />
+            <span class="sw-track" aria-hidden="true"><span class="sw-thumb"></span></span>
+          </label>
+
+          <label
+            class="field"
+            class:is-disabled={!bgmPrefs.chatter}
+            data-tip="Adjust parlour chatter level in real time"
+          >
+            <span class="row-lbl"><span>Chatter volume</span><b>{Math.round(bgmPrefs.chatterVolume * 100)}%</b></span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={bgmPrefs.chatterVolume}
+              disabled={!bgmPrefs.chatter}
+              data-tip="Adjust parlour chatter level in real time"
+              oninput={(e) => setChatterVol(Number((e.currentTarget as HTMLInputElement).value))}
+            />
+          </label>
+        </div>
       {/if}
-    </summary>
-    <div class="drawer-body">
-      <p class="hint">
-        Record your own callouts (up to 2.5s, auto-trimmed) or upload audio files from your device.
-      </p>
+
+      <div class="field">
+        <span class="lbl">Test callouts over mix</span>
+        <div class="tests">
+          {#each AUDITION_PILLS as t (t.kind)}
+            <button
+              type="button"
+              class="pill-btn"
+              data-tip={t.tip}
+              onclick={() => audition(t.kind)}
+            >
+              {t.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      {#if mixStatusMsg}
+        <p class="note" class:warn={mixStatusError} role="status">{mixStatusMsg}</p>
+      {/if}
+    {:else}
+      <p class="hint">Record up to 2.5s per callout or upload audio files.</p>
 
       {#if !canRecord}
-        <p class="note">Microphone recording is unavailable in this browser — you can still upload audio files.</p>
+        <p class="note">Microphone recording unavailable — upload audio files instead.</p>
       {/if}
 
       <div class="clip-list">
@@ -674,7 +819,6 @@
                   class="act-btn"
                   class:rec-btn={isRec}
                   disabled={busySlot === row.slot}
-                  data-no-hold=""
                   data-tip={isRec ? `Stop recording ${row.label}` : `Record up to 2.5 seconds for ${row.label}`}
                   onclick={() => toggleRecord(row.slot)}
                 >
@@ -685,7 +829,6 @@
                 type="button"
                 class="act-btn"
                 disabled={!exists || busySlot === row.slot || isRec}
-                data-no-hold=""
                 data-tip={`Play your saved clip for ${row.label}`}
                 onclick={() => playSlot(row.slot)}
               >
@@ -695,7 +838,6 @@
                 type="button"
                 class="act-btn"
                 disabled={busySlot === row.slot || isRec}
-                data-no-hold=""
                 data-tip={`Upload an audio file (.mp3, .wav, .m4a, .ogg, .webm) for ${row.label}`}
                 onclick={() => triggerUpload(row.slot)}
               >
@@ -706,7 +848,6 @@
                   type="button"
                   class="act-btn"
                   disabled={busySlot === row.slot || isRec}
-                  data-no-hold=""
                   data-tip={`Download your saved clip for ${row.label}`}
                   onclick={() => handleDownload(row.slot)}
                 >
@@ -716,7 +857,6 @@
                   type="button"
                   class="act-btn danger"
                   disabled={busySlot === row.slot || isRec}
-                  data-no-hold=""
                   data-tip={`Delete your saved clip for ${row.label}`}
                   onclick={() => handleDelete(row.slot)}
                 >
@@ -736,19 +876,14 @@
         <button
           type="button"
           class="clear-all"
-          data-no-hold=""
           data-tip="Delete all custom voice recordings stored on this device"
           onclick={handleClearAll}
         >
           Clear all recordings
         </button>
       {/if}
-
-      <p class="hint">
-        Host tip: generate a drop-in natural neural studio pack with <code>scripts/gen-natural-voices.py</code>.
-      </p>
-    </div>
-  </details>
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -760,282 +895,471 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .voice-panel { display: grid; gap: var(--s-3); }
+
+  .voice-panel {
+    display: grid;
+    gap: var(--s-3);
+  }
+
   .voice-panel :global(.seg button) {
-    font-size: clamp(0.8rem, 2.6vw, 0.94rem);
+    font-size: clamp(0.8rem, 2.5vw, 0.92rem);
     line-height: 1.15;
     padding: var(--s-1) var(--s-2);
   }
-  .sec { display: grid; gap: var(--s-3); }
-  .bgm-sec {
-    padding-top: var(--s-3);
-    border-top: 1px solid var(--line);
-  }
-  .inline-row {
+
+  .tab-bar {
     display: flex;
-    justify-content: space-between;
+    gap: 3px;
+    padding: 3px;
+    background: var(--bg-sunk);
+    border: 1.5px solid var(--line);
+    border-radius: var(--r-pill);
+  }
+
+  .tab-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: var(--tap-min);
+    display: inline-flex;
     align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text-dim);
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.82rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    touch-action: manipulation;
+    white-space: nowrap;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
+  }
+
+  .tab-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tab-btn:active { transform: scale(0.96); }
+
+  .tab-btn.active {
+    background: var(--c-mahjong);
+    color: var(--on-accent);
+  }
+
+  .tab-btn:focus-visible {
+    outline: 3px solid var(--c-mahjong);
+    outline-offset: 2px;
+  }
+
+  .tab-badge {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--c-mahjong) 22%, var(--surface));
+    color: var(--c-mahjong);
+    font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem);
+    line-height: 1;
+    font-weight: 800;
+  }
+
+  .tab-btn.active .tab-badge {
+    background: color-mix(in srgb, var(--on-accent) 18%, transparent);
+    color: var(--on-accent);
+  }
+
+  .tab-panel {
+    display: grid;
     gap: var(--s-3);
   }
-  .grow { flex: 1 1 auto; min-width: 0; }
-  .field { display: grid; gap: var(--s-1); }
+
+  .field {
+    display: grid;
+    gap: var(--s-1);
+  }
+
+  .field.is-disabled {
+    opacity: 0.45;
+  }
+
+  .field.is-disabled input[type='range'] {
+    cursor: not-allowed;
+  }
+
   .lbl, .row-lbl {
-    font-size: 0.88rem;
+    font-size: 0.84rem;
     font-weight: 700;
     color: var(--text-dim);
   }
-  .sub, .hint {
+
+  .row-lbl {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+
+  .row-lbl b {
+    color: var(--c-mahjong);
+    font-family: var(--font-display);
+  }
+
+  .hint {
     margin: 0;
     font-size: 0.8rem;
     color: var(--text-faint);
-    line-height: 1.35;
+    line-height: 1.3;
   }
-  .hint code, .note code {
-    font-size: 0.8rem;
-    padding: 0 4px;
-    border-radius: var(--r-sm);
+
+  /* Compact accessible switch row (checkbox kept relative inside label). */
+  .sw-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+    min-height: var(--tap-min);
+    padding: var(--s-2) var(--s-3);
+    border-radius: var(--r-md);
     background: var(--surface);
+    border: 1px solid var(--line);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .sw-row.compact-sw {
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
+
+  .sw-label {
+    flex: 1;
+    font-size: 0.9rem;
+    font-weight: 600;
     color: var(--text);
   }
-  .row-lbl { display: flex; justify-content: space-between; align-items: baseline; }
-  .row-lbl b { color: var(--accent); font-family: var(--font-display); }
-  .sel {
+
+  .sw-row input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .sw-track {
+    width: 48px;
+    height: 28px;
+    border-radius: var(--r-pill);
+    background: var(--bg-sunk);
+    position: relative;
+    flex: none;
+    border: 1.5px solid var(--line-strong);
+    transition: background var(--dur) ease, border-color var(--dur) ease;
+  }
+
+  .sw-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: transform var(--dur) var(--ease-spring), background var(--dur) ease;
+  }
+
+  .sw-row input:checked + .sw-track {
+    background: var(--c-mahjong);
+    border-color: var(--c-mahjong);
+  }
+
+  .sw-row input:checked + .sw-track .sw-thumb {
+    transform: translateX(20px);
+    background: var(--on-accent);
+  }
+
+  .sw-row input:focus-visible + .sw-track {
+    outline: 3px solid var(--c-mahjong);
+    outline-offset: 2px;
+  }
+
+  .guide-btn {
     width: 100%;
-    min-height: var(--tap-sm);
+    min-height: var(--tap-min);
     padding: 0 var(--s-3);
     border-radius: var(--r-md);
     border: 1.5px solid var(--line-strong);
     background: var(--surface);
     color: var(--text);
-    font: 600 0.95rem var(--font-body);
-  }
-  .sum-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px var(--s-2);
-    border-radius: var(--r-pill);
-    background: color-mix(in srgb, var(--c-mahjong) 20%, var(--surface));
-    color: var(--c-mahjong);
-    font-size: 0.8rem;
+    font-family: var(--font-display);
     font-weight: 700;
+    font-size: 0.92rem;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
   }
-  .toggle-btn {
-    flex: none;
+
+  .guide-btn:active { transform: scale(0.98); }
+
+  .sel {
+    width: 100%;
     min-height: var(--tap-min);
     padding: 0 var(--s-3);
+    border-radius: var(--r-md);
+    border: 1.5px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--text);
+    font: 600 0.9rem var(--font-body);
+  }
+
+  .top-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s-2);
+  }
+
+  .top-btn {
+    min-height: var(--tap-min);
+    padding: 0 var(--s-2);
     border-radius: var(--r-pill);
+    border: 1.5px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--text-dim);
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.88rem;
+    cursor: pointer;
+    touch-action: manipulation;
+    white-space: nowrap;
+    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
+  }
+
+  .top-btn.on {
+    border-color: var(--c-mahjong);
+    background: color-mix(in srgb, var(--c-mahjong) 20%, var(--surface));
+    color: var(--text);
+  }
+
+  .preview-btn {
+    border-color: var(--c-mahjong);
+    background: color-mix(in srgb, var(--c-mahjong) 14%, var(--surface));
+    color: var(--text);
+  }
+
+  .preview-btn.live {
+    border-color: var(--c-bad);
+    background: color-mix(in srgb, var(--c-bad) 22%, var(--surface));
+  }
+
+  .top-btn:active { transform: scale(0.97); }
+
+  .track-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-2);
+  }
+
+  .track-btn {
+    min-height: var(--tap-min);
+    padding: var(--s-2);
+    border-radius: var(--r-md);
     border: 1.5px solid var(--line-strong);
     background: var(--surface);
     color: var(--text-dim);
     font-family: var(--font-display);
     font-weight: 700;
     font-size: 0.86rem;
-    cursor: pointer;
-    touch-action: manipulation;
-    white-space: nowrap;
-  }
-  .toggle-btn.on {
-    border-color: var(--c-mahjong);
-    background: color-mix(in srgb, var(--c-mahjong) 18%, var(--surface));
-    color: var(--text);
-  }
-  .toggle-btn:active { transform: scale(0.97); }
-  .preview-btn {
-    width: 100%;
-    min-height: var(--tap-md);
-    padding: 0 var(--s-4);
-    border-radius: var(--r-pill);
-    border: 1.5px solid var(--c-mahjong);
-    background: color-mix(in srgb, var(--c-mahjong) 20%, var(--surface));
-    color: var(--text);
-    font-family: var(--font-display);
-    font-weight: 800;
-    font-size: 0.95rem;
-    cursor: pointer;
-    touch-action: manipulation;
-    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
-  }
-  .preview-btn.live {
-    border-color: var(--c-bad);
-    background: color-mix(in srgb, var(--c-bad) 20%, var(--surface));
-  }
-  .preview-btn:active { transform: scale(0.98); }
-  .track-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s-2);
-  }
-  .track-btn {
-    display: grid;
-    gap: 2px;
-    text-align: left;
-    min-height: var(--tap-md);
-    padding: var(--s-2) var(--s-3);
-    border-radius: var(--r-md);
-    border: 1.5px solid var(--line-strong);
-    background: var(--surface);
-    color: var(--text-dim);
+    text-align: center;
     cursor: pointer;
     touch-action: manipulation;
     transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
   }
+
   .track-btn.on {
     border-color: var(--c-mahjong);
-    background: color-mix(in srgb, var(--c-mahjong) 18%, var(--surface));
+    background: color-mix(in srgb, var(--c-mahjong) 20%, var(--surface));
     color: var(--text);
   }
-  .track-btn:active { transform: scale(0.98); }
-  .track-name {
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 0.9rem;
-    line-height: 1.2;
-  }
-  .track-sub {
-    font-size: 0.8rem;
-    color: var(--text-faint);
-    line-height: 1.2;
-  }
-  .track-btn.on .track-sub {
-    color: var(--text-dim);
-  }
+
+  .track-btn:active { transform: scale(0.97); }
+
   .chatter-box {
     display: grid;
     gap: var(--s-2);
-    padding: var(--s-3);
+    padding: var(--s-2) var(--s-3);
     border-radius: var(--r-md);
     border: 1px solid var(--line);
     background: var(--bg-raised);
   }
-  .check-row {
+
+  .tests {
     display: flex;
-    align-items: center;
-    gap: var(--s-2);
+    flex-wrap: wrap;
+    gap: var(--s-1);
+  }
+
+  .pill-btn {
+    flex: 1 1 auto;
     min-height: var(--tap-min);
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: var(--text-dim);
+    padding: 0 var(--s-2);
+    border-radius: var(--r-pill);
+    border: 1.5px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--text);
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.82rem;
     cursor: pointer;
+    touch-action: manipulation;
+    white-space: nowrap;
   }
-  .check-row input[type='checkbox'] {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--accent);
-    flex: none;
-  }
+
+  .pill-btn:active { transform: scale(0.96); }
+
   .drawer {
     border: 1px solid var(--line);
     border-radius: var(--r-md);
     background: var(--bg-raised);
     overflow: hidden;
   }
+
   .drawer-sum {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--s-2);
     min-height: var(--tap-min);
-    padding: var(--s-2) var(--s-3);
-    font-size: 0.9rem;
+    padding: 0 var(--s-3);
+    font-size: 0.86rem;
     font-weight: 700;
     color: var(--text);
     cursor: pointer;
     list-style: none;
   }
+
   .drawer-sum::-webkit-details-marker { display: none; }
+
   .drawer-sum::after {
     content: '▾';
     margin-left: auto;
     color: var(--text-faint);
     font-size: 0.85rem;
   }
+
   .drawer[open] .drawer-sum::after { content: '▴'; }
+
   .drawer-body {
     display: grid;
-    gap: var(--s-3);
+    gap: var(--s-2);
     padding: 0 var(--s-3) var(--s-3);
   }
+
   .sliders {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s-3);
   }
+
   input[type='range'] {
     width: 100%;
-    accent-color: var(--accent);
-    min-height: 36px;
+    accent-color: var(--c-mahjong);
+    min-height: 32px;
+    margin: 0;
   }
-  .tests {
+
+  .check-row {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: var(--s-2);
-  }
-  .pill-btn {
-    flex: 1 1 auto;
     min-height: var(--tap-min);
-    padding: 0 var(--s-3);
-    border-radius: var(--r-pill);
-    border: 1.5px solid var(--line-strong);
-    background: var(--surface);
-    color: var(--text);
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 0.88rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-dim);
     cursor: pointer;
-    touch-action: manipulation;
   }
-  .pill-btn:active { transform: scale(0.96); }
-  .clip-list { display: grid; gap: var(--s-2); }
+
+  .check-row input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--c-mahjong);
+    flex: none;
+  }
+
+  .clip-list {
+    display: grid;
+    gap: var(--s-1);
+  }
+
   .clip-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--s-2);
     flex-wrap: wrap;
-    padding: var(--s-2);
+    padding: var(--s-1) var(--s-2);
     border-radius: var(--r-sm);
     border: 1px solid var(--line);
     background: var(--surface);
   }
+
   .clip-row.has-clip {
     border-color: color-mix(in srgb, var(--c-mahjong) 45%, var(--line));
   }
+
   .clip-row.is-rec {
     border-color: var(--c-bad);
   }
+
   .clip-meta {
     display: inline-flex;
     align-items: center;
     gap: var(--s-2);
-    min-width: 112px;
+    min-width: 104px;
   }
+
   .dot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--line-strong);
     flex: none;
   }
+
   .dot.live { background: var(--c-good); }
+
   .dot.rec {
     background: var(--c-bad);
     animation: pulse-rec 0.9s ease-in-out infinite alternate;
   }
+
   @keyframes pulse-rec {
     from { opacity: 0.4; transform: scale(0.85); }
     to { opacity: 1; transform: scale(1.15); }
   }
+
   .clip-label {
     font-weight: 700;
-    font-size: 0.88rem;
+    font-size: 0.85rem;
     color: var(--text);
   }
+
   .clip-actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-1);
     justify-content: flex-end;
   }
+
   .act-btn {
     min-height: 36px;
     padding: 0 var(--s-2);
@@ -1048,18 +1372,22 @@
     cursor: pointer;
     touch-action: manipulation;
   }
+
   .act-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
   }
+
   .act-btn.rec-btn {
     border-color: var(--c-bad);
     background: color-mix(in srgb, var(--c-bad) 22%, var(--bg-raised));
     color: var(--text);
   }
+
   .act-btn.danger {
     color: var(--c-bad);
   }
+
   .clear-all {
     justify-self: end;
     min-height: var(--tap-min);
@@ -1072,21 +1400,34 @@
     font-size: 0.84rem;
     cursor: pointer;
   }
+
   .note {
     margin: 0;
     padding: var(--s-2) var(--s-3);
     border-radius: var(--r-md);
     background: var(--bg-sunk);
     color: var(--text-dim);
-    font-size: 0.85rem;
-    line-height: 1.35;
+    font-size: 0.8rem;
+    line-height: 1.3;
   }
+
   .note.warn {
     background: color-mix(in srgb, var(--c-pass) 16%, var(--surface));
     color: var(--text);
   }
+
   @media (max-width: 420px) {
     .sliders { grid-template-columns: 1fr; }
-    .inline-row { align-items: flex-start; flex-wrap: wrap; }
+  }
+
+  @media (max-width: 360px) {
+    .tab-badge {
+      width: 6px;
+      height: 6px;
+      min-width: 6px;
+      padding: 0;
+      font-size: 0;
+      border-radius: 999px;
+    }
   }
 </style>

@@ -18,24 +18,28 @@
     selected = false,
     fresh = false,
     highlighted = false,
+    matched = false,
     dim = false,
     disabled = false,
     pose = 'hand',
+    depth = 'flat',
     onclick,
     tip,
   }: {
     tile?: number;
     byKind?: boolean;
-    size?: 'xs' | 'sm' | 'md' | 'lg';
+    size?: 'xs' | 'sm' | 'md' | 'lg' | 'wall';
     labeled?: boolean;
     hideBadge?: boolean;
     back?: boolean;
     selected?: boolean;
     fresh?: boolean;
     highlighted?: boolean;
+    matched?: boolean;
     dim?: boolean;
     disabled?: boolean;
-    pose?: 'hand' | 'flat' | 'upright';
+    pose?: 'hand' | 'flat' | 'upright' | 'wall';
+    depth?: 'flat' | '3d';
     onclick?: () => void;
     tip?: string;
   } = $props();
@@ -384,6 +388,8 @@
     class:selected
     class:fresh
     class:highlighted
+    class:matched
+    class:depth-3d={depth === '3d'}
     class:dim
     {disabled}
     data-no-hold=""
@@ -401,6 +407,8 @@
     class:selected
     class:fresh
     class:highlighted
+    class:matched
+    class:depth-3d={depth === '3d'}
     class:dim
     role="img"
     aria-label={label}
@@ -448,12 +456,38 @@
       0 3px 6px rgb(0 0 0 / 0.26);
   }
 
+  .tile.pose-wall {
+    --depth: 3px;
+    aspect-ratio: 44 / 58;
+  }
+
+  .tile.depth-3d {
+    --depth: 4px;
+    box-shadow:
+      0 1px 0 #e6dcc7,
+      0 var(--depth) 0 var(--tile-edge),
+      0 calc(var(--depth) + 1.5px) 0 #155c3f,
+      0 calc(var(--depth) + 5px) 10px rgb(0 0 0 / 0.42);
+  }
+
+  .tile.pose-flat.depth-3d {
+    --depth: 3px;
+    box-shadow:
+      0 1px 0 #e6dcc7,
+      0 var(--depth) 0 var(--tile-edge),
+      0 calc(var(--depth) + 1.5px) 0 #155c3f,
+      0 calc(var(--depth) + 5px) 10px rgb(0 0 0 / 0.42);
+  }
+
+  .wall { --tw: 16px; }
   .xs { --tw: 26px; }
   .sm { --tw: 34px; }
   .md { --tw: 44px; }
   .lg { --tw: 62px; }
 
-  .tile.xs .badge { display: none; }
+  .tile.xs .badge,
+  .tile.wall .badge,
+  .tile.pose-wall .badge { display: none; }
 
   button.tile {
     cursor: pointer;
@@ -505,6 +539,13 @@
     border-radius: var(--r);
   }
 
+  .tile.depth-3d .face {
+    box-shadow:
+      inset 0 1.5px 0 rgb(255 255 255 / 0.98),
+      inset 0 -1px 0 color-mix(in srgb, var(--tile-edge) 86%, #a89776),
+      inset 0 0 0 1px color-mix(in srgb, var(--tile-edge) 78%, transparent);
+  }
+
   .back-face {
     position: relative;
     width: 100%;
@@ -528,6 +569,25 @@
     box-shadow:
       0 var(--depth) 0 #125237,
       0 3px 6px rgb(0 0 0 / 0.26);
+  }
+  .tile.depth-3d.back {
+    box-shadow:
+      0 var(--depth) 0 #0e442d,
+      0 calc(var(--depth) + 3px) 8px rgb(0 0 0 / 0.42);
+  }
+  .tile.pose-wall.back {
+    box-shadow:
+      inset 0 2px 0 rgb(255 250 238 / 0.35),
+      inset 0 -1px 0 rgb(0 0 0 / 0.32),
+      0 var(--depth) 0 #0e452e,
+      0 5px 8px rgb(0 0 0 / 0.38);
+  }
+  .tile.pose-wall.back .back-face {
+    background: linear-gradient(172deg, color-mix(in srgb, var(--tile-back-hi) 92%, #fff8eb) 0%, var(--tile-back) 48%, #104e34 100%);
+    box-shadow:
+      inset 0 2px 0 rgb(255 250 238 / 0.35),
+      inset 0 -1px 0 rgb(0 0 0 / 0.32),
+      inset 0 0 0 1px rgb(255 255 255 / 0.16);
   }
 
   .art {
@@ -605,6 +665,36 @@
       0 10px 18px rgb(0 0 0 / 0.38);
   }
 
+  .tile.matched:not(.selected):not(.back) {
+    transform: translateY(-2px);
+    filter: brightness(1.08);
+    box-shadow:
+      0 0 0 2px #38bdf8,
+      0 0 12px rgb(56 189 248 / 0.7),
+      0 var(--depth) 0 var(--tile-edge),
+      0 6px 12px rgb(0 0 0 / 0.3);
+    z-index: 2;
+  }
+
+  .tile.pose-flat.matched:not(.selected):not(.back) {
+    transform: none;
+    box-shadow:
+      0 0 0 2px #38bdf8,
+      0 0 12px rgb(56 189 248 / 0.7),
+      0 var(--depth) 0 var(--tile-edge),
+      0 3px 6px rgb(0 0 0 / 0.26);
+  }
+
+  .tile.depth-3d.matched:not(.selected):not(.back) {
+    box-shadow:
+      0 0 0 2px #38bdf8,
+      0 0 12px rgb(56 189 248 / 0.7),
+      0 1px 0 #e6dcc7,
+      0 var(--depth) 0 var(--tile-edge),
+      0 calc(var(--depth) + 1.5px) 0 #155c3f,
+      0 calc(var(--depth) + 5px) 10px rgb(0 0 0 / 0.42);
+  }
+
   .tile.dim {
     opacity: 0.52;
     filter: saturate(0.72);
@@ -617,6 +707,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .tile.fresh { animation: none; }
-    .tile.highlighted:not(.selected) { transition: none; }
+    .tile.highlighted:not(.selected),
+    .tile.matched:not(.selected):not(.back) { transition: none; }
   }
 </style>

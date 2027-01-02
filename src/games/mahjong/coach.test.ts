@@ -398,6 +398,122 @@ describe('answerMahjongFaq — offline Hong Kong Old Style FAQ (15+ topics)', ()
   });
 });
 
+describe('answerMahjongFaq — settings, controls & win conditions FAQ', () => {
+  it.each([
+    ['What is best-play hints?', /visible to you|never peeks/i],
+    ['What is the best play hint?', /visible to you|never peeks/i],
+    ['What is the best-play feature?', /visible to you|never peeks/i],
+    ['How does best play work?', /visible to you|never peeks/i],
+    ['Explain the best play toggle', /visible to you|never peeks/i],
+    ['Turn on best play', /visible to you|never peeks/i],
+    ['Toggle best tile hints', /visible to you|never peeks/i],
+    ['What are beginner hints?', /visible to you|never peeks/i],
+    ['How does the advisor work?', /visible to you|never peeks/i],
+    ['How does beginner hint work?', /visible to you|never peeks/i],
+    ['What is the advisor?', /visible to you|never peeks/i],
+    ['What is the best tile advisor?', /visible to you|never peeks/i],
+    ['Explain best tile hints', /visible to you|never peeks/i],
+    ['What is best tile?', /visible to you|never peeks/i],
+    ['best tile', /visible to you|never peeks/i],
+    ['best play', /visible to you|never peeks/i],
+    ['What do ready-hand hints do?', /1 tile away.*Tenpai.*聽牌.*Giu Wu.*叫糊/i],
+    ['ready-hand hints', /1 tile away.*叫糊/i],
+    ['tenpai hints', /1 tile away.*Tenpai/i],
+    ['How do ready-hand hints work?', /waiting on/i],
+    ['What are 叫糊 hints?', /1 tile away.*叫糊/i],
+    ['What is a ready hand?', /1 tile away.*叫糊/i],
+    ['3D board vs compact view', /2\.5D.*landscape.*Compact/i],
+    ['What is board view?', /3D Board.*Compact/i],
+    ['Explain table view', /walls and opponent racks/i],
+    ['Should I use landscape?', /landscape/i],
+    ['compact view', /flat and tight/i],
+    ['What are tile corner labels?', /1–9.*E\/S\/W\/N.*R\/G\/W/],
+    ['corner labels', /1–9.*E\/S\/W\/N.*R\/G\/W/],
+    ['tile labels', /read at a glance/i],
+    ['How does highlighting matching tiles work?', /already-discarded and melded/i],
+    ['What does the cyan glow mean?', /already-discarded and melded/i],
+    ['Why are matching tiles highlighted?', /already-discarded and melded/i],
+    ['Explain tile highlighting', /already-discarded and melded/i],
+    ['Selected tile highlight', /already-discarded and melded/i],
+    ['highlight', /count what’s left/i],
+    ['matching tiles', /tapping any tile/i],
+    ['already discarded', /already-discarded and melded/i],
+    ['What are the win conditions?', /4 sets \+ 1 pair.*1–7 Fan.*13-Fan Limit.*🀄 Hands/i],
+    ['all hands', /🀄 Hands/i],
+    ['combinations', /4 sets \+ 1 pair.*Dragons.*Winds.*All Pongs.*Half Flush.*Pure Suit/i],
+    ['how to score', /1–7 Fan.*13-Fan Limit.*🀄 Hands/i],
+  ])('%s (offline & during active hand)', (question, expected) => {
+    const offline = answerMahjongFaq(question);
+    expect(offline).not.toBeNull();
+    expect(offline!).toMatch(expected);
+
+    const active = answerMahjongFaq(question, makeView());
+    expect(active).not.toBeNull();
+    expect(active!).toMatch(expected);
+  });
+
+  it('keeps live best-tile-to-discard and best-tile-to-play routed to live advice during an active hand', () => {
+    const v = makeView();
+    expect(answerMahjongFaq('What is the best tile to discard?', v)).toMatch(/Try discarding/i);
+    expect(answerMahjongFaq('best tile to play', v)).toMatch(/Try discarding/i);
+  });
+
+  it('keeps live ready-hand question routed to live win status', () => {
+    expect(answerMahjongFaq('Do I have a ready hand?', makeView())).toMatch(/Not yet/i);
+  });
+
+  it('keeps best-play hint questions routed to the advisor FAQ instead of highlight FAQ', () => {
+    expect(answerMahjongFaq('How does best-play highlight work?', makeView())).toMatch(
+      /never peeks/i,
+    );
+  });
+
+  it('routes live-move, discard, Pong, Dragon, and Chicken Hand questions cleanly without FAQ swallowing', () => {
+    const v = makeView({
+      seats: [
+        { ...makeView().seats[0], discards: [tid(27, 0)] },
+        { ...makeView().seats[1], discards: [tid(22, 0), tid(8, 0)] }, // 5 Bamboo (kind 22)
+        { ...makeView().seats[2], discards: [tid(22, 1), tid(17, 0)] }, // 5 Bamboo (kind 22)
+        { ...makeView().seats[3], discards: [tid(26, 0)] },
+      ],
+    });
+
+    // Live best-play / best-tile questions must return live discard advice, not settings FAQ
+    for (const q of [
+      'What is my best play right now?',
+      "What's the best play?",
+      'What is the best play?',
+      "What's the best tile to keep?",
+      "What's the best tile to discard?",
+      "What's the best tile to play?",
+      'Best tile here?',
+      'Highlight what I should play',
+    ]) {
+      const reply = answerMahjongFaq(q, v);
+      expect(reply, q).not.toBeNull();
+      expect(reply!, q).toMatch(/Try discarding/i);
+      expect(reply!, q).not.toMatch(/never peeks|already-discarded and melded/i);
+    }
+
+    // Live discard-count question must NOT be swallowed by the highlight FAQ
+    expect(answerMahjongFaq('How many 5 Bamboo were already discarded?', v)).toBeNull();
+
+    // Matching-tiles Pong question must hit the Pong rule, NOT the highlight FAQ
+    const pongReply = answerMahjongFaq('Can I make a Pong with matching tiles?', v);
+    expect(pongReply).toMatch(/3 identical tiles.*ANY player’s discard/i);
+    expect(pongReply).not.toMatch(/already-discarded and melded/i);
+
+    // Specific rules must beat the generic win-conditions / combinations rule
+    const dragonReply = answerMahjongFaq('dragon combinations?', v);
+    expect(dragonReply).toMatch(/Red \(中\), Green \(發\), and White \(白\).*\+1 Fan/i);
+    expect(dragonReply).not.toMatch(/🀄 Hands/i);
+
+    const chickenReply = answerMahjongFaq('score a Chicken Hand?', v);
+    expect(chickenReply).toMatch(/Chicken Hand \(雞糊/i);
+    expect(chickenReply).not.toMatch(/🀄 Hands/i);
+  });
+});
+
 describe('Mahjong coach visible-only context', () => {
   it('includes visible table info and never leaks opponents’ concealed hands', () => {
     const secretTile = tid(24, 3); // 7 Bamboo copy 3 — must NOT appear in context

@@ -19,19 +19,20 @@ export interface NewsEntry {
 export const NEWS_LIST: NewsEntry[] = [
   {
     id: '2027-01-02-2',
-    title: 'Mahjong music, mixer & coach',
+    title: '3D Mahjong board, guide & music',
     lines: [
-      ['🀄', '3D flying tiles, Normal/Fast pace, and one-tap Sorted / Manual.'],
-      ['🎶', '4 Chinese BGM tracks, parlour chatter, and a live audio mixer.'],
-      ['🎚️', 'Slide or tap to pick any round count and turn timer in seconds.'],
-      ['🧙', `Beginner Best-Tile Advisor and a live Fizzwick ${g('mahjong')} coach.`],
+      ['🀄', '3D board or Compact view, plus tile-match highlights.'],
+      ['📖', 'New visual Winning Hands & Fan guide right at the table.'],
+      ['🎶', '4 Chinese music tracks, parlour chatter & tabbed audio mixer.'],
+      ['🧙', `Beginner move hints and a live Fizzwick ${g('mahjong')} coach.`],
     ],
     play: ['mahjong'],
     nerdy: [
-      `${g('mahjong')} adds Normal / Fast pacing, played-out 3D tile flights, a single Sorted / Manual drag toggle, and slide-or-type round count & timer pills.`,
-      'Callouts now announce all 34 played tiles, simplify Chinese voices to HK Cantonese or Mandarin, and support a live Settings mixer for music, parlour chatter & callouts.',
-      'Four procedural tracks — Neon Kowloon, Dragon Drum, Teahouse Chill, and Crowded Parlour — include a mixable chatter layer and duck cleanly under callouts.',
-      'The optional Best-Tile Advisor reads only visible tiles, and Fizzwick now answers mid-match questions, live waits, and rules offline.',
+      `${g('mahjong')} adds a 2.5D perspective 3D Board and a flat Compact toggle (per device), plus tuned landscape and portrait layouts for phones, tablets, and rotated screens.`,
+      'Selecting a tile in your rack highlights every visible matching copy across discard rivers and exposed melds to help read the table at a glance.',
+      'A new visual Winning Hands & Fan guide renders miniature tile examples across Basics, 1–7 Fan, and Limit (13) hands, alongside a unified 4-tab Audio & Helpers popup.',
+      'Four procedural Chinese music tracks — Neon Kowloon, Dragon Drum, Teahouse Chill, and Crowded Parlour — mix live parlour chatter, duck under callouts, and keep 34-tile voices clean.',
+      'The optional Best-Tile Advisor reads only visible tiles, and Fizzwick answers mid-match questions, live waits, and Hong Kong rules offline.',
     ],
   },
   {

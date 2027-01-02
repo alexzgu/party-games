@@ -40,12 +40,14 @@ const isDefinitionQuestion = (n: string): boolean =>
 
 const ADVICE_PATTERNS: readonly RegExp[] = [
   /\bwhat should i play\b/,
+  /\bwhat i should play\b/,
   /\bwhat should i discard\b/,
   /\bwhat should i claim\b/,
   /\bwhat do i discard\b/,
   /\bwhat to discard\b/,
   /\bwhat to play\b/,
   /\bbest tile\b/,
+  /\bbest play\b/,
   /\bwhich tile\b/,
   /\bwhich discard\b/,
   /\bbest move\b/,
@@ -174,6 +176,52 @@ function answerLiveWinStatus(v?: View | null): string {
   return `Not yet — you’re still building toward 4 sets and a pair (min ${v.settings.minFan} Fan).`;
 }
 
+const SETTINGS_BEST_PLAY_RE =
+  /\b(beginner hints?|advisor|best play hints?|best tile hints?)\b|^(best play|best tile)$|\b(what is|what are|explain|how does|turn on|toggle)\b.*\b(best play|best tile)\b/;
+
+const LIVE_BEST_RE =
+  /\b(my|your|our)\b.*\b(best play|best tile)\b|\bwhats\b.*\b(best play|best tile)\b|\b(best play|best tile)\b.*\b(to keep|to discard|to play|to claim|to throw|to drop|to hold|to pass|should i|do i|for me|here|right now|this turn)\b|\b(which|what)\s+is\s+the\s+(best play|best tile)\b(?!\s+(hints?|features?|toggles?|settings?|options?|advisor|highlights?|mode|button|switch)\b)/;
+
+const SETTINGS_HIGHLIGHT_RE =
+  /\b(what does|why are|why is|how does|explain)\b.*\b(highlight|highlights|highlighting|highlighted|matching|cyan|glow|already discarded)\b|\b(selected tile highlight|tile highlighting)\b|^(highlight|highlights|highlighting|matching tiles?|already discarded)$/;
+
+function answerSettingsFaq(n: string, raw: string): string | null {
+  // 1. Best-play hints / Beginner advisor (check before highlight & live advice)
+  if (SETTINGS_BEST_PLAY_RE.test(n) && !LIVE_BEST_RE.test(n)) {
+    return 'Best-play hints (the beginner advisor) highlight the strongest discard or claim using only tiles visible to you on the table — it never peeks at hidden hands or the wall.';
+  }
+
+  // 2. Ready-hand / Tenpai hints (叫糊) (check before live win status)
+  if (
+    /\b(ready hand|tenpai|giu wu)\s+hints?\b/.test(n) ||
+    (/\bhints?\b/.test(n) && (/\b(ready hand|tenpai|giu wu)\b/.test(n) || raw.includes('叫糊'))) ||
+    (/\bready hand\b/.test(n) && isDefinitionQuestion(n))
+  ) {
+    return 'Ready-hand hints mark discards that leave you 1 tile away from winning — also called Tenpai (聽牌) or Giu Wu (叫糊) — and show which tiles you’re waiting on.';
+  }
+
+  // 3. 3D Board vs Compact view
+  if (
+    /\b(3d board|compact view|board view|table view|landscape)\b/.test(n) ||
+    (/\b3d\b/.test(n) && /\b(compact|view|board|table)\b/.test(n)) ||
+    (/\bcompact\b/.test(n) && /\b(3d|board|table|layout|mode)\b/.test(n))
+  ) {
+    return '3D Board lays out the full 2.5D mahjong table with walls and opponent racks (great in landscape!), while Compact view keeps everything flat and tight for smaller screens.';
+  }
+
+  // 4. Tile corner labels
+  if (/\b(corner labels?|tile labels?)\b/.test(n)) {
+    return 'Tile corner labels add small numbers and letters (1–9, E/S/W/N, R/G/W) to tiles so every suit, Wind, and Dragon is easy to read at a glance.';
+  }
+
+  // 5. Selected tile highlight
+  if (SETTINGS_HIGHLIGHT_RE.test(n)) {
+    return 'Tapping any tile in your hand highlights all already-discarded and melded copies on the table so you can count what’s left!';
+  }
+
+  return null;
+}
+
 function answerFaq(n: string): string | null {
   // 1. Pong vs Chow (check before individual pong / chow)
   if (
@@ -262,6 +310,11 @@ function answerFaq(n: string): string | null {
     return 'The three Dragons are Red (中), Green (發), and White (白). A Pong or Kong of any Dragon automatically scores +1 Fan!';
   }
 
+  // 16b. Win conditions / hands list (after specific Fan, Chicken Hand, Wind, and Dragon rules)
+  if (/\b(win conditions?|all hands|hands? list|combinations?|how to score)\b/.test(n)) {
+    return 'To win, make 4 sets + 1 pair (14 tiles). Scoring patterns run 1–7 Fan — like Dragons, Winds, All Pongs, Half Flush, and Pure Suit — plus special 13-Fan Limit hands. Tap the 🀄 Hands button in the top bar for the full list!';
+  }
+
   // 17. Winning hand shape
   if (/\bwinning hand\b|\bhand shape\b|\bhow to win\b|\bhow do i win\b|\b14 tiles\b|\bthirteen orphans\b|\blimit hand\b/.test(n)) {
     return 'A standard winning hand has 4 sets (Chows, Pongs, or Kongs) plus 1 pair — 14 tiles total. Special 13-Fan Limit hands also exist, like Thirteen Orphans (one of every 1, 9, Wind, and Dragon, plus one duplicate).';
@@ -289,6 +342,10 @@ export function answerMahjongFaq(q: string, v?: View | null): string | null {
   if (!raw) return null;
   const n = normalize(raw);
   if (!n) return null;
+
+  // Settings, controls & UI feature FAQs (checked before live patterns to prevent collisions)
+  const settingsReply = answerSettingsFaq(n, raw);
+  if (settingsReply) return settingsReply;
 
   // Live hand advice
   if (ADVICE_PATTERNS.some((re) => re.test(n))) {

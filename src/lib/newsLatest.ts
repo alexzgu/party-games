@@ -6,7 +6,7 @@ export const NEWS = {
   /** The id of the first entry in news.ts; news.test.ts keeps the two the same. */
   id: '2027-01-02-2',
   /** What the strip says after "New:", a few words. */
-  teaser: 'Mahjong voices, BGM, advisor & coach',
+  teaser: '3D Mahjong board, hands guide & BGM',
 };
 
 const KEY = 'news:seen';

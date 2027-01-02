@@ -14,6 +14,7 @@
     onclaim,
     onselfwin,
     onselfkong,
+    onselectkind,
   }: {
     v: View;
     left: number | null;
@@ -22,12 +23,19 @@
     onclaim: (choice: ClaimChoice) => void;
     onselfwin: () => void;
     onselfkong: (kind: TileKind) => void;
+    onselectkind?: (kind: TileKind | null) => void;
   } = $props();
 
   let highlightKinds = $state<number[]>([]);
 
   $effect(() => {
     if (v.phase !== 'claim') highlightKinds = [];
+  });
+
+  $effect(() => {
+    if (v.spectator || v.mySeat === null || (v.phase !== 'discard' && v.phase !== 'claim')) {
+      onselectkind?.(null);
+    }
   });
 </script>
 
@@ -42,7 +50,7 @@
         onhighlight={(kinds) => (highlightKinds = kinds)}
       />
     {/if}
-    <HandRack {v} {highlightKinds} {advice} {ondiscard} {onselfwin} {onselfkong} />
+    <HandRack {v} {highlightKinds} {advice} {ondiscard} {onselfwin} {onselfkong} {onselectkind} />
   </div>
 {/if}
 

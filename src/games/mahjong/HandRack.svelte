@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { spot } from '../../lib/cards/fly';
   import { haptic } from '../../lib/haptics';
   import { unlockAudio } from '../../lib/sound';
   import type { MahjongAdvice } from './advisor';
+  import { visibleTileCounts } from './bot';
   import { createHandOrder } from './handOrder.svelte';
   import Tile from './Tile.svelte';
   import {
@@ -26,6 +27,7 @@
     ondiscard,
     onselfwin,
     onselfkong,
+    onselectkind,
   }: {
     v: View;
     disabled?: boolean;
@@ -34,6 +36,7 @@
     ondiscard: (tile: TileId) => void;
     onselfwin: () => void;
     onselfkong: (kind: TileKind) => void;
+    onselectkind?: (kind: TileKind | null) => void;
   } = $props();
 
   const handOrder = createHandOrder();
@@ -41,7 +44,28 @@
   let selected = $state<TileId | null>(null);
   let sentAt = $state<number | null>(null);
   let stripWidth = $state(0);
+  let vh = $state(0);
   let stripEl: HTMLDivElement | undefined = $state();
+
+  const selectedKind = $derived(selected !== null ? kindOf(selected) : null);
+
+  $effect(() => {
+    onselectkind?.(selectedKind);
+  });
+
+  onDestroy(() => {
+    onselectkind?.(null);
+  });
+
+  const seenOnTable = $derived.by(() => {
+    if (selectedKind === null) return 0;
+    const total = visibleTileCounts(v)[selectedKind] ?? 0;
+    let inHand = 0;
+    for (const t of v.myHand) {
+      if (kindOf(t) === selectedKind) inHand++;
+    }
+    return Math.max(0, total - inHand);
+  });
 
   interface DragState {
     tile: TileId;
@@ -156,12 +180,13 @@
           : 12
       : 0,
   );
+  const maxTileW = $derived(vh > 0 && vh <= 560 ? 38 : 50);
   const tileW = $derived(
     stripWidth > 0
       ? Math.max(
           20,
           Math.min(
-            50,
+            maxTileW,
             Math.floor(
               (stripWidth - drawnGap - Math.max(0, slotCount - 1) * tileGap - 8) /
                 Math.max(1, slotCount),
@@ -487,6 +512,8 @@
   }
 </script>
 
+<svelte:window bind:innerHeight={vh} />
+
 <section class="rack" class:my-turn={canAct} aria-label="Your concealed tiles">
   {#if canAct && (v.canSelfWin || v.selfKongKinds.length > 0)}
     <div class="special-acts">
@@ -577,6 +604,13 @@
         >
           Discard {tileName(kindOf(selected))} ({tileHanzi(kindOf(selected))})
         </button>
+        <span
+          class="seen-pill"
+          class:hot={seenOnTable > 0}
+          aria-label="{seenOnTable} matching {seenOnTable === 1 ? 'copy' : 'copies'} visible on table"
+        >
+          {seenOnTable} on table
+        </span>
       {:else}
         <span class="turn-hint">
           {#if sending}
@@ -1014,6 +1048,28 @@
     box-shadow: 0 1px 0 var(--edge);
   }
 
+  .seen-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: var(--r-pill);
+    border: 1.5px solid var(--line-strong);
+    background: var(--bg-sunk);
+    color: var(--text-dim);
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 800;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex: none;
+  }
+  .seen-pill.hot {
+    border-color: rgb(56 189 248 / 0.7);
+    background: rgb(56 189 248 / 0.16);
+    color: #38bdf8;
+  }
+
   .sort-controls {
     display: inline-flex;
     align-items: center;
@@ -1204,9 +1260,51 @@
     50% { transform: scale(1.018); }
   }
 
-  @media (max-width: 759px) {
+  @media (max-width: 759px), (orientation: landscape) and (max-height: 580px) {
     .self-chip {
       display: inline-flex;
+    }
+  }
+
+  @media (orientation: landscape) and (max-height: 560px) {
+    .rack {
+      padding: 4px 8px 5px;
+      gap: 3px;
+      border-radius: var(--r-md);
+    }
+    .rack-head {
+      min-height: 28px;
+      gap: 6px;
+      row-gap: 3px;
+    }
+    .discard-btn {
+      min-height: 30px;
+      padding: 2px 10px 3px;
+      font-size: 0.8rem;
+    }
+    .pill-btn {
+      min-height: 28px;
+      padding: 0 9px;
+      font-size: 0.8rem;
+    }
+    .seen-pill {
+      padding: 2px 7px;
+      font-size: 0.8rem;
+    }
+    .tiles {
+      padding: 15px 4px 4px;
+    }
+    .drop-bar {
+      top: 12px;
+      bottom: 2px;
+    }
+    .slot-pips,
+    .drawn-pips {
+      top: -13px;
+    }
+    .advice-tip,
+    .waits {
+      padding: 2px 8px;
     }
   }
 

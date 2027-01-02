@@ -552,6 +552,21 @@
     }
   }
 
+  @media (orientation: landscape) and (max-height: 580px) {
+    .claim-dock {
+      bottom: 4px;
+    }
+    .claim-bar {
+      gap: 4px;
+      padding: 4px 10px;
+    }
+    .cbtn {
+      min-height: 36px;
+      padding: 2px 10px 4px;
+      font-size: 0.86rem;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .claim-bar {
       animation: none;

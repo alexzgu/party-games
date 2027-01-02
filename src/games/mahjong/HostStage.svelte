@@ -1,14 +1,18 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import TableView from './TableView.svelte';
-  import WinBreakdown from './WinBreakdown.svelte';
+  import type { TileKind } from './tiles';
   import type { View } from './view';
+  import type { TableViewMode } from './viewPrefs';
+  import WinBreakdown from './WinBreakdown.svelte';
 
   let {
     v,
     left = null,
     cutInActive = false,
     isController = true,
+    tableView = 'immersive',
+    selectedKind = null,
     onnext,
     onagain,
     onclose,
@@ -18,6 +22,8 @@
     left?: number | null;
     cutInActive?: boolean;
     isController?: boolean;
+    tableView?: TableViewMode;
+    selectedKind?: TileKind | null;
     onnext?: () => void;
     onagain?: () => void;
     onclose?: () => void;
@@ -27,7 +33,7 @@
 
 <main class="stage">
   {#if v.phase === 'discard' || v.phase === 'claim'}
-    <TableView {v} {left} {cutInActive} />
+    <TableView {v} {left} {cutInActive} {tableView} {selectedKind} />
     {@render local?.()}
   {:else if v.phase === 'handOver' || v.phase === 'over'}
     <WinBreakdown
@@ -50,5 +56,12 @@
     margin-inline: auto;
     padding-bottom: var(--s-2);
     min-width: 0;
+  }
+
+  @media (orientation: landscape) and (max-height: 580px) {
+    .stage {
+      gap: 4px;
+      padding-bottom: 2px;
+    }
   }
 </style>

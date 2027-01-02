@@ -2,7 +2,6 @@
   import { untrack } from 'svelte';
   import Button from '../../components/Button.svelte';
   import Popup from '../../components/Popup.svelte';
-  import Toggle from '../../components/Toggle.svelte';
   import Moments from '../../components/room/Moments.svelte';
   import RoomHostShell from '../../components/room/RoomHostShell.svelte';
   import { matchCoach } from '../../lib/fizz/matchHelp.svelte';
@@ -17,12 +16,20 @@
   import { createCutInTracker } from './cutin.svelte';
   import CutInBanner from './CutInBanner.svelte';
   import { demo } from './demo';
+  import HandsGuide from './HandsGuide.svelte';
   import { host } from './host.svelte';
   import HostLobby from './HostLobby.svelte';
   import HostStage from './HostStage.svelte';
   import LocalPlay from './LocalPlay.svelte';
   import Rules from './Rules.svelte';
+  import type { TileKind } from './tiles';
   import { view } from './view';
+  import {
+    loadViewPrefs,
+    saveViewPrefs,
+    subscribeViewPrefs,
+    type TableViewMode,
+  } from './viewPrefs';
   import { unlockMahjongSpeech } from './voice';
   import VoiceSettings from './VoiceSettings.svelte';
 
@@ -75,6 +82,9 @@
 
   let brokerChanged = $state(0);
   let showVoice = $state(false);
+  let handsOpen = $state(false);
+  let tableView = $state<TableViewMode>(loadViewPrefs().tableView);
+  let selectedKind = $state<TileKind | null>(null);
   let bgmOn = $state(loadBgmPrefs().enabled);
   let advisorOn = $state<boolean>(loadAdvisorPrefs().enabled);
 
@@ -93,6 +103,23 @@
       advisorOn = next.enabled;
     }),
   );
+
+  $effect(() =>
+    subscribeViewPrefs((next) => {
+      tableView = next.tableView;
+    }),
+  );
+
+  let lastHandKey = '';
+  $effect(() => {
+    const key = v ? `${v.id}:${v.handIndex}` : '';
+    const unplayable =
+      !v || v.spectator || v.mySeat === null || (v.phase !== 'discard' && v.phase !== 'claim');
+    if (key !== lastHandKey || unplayable) {
+      lastHandKey = key;
+      selectedKind = null;
+    }
+  });
 
   $effect(() => {
     return subscribeBgm((next) => {
@@ -169,6 +196,14 @@
   {#snippet tools()}
     <Button
       size="sm"
+      variant="secondary"
+      onclick={() => (handsOpen = true)}
+      tip="View Mahjong winning hands and Fan guide"
+    >
+      🀄 Hands
+    </Button>
+    <Button
+      size="sm"
       variant={bgmOn ? 'primary' : 'secondary'}
       onclick={toggleBgm}
       tip="Toggle ambient Mahjong music"
@@ -208,6 +243,8 @@
           left={liveLeft}
           cutInActive={!!tracker.active}
           isController={canControl}
+          {tableView}
+          {selectedKind}
           onnext={canControl
             ? () => {
                 if (!fixed) host.controlHere('skip');
@@ -230,6 +267,7 @@
                 onclaim={() => {}}
                 onselfwin={() => {}}
                 onselfkong={() => {}}
+                onselectkind={(k) => (selectedKind = k)}
               />
             {:else if !fixed && host.localPid && host.localView}
               <LocalPlay
@@ -240,6 +278,7 @@
                 onclaim={(choice) => host.localClaim(choice)}
                 onselfwin={() => host.localSelfWin()}
                 onselfkong={(kind) => host.localSelfKong(kind)}
+                onselectkind={(k) => (selectedKind = k)}
               />
             {/if}
           {/snippet}
@@ -255,19 +294,27 @@
 
     {#if showVoice}
       <Popup title="Audio & Helpers" onclose={() => (showVoice = false)}>
-        <div class="audio-pop">
-          <div class="helper-box" data-tip="Highlight the best tile to play from what you can see on the table">
-            <Toggle
-              label="Beginner best-play hints"
-              hint="Highlight the best tile to play from what you can see on the table"
-              bind:checked={advisorOn}
-              onchange={() => {
-                advisorOn = saveAdvisorPrefs({ enabled: advisorOn }).enabled;
-              }}
-            />
-          </div>
-          <VoiceSettings />
-        </div>
+        <VoiceSettings
+          showTableTab={true}
+          {tableView}
+          ontableview={(m) => {
+            tableView = saveViewPrefs({ tableView: m }).tableView;
+          }}
+          {advisorOn}
+          onadvisor={(on) => {
+            advisorOn = saveAdvisorPrefs({ enabled: on }).enabled;
+          }}
+          onopenhands={() => {
+            showVoice = false;
+            handsOpen = true;
+          }}
+        />
+      </Popup>
+    {/if}
+
+    {#if handsOpen}
+      <Popup title="Winning hands & Fan" wide={true} onclose={() => (handsOpen = false)}>
+        <HandsGuide minFan={v?.settings.minFan ?? 0} />
       </Popup>
     {/if}
 
@@ -294,10 +341,4 @@
 
 <style>
   .meta { color: var(--text-dim); font-size: 0.9rem; }
-  .audio-pop { display: grid; gap: var(--s-3); }
-  .helper-box {
-    border-radius: var(--r-md);
-    border: 1px solid var(--line);
-    overflow: hidden;
-  }
 </style>

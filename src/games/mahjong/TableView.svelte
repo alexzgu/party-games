@@ -6,10 +6,43 @@
   import { spot } from '../../lib/cards/fly';
   import { keepPlaces } from '../../lib/cards/places.svelte';
   import Tile from './Tile.svelte';
-  import { WIND_HANZI, WIND_NAMES, kindOf, tileHanzi, tileName, type TileId } from './tiles';
+  import { WIND_HANZI, WIND_NAMES, kindOf, tileHanzi, tileName, type TileId, type TileKind } from './tiles';
   import type { SeatView, View } from './view';
+  import type { TableViewMode } from './viewPrefs';
 
-  let { v, left, cutInActive = false }: { v: View; left: number | null; cutInActive?: boolean } = $props();
+  let {
+    v,
+    left,
+    cutInActive = false,
+    tableView = 'immersive',
+    selectedKind = null,
+  }: {
+    v: View;
+    left: number | null;
+    cutInActive?: boolean;
+    tableView?: TableViewMode;
+    selectedKind?: TileKind | null;
+  } = $props();
+
+  const isImmersive = $derived(tableView === 'immersive');
+  function isMatched(t: number): boolean {
+    return selectedKind !== null && t >= 0 && kindOf(t) === selectedKind;
+  }
+
+  const START_WALL_TILES = 69; // 136 - 14 dead wall - 53 dealt
+  const MAX_WALL_BRICKS = 10;
+  const WALL_SIDE_ORDER: Record<'top' | 'right' | 'bottom' | 'left', number> = {
+    left: 0,
+    bottom: 1,
+    right: 2,
+    top: 3,
+  };
+  function wallBrickCount(side: 'top' | 'right' | 'bottom' | 'left', wallLeft: number): number {
+    const clamped = Math.max(0, Math.min(START_WALL_TILES, wallLeft));
+    const scaled = Math.ceil((clamped / START_WALL_TILES) * (MAX_WALL_BRICKS * 4));
+    const start = WALL_SIDE_ORDER[side] * MAX_WALL_BRICKS;
+    return Math.max(0, Math.min(MAX_WALL_BRICKS, scaled - start));
+  }
 
   keepPlaces(() => v);
 
@@ -50,6 +83,7 @@
     y: number;
     w: number;
     h: number;
+    tilt: number;
   }
 
   interface CalloutPill {
@@ -89,6 +123,20 @@
 
   const isReducedMotion = (): boolean =>
     typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function boardTiltDeg(): number {
+    if (!isImmersive || isReducedMotion() || typeof matchMedia === 'undefined') return 0;
+    if (matchMedia('(orientation: landscape) and (min-width: 600px) and (max-height: 580px)').matches) {
+      return 10;
+    }
+    if (matchMedia('(orientation: portrait) and (max-width: 759px), (max-width: 599px)').matches) {
+      return 8;
+    }
+    if (matchMedia('(min-width: 760px), (orientation: landscape) and (min-width: 600px)').matches) {
+      return 15;
+    }
+    return 8;
+  }
 
   const rectOf = (el: Element | null): Rect | null => {
     if (!el) return null;
@@ -207,7 +255,7 @@
 
   function spawnRipple(to: Rect): void {
     const id = ++rippleSeq;
-    ripples = [...ripples, { id, x: to.left, y: to.top, w: to.width, h: to.height }];
+    ripples = [...ripples, { id, x: to.left, y: to.top, w: to.width, h: to.height, tilt: boardTiltDeg() }];
     scheduleTimer(() => {
       ripples = ripples.filter((r) => r.id !== id);
     }, 340);
@@ -483,6 +531,51 @@
             const startScale = Math.max(0.55, Math.min(1.6, fromRect.width / Math.max(toRect.width, 1)));
             const peakScale = Math.min(2.2, Math.max(1.5, 76 / Math.max(toRect.height, 1)));
             const tiltY = fromCx < midCx ? -15 : 15;
+            const landTilt = boardTiltDeg();
+
+            const discardKeyframes: Keyframe[] = [
+              {
+                transform: `translate3d(${dx0}px, ${dy0}px, 0) perspective(600px) rotateX(8deg) rotateY(${tiltY * 0.5}deg) scale(${startScale})`,
+                filter: 'drop-shadow(0 6px 10px rgb(0 0 0 / 0.36))',
+                opacity: 0.92,
+                offset: 0,
+              },
+              {
+                transform: `translate3d(${dxMid}px, ${dyMid - 18}px, 0) perspective(600px) rotateX(14deg) rotateY(${tiltY}deg) scale(${peakScale})`,
+                filter: 'drop-shadow(0 22px 28px rgb(0 0 0 / 0.58))',
+                opacity: 1,
+                offset: 0.34,
+              },
+              {
+                transform: `translate3d(${dxMid * 0.9}px, ${dyMid - 14}px, 0) perspective(600px) rotateX(6deg) rotateY(${tiltY * 0.25}deg) scale(${peakScale * 0.96})`,
+                filter: 'drop-shadow(0 18px 24px rgb(0 0 0 / 0.52))',
+                opacity: 1,
+                offset: 0.58,
+              },
+              ...(landTilt > 0
+                ? [
+                    {
+                      transform: `translate3d(0, -2px, 0) perspective(1150px) rotateX(${landTilt}deg) rotateY(0deg) scale(1.02)`,
+                      filter: 'drop-shadow(0 4px 6px rgb(0 0 0 / 0.32))',
+                      opacity: 1,
+                      offset: 0.92,
+                    },
+                    {
+                      transform: `translate3d(0, 0, 0) perspective(1150px) rotateX(${landTilt}deg) rotateY(0deg) scale(1)`,
+                      filter: 'drop-shadow(0 2px 4px rgb(0 0 0 / 0.28))',
+                      opacity: 1,
+                      offset: 1,
+                    },
+                  ]
+                : [
+                    {
+                      transform: 'translate3d(0, 0, 0) perspective(600px) rotateX(0deg) rotateY(0deg) scale(1)',
+                      filter: 'drop-shadow(0 2px 4px rgb(0 0 0 / 0.28))',
+                      opacity: 1,
+                      offset: 1,
+                    },
+                  ]),
+            ];
 
             pushFlight(
               {
@@ -496,32 +589,7 @@
                 duration: dur,
                 delay: 0,
                 easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-                keyframes: [
-                  {
-                    transform: `translate3d(${dx0}px, ${dy0}px, 0) perspective(600px) rotateX(8deg) rotateY(${tiltY * 0.5}deg) scale(${startScale})`,
-                    filter: 'drop-shadow(0 6px 10px rgb(0 0 0 / 0.36))',
-                    opacity: 0.92,
-                    offset: 0,
-                  },
-                  {
-                    transform: `translate3d(${dxMid}px, ${dyMid - 18}px, 0) perspective(600px) rotateX(14deg) rotateY(${tiltY}deg) scale(${peakScale})`,
-                    filter: 'drop-shadow(0 22px 28px rgb(0 0 0 / 0.58))',
-                    opacity: 1,
-                    offset: 0.34,
-                  },
-                  {
-                    transform: `translate3d(${dxMid * 0.9}px, ${dyMid - 14}px, 0) perspective(600px) rotateX(6deg) rotateY(${tiltY * 0.25}deg) scale(${peakScale * 0.96})`,
-                    filter: 'drop-shadow(0 18px 24px rgb(0 0 0 / 0.52))',
-                    opacity: 1,
-                    offset: 0.58,
-                  },
-                  {
-                    transform: 'translate3d(0, 0, 0) perspective(600px) rotateX(0deg) rotateY(0deg) scale(1)',
-                    filter: 'drop-shadow(0 2px 4px rgb(0 0 0 / 0.28))',
-                    opacity: 1,
-                    offset: 1,
-                  },
-                ],
+                keyframes: discardKeyframes,
               },
               (completed) => {
                 removeInFlightDiscard(tile);
@@ -602,6 +670,45 @@
             const dx = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2);
             const dy = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2);
             const startScale = Math.max(0.65, Math.min(1.5, fromRect.width / Math.max(toRect.width, 1)));
+            const landTilt = boardTiltDeg();
+
+            const meldKeyframes: Keyframe[] = [
+              {
+                transform: `translate3d(${dx}px, ${dy}px, 0) scale(${startScale})`,
+                filter: 'drop-shadow(0 8px 14px rgb(0 0 0 / 0.4))',
+                opacity: 0.9,
+                offset: 0,
+              },
+              {
+                transform: `translate3d(${dx * 0.4}px, ${dy * 0.4 - 22}px, 0) perspective(500px) rotateX(10deg) scale(1.28)`,
+                filter: 'drop-shadow(0 16px 20px rgb(0 0 0 / 0.5))',
+                opacity: 1,
+                offset: 0.5,
+              },
+              ...(landTilt > 0
+                ? [
+                    {
+                      transform: `translate3d(0, -1px, 0) perspective(1150px) rotateX(${landTilt}deg) scale(1.02)`,
+                      filter: 'drop-shadow(0 4px 6px rgb(0 0 0 / 0.32))',
+                      opacity: 1,
+                      offset: 0.92,
+                    },
+                    {
+                      transform: `translate3d(0, 0, 0) perspective(1150px) rotateX(${landTilt}deg) scale(1)`,
+                      filter: 'drop-shadow(0 2px 4px rgb(0 0 0 / 0.28))',
+                      opacity: 1,
+                      offset: 1,
+                    },
+                  ]
+                : [
+                    {
+                      transform: 'translate3d(0, 0, 0) scale(1)',
+                      filter: 'drop-shadow(0 2px 4px rgb(0 0 0 / 0.28))',
+                      opacity: 1,
+                      offset: 1,
+                    },
+                  ]),
+            ];
 
             pushFlight(
               {
@@ -615,26 +722,7 @@
                 duration: dur,
                 delay: mt.stagger * step,
                 easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-                keyframes: [
-                  {
-                    transform: `translate3d(${dx}px, ${dy}px, 0) scale(${startScale})`,
-                    filter: 'drop-shadow(0 8px 14px rgb(0 0 0 / 0.4))',
-                    opacity: 0.9,
-                    offset: 0,
-                  },
-                  {
-                    transform: `translate3d(${dx * 0.4}px, ${dy * 0.4 - 22}px, 0) perspective(500px) rotateX(10deg) scale(1.28)`,
-                    filter: 'drop-shadow(0 16px 20px rgb(0 0 0 / 0.5))',
-                    opacity: 1,
-                    offset: 0.5,
-                  },
-                  {
-                    transform: 'translate3d(0, 0, 0) scale(1)',
-                    filter: 'drop-shadow(0 2px 4px rgb(0 0 0 / 0.28))',
-                    opacity: 1,
-                    offset: 1,
-                  },
-                ],
+                keyframes: meldKeyframes,
               },
               (completed) => {
                 removeInFlightMeld(key);
@@ -666,6 +754,45 @@
           const ghostH = Math.round(ghostW * 1.38);
           const toCx = toRect.left + toRect.width / 2;
           const toCy = toRect.top + toRect.height / 2;
+          const landTilt = boardTiltDeg();
+
+          const drawKeyframes: Keyframe[] = [
+            {
+              transform: `translate3d(${dx}px, ${dy}px, 0) perspective(500px) rotateY(-18deg) scale(0.76)`,
+              filter: 'drop-shadow(0 6px 10px rgb(0 0 0 / 0.35))',
+              opacity: 0.9,
+              offset: 0,
+            },
+            {
+              transform: `translate3d(${dx * 0.45}px, ${dy * 0.45 - 16}px, 0) perspective(500px) rotateY(14deg) scale(1.12)`,
+              filter: 'drop-shadow(0 14px 20px rgb(0 0 0 / 0.48))',
+              opacity: 1,
+              offset: 0.52,
+            },
+            ...(landTilt > 0
+              ? [
+                  {
+                    transform: `translate3d(0, -1px, 0) perspective(1150px) rotateX(${landTilt}deg) rotateY(0deg) scale(0.95)`,
+                    filter: 'drop-shadow(0 4px 8px rgb(0 0 0 / 0.32))',
+                    opacity: 0.55,
+                    offset: 0.92,
+                  },
+                  {
+                    transform: `translate3d(0, 0, 0) perspective(1150px) rotateX(${landTilt}deg) rotateY(0deg) scale(0.9)`,
+                    filter: 'drop-shadow(0 2px 6px rgb(0 0 0 / 0.3))',
+                    opacity: 0.25,
+                    offset: 1,
+                  },
+                ]
+              : [
+                  {
+                    transform: 'translate3d(0, 0, 0) perspective(500px) rotateY(0deg) scale(0.9)',
+                    filter: 'drop-shadow(0 2px 6px rgb(0 0 0 / 0.3))',
+                    opacity: 0.25,
+                    offset: 1,
+                  },
+                ]),
+          ];
 
           pushFlight(
             {
@@ -679,26 +806,7 @@
               duration: dur,
               delay: 0,
               easing: 'cubic-bezier(0.28, 0.85, 0.32, 1)',
-              keyframes: [
-                {
-                  transform: `translate3d(${dx}px, ${dy}px, 0) perspective(500px) rotateY(-18deg) scale(0.76)`,
-                  filter: 'drop-shadow(0 6px 10px rgb(0 0 0 / 0.35))',
-                  opacity: 0.9,
-                  offset: 0,
-                },
-                {
-                  transform: `translate3d(${dx * 0.45}px, ${dy * 0.45 - 16}px, 0) perspective(500px) rotateY(14deg) scale(1.12)`,
-                  filter: 'drop-shadow(0 14px 20px rgb(0 0 0 / 0.48))',
-                  opacity: 1,
-                  offset: 0.52,
-                },
-                {
-                  transform: 'translate3d(0, 0, 0) perspective(500px) rotateY(0deg) scale(0.9)',
-                  filter: 'drop-shadow(0 2px 6px rgb(0 0 0 / 0.3))',
-                  opacity: 0.25,
-                  offset: 1,
-                },
-              ],
+              keyframes: drawKeyframes,
             },
             () => {},
           );
@@ -781,9 +889,11 @@
         >
           {#each m.tiles as t, ti (`${s.seat}-m${mi}-t${ti}`)}
             {@const faceDown = t < 0 || (m.kind === 'ckong' && (ti === 0 || ti === 3))}
+            {@const matched = !faceDown && isMatched(t)}
             {@const meldTileKey = `${s.seat}-${mi}-${ti}`}
             <span
               class="meld-tile"
+              class:same-kind={matched}
               class:in-flight={inFlightMelds.has(meldTileKey)}
               data-meld-tile={meldTileKey}
             >
@@ -791,7 +901,9 @@
                 tile={faceDown ? 0 : t}
                 size="xs"
                 pose="flat"
+                depth={isImmersive ? '3d' : 'flat'}
                 back={faceDown}
+                {matched}
                 labeled={v.settings.labels}
               />
             </span>
@@ -814,6 +926,7 @@
       class:offline={!s.online}
       class:seated-bottom={pos === 'bottom' && seated}
       class:no-melds={s.melds.length === 0}
+      class:immersive-opp={isImmersive && pos !== 'bottom'}
       data-seat-anchor={s.seat}
       use:spot={`seat:${s.seat}`}
     >
@@ -855,6 +968,16 @@
         {@render meldRow(s)}
       </div>
 
+      {#if isImmersive && pos !== 'bottom' && s.handCount > 0}
+        <div class="opp-rack opp-rack-{pos}" aria-label="{s.handCount} concealed tiles">
+          {#each { length: Math.min(13, Math.max(0, s.handCount)) } as _, ti (ti)}
+            <span class="rack-tile">
+              <Tile tile={0} back={true} pose="wall" size="wall" depth="3d" />
+            </span>
+          {/each}
+        </div>
+      {/if}
+
       {#if pos === 'bottom' && seated && s.melds.length > 0}
         <div class="self-melds-mobile">
           <span class="sm-label">Your melds</span>
@@ -877,9 +1000,11 @@
         <div class="river-tiles">
           {#each tiles as t, i (`${s.seat}-d-${i}-${t}`)}
             {@const latest = isLatest(s, t, i, tiles.length)}
+            {@const matched = isMatched(t)}
             <span
               class="discard-item"
               class:latest
+              class:same-kind={matched}
               class:in-flight={inFlightDiscards.has(t)}
               data-discard-tile={t}
               use:spot={`tile:${t}`}
@@ -888,6 +1013,8 @@
                 tile={t}
                 size="xs"
                 pose="flat"
+                depth={isImmersive ? '3d' : 'flat'}
+                {matched}
                 labeled={v.settings.labels}
                 tip={latest ? `Latest discard: ${tileName(kindOf(t))} by ${s.name}` : `${tileName(kindOf(t))} by ${s.name}`}
               />
@@ -899,78 +1026,118 @@
   {/if}
 {/snippet}
 
+{#snippet wallRail(side: 'top' | 'right' | 'bottom' | 'left')}
+  {@const count = wallBrickCount(side, v.wallLeft)}
+  <div class="wall-rail w-{side}" aria-hidden="true">
+    {#each { length: count } as _, bi (bi)}
+      <span class="wall-brick"></span>
+    {/each}
+  </div>
+{/snippet}
+
 <div
-  class="mj-felt"
+  class="mj-felt mj-stage"
+  class:immersive={isImmersive}
+  class:compact={!isImmersive}
   class:has-self-melds={seated && (bottomSeat?.melds.length ?? 0) > 0}
   bind:this={feltWrap}
 >
   <Felt game="mahjong" glow={myActiveTurn} label="Mahjong table">
-    <div class="mj-board">
-      {@render seatCard(leftSeat, 'left')}
-      {@render seatCard(topSeat, 'top')}
-      {@render seatCard(rightSeat, 'right')}
+    <div class="board-plane">
+      {#if isImmersive}
+        <span class="rail-corner rc-tl" aria-hidden="true"></span>
+        <span class="rail-corner rc-tr" aria-hidden="true"></span>
+        <span class="rail-corner rc-bl" aria-hidden="true"></span>
+        <span class="rail-corner rc-br" aria-hidden="true"></span>
+      {/if}
 
-      <div class="well">
-        <div class="compass" data-turn={turnDir ?? undefined} class:claim={v.phase === 'claim'}>
-          {#if turnDir}
-            <span class="dir-pip dir-{turnDir}" aria-hidden="true"></span>
+      <div class="mj-board">
+        {@render seatCard(leftSeat, 'left')}
+        {@render seatCard(topSeat, 'top')}
+        {@render seatCard(rightSeat, 'right')}
+
+        <div class="well">
+          {#if isImmersive}
+            {@render wallRail('top')}
+            {@render wallRail('right')}
+            {@render wallRail('bottom')}
+            {@render wallRail('left')}
           {/if}
 
-          <div class="compass-core">
-            <div class="round-line">
-              <span class="round-wind" title="{WIND_NAMES[v.roundWind]} Round">
-                <b>{WIND_HANZI[v.roundWind]}</b>
-                <span class="rw-text">{WIND_NAMES[v.roundWind]}</span>
-              </span>
-              <span class="round-hand">Round <b>{v.handIndex + 1}/{v.totalHands}</b></span>
-              {#if v.settings.minFan > 0}
-                <span class="min-fan">{v.settings.minFan}+ Fan</span>
-              {/if}
+          <div
+            class="compass"
+            class:compass-3d={isImmersive}
+            data-turn={turnDir ?? undefined}
+            class:claim={v.phase === 'claim'}
+          >
+            {#if turnDir}
+              <span class="dir-pip dir-{turnDir}" aria-hidden="true"></span>
+            {/if}
+
+            <div class="compass-core">
+              <div class="round-line">
+                <span class="round-wind" title="{WIND_NAMES[v.roundWind]} Round">
+                  <b>{WIND_HANZI[v.roundWind]}</b>
+                  <span class="rw-text">{WIND_NAMES[v.roundWind]}</span>
+                </span>
+                <span class="round-hand">Round <b>{v.handIndex + 1}/{v.totalHands}</b></span>
+                {#if v.settings.minFan > 0}
+                  <span class="min-fan">{v.settings.minFan}+ Fan</span>
+                {/if}
+              </div>
+
+              <div class="meta-line">
+                <span class="wall-chip" data-wall-anchor="" use:spot={'wall'} title="{v.wallLeft} tiles left in the wall">
+                  <span class="mini-back" aria-hidden="true"></span>
+                  <span>Wall <b>{v.wallLeft}</b></span>
+                </span>
+
+                {#if v.phase === 'claim'}
+                  <span class="status-tag claim">
+                    {v.pending?.robKong ? '搶槓? Kong' : 'Claim'}
+                  </span>
+                {:else if activeSeat}
+                  <span class="status-tag turn">
+                    {activeSeat.seat === v.mySeat ? 'Your turn' : activeSeat.name}
+                  </span>
+                {/if}
+              </div>
             </div>
 
-            <div class="meta-line">
-              <span class="wall-chip" data-wall-anchor="" use:spot={'wall'} title="{v.wallLeft} tiles left in the wall">
-                <span class="mini-back" aria-hidden="true"></span>
-                <span>Wall <b>{v.wallLeft}</b></span>
-              </span>
+            {#if v.total !== null && left !== null}
+              <div class="compass-timer">
+                <Timer {left} total={v.total} paused={v.paused} size={42} />
+              </div>
+            {/if}
 
-              {#if v.phase === 'claim'}
-                <span class="status-tag claim">
-                  {v.pending?.robKong ? '搶槓? Kong' : 'Claim'}
-                </span>
-              {:else if activeSeat}
-                <span class="status-tag turn">
-                  {activeSeat.seat === v.mySeat ? 'Your turn' : activeSeat.name}
-                </span>
-              {/if}
-            </div>
+            {#if v.pending?.robKong}
+              {@const robMatched = isMatched(v.pending.tile)}
+              <div class="rob-chip" class:same-kind={robMatched} title="Added Kong tile — can be robbed">
+                <Tile
+                  tile={v.pending.tile}
+                  size="xs"
+                  pose="flat"
+                  depth={isImmersive ? '3d' : 'flat'}
+                  matched={robMatched}
+                  labeled={v.settings.labels}
+                />
+              </div>
+            {/if}
           </div>
 
-          {#if v.total !== null && left !== null}
-            <div class="compass-timer">
-              <Timer {left} total={v.total} paused={v.paused} size={42} />
-            </div>
-          {/if}
-
-          {#if v.pending?.robKong}
-            <div class="rob-chip" title="Added Kong tile — can be robbed">
-              <Tile tile={v.pending.tile} size="xs" pose="flat" labeled={v.settings.labels} />
-            </div>
-          {/if}
+          <div class="rivers" class:no-discards={!anyDiscards}>
+            {@render river(topSeat, 'top')}
+            {@render river(leftSeat, 'left')}
+            {@render river(rightSeat, 'right')}
+            {@render river(bottomSeat, 'bottom')}
+            {#if !anyDiscards}
+              <span class="empty-discards">Waiting for first discard…</span>
+            {/if}
+          </div>
         </div>
 
-        <div class="rivers" class:no-discards={!anyDiscards}>
-          {@render river(topSeat, 'top')}
-          {@render river(leftSeat, 'left')}
-          {@render river(rightSeat, 'right')}
-          {@render river(bottomSeat, 'bottom')}
-          {#if !anyDiscards}
-            <span class="empty-discards">Waiting for first discard…</span>
-          {/if}
-        </div>
+        {@render seatCard(bottomSeat, 'bottom')}
       </div>
-
-      {@render seatCard(bottomSeat, 'bottom')}
     </div>
   </Felt>
 </div>
@@ -1005,6 +1172,7 @@
       style:top="{r.y}px"
       style:width="{r.w}px"
       style:height="{r.h}px"
+      style:--ripple-tilt="{r.tilt}deg"
     ></div>
   {/each}
 
@@ -1030,6 +1198,62 @@
     min-height: 0;
   }
 
+  /* ── 2.5D Immersive Stage & Sculpted Rail ───────────────────── */
+  .mj-stage.immersive > :global(.felt) {
+    perspective: 1150px;
+    overflow: hidden;
+    border-color: #4f2a18;
+    background:
+      radial-gradient(ellipse 68% 58% at 50% 44%, rgb(38 148 106 / 0.32), rgb(6 32 23 / 0.42) 72%, rgb(4 18 13 / 0.68) 100%),
+      repeating-linear-gradient(45deg, rgb(255 255 255 / 0.018) 0 2px, transparent 2px 4px),
+      radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--cloth) 82%, white), var(--cloth) 48%, color-mix(in srgb, var(--cloth) 52%, black));
+    box-shadow:
+      0 0 0 1.5px #8e6730,
+      0 14px 32px rgb(0 0 0 / 0.46),
+      inset 0 0 0 2px rgb(212 175 95 / 0.34),
+      inset 0 1px 0 rgb(255 232 184 / 0.25),
+      inset 0 12px 38px rgb(0 0 0 / 0.48),
+      var(--shadow);
+  }
+  .mj-stage.immersive > :global(.felt.glow) {
+    box-shadow:
+      0 0 0 2.5px var(--felt-turn),
+      0 0 28px color-mix(in srgb, var(--felt-turn) 48%, transparent),
+      0 14px 32px rgb(0 0 0 / 0.48),
+      inset 0 0 0 2px rgb(212 175 95 / 0.42),
+      inset 0 12px 38px rgb(0 0 0 / 0.38);
+  }
+
+  .board-plane {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transition: transform var(--dur-slow) var(--ease-out);
+  }
+  .mj-stage.immersive .board-plane {
+    transform: rotateX(8deg) scale(0.97);
+    transform-origin: 50% 92%;
+  }
+
+  /* Brass corner inlays framing the mahogany table plane */
+  .rail-corner {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+    z-index: 1;
+    border: 0 solid color-mix(in srgb, var(--c-gold) 70%, #8f6b2f);
+    opacity: 0.72;
+  }
+  .rc-tl { top: -4px; left: -4px; border-top-width: 2.5px; border-left-width: 2.5px; border-top-left-radius: 10px; }
+  .rc-tr { top: -4px; right: -4px; border-top-width: 2.5px; border-right-width: 2.5px; border-top-right-radius: 10px; }
+  .rc-bl { bottom: -4px; left: -4px; border-bottom-width: 2.5px; border-left-width: 2.5px; border-bottom-left-radius: 10px; }
+  .rc-br { bottom: -4px; right: -4px; border-bottom-width: 2.5px; border-right-width: 2.5px; border-bottom-right-radius: 10px; }
+
   .mj-board {
     display: grid;
     gap: var(--s-2);
@@ -1047,6 +1271,11 @@
     border: 1.5px solid rgb(255 255 255 / 0.12);
     min-width: 0;
     transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+  }
+  .mj-stage.immersive .seat {
+    background: linear-gradient(180deg, rgb(10 30 22 / 0.76), rgb(6 18 14 / 0.84));
+    border-color: rgb(212 175 95 / 0.24);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.08);
   }
   .seat.active {
     border-color: var(--felt-turn);
@@ -1188,6 +1417,31 @@
     color: #ffd8df;
   }
 
+  /* ── Standing Concealed Opponent Racks (Immersive Mode) ──────── */
+  .opp-rack {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+    filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.42));
+  }
+  .opp-rack-top {
+    flex-direction: row;
+    gap: 1px;
+    --tile-w: 13px;
+  }
+  .opp-rack-left,
+  .opp-rack-right {
+    flex-direction: row;
+    gap: 1px;
+    --tile-w: 11px;
+  }
+  .rack-tile {
+    display: inline-flex;
+    flex: none;
+  }
+
   /* ── Open Melds ──────────────────────────────────────────────── */
   .melds {
     --tile-w: 26px;
@@ -1205,20 +1459,82 @@
     background: rgb(0 0 0 / 0.28);
   }
   .meld-tile {
+    position: relative;
     display: inline-flex;
     flex: none;
+    border-radius: 5px;
+  }
+  .meld-tile.same-kind {
+    z-index: 2;
   }
   .self-melds-mobile {
     display: none;
   }
 
-  /* ── Central Well & Compass ──────────────────────────────────── */
+  /* ── Central Well, Physical Tile Walls & Compass ─────────────── */
   .well {
+    position: relative;
     display: grid;
     gap: var(--s-2);
     min-width: 0;
     min-height: 0;
     align-content: center;
+  }
+
+  .wall-rail {
+    position: absolute;
+    display: flex;
+    gap: 2px;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .wall-rail.w-top {
+    top: 3px;
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: row;
+  }
+  .wall-rail.w-bottom {
+    bottom: 3px;
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: row;
+  }
+  .wall-rail.w-left {
+    left: 3px;
+    top: 50%;
+    transform: translateY(-50%);
+    flex-direction: column;
+  }
+  .wall-rail.w-right {
+    right: 3px;
+    top: 50%;
+    transform: translateY(-50%);
+    flex-direction: column;
+  }
+  .wall-brick {
+    display: block;
+    flex: none;
+    border-radius: 2px;
+    background: linear-gradient(180deg, #f8f3e6 0 26%, var(--tile-back-hi) 26% 58%, var(--tile-back) 58% 100%);
+    border: 1px solid rgb(255 255 255 / 0.24);
+    box-shadow:
+      0 2px 0 #0d3d29,
+      0 3px 5px rgb(0 0 0 / 0.42);
+  }
+  .wall-rail.w-top .wall-brick,
+  .wall-rail.w-bottom .wall-brick {
+    width: 11px;
+    height: 7px;
+  }
+  .wall-rail.w-left .wall-brick,
+  .wall-rail.w-right .wall-brick {
+    width: 7px;
+    height: 11px;
+    background: linear-gradient(90deg, #f8f3e6 0 24%, var(--tile-back-hi) 24% 58%, var(--tile-back) 58% 100%);
+    box-shadow:
+      2px 0 0 #0d3d29,
+      0 2px 4px rgb(0 0 0 / 0.42);
   }
 
   .compass {
@@ -1233,7 +1549,18 @@
     border: 2px solid color-mix(in srgb, var(--felt-rim-2) 85%, transparent);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 4px 14px rgb(0 0 0 / 0.28);
     min-width: 0;
-    transition: border-color var(--dur-fast) ease;
+    transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+  }
+  .compass.compass-3d {
+    background:
+      radial-gradient(ellipse at 50% 25%, rgb(24 72 56 / 0.92), rgb(7 24 19 / 0.96) 72%),
+      #0a1d17;
+    border: 2px solid color-mix(in srgb, var(--c-gold) 44%, #5e3821);
+    box-shadow:
+      0 4px 0 #1f140d,
+      0 8px 20px rgb(0 0 0 / 0.46),
+      inset 0 1px 0 rgb(255 232 184 / 0.24),
+      inset 0 -3px 8px rgb(0 0 0 / 0.55);
   }
   .compass.claim {
     border-color: color-mix(in srgb, var(--c-pass) 80%, var(--felt-rim-2));
@@ -1242,6 +1569,14 @@
   .compass[data-turn='right'] { border-right-color: var(--felt-turn); }
   .compass[data-turn='bottom'] { border-bottom-color: var(--felt-turn); }
   .compass[data-turn='left'] { border-left-color: var(--felt-turn); }
+  .compass.compass-3d[data-turn] {
+    box-shadow:
+      0 4px 0 #1f140d,
+      0 8px 20px rgb(0 0 0 / 0.48),
+      0 0 14px color-mix(in srgb, var(--felt-turn) calc(22% * var(--glow)), transparent),
+      inset 0 1px 0 rgb(255 232 184 / 0.24),
+      inset 0 -3px 8px rgb(0 0 0 / 0.55);
+  }
 
   .dir-pip {
     display: none;
@@ -1249,6 +1584,7 @@
     width: 0;
     height: 0;
     pointer-events: none;
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--felt-turn) 75%, transparent));
   }
 
   .compass-core {
@@ -1326,8 +1662,13 @@
   }
   .rob-chip {
     --tile-w: 24px;
+    position: relative;
     flex: none;
     display: inline-flex;
+    border-radius: 5px;
+  }
+  .rob-chip.same-kind {
+    z-index: 2;
   }
 
   /* ── Discard Rivers ──────────────────────────────────────────── */
@@ -1387,6 +1728,9 @@
     pointer-events: none;
     animation: latestPulse 1.5s ease-in-out infinite;
   }
+  .discard-item.same-kind {
+    z-index: 3;
+  }
   .empty-discards {
     display: none;
     text-align: center;
@@ -1401,8 +1745,8 @@
     50% { opacity: 0.55; transform: scale(1.06); }
   }
 
-  /* ── Desktop & Tablet: 4-Seat Compass Table (>= 760px) ───────── */
-  @media (min-width: 760px) {
+  /* ── Landscape & Wide Desktop: Full 4-Seat Compass Table ─────── */
+  @media (min-width: 760px), (orientation: landscape) and (min-width: 600px) {
     .mj-felt {
       height: clamp(380px, calc(100dvh - 260px), 760px);
     }
@@ -1410,10 +1754,14 @@
       height: 100%;
       align-content: stretch;
     }
+    .mj-stage.immersive .board-plane {
+      transform: rotateX(15deg) scale(0.96);
+      transform-origin: 50% 92%;
+    }
 
     .mj-board {
       height: 100%;
-      grid-template-columns: minmax(136px, 186px) minmax(0, 1fr) minmax(136px, 186px);
+      grid-template-columns: minmax(136px, 206px) minmax(0, 1fr) minmax(136px, 206px);
       grid-template-rows: auto minmax(0, 1fr) auto;
       grid-template-areas:
         'top    top    top'
@@ -1426,12 +1774,12 @@
     .seat.top {
       grid-area: top;
       justify-self: center;
-      width: min(100%, 620px);
+      width: min(100%, 640px);
     }
     .seat.bottom {
       grid-area: bottom;
       justify-self: center;
-      width: min(100%, 620px);
+      width: min(100%, 640px);
     }
     .seat.top .seat-main,
     .seat.bottom .seat-main {
@@ -1459,6 +1807,53 @@
       --tile-w: clamp(22px, 2.3vw, 26px);
     }
 
+    /* Immersive standing opponent tile racks facing inward */
+    .seat.immersive-opp.top {
+      justify-items: center;
+    }
+    .seat.immersive-opp.top .seat-main {
+      width: 100%;
+    }
+    .seat.immersive-opp.left {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 6px;
+    }
+    .seat.immersive-opp.right {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 6px;
+    }
+    .seat.immersive-opp.right .opp-rack-right {
+      order: -1;
+    }
+    .opp-rack-top {
+      --tile-w: 14px;
+      gap: 2px;
+      padding-top: 2px;
+    }
+    .opp-rack-left,
+    .opp-rack-right {
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      width: 18px;
+      --tile-w: 12px;
+    }
+    .opp-rack-left .rack-tile,
+    .opp-rack-right .rack-tile {
+      height: 11px;
+      align-items: center;
+      justify-content: center;
+    }
+    .opp-rack-left .rack-tile {
+      transform: rotate(90deg);
+    }
+    .opp-rack-right .rack-tile {
+      transform: rotate(-90deg);
+    }
+
     .well {
       grid-area: well;
       --river-tw: clamp(19px, min(2.7dvh, 2.25vw), 26px);
@@ -1479,6 +1874,12 @@
       background: rgb(5 22 16 / 0.34);
       border: 1px solid rgb(255 255 255 / 0.08);
       overflow: hidden;
+    }
+    .mj-stage.immersive .well {
+      padding: 13px;
+      background: rgb(4 19 14 / 0.44);
+      border-color: rgb(212 175 95 / 0.2);
+      box-shadow: inset 0 6px 18px rgb(0 0 0 / 0.42);
     }
 
     /* Flatten .rivers so its 4 children join the .well grid areas directly */
@@ -1559,13 +1960,17 @@
     .empty-discards { display: none; }
   }
 
-  /* ── Mobile Portrait (< 760px) ───────────────────────────────── */
-  @media (max-width: 759px) {
+  /* ── Mobile Portrait ─────────────────────────────────────────── */
+  @media (orientation: portrait) and (max-width: 759px), (max-width: 599px) {
     .mj-felt > :global(.felt) {
       padding: var(--s-2);
       gap: 6px;
       border-radius: 20px;
       border-width: 4px;
+    }
+    .mj-stage.immersive .board-plane {
+      transform: rotateX(8deg) scale(0.97);
+      transform-origin: 50% 92%;
     }
     .mj-board {
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1628,7 +2033,23 @@
       padding: 2px;
     }
 
-    /* Hide duplicate bottom seat card for seated players on mobile;
+    /* Compact horizontal mini standing racks in portrait immersive mode */
+    .opp-rack-top,
+    .opp-rack-left,
+    .opp-rack-right {
+      --wall-w: clamp(4px, 1.45vw, 7px);
+      --tile-w: var(--wall-w);
+      flex-direction: row;
+      flex-wrap: nowrap;
+      gap: 0;
+      overflow: hidden;
+      padding-top: 2px;
+    }
+    .opp-rack .rack-tile + .rack-tile {
+      margin-left: -1px;
+    }
+
+    /* Hide duplicate bottom seat card for seated players on portrait;
        show only a slim "Your melds" row if they have exposed melds. */
     .seat.seated-bottom .seat-main {
       display: none;
@@ -1662,6 +2083,22 @@
     .well {
       grid-area: well;
       gap: 6px;
+    }
+    .mj-stage.immersive .well {
+      padding: 10px 9px;
+      border-radius: var(--r-md);
+      background: rgb(4 19 14 / 0.34);
+      border: 1px solid rgb(212 175 95 / 0.2);
+    }
+    .wall-rail.w-top .wall-brick,
+    .wall-rail.w-bottom .wall-brick {
+      width: 9px;
+      height: 5px;
+    }
+    .wall-rail.w-left .wall-brick,
+    .wall-rail.w-right .wall-brick {
+      width: 5px;
+      height: 9px;
     }
     .compass {
       justify-content: space-between;
@@ -1700,6 +2137,158 @@
     .rivers.no-discards .empty-discards {
       display: block;
       grid-column: 1 / -1;
+    }
+  }
+
+  /* ── Short Landscape Viewports (rotated phones: 667×375, 844×390, 915×412) ── */
+  @media (orientation: landscape) and (min-width: 600px) and (max-height: 580px) {
+    .mj-felt {
+      height: clamp(190px, calc(100dvh - 155px), 380px);
+    }
+    .mj-felt > :global(.felt) {
+      padding: 6px;
+      border-width: 4px;
+      border-radius: 18px;
+    }
+    .mj-stage.immersive .board-plane {
+      transform: rotateX(10deg) scale(0.97);
+      transform-origin: 50% 92%;
+    }
+    .mj-board {
+      grid-template-columns: minmax(108px, 148px) minmax(0, 1fr) minmax(108px, 148px);
+      gap: 4px 6px;
+    }
+    .seat {
+      padding: 4px 6px;
+      gap: 2px;
+    }
+    .seat-main {
+      gap: 3px;
+    }
+    .seat-head {
+      gap: 5px;
+    }
+    .seat :global(.avatar) {
+      --size: 24px !important;
+    }
+    .sname {
+      font-size: 0.8rem;
+    }
+    .badge-row {
+      gap: 2px 4px;
+    }
+    .seat.top {
+      padding: 2px 8px;
+      gap: 1px;
+    }
+    .seat.top :global(.avatar) {
+      --size: 20px !important;
+    }
+    .seat.top .seat-id {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .seat.top .seat-main {
+      flex-wrap: nowrap;
+      gap: 8px;
+    }
+    .seat.left .melds,
+    .seat.right .melds,
+    .seat.top .melds {
+      --tile-w: 17px;
+      gap: 2px;
+    }
+    .meld {
+      gap: 1px;
+      padding: 1px 2px;
+    }
+    .opp-rack-top {
+      --tile-w: 9px;
+      gap: 1px;
+      padding-top: 0;
+    }
+    .opp-rack-left,
+    .opp-rack-right {
+      width: 14px;
+      --tile-w: 11px;
+    }
+    .opp-rack-left .rack-tile,
+    .opp-rack-right .rack-tile {
+      height: 8px;
+    }
+    .seat.seated-bottom .seat-main {
+      display: none;
+    }
+    .seat.seated-bottom.no-melds {
+      display: none;
+    }
+    .seat.seated-bottom {
+      padding: 3px 8px;
+      background: rgb(6 22 16 / 0.56);
+    }
+    .self-melds-mobile {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+    .sm-label {
+      font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem);
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--felt-dim);
+      white-space: nowrap;
+    }
+    .self-melds-mobile .melds.compact {
+      --tile-w: 19px;
+      gap: 3px;
+    }
+
+    .well {
+      --river-tw: 17px;
+      gap: 2px 5px;
+      padding: 3px;
+    }
+    .mj-stage.immersive .well {
+      padding: 7px;
+    }
+    .r-top,
+    .r-bottom,
+    .r-left,
+    .r-right {
+      padding: 2px;
+    }
+    .wall-rail.w-top .wall-brick,
+    .wall-rail.w-bottom .wall-brick {
+      width: 7px;
+      height: 4px;
+    }
+    .wall-rail.w-left .wall-brick,
+    .wall-rail.w-right .wall-brick {
+      width: 4px;
+      height: 7px;
+    }
+    .compass {
+      flex-direction: row;
+      padding: 3px 8px;
+      gap: 5px;
+      min-width: 96px;
+      max-width: 158px;
+    }
+    .round-line,
+    .meta-line {
+      gap: 2px 5px;
+      font-size: max(min(var(--text-floor), calc(0.72rem / var(--text-scale))), 0.72rem);
+    }
+    .compass-timer :global(.timer) {
+      --size: 26px !important;
+    }
+    .rail-corner {
+      width: 11px;
+      height: 11px;
     }
   }
 
@@ -1785,11 +2374,11 @@
   @keyframes impactRipple {
     from {
       opacity: 0.95;
-      transform: scale(0.95);
+      transform: perspective(1150px) rotateX(var(--ripple-tilt, 0deg)) scale(0.95);
     }
     to {
       opacity: 0;
-      transform: scale(1.9);
+      transform: perspective(1150px) rotateX(var(--ripple-tilt, 0deg)) scale(1.9);
     }
   }
 
@@ -1816,9 +2405,10 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .discard-item.latest::after {
-      animation: none;
+    .mj-stage.immersive .board-plane {
+      transform: none;
     }
+    .discard-item.latest::after,
     .meld.meld-pulse {
       animation: none;
     }

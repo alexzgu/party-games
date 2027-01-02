@@ -57,12 +57,23 @@ function makeFakeParam(initial = 0) {
   return param;
 }
 
-function makeFakeAudioContext(options: { withBuffers?: boolean } = {}) {
+function makeFakeAudioContext(options: { withBuffers?: boolean; withStereoPanner?: boolean } = {}) {
   const withBuffers = options.withBuffers ?? true;
+  const withStereoPanner = options.withStereoPanner ?? true;
   const gains: Array<{ gain: ReturnType<typeof makeFakeParam>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }> = [];
   const filters: Array<{ type: string; frequency: ReturnType<typeof makeFakeParam>; Q: ReturnType<typeof makeFakeParam>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }> = [];
   const delays: Array<{ delayTime: ReturnType<typeof makeFakeParam>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }> = [];
-  const oscillators: Array<{ type: string; frequency: ReturnType<typeof makeFakeParam>; detune: ReturnType<typeof makeFakeParam>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }> = [];
+  const stereoPanners: Array<{ pan: ReturnType<typeof makeFakeParam>; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }> = [];
+  const oscillators: Array<{
+    type: string;
+    frequency: ReturnType<typeof makeFakeParam>;
+    detune: ReturnType<typeof makeFakeParam>;
+    connect: ReturnType<typeof vi.fn>;
+    disconnect: ReturnType<typeof vi.fn>;
+    start: ReturnType<typeof vi.fn>;
+    stop: ReturnType<typeof vi.fn>;
+    onended: ((ev?: Event) => void) | null;
+  }> = [];
   const bufferSources: Array<{
     buffer: unknown;
     loop: boolean;
@@ -71,6 +82,7 @@ function makeFakeAudioContext(options: { withBuffers?: boolean } = {}) {
     disconnect: ReturnType<typeof vi.fn>;
     start: ReturnType<typeof vi.fn>;
     stop: ReturnType<typeof vi.fn>;
+    onended: ((ev?: Event) => void) | null;
   }> = [];
   const buffers: Array<{ length: number; sampleRate: number; duration: number; getChannelData: ReturnType<typeof vi.fn> }> = [];
 
@@ -118,11 +130,24 @@ function makeFakeAudioContext(options: { withBuffers?: boolean } = {}) {
         disconnect: vi.fn(),
         start: vi.fn(),
         stop: vi.fn(),
+        onended: null as ((ev?: Event) => void) | null,
       };
       oscillators.push(node);
       return node;
     }),
   };
+
+  if (withStereoPanner) {
+    ctx.createStereoPanner = vi.fn(() => {
+      const node = {
+        pan: makeFakeParam(0),
+        connect: vi.fn(() => node),
+        disconnect: vi.fn(),
+      };
+      stereoPanners.push(node);
+      return node;
+    });
+  }
 
   if (withBuffers) {
     ctx.createBuffer = vi.fn((_channels: number, length: number, sampleRate: number) => {
@@ -145,6 +170,7 @@ function makeFakeAudioContext(options: { withBuffers?: boolean } = {}) {
         disconnect: vi.fn(),
         start: vi.fn(),
         stop: vi.fn(),
+        onended: null as ((ev?: Event) => void) | null,
       };
       bufferSources.push(node);
       return node;
@@ -171,6 +197,7 @@ function makeFakeAudioContext(options: { withBuffers?: boolean } = {}) {
     gains,
     filters,
     delays,
+    stereoPanners,
     oscillators,
     bufferSources,
     buffers,
@@ -269,14 +296,16 @@ describe('mahjong bgm safety & 4-track scheduler', () => {
     expect(() => bgm.unduck()).not.toThrow();
     expect(() => bgm.stop()).not.toThrow();
 
-    // Minimal mock without createBuffer / createBufferSource
-    const minimal = makeFakeAudioContext({ withBuffers: false });
+    // Minimal mock without createBuffer / createBufferSource / createStereoPanner
+    const minimal = makeFakeAudioContext({ withBuffers: false, withStereoPanner: false });
     mockAudio.ctx = minimal.ctx;
     for (const track of BGM_TRACKS) {
       bgm.setTrack(track);
       expect(() => bgm.sync(true, false)).not.toThrow();
       expect(() => minimal.advance(300)).not.toThrow();
     }
+    expect(minimal.stereoPanners).toHaveLength(0);
+    expect(minimal.oscillators.filter((o) => o.type === 'sawtooth').length).toBeGreaterThan(0);
     expect(() => bgm.stop()).not.toThrow();
   });
 
@@ -285,7 +314,7 @@ describe('mahjong bgm safety & 4-track scheduler', () => {
       { track: 'kowloon', advanceMs: 8500 }, // spans full 4-bar cycle incl. glissando sweep at step 60
       { track: 'dragon', advanceMs: 5000 },  // spans phrase downbeats, tanggu, muyu, gong, pipa & dizi
       { track: 'teahouse', advanceMs: 2500 },
-      { track: 'parlour', advanceMs: 18000 }, // spans swells, tile slaps, wash cascade & teacup clinks
+      { track: 'parlour', advanceMs: 30000 }, // spans multi-speaker phrases, tile slaps, wash cascades & teacup clinks
     ];
 
     for (const { track, advanceMs } of cases) {
@@ -302,18 +331,52 @@ describe('mahjong bgm safety & 4-track scheduler', () => {
       fake.advance(advanceMs);
 
       if (track === 'parlour') {
-        // 4 looping pink-noise formant sources + scheduled tile slaps/shuffles
-        const looping = fake.bufferSources.filter((s) => s.loop);
-        expect(looping).toHaveLength(4);
-        // Should have scheduled distant slaps/cascades/clinks over 18s
-        expect(fake.bufferSources.length).toBeGreaterThan(looping.length);
-        expect(fake.oscillators.length).toBeGreaterThan(0);
+        // ZERO continuous looping noise sources
+        expect(fake.bufferSources.filter((s) => s.loop)).toHaveLength(0);
+
+        // 7 virtual speakers routed via StereoPannerNode
+        expect(fake.stereoPanners).toHaveLength(7);
+        for (const p of fake.stereoPanners) {
+          expect(p.pan.value).toBeGreaterThanOrEqual(-0.75);
+          expect(p.pan.value).toBeLessThanOrEqual(0.75);
+        }
+
+        // Warm hall voice muffler (1550-1850 Hz) + short slap delays (26 ms & 44 ms at 0.18 mix)
+        const voiceMuffler = fake.filters.find((f) => f.type === 'lowpass' && f.frequency.value >= 1550 && f.frequency.value <= 1850);
+        expect(voiceMuffler).toBeDefined();
+        expect(fake.delays.some((d) => Math.abs(d.delayTime.value - 0.026) < 0.001)).toBe(true);
+        expect(fake.delays.some((d) => Math.abs(d.delayTime.value - 0.044) < 0.001)).toBe(true);
+        expect(fake.gains.some((g) => Math.abs(g.gain.value - 0.18) < 0.001)).toBe(true);
+
+        // Discrete sawtooth glottal oscillators spanning male (105-150 Hz) and female (195-265 Hz) ranges
+        const sawOscs = fake.oscillators.filter((o) => o.type === 'sawtooth');
+        expect(sawOscs.length).toBeGreaterThan(20);
+        const startFreqs = sawOscs.map((o) => o.frequency.calls.find((c) => c.method === 'set')?.value ?? 0);
+        expect(startFreqs.some((f) => f >= 105 && f <= 150)).toBe(true);
+        expect(startFreqs.some((f) => f >= 195 && f <= 265)).toBe(true);
+
+        // Parallel bandpass formant filters (Q in 5.5..8.5)
+        const formantFilters = fake.filters.filter(
+          (f) => f.type === 'bandpass' && f.Q.value >= 5.5 && f.Q.value <= 8.5,
+        );
+        expect(formantFilters.length).toBeGreaterThanOrEqual(sawOscs.length * 2);
+
+        // Distant tile slaps (~2.4 kHz Q=7.5 & ~4.6 kHz Q=8.0 + wood thump), wash cascades & teacup clinks (~3.8 & ~6.0 kHz)
+        expect(fake.bufferSources.length).toBeGreaterThan(20);
+        expect(fake.filters.some((f) => f.type === 'bandpass' && f.Q.value === 7.5)).toBe(true);
+        expect(fake.filters.some((f) => f.type === 'bandpass' && f.Q.value === 8.0)).toBe(true);
+        const sineStartFreqs = fake.oscillators
+          .filter((o) => o.type === 'sine')
+          .map((o) => o.frequency.calls.find((c) => c.method === 'set')?.value ?? 0);
+        expect(sineStartFreqs.some((f) => f >= 740 && f <= 820)).toBe(true);
+        expect(sineStartFreqs.some((f) => f >= 3700 && f <= 3900)).toBe(true);
+        expect(sineStartFreqs.some((f) => f >= 5900 && f <= 6100)).toBe(true);
 
         bgm.stop();
-        for (const src of looping) {
-          expect(src.stop).toHaveBeenCalledTimes(1);
-          expect(src.disconnect).toHaveBeenCalledTimes(1);
+        for (const p of fake.stereoPanners) {
+          expect(p.disconnect).toHaveBeenCalledTimes(1);
         }
+        expect(voiceMuffler!.disconnect).toHaveBeenCalledTimes(1);
       } else {
         expect(fake.oscillators.length).toBeGreaterThan(0);
         if (track === 'kowloon') {
@@ -402,18 +465,21 @@ describe('mahjong bgm safety & 4-track scheduler', () => {
     fake.advance(300);
     expect(fake.oscillators.length).toBeGreaterThan(oscAfterKowloon);
 
-    // Switch live to parlour -> starts looping pink noise sources
+    // Switch live to parlour -> starts 7-speaker vocal-formant engine (no looping noise)
     bgm.setTrack('parlour');
-    const looping = fake.bufferSources.filter((s) => s.loop);
-    expect(looping).toHaveLength(4);
+    expect(fake.bufferSources.filter((s) => s.loop)).toHaveLength(0);
+    expect(fake.stereoPanners).toHaveLength(7);
+
+    fake.advance(250);
+    expect(fake.oscillators.filter((o) => o.type === 'sawtooth').length).toBeGreaterThan(0);
 
     bgm.stop();
-    for (const s of looping) {
-      expect(s.stop).toHaveBeenCalledTimes(1);
+    for (const p of fake.stereoPanners) {
+      expect(p.disconnect).toHaveBeenCalledTimes(1);
     }
   });
 
-  it('runs chatter overlay concurrently with music, ramps chatterGain live, and stops sources cleanly on toggle off', () => {
+  it('runs chatter overlay concurrently with music, ramps chatterGain live, and disconnects nodes cleanly on toggle off', () => {
     const fake = makeFakeAudioContext();
     mockAudio.ctx = fake.ctx;
 
@@ -421,7 +487,8 @@ describe('mahjong bgm safety & 4-track scheduler', () => {
     saveBgmPrefs({ enabled: true, volume: 0.5, track: 'kowloon', chatter: false, chatterVolume: 0.4 });
     bgm.sync(true, false);
 
-    // No looping chatter sources initially
+    // No chatter panners or looping sources initially
+    expect(fake.stereoPanners).toHaveLength(0);
     expect(fake.bufferSources.filter((s) => s.loop)).toHaveLength(0);
 
     // In buildGraph order: musicBus(0), feedback(1), wet(2), musicGain(3), chatterBus(4), chatterGain(5), duckGain(6)
@@ -434,8 +501,9 @@ describe('mahjong bgm safety & 4-track scheduler', () => {
     // Toggle chatter ON live without restarting music graph
     bgm.setChatter(true);
     expect(musicDelay.disconnect).not.toHaveBeenCalled();
-    const looping = fake.bufferSources.filter((s) => s.loop);
-    expect(looping).toHaveLength(4);
+    expect(fake.stereoPanners).toHaveLength(7);
+    expect(fake.bufferSources.filter((s) => s.loop)).toHaveLength(0);
+    const panners = [...fake.stereoPanners];
     expect(chatterGain.gain.calls.at(-1)?.method).toBe('linear');
     expect(chatterGain.gain.calls.at(-1)?.value).toBeCloseTo(0.4 * 0.65, 3);
 
@@ -445,8 +513,9 @@ describe('mahjong bgm safety & 4-track scheduler', () => {
     expect(chatterGain.gain.calls.at(-1)?.value).toBeCloseTo(0.6 * 0.65, 3);
 
     fake.advance(400);
+    expect(fake.oscillators.filter((o) => o.type === 'sawtooth').length).toBeGreaterThan(0);
 
-    // Toggle chatter OFF live -> fades out over 0.15s, keeps sources alive until timer finishes
+    // Toggle chatter OFF live -> fades out over 0.15s, keeps nodes alive until timer finishes
     const timeBeforeOff = fake.raw.currentTime;
     bgm.setChatter(false);
     expect(musicDelay.disconnect).not.toHaveBeenCalled();
@@ -454,24 +523,21 @@ describe('mahjong bgm safety & 4-track scheduler', () => {
     expect(offRamp?.method).toBe('linear');
     expect(offRamp?.value).toBe(0);
     expect(offRamp?.time).toBeCloseTo(timeBeforeOff + 0.15, 3);
-    for (const src of looping) {
-      expect(src.stop).not.toHaveBeenCalled();
-      expect(src.disconnect).not.toHaveBeenCalled();
+    for (const p of panners) {
+      expect(p.disconnect).not.toHaveBeenCalled();
     }
 
     // Unrelated sync during fade-out does not abruptly cut off the scheduled stop
     bgm.sync(true, true);
-    for (const src of looping) {
-      expect(src.stop).not.toHaveBeenCalled();
-      expect(src.disconnect).not.toHaveBeenCalled();
+    for (const p of panners) {
+      expect(p.disconnect).not.toHaveBeenCalled();
     }
 
-    // After 200ms (past the 180ms cleanup timer), all 4 looping sources stop & disconnect cleanly
+    // After 200ms (past the 180ms cleanup timer), all 7 speaker panners disconnect cleanly
     fake.advance(200);
     expect(musicDelay.disconnect).not.toHaveBeenCalled();
-    for (const src of looping) {
-      expect(src.stop).toHaveBeenCalledTimes(1);
-      expect(src.disconnect).toHaveBeenCalledTimes(1);
+    for (const p of panners) {
+      expect(p.disconnect).toHaveBeenCalledTimes(1);
     }
 
     bgm.stop();
@@ -487,31 +553,34 @@ describe('mahjong bgm safety & 4-track scheduler', () => {
     bgm.sync(true, false);
 
     const chatterGain = fake.gains[5];
-    const looping = fake.bufferSources.filter((s) => s.loop);
-    expect(looping).toHaveLength(4);
+    expect(fake.stereoPanners).toHaveLength(7);
+    const panners = [...fake.stereoPanners];
 
     // Toggle OFF then quickly back ON before the 180ms fade-out timer expires
     bgm.setChatter(false);
     fake.advance(100);
-    for (const src of looping) {
-      expect(src.stop).not.toHaveBeenCalled();
+    for (const p of panners) {
+      expect(p.disconnect).not.toHaveBeenCalled();
     }
 
     bgm.setChatter(true);
     expect(chatterGain.gain.calls.at(-1)?.value).toBeCloseTo(0.4 * 0.65, 3);
 
-    // Even after 300ms more, original looping sources keep running with no duplicate sources created
+    // Even after 300ms more, original speaker panners keep running with no duplicates created
     fake.advance(300);
-    expect(fake.bufferSources.filter((s) => s.loop)).toHaveLength(4);
-    for (const src of looping) {
-      expect(src.stop).not.toHaveBeenCalled();
-      expect(src.disconnect).not.toHaveBeenCalled();
+    expect(fake.stereoPanners).toHaveLength(7);
+    expect(fake.bufferSources.filter((s) => s.loop)).toHaveLength(0);
+    for (const p of panners) {
+      expect(p.disconnect).not.toHaveBeenCalled();
     }
 
     bgm.stop();
+    for (const p of panners) {
+      expect(p.disconnect).toHaveBeenCalledTimes(1);
+    }
   });
 
-  it('snaps stale chatter timestamps forward after a clock jump instead of bursting past events', () => {
+  it('snaps stale chatter speaker & SFX timestamps forward after a clock jump instead of bursting past events', () => {
     const fake = makeFakeAudioContext();
     mockAudio.ctx = fake.ctx;
 
@@ -520,30 +589,27 @@ describe('mahjong bgm safety & 4-track scheduler', () => {
     bgm.sync(true, false);
 
     fake.advance(200);
-
-    // ceilingFilter is created right after masterFilter(0) and dampFilter(1)
-    const ceilingFilter = fake.filters[2];
-    const formantGains = fake.gains.filter((g) => g.connect.mock.calls.some((c) => c[0] === ceilingFilter));
-    expect(formantGains).toHaveLength(4);
+    expect(fake.stereoPanners).toHaveLength(7);
 
     const bufferSourcesBefore = fake.bufferSources.length;
     const oscillatorsBefore = fake.oscillators.length;
-    const formantCallsBefore = formantGains[0].gain.calls.length;
 
     // Simulate a +60s clock jump / background tab throttle followed by a single scheduler tick
     fake.raw.currentTime += 60;
     const jumpedNow = fake.raw.currentTime;
     vi.advanceTimersByTime(25);
 
-    // Zero burst of tile slaps, shuffle cascades, or teacup clinks on the recovery tick
+    // Zero burst of speech syllables, tile slaps, shuffle cascades, or teacup clinks on the recovery tick
     expect(fake.bufferSources).toHaveLength(bufferSourcesBefore);
     expect(fake.oscillators).toHaveLength(oscillatorsBefore);
 
-    // At most one future swell event scheduled for formant 0 (never past timestamps or a burst)
-    const newFormantCalls = formantGains[0].gain.calls.slice(formantCallsBefore);
-    expect(newFormantCalls.length).toBeLessThanOrEqual(3);
-    for (const call of newFormantCalls) {
-      expect(call.time).toBeGreaterThanOrEqual(jumpedNow);
+    // After advancing 2s, speech resumes cleanly with all new events scheduled at >= jumpedNow
+    fake.advance(2000);
+    const newOscs = fake.oscillators.slice(oscillatorsBefore);
+    expect(newOscs.length).toBeGreaterThan(0);
+    for (const osc of newOscs) {
+      const startTime = osc.start.mock.calls[0]?.[0] as number;
+      expect(startTime).toBeGreaterThanOrEqual(jumpedNow);
     }
 
     bgm.stop();
@@ -870,8 +936,9 @@ describe('mahjong bgm live preview mode', () => {
 
     // Chatter ON/OFF & chatter volume work live during preview
     bgm.setChatter(true);
-    const looping = fake.bufferSources.filter((s) => s.loop);
-    expect(looping).toHaveLength(4);
+    expect(fake.stereoPanners).toHaveLength(7);
+    expect(fake.bufferSources.filter((s) => s.loop)).toHaveLength(0);
+    const previewPanners = [...fake.stereoPanners];
     expect(chatterGain.gain.calls.at(-1)?.value).toBeCloseTo(0.3 * 0.65, 3);
 
     bgm.setChatterVolume(0.8);
@@ -879,8 +946,8 @@ describe('mahjong bgm live preview mode', () => {
 
     bgm.setChatter(false);
     fake.advance(200);
-    for (const src of looping) {
-      expect(src.stop).toHaveBeenCalledTimes(1);
+    for (const p of previewPanners) {
+      expect(p.disconnect).toHaveBeenCalledTimes(1);
     }
 
     // Track switch during preview tears down old graph and switches live
@@ -893,7 +960,8 @@ describe('mahjong bgm live preview mode', () => {
 
     // Switch to pure parlour track during preview
     bgm.setTrack('parlour');
-    expect(fake.bufferSources.filter((s) => s.loop).length).toBe(8); // 4 previous + 4 new
+    expect(fake.bufferSources.filter((s) => s.loop)).toHaveLength(0);
+    expect(fake.stereoPanners).toHaveLength(14); // 7 previous + 7 new
     expect(oscBeforeParlour).toBeGreaterThan(0);
 
     bgm.setPreview(false);
@@ -989,5 +1057,161 @@ describe('mahjong bgm live preview mode', () => {
     bgm.stop();
     expect(bgm.isPreviewing()).toBe(false);
     expect(delay.disconnect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('mahjong bgm chatter cleanup & vocal-formant naturalness', () => {
+  it('attenuates F2 (0.42x), adds 5.2 Hz vibrato LFO, and layers ~9% breathy aspiration', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: true, volume: 0.4, track: 'parlour', chatter: false });
+    bgm.sync(true, false);
+
+    fake.advance(400);
+
+    const sawOscs = fake.oscillators.filter((o) => o.type === 'sawtooth');
+    expect(sawOscs.length).toBeGreaterThan(0);
+
+    // Dedicated F2 attenuation gain (0.42x) per syllable
+    const f2Gains = fake.gains.filter((g) => Math.abs(g.gain.value - 0.42) < 0.001);
+    expect(f2Gains.length).toBe(sawOscs.length);
+
+    // Subtle 5.2 Hz vocal micro-vibrato sine LFO per syllable
+    const lfos = fake.oscillators.filter(
+      (o) => o.type === 'sine' && Math.abs((o.frequency.calls.find((c) => c.method === 'set')?.value ?? 0) - 5.2) < 0.001,
+    );
+    expect(lfos.length).toBe(sawOscs.length);
+
+    // Gentle ~9% breathy aspiration noise gain per syllable (non-looping)
+    const aspGains = fake.gains.filter((g) => Math.abs(g.gain.value - 0.09) < 0.001);
+    expect(aspGains.length).toBe(sawOscs.length);
+    expect(fake.bufferSources.filter((s) => s.loop)).toHaveLength(0);
+
+    bgm.stop();
+  });
+
+  it('disconnects per-event nodes and untracks sources on onended without double-stopping on stopChatter', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: true, volume: 0.4, track: 'parlour', chatter: false });
+    bgm.sync(true, false);
+
+    fake.advance(400);
+
+    const allOscs = [...fake.oscillators];
+    const allBufs = [...fake.bufferSources];
+    expect(allOscs.length).toBeGreaterThan(0);
+    expect(allBufs.length).toBeGreaterThan(0);
+
+    const f2Gains = fake.gains.filter((g) => Math.abs(g.gain.value - 0.42) < 0.001);
+    const aspGains = fake.gains.filter((g) => Math.abs(g.gain.value - 0.09) < 0.001);
+    const formantFilters = fake.filters.filter(
+      (f) => f.type === 'bandpass' && f.Q.value >= 5.5 && f.Q.value <= 8.5,
+    );
+
+    // Record scheduled stop() counts (every source receives exactly 1 scheduled stop(endTime))
+    const oscStopsBeforeEnded = allOscs.map((o) => o.stop.mock.calls.length);
+    const bufStopsBeforeEnded = allBufs.map((s) => s.stop.mock.calls.length);
+
+    // Every scheduled chatter source must attach an onended handler
+    for (const o of allOscs) {
+      expect(typeof o.onended).toBe('function');
+      o.onended!();
+    }
+    for (const s of allBufs) {
+      expect(typeof s.onended).toBe('function');
+      s.onended!();
+    }
+
+    // Firing onended disconnects every source and its associated per-event nodes exactly once
+    for (const o of allOscs) {
+      expect(o.disconnect).toHaveBeenCalledTimes(1);
+    }
+    for (const s of allBufs) {
+      expect(s.disconnect).toHaveBeenCalledTimes(1);
+    }
+    for (const g of f2Gains) {
+      expect(g.disconnect).toHaveBeenCalledTimes(1);
+    }
+    for (const g of aspGains) {
+      expect(g.disconnect).toHaveBeenCalledTimes(1);
+    }
+    for (const f of formantFilters) {
+      expect(f.disconnect).toHaveBeenCalledTimes(1);
+    }
+
+    // Double-firing onended is safely idempotent
+    for (const o of allOscs) {
+      o.onended!();
+    }
+    for (const o of allOscs) {
+      expect(o.disconnect).toHaveBeenCalledTimes(1);
+    }
+
+    // Calling stop() after onended does NOT re-stop or double-disconnect already-ended sources
+    bgm.stop();
+    allOscs.forEach((o, i) => {
+      expect(o.stop).toHaveBeenCalledTimes(oscStopsBeforeEnded[i]);
+      expect(o.disconnect).toHaveBeenCalledTimes(1);
+    });
+    allBufs.forEach((s, i) => {
+      expect(s.stop).toHaveBeenCalledTimes(bufStopsBeforeEnded[i]);
+      expect(s.disconnect).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('immediately stops and disconnects active scheduled chatter sources in stopChatter()', () => {
+    const fake = makeFakeAudioContext();
+    mockAudio.ctx = fake.ctx;
+
+    const bgm = createMahjongBgm();
+    saveBgmPrefs({ enabled: true, volume: 0.4, track: 'kowloon', chatter: true, chatterVolume: 0.4 });
+    bgm.sync(true, false);
+
+    fake.advance(400);
+
+    // Filter to chatter-only sources (those with onended attached)
+    const chatterOscs = fake.oscillators.filter((o) => typeof o.onended === 'function');
+    const chatterBufs = fake.bufferSources.filter((s) => typeof s.onended === 'function');
+    expect(chatterOscs.length).toBeGreaterThan(0);
+    expect(chatterBufs.length).toBeGreaterThan(0);
+
+    const oscStopsBefore = chatterOscs.map((o) => o.stop.mock.calls.length);
+    const bufStopsBefore = chatterBufs.map((s) => s.stop.mock.calls.length);
+
+    const f2Gains = fake.gains.filter((g) => Math.abs(g.gain.value - 0.42) < 0.001);
+    const aspGains = fake.gains.filter((g) => Math.abs(g.gain.value - 0.09) < 0.001);
+    const formantFilters = fake.filters.filter(
+      (f) => f.type === 'bandpass' && f.Q.value >= 5.5 && f.Q.value <= 8.5,
+    );
+
+    // Toggle chatter OFF and let the 180ms fade-out complete -> triggers stopChatter()
+    bgm.setChatter(false);
+    fake.advance(200);
+
+    // All active chatter sources had immediate stop() called and were disconnected
+    chatterOscs.forEach((o, i) => {
+      expect(o.stop.mock.calls.length).toBeGreaterThan(oscStopsBefore[i]);
+      expect(o.disconnect).toHaveBeenCalledTimes(1);
+    });
+    chatterBufs.forEach((s, i) => {
+      expect(s.stop.mock.calls.length).toBeGreaterThan(bufStopsBefore[i]);
+      expect(s.disconnect).toHaveBeenCalledTimes(1);
+    });
+    for (const g of f2Gains) {
+      expect(g.disconnect).toHaveBeenCalledTimes(1);
+    }
+    for (const g of aspGains) {
+      expect(g.disconnect).toHaveBeenCalledTimes(1);
+    }
+    for (const f of formantFilters) {
+      expect(f.disconnect).toHaveBeenCalledTimes(1);
+    }
+
+    bgm.stop();
   });
 });

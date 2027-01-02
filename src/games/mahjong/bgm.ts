@@ -3,7 +3,7 @@
 //   - kowloon  (Neon Kowloon): 122 BPM modern guofeng, D minor pentatonic, erhu/dizi lead, guzheng riffs & glissando
 //   - dragon   (Dragon Drum): 114 BPM festive tanggu drums, muyu woodblocks, brass gong swells, pipa & dizi
 //   - teahouse (Teahouse Chill): 70 BPM calm D major pentatonic Rhodes/pad + gentle guzheng (sine/triangle only)
-//   - parlour  (Crowded Parlour): looping pink-noise formant babble, tile slaps, wash cascades & teacup clinks
+//   - parlour  (Crowded Parlour): multi-speaker vocal-formant conversational chatter & mahjong hall ambiance
 // Safe in Node/SSR/restricted browsers; respects global settings.sound and page visibility.
 import { settings } from '../../lib/settings.svelte';
 import { audioContext, existingAudioContext, unlockAudio } from '../../lib/sound';
@@ -190,21 +190,33 @@ const DRAGON_DIZI: ReadonlyMap<number, readonly [number, number]> = new Map([
   [56, [5, 8]],  // D5
 ]);
 
-// --- Crowded Parlour formant clusters ---
-interface FormantCluster {
-  freqs: readonly number[];
-  qs: readonly number[];
-  rate: number;
-  offsetS: number;
-  baseMin: number;
-  baseMax: number;
+// --- Crowded Parlour multi-speaker vocal-formant profiles ---
+interface SpeakerProfile {
+  f0: number;           // fundamental glottal frequency (Hz)
+  female: boolean;      // scales vocal-tract formants by 1.15
+  distanceGain: number; // relative seating distance (0.35..0.85)
+  pan: number;          // stereo placement (-0.75..0.75)
+  rateScale: number;    // speech tempo multiplier (0.91..1.08)
 }
 
-const PARLOUR_FORMANTS: readonly FormantCluster[] = [
-  { freqs: [380, 1150], qs: [2.8, 3.2], rate: 0.93, offsetS: 0.0,  baseMin: 0.03, baseMax: 0.14 }, // baritone
-  { freqs: [520, 1750], qs: [3.0, 3.5], rate: 1.00, offsetS: 0.85, baseMin: 0.02, baseMax: 0.13 }, // lively alto
-  { freqs: [720, 2200], qs: [3.2, 3.8], rate: 1.06, offsetS: 1.72, baseMin: 0.015, baseMax: 0.10 }, // crisp distant
-  { freqs: [240],       qs: [1.8],      rate: 0.89, offsetS: 2.55, baseMin: 0.05, baseMax: 0.12 }, // low hall murmur
+const SPEAKER_PROFILES: readonly SpeakerProfile[] = [
+  { f0: 112, female: false, distanceGain: 0.78, pan: -0.58, rateScale: 1.04 }, // near-left baritone
+  { f0: 205, female: true,  distanceGain: 0.82, pan:  0.46, rateScale: 0.94 }, // near-right warm alto
+  { f0: 124, female: false, distanceGain: 0.62, pan: -0.22, rateScale: 0.98 }, // mid-left tenor-baritone
+  { f0: 222, female: true,  distanceGain: 0.70, pan:  0.72, rateScale: 1.02 }, // right booth bright voice
+  { f0: 134, female: false, distanceGain: 0.58, pan:  0.18, rateScale: 0.91 }, // mid-table brisk male
+  { f0: 248, female: true,  distanceGain: 0.44, pan: -0.74, rateScale: 1.08 }, // back-left distant female
+  { f0: 142, female: false, distanceGain: 0.38, pan:  0.56, rateScale: 1.00 }, // back-right distant male
+];
+
+// Six realistic human vowel (F1, F2) formant pairs in Hz (male baseline; female scaled x1.15)
+const VOWEL_FORMANTS: readonly (readonly [number, number])[] = [
+  [730, 1150], // /a/
+  [530, 1840], // /e/
+  [320, 2250], // /i/
+  [520, 900],  // /o/
+  [360, 780],  // /u/
+  [480, 1450], // /oe/
 ];
 
 function clamp01(value: unknown, fallback: number): number {
@@ -292,17 +304,8 @@ function safeDisconnect(node: AudioNode | null | undefined): void {
   }
 }
 
-function safeStop(node: AudioScheduledSourceNode | null | undefined): void {
-  try {
-    node?.stop();
-  } catch {
-    /* ignore */
-  }
-}
-
 interface BufferCache {
   white: AudioBuffer | null;
-  pink: AudioBuffer | null;
 }
 
 const bufferCache = new WeakMap<AudioContext, BufferCache>();
@@ -311,10 +314,10 @@ function getNoiseBuffers(ctx: AudioContext): BufferCache {
   const existing = bufferCache.get(ctx);
   if (existing) return existing;
 
-  const entry: BufferCache = { white: null, pink: null };
+  const entry: BufferCache = { white: null };
   if (typeof ctx.createBuffer === 'function') {
     const sr = typeof ctx.sampleRate === 'number' && ctx.sampleRate > 0 ? ctx.sampleRate : 44100;
-    // 1.0s mono white noise buffer for percussion & tile slaps
+    // 1.0s mono white noise buffer for percussion & parlour tile slaps / wash cascades
     try {
       const len = Math.floor(sr);
       const buf = ctx.createBuffer(1, len, sr);
@@ -327,47 +330,6 @@ function getNoiseBuffers(ctx: AudioContext): BufferCache {
       entry.white = buf;
     } catch {
       entry.white = null;
-    }
-
-    // 3.5s seamless looping mono pink noise buffer (Paul Kellet 7-stage filter)
-    try {
-      const len = Math.floor(sr * 3.5);
-      const buf = ctx.createBuffer(1, len, sr);
-      if (buf && typeof buf.getChannelData === 'function') {
-        const data = buf.getChannelData(0);
-        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-        let maxAbs = 0.001;
-        for (let i = 0; i < data.length; i++) {
-          const white = Math.random() * 2 - 1;
-          b0 = 0.99886 * b0 + white * 0.0555179;
-          b1 = 0.99332 * b1 + white * 0.0750759;
-          b2 = 0.96900 * b2 + white * 0.1538520;
-          b3 = 0.86650 * b3 + white * 0.3104856;
-          b4 = 0.55000 * b4 + white * 0.5329522;
-          b5 = -0.7616 * b5 - white * 0.0168980;
-          const pink = b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362;
-          b6 = white * 0.115926;
-          data[i] = pink;
-          const abs = Math.abs(pink);
-          if (abs > maxAbs) maxAbs = abs;
-        }
-        // Normalize gently to 0.65 peak
-        const scale = 0.65 / maxAbs;
-        for (let i = 0; i < data.length; i++) {
-          data[i] *= scale;
-        }
-        // Crossfade seam for click-free looping
-        const fade = Math.min(2048, Math.floor(data.length / 8));
-        for (let i = 0; i < fade; i++) {
-          const t = i / fade;
-          const tailIdx = data.length - fade + i;
-          const blended = data[tailIdx] * (1 - t) + data[i] * t;
-          data[i] = blended;
-        }
-      }
-      entry.pink = buf;
-    } catch {
-      entry.pink = null;
     }
   }
 
@@ -385,6 +347,7 @@ function playNoiseBurst(
   freq: number,
   q: number,
   peakGain: number,
+  onTrack?: (src: AudioScheduledSourceNode, ownNodes: readonly AudioNode[]) => void,
 ): void {
   if (!buf || typeof ctx.createBufferSource !== 'function') return;
   try {
@@ -412,6 +375,7 @@ function playNoiseBurst(
       src.start(time);
     }
     src.stop(time + durS + 0.03);
+    onTrack?.(src, [filter, gain]);
   } catch {
     /* ignore noise burst error */
   }
@@ -431,12 +395,21 @@ interface BgmGraph {
   duckGain: GainNode;
 }
 
+interface SpeakerState {
+  profile: SpeakerProfile;
+  panner: AudioNode | null;
+  nextSpeakTime: number;
+  lastVowelIdx: number;
+}
+
 interface ChatterState {
-  sources: AudioBufferSourceNode[];
+  speakers: SpeakerState[];
   nodes: AudioNode[];
-  formantGains: GainNode[];
-  ceilingFilter: BiquadFilterNode | null;
-  nextSwellTime: number[];
+  activeSources: Set<AudioScheduledSourceNode>;
+  activeCleanups: Set<() => void>;
+  voiceBus: GainNode | null;
+  voiceMuffler: BiquadFilterNode | null;
+  sfxBus: GainNode | null;
   nextTileSlapTime: number;
   nextShuffleTime: number;
   nextClinkTime: number;
@@ -520,18 +493,53 @@ export function createMahjongBgm(): MahjongBgm {
     }
   }
 
+  function trackChatterSource(
+    ch: ChatterState,
+    src: AudioScheduledSourceNode,
+    ownNodes: readonly AudioNode[] = [],
+    onDone?: () => void,
+  ): void {
+    ch.activeSources.add(src);
+    let done = false;
+    const cleanup = () => {
+      if (done) return;
+      done = true;
+      ch.activeSources.delete(src);
+      ch.activeCleanups.delete(cleanup);
+      for (const n of ownNodes) safeDisconnect(n);
+      onDone?.();
+    };
+    ch.activeCleanups.add(cleanup);
+    src.onended = () => {
+      if (done) return;
+      safeDisconnect(src);
+      cleanup();
+    };
+  }
+
   function stopChatter(): void {
     clearChatterStopTimer();
     const ch = chatter;
     chatter = null;
     if (!ch) return;
-    for (const src of ch.sources) {
-      safeStop(src);
+    for (const src of Array.from(ch.activeSources)) {
+      src.onended = null;
+      try {
+        src.stop();
+      } catch {
+        /* ignore */
+      }
       safeDisconnect(src);
     }
-    for (const g of ch.formantGains) safeDisconnect(g);
+    ch.activeSources.clear();
+    for (const cleanup of Array.from(ch.activeCleanups)) {
+      cleanup();
+    }
+    ch.activeCleanups.clear();
     for (const n of ch.nodes) safeDisconnect(n);
-    safeDisconnect(ch.ceilingFilter);
+    safeDisconnect(ch.voiceBus);
+    safeDisconnect(ch.voiceMuffler);
+    safeDisconnect(ch.sfxBus);
   }
 
   function teardownGraph(): void {
@@ -625,75 +633,100 @@ export function createMahjongBgm(): MahjongBgm {
     stopChatter();
     const { ctx, chatterBus } = g;
     const now = ctx.currentTime;
+
+    // Stagger initial entry: 3 right away, 2 soon after, remaining 2 later
+    const speakers: SpeakerState[] = SPEAKER_PROFILES.map((profile, idx) => {
+      const initialDelay =
+        idx < 3
+          ? randBetween(0.04, 0.22)
+          : idx < 5
+            ? randBetween(0.35, 0.85)
+            : randBetween(0.9, 1.7);
+      return {
+        profile,
+        panner: null,
+        nextSpeakTime: now + initialDelay,
+        lastVowelIdx: -1,
+      };
+    });
+
     const state: ChatterState = {
-      sources: [],
+      speakers,
       nodes: [],
-      formantGains: [],
-      ceilingFilter: null,
-      nextSwellTime: PARLOUR_FORMANTS.map(() => now + randBetween(0.05, 0.25)),
-      nextTileSlapTime: now + randBetween(0.4, 1.4),
-      nextShuffleTime: now + randBetween(6.0, 12.0),
-      nextClinkTime: now + randBetween(8.0, 16.0),
+      activeSources: new Set<AudioScheduledSourceNode>(),
+      activeCleanups: new Set<() => void>(),
+      voiceBus: null,
+      voiceMuffler: null,
+      sfxBus: null,
+      nextTileSlapTime: now + randBetween(0.6, 2.2),
+      nextShuffleTime: now + randBetween(11.0, 22.0),
+      nextClinkTime: now + randBetween(14.0, 28.0),
     };
 
     try {
-      const ceilingFilter = ctx.createBiquadFilter();
-      ceilingFilter.type = 'lowpass';
-      ceilingFilter.frequency.value = 2600;
-      ceilingFilter.Q.value = 0.6;
-      ceilingFilter.connect(chatterBus);
-      state.ceilingFilter = ceilingFilter;
+      // Warm room muffler bus for voices (keeps speech cozy and unintelligible)
+      const voiceBus = ctx.createGain();
+      voiceBus.gain.value = 1;
+      const voiceMuffler = ctx.createBiquadFilter();
+      voiceMuffler.type = 'lowpass';
+      voiceMuffler.frequency.value = 1700;
+      voiceMuffler.Q.value = 0.65;
 
-      // Subtle hall reflection delay
-      const hallDelay = ctx.createDelay(0.5);
-      const hallDamp = ctx.createBiquadFilter();
-      const hallWet = ctx.createGain();
-      hallDelay.delayTime.value = 0.21;
-      hallDamp.type = 'lowpass';
-      hallDamp.frequency.value = 1900;
-      hallDamp.Q.value = 0.5;
-      hallWet.gain.value = 0.24;
+      voiceBus.connect(voiceMuffler);
+      voiceMuffler.connect(chatterBus);
+      state.voiceBus = voiceBus;
+      state.voiceMuffler = voiceMuffler;
 
-      ceilingFilter.connect(hallDelay);
-      hallDelay.connect(hallDamp);
-      hallDamp.connect(hallWet);
-      hallWet.connect(chatterBus);
-      state.nodes.push(hallDelay, hallDamp, hallWet);
+      // Short room slap/delay reflections
+      const slapDelay1 = ctx.createDelay(0.1);
+      const slapDelay2 = ctx.createDelay(0.1);
+      const slapDamp = ctx.createBiquadFilter();
+      const slapWet = ctx.createGain();
 
-      // Continuous multi-table pink-noise formant babble (guarded for minimal mocks)
-      const bufs = getNoiseBuffers(ctx);
-      if (bufs.pink && typeof ctx.createBufferSource === 'function') {
-        const dur = bufs.pink.duration || 3.5;
-        for (const cluster of PARLOUR_FORMANTS) {
+      slapDelay1.delayTime.value = 0.026;
+      slapDelay2.delayTime.value = 0.044;
+      slapDamp.type = 'lowpass';
+      slapDamp.frequency.value = 1450;
+      slapDamp.Q.value = 0.5;
+      slapWet.gain.value = 0.18;
+
+      voiceMuffler.connect(slapDelay1);
+      voiceMuffler.connect(slapDelay2);
+      slapDelay1.connect(slapDamp);
+      slapDelay2.connect(slapDamp);
+      slapDamp.connect(slapWet);
+      slapWet.connect(chatterBus);
+      state.nodes.push(slapDelay1, slapDelay2, slapDamp, slapWet);
+
+      // Dedicated hall SFX bus so ceramic clicks (4.6 kHz) and teacup clinks (6.0 kHz) stay crisp
+      const sfxBus = ctx.createGain();
+      sfxBus.gain.value = 1;
+      const sfxCeiling = ctx.createBiquadFilter();
+      sfxCeiling.type = 'lowpass';
+      sfxCeiling.frequency.value = 6800;
+      sfxCeiling.Q.value = 0.5;
+      const sfxSlapSend = ctx.createGain();
+      sfxSlapSend.gain.value = 0.12;
+
+      sfxBus.connect(sfxCeiling);
+      sfxCeiling.connect(chatterBus);
+      sfxCeiling.connect(sfxSlapSend);
+      sfxSlapSend.connect(slapDelay1);
+      sfxSlapSend.connect(slapDelay2);
+      state.sfxBus = sfxBus;
+      state.nodes.push(sfxCeiling, sfxSlapSend);
+
+      // Feature-detect stereo panning per virtual speaker
+      if (typeof ctx.createStereoPanner === 'function') {
+        for (const sp of speakers) {
           try {
-            const src = ctx.createBufferSource();
-            src.buffer = bufs.pink;
-            src.loop = true;
-            if (src.playbackRate) src.playbackRate.value = cluster.rate;
-
-            const fg = ctx.createGain();
-            fg.gain.value = (cluster.baseMin + cluster.baseMax) * 0.5;
-            fg.connect(ceilingFilter);
-            state.formantGains.push(fg);
-
-            for (let i = 0; i < cluster.freqs.length; i++) {
-              const bp = ctx.createBiquadFilter();
-              bp.type = 'bandpass';
-              bp.frequency.value = cluster.freqs[i];
-              bp.Q.value = cluster.qs[i];
-              src.connect(bp);
-              bp.connect(fg);
-              state.nodes.push(bp);
-            }
-
-            try {
-              src.start(now, cluster.offsetS % dur);
-            } catch {
-              src.start(now);
-            }
-            state.sources.push(src);
+            const panner = ctx.createStereoPanner();
+            if (panner.pan) panner.pan.value = sp.profile.pan;
+            panner.connect(voiceBus);
+            sp.panner = panner;
+            state.nodes.push(panner);
           } catch {
-            /* ignore individual formant source errors */
+            sp.panner = null;
           }
         }
       }
@@ -704,57 +737,285 @@ export function createMahjongBgm(): MahjongBgm {
     chatter = state;
   }
 
+  // --- Multi-speaker discrete syllabic vocal synthesis ---
+  function pickVowelIndex(lastIdx: number): number {
+    let idx = Math.floor(Math.random() * VOWEL_FORMANTS.length);
+    if (idx === lastIdx && VOWEL_FORMANTS.length > 1) {
+      idx = (idx + 1 + Math.floor(Math.random() * (VOWEL_FORMANTS.length - 1))) % VOWEL_FORMANTS.length;
+    }
+    return idx;
+  }
+
+  function scheduleSyllable(
+    ctx: AudioContext,
+    ch: ChatterState,
+    dest: AudioNode,
+    profile: SpeakerProfile,
+    vowelIdx: number,
+    time: number,
+    durS: number,
+    f0: number,
+    peak: number,
+    attackS: number,
+    releaseS: number,
+    applyContour: boolean,
+  ): void {
+    let osc: OscillatorNode | null = null;
+    let f1: BiquadFilterNode | null = null;
+    let f2: BiquadFilterNode | null = null;
+    let f2Gain: GainNode | null = null;
+    let sylGain: GainNode | null = null;
+    let lfo: OscillatorNode | null = null;
+    let lfoGain: GainNode | null = null;
+    let asp: AudioBufferSourceNode | null = null;
+    let aspGain: GainNode | null = null;
+    try {
+      const [baseF1, baseF2] = VOWEL_FORMANTS[vowelIdx];
+      const vowelScale = profile.female ? 1.15 : 1.0;
+
+      osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f0, time);
+
+      if (applyContour) {
+        const contour = Math.random();
+        if (contour < 0.25) {
+          // Rising Cantonese-style pitch contour (+12..+18%)
+          osc.frequency.linearRampToValueAtTime(f0 * randBetween(1.12, 1.18), time + durS);
+        } else if (contour < 0.50) {
+          // Falling pitch contour (-12..-18%)
+          osc.frequency.linearRampToValueAtTime(f0 * randBetween(0.82, 0.88), time + durS);
+        } else if (contour < 0.75) {
+          // Level tone (±3%)
+          osc.frequency.linearRampToValueAtTime(f0 * randBetween(0.97, 1.03), time + durS);
+        } else {
+          // Dipping contour (-12..-16% midpoint, then +2..+12%)
+          osc.frequency.linearRampToValueAtTime(f0 * randBetween(0.84, 0.88), time + durS * 0.5);
+          osc.frequency.linearRampToValueAtTime(f0 * randBetween(1.02, 1.12), time + durS);
+        }
+      } else {
+        // Gentle downward lilt for staccato laugh bursts
+        osc.frequency.linearRampToValueAtTime(f0 * 0.94, time + durS);
+      }
+
+      f1 = ctx.createBiquadFilter();
+      f1.type = 'bandpass';
+      f1.frequency.setValueAtTime(baseF1 * vowelScale * randBetween(0.96, 1.04), time);
+      f1.Q.setValueAtTime(randBetween(5.5, 7.2), time);
+
+      f2 = ctx.createBiquadFilter();
+      f2.type = 'bandpass';
+      f2.frequency.setValueAtTime(baseF2 * vowelScale * randBetween(0.96, 1.04), time);
+      f2.Q.setValueAtTime(randBetween(6.5, 8.5), time);
+
+      // Attenuate F2 relative to F1 (0.42x) to match natural speech spectral rolloff
+      f2Gain = ctx.createGain();
+      f2Gain.gain.value = 0.42;
+
+      sylGain = ctx.createGain();
+      const sustainEnd = Math.max(time + attackS + 0.004, time + durS - releaseS);
+      sylGain.gain.setValueAtTime(0.0001, time);
+      sylGain.gain.linearRampToValueAtTime(peak, time + attackS);
+      sylGain.gain.linearRampToValueAtTime(peak * 0.88, sustainEnd);
+      sylGain.gain.exponentialRampToValueAtTime(0.0001, time + durS);
+
+      osc.connect(f1);
+      osc.connect(f2);
+      f1.connect(sylGain);
+      f2.connect(f2Gain);
+      f2Gain.connect(sylGain);
+      sylGain.connect(dest);
+
+      const sharedNodes: AudioNode[] = [f1, f2, f2Gain, sylGain];
+      let remaining = 0;
+      let sharedCleaned = false;
+      const releaseShared = () => {
+        remaining -= 1;
+        if (remaining <= 0 && !sharedCleaned) {
+          sharedCleaned = true;
+          for (const n of sharedNodes) safeDisconnect(n);
+        }
+      };
+
+      // Subtle 5.2 Hz vocal micro-vibrato (±1.2% pitch)
+      try {
+        lfo = ctx.createOscillator();
+        lfoGain = ctx.createGain();
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(5.2, time);
+        lfoGain.gain.setValueAtTime(f0 * 0.012, time);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+      } catch {
+        safeDisconnect(lfo);
+        safeDisconnect(lfoGain);
+        lfo = null;
+        lfoGain = null;
+      }
+
+      // Gentle ~9% breathy aspiration noise routed into the formant pair
+      const aspBuf = getNoiseBuffers(ctx).white;
+      if (aspBuf && typeof ctx.createBufferSource === 'function') {
+        try {
+          asp = ctx.createBufferSource();
+          asp.buffer = aspBuf;
+          aspGain = ctx.createGain();
+          aspGain.gain.value = 0.09;
+          asp.connect(aspGain);
+          aspGain.connect(f1);
+          aspGain.connect(f2);
+        } catch {
+          safeDisconnect(asp);
+          safeDisconnect(aspGain);
+          asp = null;
+          aspGain = null;
+        }
+      }
+
+      osc.start(time);
+      osc.stop(time + durS + 0.015);
+      remaining += 1;
+      trackChatterSource(ch, osc, [], releaseShared);
+
+      if (lfo && lfoGain) {
+        try {
+          lfo.start(time);
+          lfo.stop(time + durS + 0.015);
+          remaining += 1;
+          trackChatterSource(ch, lfo, [lfoGain], releaseShared);
+        } catch {
+          safeDisconnect(lfo);
+          safeDisconnect(lfoGain);
+        }
+      }
+
+      if (asp && aspGain && aspBuf) {
+        try {
+          const maxStart = Math.max(0, (aspBuf.duration || 0.5) - durS - 0.02);
+          const offset = maxStart > 0 ? Math.random() * maxStart : 0;
+          try {
+            asp.start(time, offset, durS + 0.015);
+          } catch {
+            asp.start(time);
+          }
+          asp.stop(time + durS + 0.02);
+          remaining += 1;
+          trackChatterSource(ch, asp, [aspGain], releaseShared);
+        } catch {
+          safeDisconnect(asp);
+          safeDisconnect(aspGain);
+        }
+      }
+    } catch {
+      safeDisconnect(osc);
+      safeDisconnect(lfo);
+      safeDisconnect(lfoGain);
+      safeDisconnect(asp);
+      safeDisconnect(aspGain);
+      safeDisconnect(f1);
+      safeDisconnect(f2);
+      safeDisconnect(f2Gain);
+      safeDisconnect(sylGain);
+    }
+  }
+
+  function scheduleSpeakerPhrase(g: BgmGraph, ch: ChatterState, sp: SpeakerState, startTime: number): number {
+    const dest = sp.panner ?? ch.voiceBus ?? g.chatterBus;
+    const { profile } = sp;
+    const syllableCount = Math.floor(randBetween(4, 10)); // 4-9 discrete syllables
+    let cursor = startTime;
+
+    for (let i = 0; i < syllableCount; i++) {
+      const durS = randBetween(0.095, 0.175) * profile.rateScale;
+      const gapS = randBetween(0.025, 0.055);
+      const vowelIdx = pickVowelIndex(sp.lastVowelIdx);
+      sp.lastVowelIdx = vowelIdx;
+
+      const f0 = profile.f0 * randBetween(0.96, 1.04);
+      const isFinal = i === syllableCount - 1;
+      const peak = randBetween(0.055, 0.085) * profile.distanceGain * (isFinal ? 0.82 : 1.0);
+
+      scheduleSyllable(g.ctx, ch, dest, profile, vowelIdx, cursor, durS, f0, peak, 0.014, 0.028, true);
+      cursor += durS + gapS;
+    }
+
+    // Occasional soft background chuckle / laugh (~12% chance at phrase end)
+    if (Math.random() < 0.12) {
+      const laughVowel = Math.random() < 0.5 ? 0 : 3; // /a/ or /o/
+      sp.lastVowelIdx = laughVowel;
+      const bursts = Math.floor(randBetween(3, 6)); // 3-5 bursts
+      const laughDur = 0.085;
+      let laughF0 = profile.f0 * randBetween(1.00, 1.04);
+      cursor += randBetween(0.04, 0.08);
+      for (let i = 0; i < bursts; i++) {
+        const laughPeak = randBetween(0.055, 0.085) * profile.distanceGain * 0.75;
+        scheduleSyllable(g.ctx, ch, dest, profile, laughVowel, cursor, laughDur, laughF0, laughPeak, 0.01, 0.025, false);
+        laughF0 *= 0.94;
+        cursor += laughDur + randBetween(0.025, 0.035);
+      }
+    }
+
+    return cursor;
+  }
+
   // --- Parlour ambiance event scheduling ---
   function scheduleTileSlap(g: BgmGraph, ch: ChatterState, time: number, levelScale = 1): void {
-    const dest = ch.ceilingFilter ?? g.chatterBus;
+    const dest = ch.sfxBus ?? g.chatterBus;
     const bufs = getNoiseBuffers(g.ctx);
-    const ceramicFreq = randBetween(2400, 4200);
-    const clickGain = randBetween(0.035, 0.085) * levelScale; // quiet -24 to -16 dB distant hall feel
-    playNoiseBurst(g.ctx, dest, bufs.white, time, 0.032, 'bandpass', ceramicFreq, 6.0, clickGain);
+    const clickDur = randBetween(0.014, 0.020);
+    const track = (src: AudioScheduledSourceNode, ownNodes: readonly AudioNode[]) =>
+      trackChatterSource(ch, src, ownNodes);
 
-    // Subtle hollow wooden table thud
+    // Dual tight bandpass ceramic clicks (~2.4 kHz + ~4.6 kHz)
+    playNoiseBurst(g.ctx, dest, bufs.white, time, clickDur, 'bandpass', randBetween(2280, 2520), 7.5, randBetween(0.06, 0.11) * levelScale, track);
+    playNoiseBurst(g.ctx, dest, bufs.white, time, clickDur, 'bandpass', randBetween(4400, 4800), 8.0, randBetween(0.06, 0.13) * levelScale, track);
+
+    // Soft ~780 Hz table wood thump
     try {
       const osc = g.ctx.createOscillator();
       const gain = g.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(randBetween(290, 355), time);
-      osc.frequency.exponentialRampToValueAtTime(165, time + 0.035);
+      osc.frequency.setValueAtTime(randBetween(740, 820), time);
+      osc.frequency.exponentialRampToValueAtTime(360, time + 0.022);
 
       gain.gain.setValueAtTime(0.0001, time);
-      gain.gain.linearRampToValueAtTime(0.03 * levelScale, time + 0.004);
-      gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.048);
+      gain.gain.linearRampToValueAtTime(randBetween(0.03, 0.055) * levelScale, time + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.028);
 
       osc.connect(gain);
       gain.connect(dest);
       osc.start(time);
-      osc.stop(time + 0.055);
+      osc.stop(time + 0.036);
+      trackChatterSource(ch, osc, [gain]);
     } catch {
       /* ignore */
     }
   }
 
   function scheduleShuffleCascade(g: BgmGraph, ch: ChatterState, startTime: number): void {
-    const dest = ch.ceilingFilter ?? g.chatterBus;
+    const dest = ch.sfxBus ?? g.chatterBus;
     const bufs = getNoiseBuffers(g.ctx);
-    const count = Math.floor(randBetween(22, 39)); // 22-38 overlapping ceramic clacks
-    const spanS = randBetween(2.5, 4.0);
+    const count = Math.floor(randBetween(18, 33)); // 18-32 staggered soft ceramic clacks
+    const spanS = randBetween(2.2, 3.5);
+    const track = (src: AudioScheduledSourceNode, ownNodes: readonly AudioNode[]) =>
+      trackChatterSource(ch, src, ownNodes);
     for (let i = 0; i < count; i++) {
       const frac = i / Math.max(1, count - 1);
       // Organic rise and fall envelope across the wash cascade
       const env = Math.sin(frac * Math.PI);
       const jitter = randBetween(-0.04, 0.04);
       const t = Math.max(startTime, startTime + frac * spanS + jitter);
-      const freq = randBetween(2200, 4400);
-      const gain = (0.018 + 0.05 * env) * randBetween(0.7, 1.2);
-      playNoiseBurst(g.ctx, dest, bufs.white, t, randBetween(0.025, 0.048), 'bandpass', freq, 5.2, gain);
+      const freq = randBetween(2200, 4600);
+      const gain = (0.018 + 0.052 * env) * randBetween(0.7, 1.2);
+      playNoiseBurst(g.ctx, dest, bufs.white, t, randBetween(0.016, 0.032), 'bandpass', freq, 6.2, gain, track);
     }
   }
 
   function scheduleTeacupClink(g: BgmGraph, ch: ChatterState, time: number): void {
-    const dest = ch.ceilingFilter ?? g.chatterBus;
+    const dest = ch.sfxBus ?? g.chatterBus;
     const partials: readonly [number, number][] = [
-      [2650, 0.016],
-      [4180, 0.011],
+      [3800, 0.018],
+      [6000, 0.012],
     ];
     for (const [freq, peak] of partials) {
       try {
@@ -765,12 +1026,13 @@ export function createMahjongBgm(): MahjongBgm {
 
         gain.gain.setValueAtTime(0.0001, time);
         gain.gain.linearRampToValueAtTime(peak, time + 0.004);
-        gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.058);
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.075);
 
         osc.connect(gain);
         gain.connect(dest);
         osc.start(time);
-        osc.stop(time + 0.068);
+        osc.stop(time + 0.085);
+        trackChatterSource(ch, osc, [gain]);
       } catch {
         /* ignore */
       }
@@ -778,33 +1040,28 @@ export function createMahjongBgm(): MahjongBgm {
   }
 
   function scheduleChatterEvents(g: BgmGraph, ch: ChatterState, now: number, horizon: number): void {
-    // Snap stale chatter timestamps forward after a clock jump or tab throttle
-    for (let i = 0; i < ch.nextSwellTime.length; i++) {
-      if (ch.nextSwellTime[i] < now - 0.5) {
-        ch.nextSwellTime[i] = now + randBetween(0.05, 0.25);
+    // Snap stale timestamps strictly beyond the lookahead horizon after a clock jump or tab throttle
+    for (const sp of ch.speakers) {
+      if (sp.nextSpeakTime < now - 0.5) {
+        sp.nextSpeakTime = now + randBetween(0.2, 1.4);
       }
     }
     if (ch.nextTileSlapTime < now - 0.5) {
-      ch.nextTileSlapTime = now + randBetween(0.4, 1.4);
+      ch.nextTileSlapTime = now + randBetween(0.6, 2.2);
     }
     if (ch.nextShuffleTime < now - 0.5) {
-      ch.nextShuffleTime = now + randBetween(6.0, 12.0);
+      ch.nextShuffleTime = now + randBetween(11.0, 22.0);
     }
     if (ch.nextClinkTime < now - 0.5) {
-      ch.nextClinkTime = now + randBetween(8.0, 16.0);
+      ch.nextClinkTime = now + randBetween(14.0, 28.0);
     }
 
-    // Organic syllabic formant swells every 180-450ms
-    for (let i = 0; i < ch.formantGains.length; i++) {
+    // Discrete multi-speaker conversational phrases
+    for (const sp of ch.speakers) {
       let safety = 0;
-      while (ch.nextSwellTime[i] < horizon && safety++ < 4) {
-        const t = ch.nextSwellTime[i];
-        const cluster = PARLOUR_FORMANTS[i];
-        const durS = randBetween(0.18, 0.45);
-        const pause = Math.random() < 0.16;
-        const target = pause ? 0.01 : randBetween(cluster.baseMin, cluster.baseMax);
-        rampParam(ch.formantGains[i].gain, target, t, durS * 0.7);
-        ch.nextSwellTime[i] = t + durS;
+      while (sp.nextSpeakTime < horizon && safety++ < 2) {
+        const phraseEnd = scheduleSpeakerPhrase(g, ch, sp, sp.nextSpeakTime);
+        sp.nextSpeakTime = phraseEnd + randBetween(0.7, 2.2);
       }
     }
 
@@ -812,19 +1069,19 @@ export function createMahjongBgm(): MahjongBgm {
     let slapSafety = 0;
     while (ch.nextTileSlapTime < horizon && slapSafety++ < 3) {
       scheduleTileSlap(g, ch, ch.nextTileSlapTime, randBetween(0.65, 1.15));
-      ch.nextTileSlapTime += randBetween(0.75, 2.4);
+      ch.nextTileSlapTime += randBetween(0.6, 2.2);
     }
 
-    // Periodic 2.5-4s distant tile-shuffling cascades (洗牌)
+    // Periodic 2.2-3.5s distant tile-washing cascades (洗牌)
     if (ch.nextShuffleTime < horizon) {
       scheduleShuffleCascade(g, ch, ch.nextShuffleTime);
-      ch.nextShuffleTime += randBetween(8.5, 16.0);
+      ch.nextShuffleTime += randBetween(11.0, 22.0);
     }
 
-    // Occasional tiny porcelain teacup clinks
+    // Occasional delicate porcelain teacup clinks
     if (ch.nextClinkTime < horizon) {
       scheduleTeacupClink(g, ch, ch.nextClinkTime);
-      ch.nextClinkTime += randBetween(10.0, 20.0);
+      ch.nextClinkTime += randBetween(14.0, 28.0);
     }
   }
 

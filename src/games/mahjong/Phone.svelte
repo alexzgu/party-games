@@ -7,7 +7,6 @@
   import Popup from '../../components/Popup.svelte';
   import Screen from '../../components/Screen.svelte';
   import Segmented from '../../components/Segmented.svelte';
-  import Toggle from '../../components/Toggle.svelte';
   import HostTools from '../../components/room/HostTools.svelte';
   import JoinRoom from '../../components/room/JoinRoom.svelte';
   import LobbySeats from '../../components/room/LobbySeats.svelte';
@@ -28,6 +27,7 @@
   import CutInBanner from './CutInBanner.svelte';
   import { demo } from './demo';
   import HandRack from './HandRack.svelte';
+  import HandsGuide from './HandsGuide.svelte';
   import HostStage from './HostStage.svelte';
   import { MIN_PLAYERS, NAME_MAX, type ClaimChoice } from './logic';
   import { claim, discard, hostCmd, phone, refusals, selfKong, selfWin } from './player.svelte';
@@ -35,6 +35,12 @@
   import TableView from './TableView.svelte';
   import type { TileId, TileKind } from './tiles';
   import type { View } from './view';
+  import {
+    loadViewPrefs,
+    saveViewPrefs,
+    subscribeViewPrefs,
+    type TableViewMode,
+  } from './viewPrefs';
   import {
     loadVoice,
     playCallout,
@@ -58,6 +64,9 @@
   let now = $state(Date.now());
   let leaving = $state(false);
   let showVoice = $state(false);
+  let handsOpen = $state(false);
+  let tableView = $state<TableViewMode>(loadViewPrefs().tableView);
+  let selectedKind = $state<TileKind | null>(null);
   let voiceMode = $state<VoiceMode>(loadVoice().mode);
   let bgmOn = $state(loadBgmPrefs().enabled);
   let advisorOn = $state<boolean>(loadAdvisorPrefs().enabled);
@@ -79,6 +88,23 @@
       advisorOn = next.enabled;
     }),
   );
+
+  $effect(() =>
+    subscribeViewPrefs((next) => {
+      tableView = next.tableView;
+    }),
+  );
+
+  let lastHandKey = '';
+  $effect(() => {
+    const key = v ? `${v.id}:${v.handIndex}` : '';
+    const unplayable =
+      !v || v.spectator || v.mySeat === null || (v.phase !== 'discard' && v.phase !== 'claim');
+    if (key !== lastHandKey || unplayable) {
+      lastHandKey = key;
+      selectedKind = null;
+    }
+  });
 
   $effect(() => {
     return subscribeVoice((next) => {
@@ -224,6 +250,15 @@
       <div class="trail">
         <Button
           size="sm"
+          variant="ghost"
+          label="Winning hands and Fan guide"
+          tip="View Mahjong winning hands and Fan guide"
+          onclick={() => (handsOpen = true)}
+        >
+          🀄
+        </Button>
+        <Button
+          size="sm"
           variant={bgmOn ? 'secondary' : 'ghost'}
           label={bgmOn ? 'Turn ambient Mahjong music off' : 'Turn ambient Mahjong music on'}
           tip="Toggle ambient Mahjong music"
@@ -326,9 +361,21 @@
           {/if}
         </section>
       {:else if v.spectator}
-        <HostStage {v} left={liveLeft} cutInActive={!!tracker.active} isController={false} />
+        <HostStage
+          {v}
+          left={liveLeft}
+          cutInActive={!!tracker.active}
+          isController={false}
+          {tableView}
+        />
       {:else if v.phase === 'discard' || v.phase === 'claim'}
-        <TableView {v} left={liveLeft} cutInActive={!!tracker.active} />
+        <TableView
+          {v}
+          left={liveLeft}
+          cutInActive={!!tracker.active}
+          {tableView}
+          {selectedKind}
+        />
         {#if v.mySeat !== null}
           <div class="hand-area">
             {#if v.phase === 'claim'}
@@ -347,6 +394,7 @@
               ondiscard={onDiscard}
               onselfwin={onSelfWin}
               onselfkong={onSelfKong}
+              onselectkind={(k) => (selectedKind = k)}
             />
           </div>
         {/if}
@@ -378,19 +426,27 @@
 
 {#if showVoice}
   <Popup title="Audio & Helpers" onclose={() => (showVoice = false)}>
-    <div class="audio-pop">
-      <div class="helper-box" data-tip="Highlight the best tile to play from what you can see on the table">
-        <Toggle
-          label="Beginner best-play hints"
-          hint="Highlight the best tile to play from what you can see on the table"
-          bind:checked={advisorOn}
-          onchange={() => {
-            advisorOn = saveAdvisorPrefs({ enabled: advisorOn }).enabled;
-          }}
-        />
-      </div>
-      <VoiceSettings />
-    </div>
+    <VoiceSettings
+      showTableTab={true}
+      {tableView}
+      ontableview={(m) => {
+        tableView = saveViewPrefs({ tableView: m }).tableView;
+      }}
+      {advisorOn}
+      onadvisor={(on) => {
+        advisorOn = saveAdvisorPrefs({ enabled: on }).enabled;
+      }}
+      onopenhands={() => {
+        showVoice = false;
+        handsOpen = true;
+      }}
+    />
+  </Popup>
+{/if}
+
+{#if handsOpen}
+  <Popup title="Winning hands & Fan" wide={true} onclose={() => (handsOpen = false)}>
+    <HandsGuide minFan={v?.settings.minFan ?? 0} />
   </Popup>
 {/if}
 
@@ -460,11 +516,15 @@
     background: var(--bg-sunk);
   }
   .vq-lbl { font-size: 0.85rem; font-weight: 700; color: var(--text-dim); }
-  .audio-pop { display: grid; gap: var(--s-3); }
-  .helper-box {
-    border-radius: var(--r-md);
-    border: 1px solid var(--line);
-    overflow: hidden;
-  }
   .pop-acts { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-3); }
+
+  @media (orientation: landscape) and (max-height: 580px) {
+    .play {
+      gap: 4px;
+      padding-bottom: 4px;
+    }
+    .leader-row {
+      gap: 4px;
+    }
+  }
 </style>

@@ -1,8 +1,8 @@
 <script lang="ts">
-  let { checked = $bindable(), label, hint = '', onchange }: { checked: boolean; label: string; hint?: string; onchange?: () => void } = $props();
+  let { checked = $bindable(), label, hint = '', tip, onchange }: { checked: boolean; label: string; hint?: string; tip?: string; onchange?: () => void } = $props();
 </script>
 
-<label class="toggle">
+<label class="toggle" data-tip={tip}>
   <span class="text"><span class="label">{label}</span>{#if hint}<span class="hint">{hint}</span>{/if}</span>
   <input type="checkbox" role="switch" bind:checked {onchange} />
   <span class="track" aria-hidden="true"><span class="thumb"></span></span>
